@@ -833,5 +833,120 @@ describe('OpenCode over ACP', () => {
 
     expect(items(driver, 'notice')).toEqual([])
   })
+
+  it('advertises form elicitation and answers OpenCode question and websearch forms', () => {
+    const fresh = new OpenCodeAcp('stage', OPTIONS)
+    expect(due(fresh)[0]).toMatchObject({ method: 'initialize', params: { clientCapabilities: { elicitation: { form: {} } } } })
+
+    const { driver, apply, push, replay } = recording('2.6.3')
+    apply({ dir: 'out', at: 3, frame: driver.send('ask me').logged, ref: 'ask' })
+    push({ sessionUpdate: 'tool_call', toolCallId: 'call_q', name: 'question', title: 'question', kind: 'other', status: 'pending' })
+    expect(items(driver, 'tool')[0]).toMatchObject({ name: 'AskUserQuestion' })
+
+    apply({ dir: 'in', at: 4, frame: {
+      jsonrpc: '2.0',
+      id: 'frm_1',
+      method: 'elicitation/create',
+      params: {
+        mode: 'form',
+        sessionId: 'ses_1',
+        toolCallId: 'call_q',
+        message: 'Questions',
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            q0: {
+              type: 'string',
+              title: 'Package manager',
+              description: 'Which package manager?',
+              oneOf: [
+                { const: 'pnpm', title: 'pnpm', description: 'Fast and disk efficient' },
+                { const: 'bun', title: 'bun', description: 'All-in-one runtime' }
+              ]
+            },
+            q0_custom: { type: 'string', title: 'Package manager (other)', description: 'Type your own answer' },
+            q1: {
+              type: 'array',
+              title: 'Checks',
+              description: 'Which checks should run?',
+              items: {
+                anyOf: [
+                  { const: 'Lint', title: 'Lint', description: 'Run ESLint' },
+                  { const: 'Test', title: 'Test', description: 'Run Vitest' }
+                ]
+              }
+            },
+            q1_custom: { type: 'string', title: 'Checks (other)', description: 'Add your own answer' }
+          },
+          required: []
+        }
+      }
+    } })
+    const asked = items(driver, 'question')[0]!
+    expect(asked.questions).toEqual([
+      {
+        id: 'q0',
+        header: 'Package manager',
+        question: 'Which package manager?',
+        options: [
+          { id: 'pnpm', label: 'pnpm', description: 'Fast and disk efficient' },
+          { id: 'bun', label: 'bun', description: 'All-in-one runtime' }
+        ],
+        multiSelect: false,
+        freeTextField: 'q0_custom'
+      },
+      {
+        id: 'q1',
+        header: 'Checks',
+        question: 'Which checks should run?',
+        options: [
+          { id: 'Lint', label: 'Lint', description: 'Run ESLint' },
+          { id: 'Test', label: 'Test', description: 'Run Vitest' }
+        ],
+        multiSelect: true,
+        freeTextField: 'q1_custom'
+      }
+    ])
+    const customAnswer = driver.respond(asked.requestId, { decision: 'allow', answers: { q0_custom: ['yarn'], q1: ['Test'], q1_custom: ['Typecheck'] } })
+    expect(customAnswer).toEqual([{ jsonrpc: '2.0', id: 'frm_1', result: { action: 'accept', content: { q0_custom: 'yarn', q1: ['Test'], q1_custom: 'Typecheck' } } }])
+    for (const frame of customAnswer) apply({ dir: 'out', at: 5, frame })
+    expect(items(driver, 'question')[0]).toMatchObject({ resolution: 'answered', answers: { q0_custom: ['yarn'], q1: ['Test'], q1_custom: ['Typecheck'] } })
+    replay()
+
+    const skipping = opened()
+    skipping.apply({ dir: 'out', at: 3, frame: skipping.send('search').logged })
+    receive(skipping, {
+      jsonrpc: '2.0',
+      id: 'frm_ws',
+      method: 'elicitation/create',
+      params: {
+        mode: 'form',
+        sessionId: 'ses_1',
+        message: 'Web Search',
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            choice: {
+              type: 'string',
+              description: 'Allow OpenCode to search the web for up-to-date information?',
+              oneOf: [{ const: 'allow', title: 'Allow search' }, { const: 'disable', title: 'Disable web search' }]
+            }
+          },
+          required: ['choice']
+        }
+      }
+    })
+    const websearch = items(skipping, 'question')[0]!
+    expect(websearch.questions).toEqual([{
+      id: 'choice',
+      header: '',
+      question: 'Allow OpenCode to search the web for up-to-date information?',
+      options: [{ id: 'allow', label: 'Allow search', description: null }, { id: 'disable', label: 'Disable web search', description: null }],
+      multiSelect: false,
+      freeTextField: false
+    }])
+    expect(skipping.respond(websearch.requestId, { decision: 'deny' })).toEqual([{ jsonrpc: '2.0', id: 'frm_ws', result: { action: 'decline' } }])
+    expect(skipping.interrupt()).toContainEqual({ jsonrpc: '2.0', id: 'frm_ws', result: { action: 'cancel' } })
+  })
 })
 

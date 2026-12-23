@@ -27,6 +27,9 @@ export const opencodeDialect: AcpDialect = {
   authMethod: 'opencode-login',
   ownMcpOnCommand: true,
   backgroundUpdates: true,
+  formQuestions: true,
+  formFieldDescriptions: true,
+  formOtherSuffix: '_custom',
   childSession(update) {
     const marker = ChildUpdate.safeParse(update).data?._meta?.['opencode/child-session']
     if (marker === undefined) return undefined
@@ -40,6 +43,7 @@ export const opencodeDialect: AcpDialect = {
   // which says more than the kind `other`.
   toolName: (_rawInput, name) => {
     if (name === 'subagent') return 'Task'
+    if (name === 'question') return 'AskUserQuestion'
     if (!name || BUILT_IN_BY_KIND.has(name)) return null
     return name.startsWith(MCP_PREFIX) ? `${RESERVED_MCP_SERVER_NAME}.${name.slice(MCP_PREFIX.length)}` : name
   }

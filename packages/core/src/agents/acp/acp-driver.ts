@@ -47,7 +47,7 @@ const Permission = z.looseObject({ toolCall: Update.omit({ sessionUpdate: true }
 const Questions = z.looseObject({ title: z.string().optional(), toolCallId: z.string(), questions: z.array(z.looseObject({ id: z.string(), prompt: z.string(), allowMultiple: z.boolean().optional(), options: z.array(z.looseObject({ id: z.string(), label: z.string() })).catch([]) })).min(1) })
 const Plan = z.looseObject({ toolCallId: z.string(), plan: z.string(), name: z.string().optional(), overview: z.string().optional() })
 // A question asked as a form (ACP's elicitation/create, form mode).
-const FormChoice = z.looseObject({ const: z.string(), title: z.string().optional() })
+const FormChoice = z.looseObject({ const: z.string(), title: z.string().optional(), description: z.string().optional() })
 const FormField = z.looseObject({ type: z.string().optional(), title: z.string().optional(), description: z.string().optional(), oneOf: z.array(FormChoice).optional(), enum: z.array(z.string()).optional(), items: z.looseObject({ anyOf: z.array(FormChoice).optional(), oneOf: z.array(FormChoice).optional() }).optional() })
 const FormQuestion = z.looseObject({ mode: z.literal('form'), message: z.string(), requestedSchema: z.looseObject({ properties: z.record(z.string(), FormField) }) })
 
@@ -55,7 +55,7 @@ function formFields(properties: z.infer<typeof FormQuestion>['requestedSchema'][
   const entries = Object.entries(properties)
   return entries.flatMap(([field, schema]) => {
     const many = schema.items?.anyOf ?? schema.items?.oneOf
-    const choices = schema.oneOf ?? many ?? schema.enum?.map((value) => ({ const: value, title: value }))
+    const choices: z.infer<typeof FormChoice>[] | undefined = schema.oneOf ?? many ?? schema.enum?.map((value) => ({ const: value, title: value }))
     if (choices?.length) {
       const prefix = otherSuffix ? field + otherSuffix : null
       // OMP's HTML forms append underscores when a field already uses the usual name.
@@ -63,6 +63,7 @@ function formFields(properties: z.infer<typeof FormQuestion>['requestedSchema'][
         if (!key.startsWith(prefix) || !/^_*$/.test(key.slice(prefix.length))) return false
         if (candidate.type !== 'string' || candidate.enum || candidate.oneOf || candidate.items) return false
         if (key === prefix && (candidate.title === 'Other' || candidate.title === 'Other (type your own)')) return true
+        if (key === prefix && candidate.title === `${schema.title ?? field} (other)` && (candidate.description === 'Type your own answer' || candidate.description === 'Add your own answer')) return true
         return Boolean(schema.title && candidate.title?.startsWith(schema.title + ' — ')
           && (candidate.description === 'Your own answer instead' || candidate.description === 'Another answer, added to those checked'))
       }) : undefined
@@ -1965,7 +1966,7 @@ export class AcpDriver implements ChatDriver {
           question: choices.length === 0 && fields.length === 1 ? message : titled
             ? schema.title ?? schema.description ?? message
             : described || fields.length > 1 ? schema.description ?? schema.title ?? message : message,
-          options: choices.map((choice) => ({ id: choice.const, label: choice.title ?? choice.const, description: null })),
+          options: choices.map((choice) => ({ id: choice.const, label: choice.title ?? choice.const, description: choice.description || null })),
           multiSelect: many,
           freeTextField
         }))
