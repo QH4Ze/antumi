@@ -1459,6 +1459,9 @@ export interface MessageValues {
   "SourceRework.returnedElsewhereNotice": NoValues
   "SourceRework.attentionNotice": NoValues
   "SourceRework.endedNotice": NoValues
+  "ConversationChat.skipChoice": NoValues
+  "ConversationChat.extraChoice": NoValues
+  "ConversationChat.sendChoice": NoValues
   "ConversationChat.referencedIssue": NoValues
   "ConversationChat.editMessageTooltip": NoValues
   "ConversationChat.editAndSendTooltip": NoValues

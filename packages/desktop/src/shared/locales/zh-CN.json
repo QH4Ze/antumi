@@ -1534,6 +1534,9 @@
     "endedNotice": "自动处理不再跟进"
   },
   "ConversationChat": {
+    "skipChoice": "跳过",
+    "extraChoice": "自填或补充回复",
+    "sendChoice": "发送",
     "referencedIssue": "引用问题",
     "editMessageTooltip": "编辑这条消息，从这里重新开始",
     "editAndSendTooltip": "编辑后发送：放回输入框，改好作为新消息发出",

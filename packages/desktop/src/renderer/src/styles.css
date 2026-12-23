@@ -13464,3 +13464,20 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
   .appearance-preview-window::before,
   .appearance-preview-window::after { transition: none; }
 }
+
+.reply-choices {
+  display: grid;
+  gap: 6px;
+  margin: 0 max(16px, calc((100% - var(--chat-width)) / 2));
+  padding: 12px;
+  max-height: 40%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.reply-choices > .button { height: auto; white-space: normal; text-align: left; justify-content: flex-start; }
+.reply-choices > .button[aria-pressed='true'] { border-color: var(--accent); }
+.reply-choices > div { display: flex; gap: 6px; }
+.reply-choices .input { min-width: 0; flex: 1; }

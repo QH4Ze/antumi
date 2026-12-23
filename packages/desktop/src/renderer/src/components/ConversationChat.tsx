@@ -33,6 +33,8 @@ import { conversationFailureKeys, crashFailureKey, dismissConversationFailure, d
 import { editMessage, useMessageEdit } from '../message-edits'
 import { agentLabel, chatDayAndTime, dayAndTime, messageTime } from '../labels'
 import { usePreferences } from '../preferences'
+import { entryKey } from '../chat-state'
+import { ReplyChoices } from './ReplyChoices'
 import { ChatDock } from './ChatDock'
 import { AgentDelegationQuestion, AgentDelegationResult } from './AgentDelegation'
 import { isAgentCallDelivery, isAgentCallQuestion, isAgentCallResult, useAgentCalls, useAgentCallsSupported } from '../agent-calls'
@@ -1291,6 +1293,14 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     }
   }, [codingRulesEnabled, ruleSnapshots, stages, redoneAt, shown.inspector])
   const contextMenu = useChatContextMenu(list, fileScope)
+  const choiceEntry = entries.at(-2)
+  const choiceEnd = entries.at(-1)
+  const choiceReply = rpc && !shown.sendBlocker && !isLocked(conversation) && !conversation.starting && !conversation.preparing &&
+    conversation.chat?.turn === 'idle' && !pending.length && !deliveries.length && !state?.queue.length && !state?.queued &&
+    choiceEnd?.kind === 'item' && choiceEnd.item.kind === 'turn' && choiceEnd.item.state === 'completed' &&
+    choiceEntry?.kind === 'item' && choiceEntry.item.kind === 'assistant' && !choiceEntry.item.streaming && choiceEntry.item.text
+    ? { key: id + entryKey(choiceEntry), text: choiceEntry.item.text } : null
+
   const stopBackground = useCallback(async (tool: { id: string }) => (await perform((rpc) => rpc.call('conversations.stopBackground', { id, itemId: tool.id }))) !== null, [id])
   return (
     <ChatVariant.Provider value={variant}>
@@ -1389,6 +1399,11 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
       </div>
       <ProjectRunNotice conversationId={conversation.id} />
       {variant !== 'compact' && <ConversationExitNotice conversation={conversation} />}
+      {choiceReply && <ReplyChoices key={choiceReply.key} replyId={choiceReply.key} text={choiceReply.text}
+        send={async (text) => {
+          if (!await shown.prepareSend(false)) return false
+          return (await perform((connection) => connection.call('conversations.send', { id, text }))) !== null
+        }} />}
       <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} sent={sent} onJump={jump} onSendNow={followSentMessage} repairPermission={repair?.permission} waiting={<><TaskReviews conversation={conversation} /><DelegationRequests conversation={conversation} /></>} />
       {variant !== 'compact' && !isLocked(conversation) && <SelectionComment
         conversationId={id}

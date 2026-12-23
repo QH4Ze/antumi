@@ -1534,6 +1534,9 @@
     "endedNotice": "Automation stopped following"
   },
   "ConversationChat": {
+    "skipChoice": "Skip",
+    "extraChoice": "Write or add a reply",
+    "sendChoice": "Send",
     "referencedIssue": "Referenced issue",
     "editMessageTooltip": "Edit this message and start again from here",
     "editAndSendTooltip": "Edit to send: back into the input, sent as a new message",

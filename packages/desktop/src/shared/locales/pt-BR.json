@@ -1534,6 +1534,9 @@
     "endedNotice": "A automação parou de seguir"
   },
   "ConversationChat": {
+    "skipChoice": "Pular",
+    "extraChoice": "Escrever ou complementar a resposta",
+    "sendChoice": "Enviar",
     "referencedIssue": "Issue referenciada",
     "editMessageTooltip": "Edite esta mensagem e comece novamente a partir daqui",
     "editAndSendTooltip": "Editar para enviar: de volta à entrada, enviado como uma nova mensagem",
