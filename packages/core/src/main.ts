@@ -69,6 +69,7 @@ import { PullRequestStore } from './pull-request-store'
 import type { PullRequestService } from './pull-request-service'
 import { PetLibrary } from './pet-library'
 import { DanmakuCorpusStore } from './danmaku-corpus'
+import { ThinkingTranslateCache } from './thinking-translate-cache'
 import { createRpcHandlers } from './rpc-handlers'
 import { ConfigImportStore, ConfigTransferService } from './config-transfer'
 import { SessionImports } from './session-imports'
@@ -688,6 +689,7 @@ const pets = new PetLibrary(path.join(paths.home, 'pets'), {
 await pets.load()
 plugins.addContributor(new PluginPets(pets))
 const danmakuCorpus = new DanmakuCorpusStore(path.join(paths.home, 'danmaku'))
+const thinkingTranslateCache = new ThinkingTranslateCache(paths.database)
 
 const usageSources: Partial<Record<AgentKind, UsageSource>> = {}
 const resetCreditUses: Partial<Record<AgentKind, ResetCreditUse>> = {}
@@ -1667,7 +1669,12 @@ server = await startRpcServer({
     { store: pullRequestStore, changed: (taskId, links) => {
       server?.connections.forEach((connection) => connection.notify('pullRequests.changed', { taskId, links: linksFor(connection, links) }))
       pluginSystem?.pullRequestsChanged(taskId, links)
-    }, ready: (service) => { pullRequests.current = service } }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web)
+    }, ready: (service) => { pullRequests.current = service } }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web, undefined, {
+      file: paths.thinkingTranslate,
+      cache: thinkingTranslateCache,
+      credentials,
+      broadcast: (state) => server?.broadcast('thinkingTranslate.settingsChanged', { state })
+    })
 })
 await writeCoreEndpoint({ port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version })
 console.log(`[antumi-core] pid ${process.pid} published endpoint after ${process.uptime().toFixed(1)}s`)
@@ -1800,6 +1807,7 @@ async function shutdown(): Promise<void> {
   wechatStore.close()
   discussionPresetStore.close()
   codingRuleStore.close()
+  thinkingTranslateCache.close()
   homeLock?.close()
   process.exit(0)
 }

@@ -7,7 +7,8 @@ import { TurnPerformance } from './TurnPerformance'
 import { addQuote } from '../chat-quotes'
 import { focusChatInput } from '../helper-conversations'
 import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
+import { agentDescriptor, alignBilingualParagraphs, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, isPreviewTool, needsThinkingTranslation, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
+import { reasoningEntryKey, shouldAutoTranslateReasoning, thinkingSettingsSignature, toggleReasoningOriginal, translateReasoning, useThinkingTranslate } from '../thinking-translate'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
 import { chatBlocks, chatPageCursor, olderChatParams, disclosuresOfTools, finalReplies, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
@@ -146,6 +147,7 @@ function StageDivider({ conversationId, stage, task }: { conversationId: string;
 
 // How long each finished thought took, by item key.
 const Thoughts = createContext<ReadonlyMap<string, number>>(new Map())
+const LatestReasoning = createContext<string | null>(null)
 
 // The turn item that closes a final reply, by the reply's block key: its outcome reads on the
 // reply's own line of actions, and the turn's own line is left out.
@@ -160,14 +162,23 @@ type ReasoningItem = Extract<ChatItem, { kind: 'reasoning' }>
 
 // A thought opens while it streams and closes a moment after, saying how long it took; once the
 // user opens or closes it, it stays as they left it.
-function Reasoning({ item }: { item: ReasoningItem }) {
-  const took = useContext(Thoughts).get(itemKey(item))
+function Reasoning({ conversationId, item }: { conversationId: string; item: ReasoningItem }) {
+  const key = itemKey(item)
+  const took = useContext(Thoughts).get(key)
+  const isLatest = useContext(LatestReasoning) === key
   const searching = useContext(ChatFindExpansion)
+  const settings = useThinkingTranslate((s) => s.state?.settings ?? null)
+  const to = usePreferences((s) => s.translateTo)
+  const signature = thinkingSettingsSignature(settings, to)
+  const entryKey = reasoningEntryKey(signature, conversationId, key)
+  const entry = useThinkingTranslate((s) => s.reasoning[entryKey])
   // Open while it streams and a moment after; open for good once the user opens it.
-  const [kept, keep] = useDisclosure(`thought:${itemKey(item)}`)
+  const [kept, keep] = useDisclosure(`thought:${key}`)
   const [streaming, setStreaming] = useState(item.streaming)
+  const wasStreaming = useRef(item.streaming)
   useEffect(() => {
     if (item.streaming) {
+      wasStreaming.current = true
       setStreaming(true)
       return
     }
@@ -175,13 +186,40 @@ function Reasoning({ item }: { item: ReasoningItem }) {
     return () => clearTimeout(timer)
   }, [item.streaming])
   const open = kept || streaming
+  const mode = settings?.mode ?? 'off'
+  const trigger = settings?.trigger ?? 'on-finish'
+  const layout = settings?.layout ?? 'immersive'
+  const needsTranslate = useMemo(() => mode !== 'off' && needsThinkingTranslation(item.text, to, 4), [item.text, mode, to])
+
+  useEffect(() => {
+    if (!shouldAutoTranslateReasoning({
+      mode,
+      trigger,
+      streaming: item.streaming,
+      wasStreaming: wasStreaming.current,
+      isLatest,
+      open,
+      hasEntry: Boolean(entry),
+      needsTranslate
+    })) return
+    void translateReasoning(conversationId, key, item.text, to)
+  }, [conversationId, entry, isLatest, item.streaming, item.text, key, mode, needsTranslate, open, to, trigger])
+
   const label = item.streaming ? t('ConversationChat.thinking') : took !== undefined ? t('ConversationChat.thoughtFor', { value1: thoughtFor(took) }) : t('ConversationChat.reasoning')
   // While it streams, the thought keeps its newest line in view, as the agent writes it.
   const text = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = text.current
-    if (item.streaming && element) element.scrollTop = element.scrollHeight
-  }, [item.text, item.streaming, open])
+    if ((item.streaming || entry?.status === 'streaming') && element) element.scrollTop = element.scrollHeight
+  }, [item.text, item.streaming, entry?.text, entry?.status, open])
+
+  const showingTranslation = needsTranslate && !item.streaming && Boolean(entry) && !entry?.showOriginal && (entry?.status === 'done' || entry?.status === 'streaming')
+  const pairs = useMemo(() => {
+    if (!showingTranslation || layout !== 'bilingual' || !entry?.text) return null
+    if (entry.status === 'streaming') return [{ source: item.text.trim(), translated: entry.text }]
+    return alignBilingualParagraphs(item.text, entry.text)
+  }, [entry?.status, entry?.text, item.text, layout, showingTranslation])
+
   return (
     <div className="chat-reasoning">
       <button
@@ -198,8 +236,50 @@ function Reasoning({ item }: { item: ReasoningItem }) {
         <span className={item.streaming ? 'chat-sheen' : undefined}>{label}</span>
       </button>
       {open && (
-        <div className="chat-reasoning-body" data-streaming={item.streaming || undefined}>
-          <div ref={text} className="chat-reasoning-text">{item.text}</div>
+        <div className="chat-reasoning-body" data-streaming={item.streaming || entry?.status === 'streaming' || undefined}>
+          {needsTranslate && !item.streaming && (
+            <div className="chat-reasoning-bar">
+              <span>
+                {entry?.status === 'pending' || entry?.status === 'streaming'
+                  ? t('ThinkingTranslate.translatingStatus')
+                  : entry?.status === 'failed'
+                    ? <span className="chat-reasoning-error">{t('ThinkingTranslate.failedStatus', { message: entry.error ?? '' })}</span>
+                    : entry?.status === 'done'
+                      ? (entry.showOriginal
+                        ? t('ThinkingTranslate.showingOriginal')
+                        : t('ThinkingTranslate.translatedBadge', { model: entry.model || (entry.engine === 'machine' ? t('ThinkingTranslate.modeMachine') : t('ThinkingTranslate.modeAi')) }))
+                      : null}
+              </span>
+              <span className="chat-reasoning-bar-actions">
+                {entry?.status === 'done' && (
+                  <button type="button" className="chat-reasoning-action" onClick={() => toggleReasoningOriginal(entryKey)}>
+                    {entry.showOriginal ? t('ThinkingTranslate.showTranslated') : t('ThinkingTranslate.showOriginal')}
+                  </button>
+                )}
+                {entry?.status === 'failed' && (
+                  <button type="button" className="chat-reasoning-action" onClick={() => void translateReasoning(conversationId, key, item.text, to, true)}>
+                    {t('ThinkingTranslate.retry')}
+                  </button>
+                )}
+              </span>
+            </div>
+          )}
+          <div ref={text} className={showingTranslation ? 'chat-reasoning-text chat-reasoning-translated' : 'chat-reasoning-text'}>
+            {showingTranslation && pairs ? (
+              <div className="chat-reasoning-bilingual">
+                {pairs.map((pair, idx) => (
+                  <div key={idx} className="chat-reasoning-bilingual-pair">
+                    <div className="chat-reasoning-bilingual-source">{pair.source}</div>
+                    <div className="chat-reasoning-bilingual-target">{pair.translated}</div>
+                  </div>
+                ))}
+              </div>
+            ) : showingTranslation && entry?.text ? (
+              entry.text
+            ) : (
+              item.text
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -568,11 +648,11 @@ function Item({ conversationId, item, completedAt, blockKey }: { conversationId:
     case 'assistant':
       return <AssistantReply conversationId={conversationId} item={item} completedAt={completedAt} ending={ending} blockKey={blockKey} />
     case 'reasoning':
-      return <Reasoning item={item} />
+      return <Reasoning conversationId={conversationId} item={item} />
     case 'tool':
       if (isPreviewTool(item.name)) return <ChatPreviewCard conversationId={conversationId} item={item} />
       if (isBrowserTool(item.name)) return <ChatBrowserCard item={item} />
-      return item.images?.length || toolImagePath(item) || item.name === CODEX_IMAGE_GENERATION ? <ChatShotCard item={item} /> : <ChatToolCard item={item} />
+      return item.images?.length || toolImagePath(item) || item.name === CODEX_IMAGE_GENERATION ? <ChatShotCard item={item} /> : <ChatToolCard conversationId={conversationId} item={item} />
     case 'approval':
       return isPlanApproval(item) ? <ChatPlanLine item={item} /> : <ChatRequestLine item={item} tool={item.toolItemId ? tools.get(item.toolItemId) : undefined} />
     case 'question':
@@ -782,7 +862,7 @@ function Block({ conversationId, block, task, replies, fresh }: { conversationId
   if (block.kind === 'delegation') return <div className="chat-entry" data-entry-key={block.key}><ChatDelegationGroup calls={block.calls} fresh={fresh} /></div>
   if (compact && block.kind === 'changes') return null
   if (block.kind === 'browser') return <ChatCopyRegion text={block.tools.map(copyTextForItem).join('\n\n')}><div className="chat-entry" data-fresh={entering}><ChatBrowserRun tools={block.tools} /></div></ChatCopyRegion>
-  if (block.kind === 'tools') return <ChatCopyRegion text={block.tools.map(copyTextForItem).join('\n\n')}><div className="chat-entry" data-fresh={entering}><ChatToolRun tools={block.tools} /></div></ChatCopyRegion>
+  if (block.kind === 'tools') return <ChatCopyRegion text={block.tools.map(copyTextForItem).join('\n\n')}><div className="chat-entry" data-fresh={entering}><ChatToolRun conversationId={conversationId} tools={block.tools} /></div></ChatCopyRegion>
   if (block.kind === 'agents') return <ChatCopyRegion text={block.tools.map(copyTextForItem).join('\n\n')}><div className="chat-entry" data-fresh={entering}><ChatSubagents tools={block.tools} fresh={fresh} /></div></ChatCopyRegion>
   if (block.kind === 'previews') return <ChatCopyRegion text={block.tools.map(copyTextForItem).join('\n\n')}><div className="chat-entry" data-entry-key={block.key} data-fresh={entering}><ChatPreviewRun conversationId={conversationId} tools={block.tools} /></div></ChatCopyRegion>
   if (block.kind === 'edits') return <ChatCopyRegion text={block.tools.map(copyTextForItem).join('\n\n')}><div className="chat-entry" data-fresh={entering}><ChatEditsCard path={block.path} tools={block.tools} /></div></ChatCopyRegion>
@@ -1051,6 +1131,10 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     if (reveal) folds.reveal(reveal.fold, reveal.path)
   }, [reveal?.seq])
   const thoughts = useMemo(() => thoughtDurations(items), [items, getLanguage()])
+  const latestReasoningKey = useMemo(() => {
+    const latest = items.findLast((item): item is ReasoningItem => item.kind === 'reasoning' && !item.streaming && item.text.trim().length > 0)
+    return latest ? itemKey(latest) : null
+  }, [items])
   const todoHistory = useMemo(() => previousTodos(items), [items, getLanguage()])
   // What the user sent, in order, for the dock's list of them.
   const sent = useMemo(() => blocks.flatMap((block) => {
@@ -1306,6 +1390,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     <ChatBrowserTabs.Provider value={browserTabs}>
     <ChatFilesContext.Provider value={fileScope}>
     <ChatRunScope.Provider value={runScope}>
+    <LatestReasoning.Provider value={latestReasoningKey}>
     <Thoughts.Provider value={thoughts}>
     <Endings.Provider value={endings}>
     <ToolItems.Provider value={tools}>
@@ -1413,6 +1498,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     </ToolItems.Provider>
     </Endings.Provider>
     </Thoughts.Provider>
+    </LatestReasoning.Provider>
     </ChatRunScope.Provider>
     </ChatFilesContext.Provider>
     </ChatBrowserTabs.Provider>

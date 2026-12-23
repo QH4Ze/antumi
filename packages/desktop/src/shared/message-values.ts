@@ -8058,4 +8058,94 @@ export interface MessageValues {
   "WebPage.scanExpired": NoValues
   "WebPage.scanAgain": NoValues
   "WebPage.orLink": NoValues
+  "ThinkingTranslate.sectionTitle": NoValues
+  "ThinkingTranslate.coreTooOld": NoValues
+  "ThinkingTranslate.modeLabel": NoValues
+  "ThinkingTranslate.modeDescription": NoValues
+  "ThinkingTranslate.modeOff": NoValues
+  "ThinkingTranslate.modeMachine": NoValues
+  "ThinkingTranslate.modeAi": NoValues
+  "ThinkingTranslate.aiSourceLabel": NoValues
+  "ThinkingTranslate.aiSourceDescription": NoValues
+  "ThinkingTranslate.aiSourceSmallModel": NoValues
+  "ThinkingTranslate.aiSourceCustom": NoValues
+  "ThinkingTranslate.smallModelRouteLabel": NoValues
+  "ThinkingTranslate.smallModelRouteDescription": NoValues
+  "ThinkingTranslate.smallModelPickerLabel": NoValues
+  "ThinkingTranslate.routeAuto": NoValues
+  "ThinkingTranslate.providerOption": { name: unknown }
+  "ThinkingTranslate.routeAgentReady": NoValues
+  "ThinkingTranslate.routeAgentNeedsSignIn": NoValues
+  "ThinkingTranslate.routeModelAuto": { model: unknown }
+  "ThinkingTranslate.routeMatchedAuto": { target: unknown; model: unknown }
+  "ThinkingTranslate.routeMatchedSelected": { target: unknown; model: unknown }
+  "ThinkingTranslate.routeMatchedAutoDefault": { target: unknown }
+  "ThinkingTranslate.routeMatchedUnavailable": NoValues
+  "ThinkingTranslate.triggerLabel": NoValues
+  "ThinkingTranslate.triggerDescription": NoValues
+  "ThinkingTranslate.triggerOnFinish": NoValues
+  "ThinkingTranslate.triggerOnExpand": NoValues
+  "ThinkingTranslate.layoutLabel": NoValues
+  "ThinkingTranslate.layoutDescription": NoValues
+  "ThinkingTranslate.layoutImmersive": NoValues
+  "ThinkingTranslate.layoutBilingual": NoValues
+  "ThinkingTranslate.infoBanner": NoValues
+  "ThinkingTranslate.diagnoseButton": NoValues
+  "ThinkingTranslate.diagnosing": NoValues
+  "ThinkingTranslate.noReasoningWarning": NoValues
+  "ThinkingTranslate.toolSummaryLabel": NoValues
+  "ThinkingTranslate.toolSummaryDescription": NoValues
+  "ThinkingTranslate.sessionTitleLabel": NoValues
+  "ThinkingTranslate.sessionTitleDescription": NoValues
+  "ThinkingTranslate.stateOn": NoValues
+  "ThinkingTranslate.stateOff": NoValues
+  "ThinkingTranslate.styleLabel": NoValues
+  "ThinkingTranslate.styleDescription": NoValues
+  "ThinkingTranslate.styleEngineering": NoValues
+  "ThinkingTranslate.styleConcise": NoValues
+  "ThinkingTranslate.styleCustom": NoValues
+  "ThinkingTranslate.promptSavedBadge": { mask: unknown }
+  "ThinkingTranslate.promptNotSet": NoValues
+  "ThinkingTranslate.savePrompt": NoValues
+  "ThinkingTranslate.clearPrompt": NoValues
+  "ThinkingTranslate.promptKeepPlaceholder": NoValues
+  "ThinkingTranslate.promptPlaceholder": NoValues
+  "ThinkingTranslate.promptSaved": NoValues
+  "ThinkingTranslate.promptCleared": NoValues
+  "ThinkingTranslate.channelPresetsTitle": NoValues
+  "ThinkingTranslate.addChannel": NoValues
+  "ThinkingTranslate.deleteChannel": NoValues
+  "ThinkingTranslate.channelName": NoValues
+  "ThinkingTranslate.channelNamePlaceholder": NoValues
+  "ThinkingTranslate.channelNameRequired": NoValues
+  "ThinkingTranslate.baseUrl": NoValues
+  "ThinkingTranslate.apiKey": NoValues
+  "ThinkingTranslate.clearKey": NoValues
+  "ThinkingTranslate.keySavedPlaceholder": { mask: unknown }
+  "ThinkingTranslate.keyCleared": NoValues
+  "ThinkingTranslate.modelId": NoValues
+  "ThinkingTranslate.fetchModels": NoValues
+  "ThinkingTranslate.fetchingModels": NoValues
+  "ThinkingTranslate.modelsFetched": { count: unknown }
+  "ThinkingTranslate.modelsEmpty": NoValues
+  "ThinkingTranslate.modelsFetchFailed": NoValues
+  "ThinkingTranslate.saveChannel": NoValues
+  "ThinkingTranslate.savingChannel": NoValues
+  "ThinkingTranslate.channelSaved": NoValues
+  "ThinkingTranslate.channelDeleted": NoValues
+  "ThinkingTranslate.testChannel": NoValues
+  "ThinkingTranslate.testingChannel": NoValues
+  "ThinkingTranslate.testPassed": { ms: unknown; reply: unknown }
+  "ThinkingTranslate.testFailed": NoValues
+  "ThinkingTranslate.clearCache": NoValues
+  "ThinkingTranslate.cacheCleared": NoValues
+  "ThinkingTranslate.cacheCount": { count: unknown }
+  "ThinkingTranslate.privacyHint": NoValues
+  "ThinkingTranslate.translatingStatus": NoValues
+  "ThinkingTranslate.failedStatus": { message: unknown }
+  "ThinkingTranslate.showingOriginal": NoValues
+  "ThinkingTranslate.translatedBadge": { model: unknown }
+  "ThinkingTranslate.showTranslated": NoValues
+  "ThinkingTranslate.showOriginal": NoValues
+  "ThinkingTranslate.retry": NoValues
 }

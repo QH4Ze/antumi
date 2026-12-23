@@ -696,7 +696,17 @@ export const MIGRATIONS = [
   // a new one; and the turns still out, which every read of a group chat asks for.
   `ALTER TABLE discussion_posts ADD COLUMN ref TEXT;
    CREATE UNIQUE INDEX discussion_post_ref ON discussion_posts(discussion_id, ref) WHERE ref IS NOT NULL;
-   CREATE INDEX discussion_pending_posts ON discussion_posts(discussion_id, updated_at) WHERE state = 'pending';`
+   CREATE INDEX discussion_pending_posts ON discussion_posts(discussion_id, updated_at) WHERE state = 'pending';`,
+  `CREATE TABLE thinking_translations (
+    cache_key TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    target_lang TEXT NOT NULL,
+    translated TEXT NOT NULL,
+    model TEXT,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER NOT NULL
+  );
+  CREATE INDEX thinking_translations_used ON thinking_translations(last_used_at);`
 ]
 
 

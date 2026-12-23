@@ -80,6 +80,7 @@ import { matches, matchesTerms, matchesTitle, searchPanel, sectionPanels } from 
 import { SourceSettingsList } from './SourceSettingsList'
 import { projectName } from './ProjectPicker'
 import { Segmented, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
+import { ThinkingTranslateSettings } from './ThinkingTranslateSettings'
 import { WebhookSettings } from './WebhookSettings'
 import { MobileSettings, useMobileSupported } from './MobileSettings'
 import { BrowserNotificationsRow, useWebAccessSupported, WebAccessSettings } from './WebAccessSettings'
@@ -602,26 +603,28 @@ function ConversationIsolationSettings() {
 }
 
 function ConversationGeneralSettings() {
-  const chatSettings = useCore((s) => s.chatSettings)
   const installed = useInstalledAgents()
   return (
     <>
-      <TitleNamingSettings />
-      <AutoArchiveSettings />
-      <WorktreeRootSettings />
-      <WorktreeCleanSettings />
-      <PullRequestSettings />
-      <TranslationRows />
-      <PromptEnhanceSettings />
-      <SettingsRow
-        label={t('SettingsPage.modelForQuickTasks_1609')}
-        description={t('SettingsPage.useThisAgentSModelForTranslationCommit')}
-        control={() => (
-          <span className="quick-models">
-            {installed.map((agent) => <QuickModelPicker key={agent} agent={agent} />)}
-          </span>
-        )}
-      />
+      <SettingsGroup>
+        <TitleNamingSettings />
+        <AutoArchiveSettings />
+        <WorktreeRootSettings />
+        <WorktreeCleanSettings />
+        <PullRequestSettings />
+        <TranslationRows />
+        <PromptEnhanceSettings />
+        <SettingsRow
+          label={t('SettingsPage.modelForQuickTasks_1609')}
+          description={t('SettingsPage.useThisAgentSModelForTranslationCommit')}
+          control={() => (
+            <span className="quick-models">
+              {installed.map((agent) => <QuickModelPicker key={agent} agent={agent} />)}
+            </span>
+          )}
+        />
+      </SettingsGroup>
+      <ThinkingTranslateSettings />
     </>
   )
 }
@@ -1057,10 +1060,14 @@ const CONVERSATION_SECTION: Section = localized(() => ({
     t('SettingsPage.chinese'), t('SettingsPage.english'), 'english', t('SettingsPage.japanese'),
     t('SettingsPage.korean'), t('SettingsPage.autoTranslate'), t('SettingsPage.original'),
     t('SettingsPage.translation'), t('AgentModelPicker.model'), t('SettingsPage.quick'),
-    t('ConversationBranches.commitMessage'), t('DiscussionView.summary'), t('PromptEnhance.enhance'), t('PromptEnhance.requirements'), 'prompt', 'haiku'
+    t('ConversationBranches.commitMessage'), t('DiscussionView.summary'), t('PromptEnhance.enhance'), t('PromptEnhance.requirements'), 'prompt', 'haiku',
+    t('ThinkingTranslate.sectionTitle'), t('ThinkingTranslate.modeLabel'), t('ThinkingTranslate.modeMachine'),
+    t('ThinkingTranslate.modeAi'), t('ThinkingTranslate.aiSourceSmallModel'), t('ThinkingTranslate.channelPresetsTitle'),
+    'reasoning', 'thinking', '思考转译', '思考链', '润色', '双语', 'OpenAI'
   ],
   Icon: ChatIcon,
-  Body: ConversationGeneralSettings
+  Body: ConversationGeneralSettings,
+  grouped: true
 }))
 
 // On a core that keeps them: the user's own slash commands; it follows 会话.

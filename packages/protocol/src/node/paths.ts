@@ -48,6 +48,8 @@ export type AntumiPaths = {
   projectTrust: string
   // WorkBuddy's plugins, installed by its CLI into a config folder of their own that every WorkBuddy account shares.
   workbuddyPlugins: string
+  // Thinking translation settings; API keys and custom prompts stay in credentials.
+  thinkingTranslate: string
 }
 
 export function antumiPaths(home: string = antumiHome()): AntumiPaths {
@@ -73,7 +75,8 @@ export function antumiPaths(home: string = antumiHome()): AntumiPaths {
     agentAccounts: path.join(home, 'agent-accounts.json'),
     agentAccountHomes: path.join(home, 'agent-accounts'),
     projectTrust: path.join(home, 'project-trust.json'),
-    workbuddyPlugins: path.join(home, 'workbuddy-plugins')
+    workbuddyPlugins: path.join(home, 'workbuddy-plugins'),
+    thinkingTranslate: path.join(home, 'thinking-translate.json')
   }
 }
 

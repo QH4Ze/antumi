@@ -95,6 +95,10 @@ import { listAgentMarkdown } from './agent-markdown-folder'
 import { DanmakuService } from './danmaku-service'
 import { DanmakuRoutes } from './danmaku-route'
 import type { DanmakuCorpusStore } from './danmaku-corpus'
+import type { CredentialStore } from './credential-store'
+import type { ThinkingTranslateCache } from './thinking-translate-cache'
+import { ThinkingTranslateService } from './thinking-translate-service'
+import type { ThinkingTranslateState } from '@antumi/protocol'
 import { inspectKnowledgeFolder, readObsidianVaults } from './obsidian-vaults'
 import type { SkillsLibrary } from './skills-library'
 import { searchSkills } from './skills-search'
@@ -189,7 +193,8 @@ export function createRpcHandlers(
   pluginParts?: PluginRpcParts,
   webhooks?: WebhookNotices,
   web?: WebAccessService,
-  autostart = new BackendAutostartService()
+  autostart = new BackendAutostartService(),
+  thinkingTranslateDeps?: { file: string; cache: ThinkingTranslateCache; credentials: CredentialStore; broadcast: (state: ThinkingTranslateState) => void }
 ): RpcHandlers {
   const savingChannels = new Set<ChannelInput>()
   const pluginOrigins = pluginParts?.origins
@@ -391,23 +396,48 @@ export function createRpcHandlers(
   const formatSuggestions = new FormatSuggestions(quick)
   const agentDrafts = new AgentDrafts(quick, (id, agent) => conversations.quickProviderFor(id, agent))
   const promptEnhancer = new PromptEnhancer(quick, conversations)
+  const sharedRoutes = new DanmakuRoutes({
+    environment: () => environment.current(),
+    disabledAgents: () => chatSettings.current().disabledAgents ?? [],
+    providers: () => modelProviders?.list() ?? [],
+    providerFor: (id, agent) => conversations.quickProviderFor(id, agent),
+    conversation: (id) => conversations.get(id),
+    conversationProvider: (id) => conversations.quickProvider(id),
+    smallJobModel: (agent) => chatSettings.current().titleModels[agent]
+  })
   const danmaku = danmakuCorpus ? new DanmakuService({
     quick,
     corpus: danmakuCorpus,
     smallModels,
-    routes: new DanmakuRoutes({
-      environment: () => environment.current(),
-      disabledAgents: () => chatSettings.current().disabledAgents ?? [],
-      providers: () => modelProviders?.list() ?? [],
-      providerFor: (id, agent) => conversations.quickProviderFor(id, agent),
-      conversation: (id) => conversations.get(id),
-      conversationProvider: (id) => conversations.quickProvider(id),
-      smallJobModel: (agent) => chatSettings.current().titleModels[agent]
-    })
+    routes: sharedRoutes
   }) : null
   const danmakuService = (): DanmakuService => {
     if (!danmaku) throw new Rejection('danmaku-unavailable')
     return danmaku
+  }
+  const thinkingTranslate = thinkingTranslateDeps ? new ThinkingTranslateService({
+    file: thinkingTranslateDeps.file,
+    credentials: thinkingTranslateDeps.credentials,
+    cache: thinkingTranslateDeps.cache,
+    quick,
+    routes: sharedRoutes,
+    costBaseline: (id) => conversations.costBaseline(id),
+    conversationHasReasoning: (id) => {
+      try {
+        conversations.get(id)
+        const items = conversations.chatPage(id, undefined, 200).items
+        return items.some((item) => item.kind === 'reasoning' && item.text.trim().length > 0) ? 'has-text' : 'no-text'
+      } catch {
+        return 'no-conversation'
+      }
+    },
+    proxyStatus: () => agentProxy ? agentProxy.status(true) : Promise.resolve(null),
+    broadcast: thinkingTranslateDeps.broadcast
+  }) : null
+  void thinkingTranslate?.load()
+  const thinkingService = (): ThinkingTranslateService => {
+    if (!thinkingTranslate) throw new Rejection('thinking-translate-unavailable')
+    return thinkingTranslate
   }
   conversations.setTitleGenerator(async (conversation, prompt) => (await quick.ask(conversation.agent, prompt,
     chatSettings.current().titleModels[conversation.agent], {
@@ -1746,6 +1776,20 @@ export function createRpcHandlers(
     'danmaku.generate': (params) => danmakuService().generate(params),
     'danmaku.status': (params) => danmakuService().status(params),
     'danmaku.corpus': (params) => danmakuService().corpus(params),
-    'danmaku.clearCorpus': ({ tone }) => danmakuService().clearCorpus(tone)
+    'danmaku.clearCorpus': ({ tone }) => danmakuService().clearCorpus(tone),
+    'thinkingTranslate.getSettings': ({ conversationId }) => thinkingService().state(conversationId),
+    'thinkingTranslate.updateSettings': (params) => thinkingService().updateSettings(params),
+    'thinkingTranslate.saveChannel': (params) => thinkingService().saveChannel(params),
+    'thinkingTranslate.deleteChannel': ({ id }) => thinkingService().deleteChannel(id),
+    'thinkingTranslate.clearChannelKey': ({ id }) => thinkingService().clearChannelKey(id),
+    'thinkingTranslate.fetchModels': (params) => thinkingService().fetchModels(params),
+    'thinkingTranslate.testChannel': (params) => thinkingService().testChannel(params),
+    'thinkingTranslate.translate': (params, connection) => thinkingService().translate(
+      params,
+      params.stream ? (delta, text) => connection.notify('thinkingTranslate.chunk', { requestId: params.requestId, delta, text }) : undefined
+    ),
+    'thinkingTranslate.translateBatch': (params) => thinkingService().translateBatch(params),
+    'thinkingTranslate.clearCache': () => thinkingService().clearCache(),
+    'thinkingTranslate.diagnose': (params) => thinkingService().diagnose(params)
   }
 }

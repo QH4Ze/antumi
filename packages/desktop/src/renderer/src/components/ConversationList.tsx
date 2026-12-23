@@ -26,6 +26,11 @@ import { ConversationMark } from './ConversationStatus'
 import { PinnedAgentSection } from './PinnedAgentSection'
 import { arrangePinnedAgents } from '../pinned-agent-items'
 import { arrangePinnedDiscussions } from '../pinned-discussion-items'
+import { useTranslatedSessionTitle } from '../thinking-translate'
+
+function TranslatedTitle({ id, title }: { id: string; title: string }) {
+  return <>{useTranslatedSessionTitle(id, title)}</>
+}
 import { PinnedDiscussionSection } from './PinnedDiscussionSection'
 import { pinnedAgents } from '../pinned-agents'
 import { agentHome, useAgentHomeSupported } from '../agent-home'
@@ -759,7 +764,7 @@ export function ConversationList() {
           <ConversationMark conversation={conversation} />
           <span className="conversation-row-title">
             {!place.underAgent && <ConversationIdentity profile={conversation.profile} />}
-            <span className="task-row-title">{conversation.title}</span><SourceCommentBadge target={{ kind: 'conversation', id: conversation.id }} />
+            <span className="task-row-title"><TranslatedTitle id={conversation.id} title={conversation.title} /></span><SourceCommentBadge target={{ kind: 'conversation', id: conversation.id }} />
             <PluginBadges kind="conversation" id={conversation.id} />
             <RowLineage place={place} />
           </span>
@@ -797,7 +802,7 @@ export function ConversationList() {
           onContextMenu={openMenu(discussion.id)}
         >
           <DiscussionMark discussion={discussion} />
-          <span className="task-row-title">{discussion.title}</span>
+          <span className="task-row-title"><TranslatedTitle id={discussion.id} title={discussion.title} /></span>
           <Age at={discussion.updatedAt} now={now} />
           <span className="task-row-meta"><DiscussionMeta discussion={discussion} heading={heading} /></span>
         </button>
@@ -833,7 +838,7 @@ export function ConversationList() {
         >
           <TaskMark team={team} task={task} conversation={conversation} />
           <span className="conversation-row-title">
-            <span className="task-row-title">{task.title}</span><SourceCommentBadge target={{ kind: 'task', id: task.id }} />
+            <span className="task-row-title"><TranslatedTitle id={conversation.id} title={task.title} /></span><SourceCommentBadge target={{ kind: 'task', id: task.id }} />
             <PluginBadges kind="task" id={task.id} />
             <RowLineage place={place} />
           </span>

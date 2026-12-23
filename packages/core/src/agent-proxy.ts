@@ -154,7 +154,7 @@ export class AgentProxyService {
     const merged = this.applyToLaunch(agent, baseEnv, baseUnsetEnv, false, inheritedEnv)
     return { ...withoutEnv(inheritedEnv, [...merged.unsetEnv, ...Object.keys(merged.env)], this.platform), ...merged.env }
   }
-  async fetchForAgent(agent: AgentKind, input: string | URL, init?: AgentFetchInit) {
+  async fetchForAgent(agent: AgentKind | null, input: string | URL, init?: AgentFetchInit) {
     await this.ensureFresh()
     const resolved = resolveAgentProxy(this.settings, agent, { env: this.env, osProxy: this.os, platform: this.platform })
     const dispatcher = new AgentProxyDispatcher(resolved, this.direct, this.proxies)
@@ -238,3 +238,4 @@ export function buildActiveAgentChildEnv(agent: AgentKind, env: NodeJS.ProcessEn
   return active?.buildChildEnv(agent, defined, unsetEnv, inheritedEnv) ?? { ...withoutEnv(inheritedEnv ?? process.env, unsetEnv, process.platform), ...env }
 }
 export function fetchWithAgentProxy(agent: AgentKind, url: string | URL, init?: AgentFetchInit) { return active ? active.fetchForAgent(agent, url, init) : globalThis.fetch(url, init) }
+export function fetchWithGlobalProxy(url: string | URL, init?: AgentFetchInit) { return active ? active.fetchForAgent(null, url, init) : globalThis.fetch(url, init) }

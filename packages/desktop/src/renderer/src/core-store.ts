@@ -1,5 +1,6 @@
 import type { AgentProfile, AutoInvestigationInfo, AutoInvestigationRun, WorkbuddyPlugin, WorkFailureNotice } from '@antumi/protocol'
 import type { SearchCategory } from './search-palette'
+import { receiveThinkingTranslateChunk, receiveThinkingTranslateState } from './thinking-translate'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLanguage, t } from './i18n'
 import { accountsSupported, activeAccount, agentDescriptor, forChannels, isHelper, sourceRunStop, usageAccount, type AccountCheckin, type AccountCheckinClaim, type AccountCredits, type AccountKey, type AgentAccount, type AgentAccounts } from '@antumi/protocol'
@@ -1338,6 +1339,10 @@ export function useTranslateSupported(): boolean {
 // Whether core generates batched danmaku commentary with a small model (danmaku.generate).
 export function useDanmakuSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('danmaku') ?? false)
+}
+
+export function useThinkingTranslateSupported(): boolean {
+  return useCore((s) => s.rpc?.features.includes('thinking-translate') ?? false)
 }
 
 // Silent background call: never raises a global ErrorToast so commentary degrades smoothly to local lines.
@@ -2840,6 +2845,10 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
           modelProviders: providers,
           providerQuotaAlerts: providerAlertsStillRelevant(s.providerQuotaAlerts, providers)
         })))
+        if (full && rpc.features.includes('thinking-translate')) {
+          rpc.on('thinkingTranslate.settingsChanged', ({ state }) => receiveThinkingTranslateState(state))
+          rpc.on('thinkingTranslate.chunk', (chunk) => receiveThinkingTranslateChunk(chunk))
+        }
         let pluginsChanged = false
         if (full) rpc.on('plugins.changed', ({ plugins, state }) => { pluginsChanged = true; receivePlugins(plugins); if (state) receivePluginsState(state) })
         if (full) rpc.on('schedules.changed', ({ runs }) => {
@@ -2968,6 +2977,7 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
         if (full && rpc.features.includes('chat-commands')) void rpc.call('chatCommands.list', {}).then((chatCommands) => useCore.setState({ chatCommands })).catch(() => {})
         if (full && rpc.features.includes('skills-library')) void rpc.call('skills.list', {}).then((skillRepos) => useCore.setState({ skillRepos })).catch(() => {})
         if (full && rpc.features.includes('mcp-servers')) void rpc.call('mcpServers.list', {}).then((mcpServers) => useCore.setState({ mcpServers })).catch(() => {})
+        if (full && rpc.features.includes('thinking-translate')) void rpc.call('thinkingTranslate.getSettings', {}).then((state) => receiveThinkingTranslateState(state)).catch(() => {})
         // A list that answers after a change was announced would be the older of the two.
         if (full && rpc.features.includes('plugins')) void rpc.call('plugins.list', {}).then((plugins) => { if (!pluginsChanged) receivePlugins(plugins) }).catch(() => {})
         if (full && rpc.features.includes('plugin-state')) void rpc.call('plugins.state', {}).then((state) => { if (useCore.getState().rpc === rpc) receivePluginsState(state) }).catch(() => {})

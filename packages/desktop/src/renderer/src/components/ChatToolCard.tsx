@@ -4,6 +4,7 @@ import { terminalToolKind, type ChatDiff, type ChatItem, type ChatToolStatus } f
 import { ChatFindExpansion, useDisclosure } from '../chat-disclosure'
 import { itemKey } from '../chat-state'
 import { showTerminal, useCore } from '../core-store'
+import { useTranslatedToolSummary } from '../thinking-translate'
 import { commandExitCode, diffCounts, elapsedText, runHeadline, toolDisplayStatus, toolLabel, toolRunStatus, toolTitle } from '../chat-tools'
 import { DiffLines } from './DiffLines'
 import { ChatToolIcon } from './ChatToolIcon'
@@ -155,7 +156,7 @@ export function ChatEditsCard({ path, tools }: { path: string; tools: readonly T
 }
 
 // One call as a flat line: what it is and what it was given, opening onto its input and output.
-function ToolLine({ tool }: { tool: ToolItem }) {
+function ToolLine({ tool, conversationId }: { tool: ToolItem; conversationId?: string }) {
   const searching = useContext(ChatFindExpansion)
   const [open, setOpen] = useDisclosure(`call:${itemKey(tool)}`)
   const shorten = useContext(ChatPaths)
@@ -164,6 +165,7 @@ function ToolLine({ tool }: { tool: ToolItem }) {
   const status = toolDisplayStatus(tool)
   const agents = useCore((state) => state.agentProfiles)
   const title = toolTitle(tool, Object.values(agents))
+  const translatedDescription = useTranslatedToolSummary(conversationId, tool.description ?? undefined)
   // The agent a caller left an entry with, by the name the user gave it.
   const noteProfile = memoryNoteProfile(tool)
   const notedFor = useCore((state) => (noteProfile ? state.agentProfiles[noteProfile]?.name ?? null : null))
@@ -185,7 +187,7 @@ function ToolLine({ tool }: { tool: ToolItem }) {
         <ChatToolIcon name={tool.name} display={tool.display} status={status} />
         {tool.description ? (
           // What the agent said the call does; the command itself is a hover, or a click, away.
-          <span className="chat-tool-description" title={tool.title}>{tool.description}</span>
+          <span className="chat-tool-description" title={tool.title}>{translatedDescription}</span>
         ) : (
           <>
             <span className="chat-tool-name">{memoryRowLabel(tool, status, { agent: notedFor, standing: held?.standing }) ?? toolLabel(tool.name, tool.display, status)}</span>
@@ -217,7 +219,7 @@ function ToolLine({ tool }: { tool: ToolItem }) {
 const NO_TOOLS: readonly ToolItem[] = []
 
 // Only execution exceptions reach the group header; exit results stay in each call's details.
-export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; summary?: string }) {
+export function ChatToolRun({ tools, summary, conversationId }: { tools: readonly ToolItem[]; summary?: string; conversationId?: string }) {
   const [only] = tools
   const [open, setOpen] = useDisclosure(`run:${only ? itemKey(only) : ''}`)
   const shorten = useContext(ChatPaths)
@@ -229,19 +231,20 @@ export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; su
   // each and how the ones it held stand now, with how many still wait for the user.
   const memories = summary === undefined && tools.length > 1 && tools.every((tool) => isMemoryTool(tool.name))
   const held = useHeldMemories(memories ? tools : NO_TOOLS)
-  if (tools.length === 1 && only && summary === undefined) return <ToolLine tool={only} />
   const outcome = toolRunStatus(tools)
   const memory = memories ? memoryRunSummary(tools, (tool) => held.get(tool)?.standing ?? null) : null
   const waiting = memory && memory.waiting > 0 ? t('memoryTools.runWaiting', { count: memory.waiting }) : null
   // With nothing to say of them yet (all still running, or refused), as any run of calls reads.
   const headline = memory?.text || waiting ? { text: memory?.text ?? '', described: false } : summary === undefined ? runHeadline(tools) : { text: summary, described: false }
+  const translatedHeadline = useTranslatedToolSummary(conversationId, headline.described ? headline.text : undefined)
+  if (tools.length === 1 && only && summary === undefined) return <ToolLine tool={only} conversationId={conversationId} />
   // The rail beside the open list fills as the calls finish, top down.
   const settled = tools.filter((tool) => tool.status !== 'running').length
   return (
     <div className="chat-tool-run" data-open={open || undefined} data-live={Boolean(running) || finished || undefined} data-finished={finished || undefined}>
       <button type="button" className="chat-tool-row" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ChatToolIcon name={running?.name ?? only?.name ?? ''} display={(running ?? only)?.display} status={outcome.status} />
-        <span className="chat-tool-summary" title={headline.described ? running?.title : undefined}>{headline.text}{waiting && <>{headline.text && t('labels.clauseSeparator')}<span className="chat-memory-waiting">{waiting}</span></>}</span>
+        <span className="chat-tool-summary" title={headline.described ? running?.title : undefined}>{headline.described ? translatedHeadline : headline.text}{waiting && <>{headline.text && t('labels.clauseSeparator')}<span className="chat-memory-waiting">{waiting}</span></>}</span>
         <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
         {running && !headline.described && <span className="chat-tool-title mono" title={runningTitle}>{shorten(runningTitle)}</span>}
         {running && <ToolStatus status="running" since={running.at} />}
@@ -251,7 +254,7 @@ export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; su
       </button>
       {open && (
         <div className="chat-tool-run-lines" style={{ '--chat-rail': `${(settled / tools.length) * 100}%` }}>
-          {tools.map((tool) => <ToolLine key={itemKey(tool)} tool={tool} />)}
+          {tools.map((tool) => <ToolLine key={itemKey(tool)} tool={tool} conversationId={conversationId} />)}
         </div>
       )}
     </div>
@@ -262,7 +265,7 @@ export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; su
 // The terminal a run started, as the tool's result names it.
 const TERMINAL_ID = /标签 id：([0-9a-f-]{36})/
 
-export function ChatToolCard({ item }: { item: ToolItem }) {
+export function ChatToolCard({ item }: { item: ToolItem; conversationId?: string }) {
   const searching = useContext(ChatFindExpansion)
   const [open, setOpen] = useDisclosure(`card:${itemKey(item)}`)
   const shorten = useContext(ChatPaths)
