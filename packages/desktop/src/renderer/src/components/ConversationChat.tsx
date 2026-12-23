@@ -1,3 +1,4 @@
+import { RevertIcon } from './icons'
 import { PluginOriginPill } from './PluginOriginPill'
 import { TeamCallCard } from './TeamCalls'
 import { useTeamCalls } from '../team-calls'
@@ -10,7 +11,7 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useId, use
 import { agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
-import { chatBlocks, chatPageCursor, olderChatParams, disclosuresOfTools, finalReplies, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
+import { chatBlocks, chatPageCursor, olderChatParams, disclosuresOfTools, entryKey, finalReplies, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
 import { DelegationRequests } from './AgentRequests'
 import { TaskCallCard, TaskReviews } from './TaskCalls'
 import { useTaskCalls } from '../task-calls'
@@ -504,6 +505,28 @@ function ChatNotice({ conversationId, item }: { conversationId: string; item: No
   )
 }
 
+const UndoReply = createContext<{ key: string; request: () => Promise<boolean> } | null>(null)
+
+function UndoReplyButton({ replyKey }: { replyKey: string }) {
+  const action = useContext(UndoReply)
+  const [busy, setBusy] = useState(false)
+  if (action?.key !== replyKey) return null
+  const label = t('ConversationChat.askUndo')
+  return (
+    <button type="button" className="copy-button" aria-label={label} data-tooltip={label} disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        try {
+          if (!await action.request()) setBusy(false)
+        } catch {
+          setBusy(false)
+        }
+      }}>
+      <RevertIcon />
+    </button>
+  )
+}
+
 const ChatVariant = createContext<'full' | 'compact'>('full')
 const FoldedTurns = createContext<ReadonlySet<string>>(new Set())
 
@@ -544,6 +567,7 @@ function AssistantReply({ conversationId, item, completedAt, ending, blockKey }:
       {(completedAt !== undefined || ((parentId || background) && !item.streaming)) && text && (
         <div className="chat-message-actions">
           <CopyButton text={shown} label={shown !== text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />
+          <UndoReplyButton replyKey={blockKey} />
           {completedAt !== undefined && <MessageTime at={completedAt} />}
           {ending && (!compact || ending.state !== 'completed' || !foldedTurns.has(itemKey(ending))) && <>{endingText && <span className="chat-turn chat-turn-inline" data-state={ending.state}>{endingText}</span>}{!compact && <TurnPerformance turn={ending} agent={byStage.get(ending.stageId)?.agent ?? current.agent} collapsible />}{compact && <HelperTurnCost turn={ending} />}</>}
           {translated.foreign && <TranslateButton translated={translated} what={t('ConversationChat.thisReply')} />}
@@ -757,6 +781,7 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
       </div>
       <div className="chat-message-actions chat-turn-actions">
         {reply && <CopyButton text={translated.shown} label={translated.shown !== reply.text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />}
+        {reply && <UndoReplyButton replyKey={reply.key} />}
         {reply && <MessageTime at={turn.at} />}
         {summary.text && <span className="chat-turn-summary-static" data-state={turn.state}>{summary.text}</span>}
         {summary.detail && <ProblemDetail summary={summary.text} detail={summary.detail} label={t('ConversationChat.errorDetails')} />}
@@ -1077,6 +1102,23 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   // Each stage has one; the running stage's is the newest.
   const state = useMemo(() => items.findLast((item): item is Extract<ChatItem, { kind: 'state' }> => item.kind === 'state') ?? null, [items, getLanguage()])
 
+  const latest = entries.at(-2)
+  const end = entries.at(-1)
+  const readyReply = rpc && !shown.sendBlocker && !isLocked(conversation) && !conversation.starting && !conversation.preparing &&
+    conversation.chat?.turn === 'idle' && !pending.length && !deliveries.length && !state?.queue.length && !state?.queued &&
+    end?.kind === 'item' && end.item.kind === 'turn' && end.item.state === 'completed' &&
+    latest?.kind === 'item' && latest.item.kind === 'assistant' && !latest.item.streaming && latest.item.text
+    ? latest : null
+
+  const undo = readyReply ? {
+    key: entryKey(readyReply),
+    request: async () => {
+      if (!await shown.prepareSend(false)) return false
+      const text = localStorage.getItem('antumiQuickUndoPromptV1')?.trim() || t('ConversationChat.undoPrompt')
+      return (await perform((connection) => connection.call('conversations.send', { id, text }))) !== null
+    }
+  } : null
+
   // A plan the agent proposes opens beside the conversation, once; the user may close it again.
   const waitingPlan = pending.find(isPlanApproval)
   const waitingPlanKey = waitingPlan ? itemKey(waitingPlan) : null
@@ -1310,6 +1352,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     <Endings.Provider value={endings}>
     <ToolItems.Provider value={tools}>
     <MergedTurns.Provider value={mergedTurns}>
+    <UndoReply.Provider value={undo}>
     <CarriedReplies.Provider value={carried}>
     <ChatDisclosureScope.Provider value={id}>
     <ChatFindExpansion.Provider value={find.searching}>
@@ -1409,6 +1452,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     </ChatFindExpansion.Provider>
     </ChatDisclosureScope.Provider>
     </CarriedReplies.Provider>
+    </UndoReply.Provider>
     </MergedTurns.Provider>
     </ToolItems.Provider>
     </Endings.Provider>

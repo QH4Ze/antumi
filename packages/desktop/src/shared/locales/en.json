@@ -1581,6 +1581,8 @@
     "reconnecting": "Reconnecting…",
     "reconnectAndRetry": "Reconnect and retry",
     "workedForS": "Worked for {value1}s",
+    "askUndo": "Ask the agent to undo its last changes",
+    "undoPrompt": "Please undo only the changes you made in your last step, preserving all other work.",
     "copyReply": "Copy reply",
     "thisReply": "This reply",
     "quoteInMainConversation": "Quote in main conversation",

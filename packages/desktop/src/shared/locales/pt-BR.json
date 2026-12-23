@@ -1581,6 +1581,8 @@
     "reconnecting": "Reconectando…",
     "reconnectAndRetry": "Reconecte e tente novamente",
     "workedForS": "Trabalhou por {value1}s",
+    "askUndo": "Pedir ao agente para desfazer as últimas alterações",
+    "undoPrompt": "Desfaça apenas as alterações do seu último passo, preservando o restante.",
     "copyReply": "Copiar resposta",
     "thisReply": "Esta resposta",
     "quoteInMainConversation": "Citação na conversa principal",

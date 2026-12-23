@@ -1506,6 +1506,8 @@ export interface MessageValues {
   "ConversationChat.reconnecting": NoValues
   "ConversationChat.reconnectAndRetry": NoValues
   "ConversationChat.workedForS": { value1: unknown }
+  "ConversationChat.askUndo": NoValues
+  "ConversationChat.undoPrompt": NoValues
   "ConversationChat.copyReply": NoValues
   "ConversationChat.thisReply": NoValues
   "ConversationChat.quoteInMainConversation": NoValues

@@ -1581,6 +1581,8 @@
     "reconnecting": "正在重连…",
     "reconnectAndRetry": "重新连接并重试",
     "workedForS": "处理了 {value1} 秒",
+    "askUndo": "让 AI 撤回上一步改动",
+    "undoPrompt": "请仅撤回你上一步的所有改动，保留其他已有修改。",
     "copyReply": "复制回复",
     "thisReply": "这条回复",
     "quoteInMainConversation": "引用到主会话",
