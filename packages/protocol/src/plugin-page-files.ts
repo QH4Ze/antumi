@@ -27,13 +27,22 @@ export const pluginPagePolicy = (source: string) => [
   `media-src ${source} https:`, "connect-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'"
 ].join('; ')
 
+// A file viewer's frame: handed the user's file, so nothing it holds may leave with it. Its own files
+// and what it makes of them (blob:, data:), and workers from its own scripts; no address elsewhere,
+// not even a picture's.
+export const pluginViewerPolicy = (source: string) => [
+  "default-src 'none'", `script-src ${source}`, `style-src ${source} 'unsafe-inline'`, `img-src ${source} data: blob:`,
+  `font-src ${source} data: blob:`, `media-src ${source} data: blob:`, 'worker-src blob:', "connect-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'"
+].join('; ')
+
 // Relative, with / between non-empty names, and never stepping out: a name is looked up as it is,
 // so only what the bundle holds can be served under it.
 export function validPluginPagePath(path: string): boolean {
   return !path.includes('\\') && !path.includes('\0') && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
 }
 
-export type PluginPageBundle<Body> = { files: ReadonlyMap<string, Body>; bytes: number }
+// policy: the one every file of it is served with, by where they come from.
+export type PluginPageBundle<Body> = { files: ReadonlyMap<string, Body>; bytes: number; policy: (source: string) => string }
 
 // The page's files by path, or an error naming what is wrong with them. `decode` reads base64.
 export function readPluginPageFiles<Body extends { byteLength: number }>(page: PluginPageFiles, decode: (base64: string) => Body): PluginPageBundle<Body> {
@@ -49,5 +58,5 @@ export function readPluginPageFiles<Body extends { byteLength: number }>(page: P
     files.set(file.path, body)
   }
   if (!validPluginPagePath(page.entry) || !files.has(page.entry)) throw new Error('Plugin page has no entry')
-  return { files, bytes }
+  return { files, bytes, policy: page.viewer ? pluginViewerPolicy : pluginPagePolicy }
 }

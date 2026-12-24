@@ -16,6 +16,7 @@
 | 在侧栏加一个自己画的页面 | [`page-plugin`](../templates/page-plugin/README.md) | [插件页面](PLUGINS.md#插件页面) |
 | 任务状态变化、到点或用户点菜单时做一件事 | [`event-plugin`](../templates/event-plugin/README.md) | [插件后台](PLUGINS.md#插件后台设置宿主事件定时和命令) |
 | 放面板、概览卡片或徽标，由 Antumi 来画 | [`view-plugin`](../templates/view-plugin/README.md) | [插件界面](PLUGINS.md#插件界面视图徽标和聊天卡片) |
+| 让文件面板能看一种它打不开的格式 | [`page-plugin`](../templates/page-plugin/README.md)，去掉后台，换成对应声明 | [文件查看器](PLUGINS.md#文件查看器) |
 | 只带技能、斜杠命令、MCP 服务、宠物或主题，不写代码 | [`pack-plugin`](../templates/pack-plugin/README.md) | [数据贡献](PLUGINS.md#数据贡献)、[主题和配色](PLUGINS.md#主题和配色) |
 | 显示套餐额度，或支持每日签到 | [`checkin-plugin`](../templates/checkin-plugin/README.md) | [套餐额度](PLUGINS.md#套餐额度)、[每日签到](PLUGINS.md#每日签到) |
 | 给智能体提供工具，或在它动手前拦下 | [`event-plugin`](../templates/event-plugin/README.md)，再加上对应声明 | [工具](PLUGINS.md#给智能体的工具)、[动手前拦下](PLUGINS.md#在智能体动手前拦下) |

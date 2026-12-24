@@ -12,6 +12,9 @@ describe('an agent\'s memory', () => {
   it('reads an origin or a status a newer core added as the least trusted, and as not in use', () => {
     expect(AgentMemory.parse({ ...memory, origin: 'reviewer', status: 'archived' })).toMatchObject({ origin: 'agent', status: 'pending' })
     expect(MemoryWrite.parse({ memory, outcome: 'merged' }).outcome).toBe('saved')
+    expect(MemoryWrite.parse({ memory, outcome: 'saved', usage: { used: 6, capacity: MAX_PROJECT_MEMORY_CHARS, pending: 2 } }).usage)
+      .toEqual({ used: 6, capacity: MAX_PROJECT_MEMORY_CHARS, pending: 2 })
+    expect(MemoryWrite.parse({ memory, outcome: 'saved' }).usage).toBeUndefined()
   })
 
   it('says which entry a waiting one is to replace, and reads one that says nothing as replacing none', () => {

@@ -166,6 +166,8 @@ export class AgentAccountStore {
   private readonly signedIn = new Map<string, boolean>()
   private readonly authStates = new Map<string, AccountAuthState>()
   private readonly stableIdentities = new Map<string, string>()
+  // Accounts whose sign-in file is there but could not be read at the last check.
+  private readonly unreadable = new Set<string>()
   // The site each signed-in account's own sign-in says it is at (checkIdentity), for one with none saved: shown, and never what
   // it signs in or reads usage with.
   private readonly signedInSites = new Map<string, string>()
@@ -233,6 +235,7 @@ export class AgentAccountStore {
     this.signedIn.clear()
     this.authStates.clear()
     this.stableIdentities.clear()
+    this.unreadable.clear()
     this.signedInSites.clear()
     this.checkTokens.clear()
     this.initialInFlight.clear()
@@ -367,6 +370,7 @@ export class AgentAccountStore {
           ...(site ? { site } : {}),
           signedIn,
           authState,
+          ...(this.unreadable.has(slot) && !signedIn ? { signInUnreadable: true } : {}),
           ...(reads ? { credits: auth !== null, ...(from ? { creditsFrom: from } : {}), ...(auth && updatedAt !== undefined ? { creditsUpdatedAt: updatedAt } : {}), ...(note ? { loginNote: note } : {}), checkin: Boolean(checkin) && auth !== null }
             : browser ? { ...(from ? { creditsFrom: from } : {}), ...(note ? { loginNote: note } : {}) } : {}),
           ...(ownCheckin ? { checkin: this.ownClaims(account.agent, account.id) } : {})
@@ -1104,11 +1108,17 @@ export class AgentAccountStore {
       this.signedIn.delete(key(agent, id))
       this.authStates.delete(key(agent, id))
       this.stableIdentities.delete(key(agent, id))
+      this.unreadable.delete(key(agent, id))
       this.signedInSites.delete(key(agent, id))
       this.ownCheckins.delete(key(agent, id))
       this.deps.accountChanged(agent, id, true)
       return true
     })
+  }
+
+  // Whose sign-in the account holds right now, as its adapter tells accounts apart; null where it cannot.
+  async signInOwner(agent: AgentKind, id: string): Promise<string | null> {
+    return await adapterOf(agent).accounts?.signInOwner?.(this.home(agent, id)).catch(() => null) ?? null
   }
 
   // The terminal of this account's running sign-in, or null when none runs.
@@ -1202,6 +1212,7 @@ export class AgentAccountStore {
       this.signedIn.delete(key(agent, id))
       this.authStates.delete(key(agent, id))
       this.stableIdentities.delete(key(agent, id))
+      this.unreadable.delete(key(agent, id))
       this.signedInSites.delete(key(agent, id))
       this.ownCheckins.delete(key(agent, id))
       this.deps.accountChanged(agent, id, true)
@@ -1453,14 +1464,20 @@ export class AgentAccountStore {
     // Unknown keeps what was last known: a failed check is no sign-out.
     const keyed = this.find(agent, id)?.edition
     const reading = keyed ? Boolean(this.deps.credentials?.get(KEY_CREDENTIAL, keyInstance(agent, id))) || this.browserLoginGood(agent, id) : adapter.signedIn ? await adapter.signedIn(home).catch(() => null) : false
+    const unreadable = reading === null && await adapter.accounts?.signInUnreadable?.(home).catch(() => false) === true
     const { email } = await adapter.accounts?.identity(home).catch(() => ({ email: null })) ?? { email: null }
     if (this.checkTokens.get(slot) !== token) return reading
     // The slot may have been removed while the check waited: it must not be put back, nor its
     // sign-in written over the newer state.
     const current = this.find(agent, id)
     if (!current) return reading
+    const wasUnreadable = this.unreadable.has(slot)
+    if (unreadable) this.unreadable.add(slot)
+    else this.unreadable.delete(slot)
     if (reading === null) {
-      return this.markCheckFailed(agent, id, token)
+      this.markCheckFailed(agent, id, token)
+      if (unreadable !== wasUnreadable) this.deps.changed(this.list())
+      return null
     }
     const previousAuth = this.authStates.get(slot)
     const nextAuth: AccountAuthState = reading ? 'signed-in' : 'signed-out'

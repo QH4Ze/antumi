@@ -70,16 +70,30 @@ export class PluginCalls {
     this.browser = options.browser
   }
 
+  // A page, or a frame view, which is framed as a page is, by its id.
   private page(id: string, page: string) {
-    if (this.registry.closing) throw new Error('插件服务正在关闭')
-    const record = this.registry.onRecord(id)
-    // A frame view is framed as a page is, by its id.
+    const record = this.framing(id)
     const frame = record.manifest.contributes.views?.find((view) => view.id === page && view.render === 'frame')
     const declaration = record.manifest.contributes.pages.find((entry) => entry.id === page) ?? (frame?.entry ? { entry: frame.entry } : undefined)
     if (!declaration) throw new Error('插件未声明这个页面')
     const runtime = this.registry.process(id)
     if (!runtime) throw new Error(this.registry.problem(id) ?? '插件未加载')
     return { record, declaration, runtime }
+  }
+
+  private framing(id: string) {
+    if (this.registry.closing) throw new Error('插件服务正在关闭')
+    return this.registry.onRecord(id)
+  }
+
+  // A file viewer, which runs without a backend: only a plugin core refused to load has none to show.
+  private viewer(id: string, page: string) {
+    const record = this.framing(id)
+    const declaration = record.manifest.contributes.fileViewers?.find((viewer) => viewer.id === page)
+    if (!declaration) return null
+    const problem = this.registry.problem(id)
+    if (problem) throw new Error(problem)
+    return { record, declaration }
   }
 
   // The themes and palettes the plugin declares, for a client to take in (feature plugin-styles).
@@ -95,7 +109,8 @@ export class PluginCalls {
 
   async pageFiles(id: string, page: string): Promise<PluginPageFiles> {
     try {
-      const { record, declaration } = this.page(id, page)
+      const viewer = this.viewer(id, page)
+      const { record, declaration } = viewer ?? this.page(id, page)
       const root = record.dev ? await realpath(this.registry.directoryOf(record)) : path.join(await realpath(this.registry.root), id, record.manifest.version)
       if (await realpath(root) !== root) throw new Error('插件页面路径越界')
       const directory = path.dirname(packagePath(root, declaration.entry))
@@ -120,7 +135,7 @@ export class PluginCalls {
         }
       }
       await walk(directory, '')
-      return { version: record.manifest.version, entry: path.basename(declaration.entry), files }
+      return { version: record.manifest.version, entry: path.basename(declaration.entry), ...(viewer ? { viewer: true as const } : {}), files }
     } catch (error) {
       // The plugin's folder went while it was read: removed or replaced mid-call.
       if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) throw sourceRejection(new Error('插件页面文件不可用，请重试'))

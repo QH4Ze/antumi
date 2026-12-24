@@ -958,6 +958,30 @@ describe('ClaudeStream commands', () => {
     expect(driver.items.get('turn:ref-1')).toMatchObject({ state: 'interrupted' })
     expect(driver.activity()).toBe('idle')
   })
+
+  it('surfaces result.errors ahead of result.result on failed turns such as auto_mode_unchecked', () => {
+    const driver = started()
+    driver.apply({ dir: 'out', at, frame: driver.send('run curl').wire, ref: 'ref-auto' })
+    driver.apply({ dir: 'in', at, frame: { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Done' }] } } })
+    driver.apply({ dir: 'in', at, frame: {
+      type: 'result',
+      subtype: 'success',
+      is_error: true,
+      result: 'Done',
+      errors: ['Auto mode could not check some actions Claude tried, so they did not run: Bash. To run them, use another permission mode. [auto_mode_unchecked]'],
+      duration_ms: 42
+    } })
+    expect(driver.items.get('turn:ref-auto')).toMatchObject({
+      state: 'failed',
+      error: 'Auto mode could not check some actions Claude tried, so they did not run: Bash. To run them, use another permission mode. [auto_mode_unchecked]'
+    })
+
+    // Without result.errors, result.result remains the failure message.
+    driver.apply({ dir: 'out', at, frame: driver.send('retry').wire, ref: 'ref-plain' })
+    driver.apply({ dir: 'in', at, frame: { type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Invalid API key', duration_ms: 10 } })
+    expect(driver.items.get('turn:ref-plain')).toMatchObject({ state: 'failed', error: 'Invalid API key' })
+  })
+
   it('shows an image as its bytes before the text, and logs the message without them', () => {
     const driver = started()
     const image = { id: `${'a'.repeat(64)}.png`, width: 4, height: 3, mime: 'image/png' as const, path: '/store/a.png', read: () => Uint8Array.from([1, 2, 3]) }

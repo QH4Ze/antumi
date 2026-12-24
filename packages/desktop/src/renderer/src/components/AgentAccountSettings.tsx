@@ -218,6 +218,7 @@ function AccountRow({ account, active, checkinEnabled }: { account: AgentAccount
         description={signInCheckin && ownCheckin ? ownCheckin.hint : t('AgentAccounts.creditsCheckinHint')}
         control={(labelId) => <Toggle labelId={labelId} checked={Boolean(account.checkin)} disabled={busy} onChange={(on) => void act(() => setAccountCheckin(account.agent, account.id, on))} />}
       />}
+      {account.signInUnreadable && <span className="settings-quota-note" role="alert">{t('AgentAccounts.signInUnreadable', { value1: agentLabel(account.agent) })}</span>}
       {account.loginNote === 'ended' && <span className="settings-quota-note" role="alert">{t('AgentAccounts.loginEnded')}</span>}
       {account.loginNote && account.loginNote !== 'ended' && <span className="settings-quota-note">{t('AgentAccounts.loginRenewFailed', { value1: account.loginNote })}</span>}
       {account.creditsFrom === 'browser' && !account.loginNote && <span className="settings-quota-note">{t('AgentAccounts.creditsFromBrowser')}</span>}

@@ -381,7 +381,7 @@ export function chatStartPrompt(
     handedOut ?? (unattended
       ? `先阅读相关代码，${plan ? '按上面的计划' : '按任务要求'}实现。${unattended === 'waits' ? UNATTENDED_WAITS_NOTE : UNATTENDED_NOTE}`
       : mode === 'plan'
-        ? '请先阅读相关代码，有不清楚的地方先问我，然后给出实现计划；我确认之后再开始修改代码。'
+        ? '请先阅读相关代码，有不清楚的地方先问我，然后给出实现计划；我确认之后再开始修改代码。规划期间可以联网查阅资料，但不要修改任何远程数据。'
         : mode === 'readOnly' || mode === 'read-only'
           ? '请阅读相关代码，分析任务并给出结论或建议。这次只读，不要修改文件或执行会改变项目的命令。'
           : `请先阅读相关代码，${plan ? '核对并按上面的计划' : '按任务要求'}直接开始实现，不需要另行等待计划确认；操作权限按当前模式处理。做完后运行相关检查和测试，说明结果。`)
@@ -436,7 +436,7 @@ export function chatPlanPrompt(
   brief: PlanBrief | null = null
 ): string {
   const sections = [
-    brief?.opening ?? '这个任务依赖的任务还没完成，现在先一起规划，等它们完成后再执行。这次只读代码、讨论和规划，不要修改任何文件。',
+    brief?.opening ?? '这个任务依赖的任务还没完成，现在先一起规划，等它们完成后再执行。这次只读代码、讨论和规划，不要修改任何文件；规划期间可以联网查阅资料，但不要修改任何远程数据。',
     `任务：${task.title}`,
     `现在的详情：\n${task.details.trim() || '（还没有详情）'}`,
     imageSection(images.attached),

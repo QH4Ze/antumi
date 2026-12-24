@@ -158,7 +158,7 @@ export class ScheduleService {
       else if (run.target.kind === 'resume' && run.limitRetired) this.settle(run, { status: 'cancelled', settled_at: this.now() })
       else this.settle(run, { status: 'waiting', check_at: null })
     }
-    this.timer = setInterval(() => void this.tick(), TICK_MS)
+    this.timer = setInterval(() => this.kick(), TICK_MS)
     this.timer.unref()
   }
 
@@ -209,11 +209,11 @@ export class ScheduleService {
         not_before: notBefore, check_at: null, resets_at: null, attempts: 0, error: null
       })
       this.limitChanged(resume)
-      void this.tick()
+      this.kick()
       return publicRun(this.found(resume.id))
     }
     const id = this.insert(target, title, agent, notBefore, this.lastPosition() + 1)
-    void this.tick()
+    this.kick()
     return publicRun(this.found(id))
   }
 
@@ -267,7 +267,7 @@ export class ScheduleService {
       this.limitChanged(run)
       return publicRun(this.found(id))
     }
-    if (!held) void this.tick()
+    if (!held) this.kick()
     return publicRun(this.found(id))
   }
 
@@ -280,7 +280,7 @@ export class ScheduleService {
       values.target = JSON.stringify({ ...run.target, text: patch.text })
     }
     this.settle(run, values)
-    void this.tick()
+    this.kick()
     return publicRun(this.found(id))
   }
 
@@ -540,7 +540,7 @@ export class ScheduleService {
     this.retireLimitCards(conversationId, 'user-continued', since)
     const released = this.db.prepare(`UPDATE scheduled_runs SET released_at = ?, updated_at = ?
       WHERE status = 'started' AND released_at IS NULL AND conversation_id = ? AND settled_at < ?`).run(since, this.now(), conversationId, since).changes
-    if (released > 0) void this.tick()
+    if (released > 0) this.kick()
   }
 
   // A card stops offering to continue once the conversation moves past it. Keep the outcome
@@ -578,7 +578,7 @@ export class ScheduleService {
     if (!current?.autoRun || current.dependsOn.length === 0) {
       this.cancelFor((run) => run.target.kind === 'task' && run.target.taskId === task.id && Boolean(run.target.afterDependencies), 'auto-run-cancelled')
     }
-    if (this.deps.tasks.autoRuns) void this.tick()
+    if (this.deps.tasks.autoRuns) this.kick()
   }
 
   taskDeleted(id: string): void {
@@ -594,7 +594,8 @@ export class ScheduleService {
   tick(): Promise<void> {
     if (this.stopped) return Promise.resolve()
     if (this.ticking) {
-      this.queued ??= this.ticking.then(() => {
+      // Whoever asked for the pass under way hears of its failure; the one after it runs all the same.
+      this.queued ??= this.ticking.catch(() => {}).then(() => {
         this.queued = null
         return this.tick()
       })
@@ -606,11 +607,17 @@ export class ScheduleService {
     return this.ticking
   }
 
+  // Fire-and-forget ticks must not become unhandled rejections: one failed pass used to take core
+  // down, and the next start retried the same due routine a minute later.
+  kick(): void {
+    void this.tick().catch((error) => console.error('[antumi-core] schedule pass failed', error))
+  }
+
   quotaRestored(agent: AgentKind): void {
     this.db.prepare(`UPDATE scheduled_runs SET check_at = NULL,
       not_before = CASE WHEN json_extract(target,'$.kind') = 'resume' AND not_before = resets_at + ? THEN NULL ELSE not_before END,
       resets_at = NULL WHERE status = 'waiting' AND agent = ? AND (resets_at IS NOT NULL OR error IS NULL)`).run(GRACE_MS, agent)
-    void this.tick()
+    this.kick()
   }
 
   private async pass(): Promise<void> {

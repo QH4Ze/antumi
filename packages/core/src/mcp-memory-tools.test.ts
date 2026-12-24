@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { AgentProfile, canDelegate, createRpcClient, MAX_MEMORY_CHARS, MAX_PROJECT_MEMORY_CHARS, MEMORY_NOTE_TOOL, parseMemoryWrite, rpcSchemas, type RpcConnection } from '@antumi/protocol'
+import { AgentProfile, canDelegate, createRpcClient, MAX_MEMORY_CHARS, MAX_PENDING_MEMORIES, MAX_PROJECT_MEMORY_CHARS, MEMORY_NOTE_TOOL, parseMemoryWrite, rpcSchemas, type RpcConnection } from '@antumi/protocol'
 import { antumiReadTools } from './agent-command'
 import { AgentMemoryService } from './agent-memory-service'
 import { AgentMemoryStore } from './agent-memory-store'
@@ -152,20 +152,20 @@ describe('memory MCP tools', () => {
     const first = await save({ text: '  审查先看测试\n' })
     const [entry] = store.list(reviewer.id)
     expect(first.isError).toBe(false)
-    expect(text(first)).toBe(`已记下：id ${entry!.id}（本项目，已生效）。${NEXT}`)
+    expect(text(first)).toBe(`已记下：id ${entry!.id}（本项目，已生效）。\n本处已用 6 / ${MAX_PROJECT_MEMORY_CHARS} 字，还剩 ${MAX_PROJECT_MEMORY_CHARS - 6} 字。${NEXT}`)
     expect(parseMemoryWrite(text(first))).toEqual({ id: entry!.id, scope: 'project', pending: false, outcome: 'saved' })
     const everywhere = text(await save({ text: '回复用中文', scope: 'everywhere' }))
-    expect(everywhere).toMatch(/^已记下：id [0-9a-f]{8}（通用，已生效）。/)
+    expect(everywhere).toMatch(/^已记下：id [0-9a-f]{8}（通用，已生效）。\n本处已用 5 \/ 2000 字，还剩 1995 字。/)
     expect(parseMemoryWrite(everywhere)).toMatchObject({ scope: 'everywhere', pending: false, outcome: 'saved' })
     // The same words again, a rewrite, and a rewrite of what is gone.
     const again = text(await save({ text: '审查先看测试' }))
-    expect(again).toBe(`这句话已经记着，没有再存一条：id ${entry!.id}（本项目，已生效）。`)
+    expect(again).toBe(`这句话已经记着，没有再存一条：id ${entry!.id}（本项目，已生效）。\n本处已用 6 / ${MAX_PROJECT_MEMORY_CHARS} 字，还剩 ${MAX_PROJECT_MEMORY_CHARS - 6} 字。`)
     expect(parseMemoryWrite(again)).toEqual({ id: entry!.id, scope: 'project', pending: false, outcome: 'folded' })
     const rewritten = text(await save({ text: '审查先看测试和类型检查', replaces: entry!.id }))
-    expect(rewritten).toBe(`已把原来那条改成这句话：id ${entry!.id}（本项目，已生效）。${NEXT}`)
+    expect(rewritten).toBe(`已把原来那条改成这句话：id ${entry!.id}（本项目，已生效）。\n本处已用 11 / ${MAX_PROJECT_MEMORY_CHARS} 字，还剩 ${MAX_PROJECT_MEMORY_CHARS - 11} 字。${NEXT}`)
     expect(parseMemoryWrite(rewritten)).toEqual({ id: entry!.id, scope: 'project', pending: false, outcome: 'replaced' })
     const missing = text(await save({ text: '提交前跑 lint', replaces: 'deadbeef' }))
-    expect(missing).toMatch(/^要替换的那条已经不在，存成了新的一条：id [0-9a-f]{8}（本项目，已生效）。没有 id 为 deadbeef 的记忆，可能已经删掉了。下次开始工作时会在指令里看到它。$/)
+    expect(missing).toMatch(/^要替换的那条已经不在，存成了新的一条：id [0-9a-f]{8}（本项目，已生效）。没有 id 为 deadbeef 的记忆，可能已经删掉了。\n本处已用 20 \/ 3000 字，还剩 2980 字。下次开始工作时会在指令里看到它。$/)
     expect(parseMemoryWrite(missing)).toEqual({ id: store.list(reviewer.id).at(-1)!.id, scope: 'project', pending: false, outcome: 'replaced-missing' })
     expect(kept()).toEqual(['active:审查先看测试和类型检查', 'active:回复用中文', 'active:提交前跑 lint'])
 
@@ -178,6 +178,17 @@ describe('memory MCP tools', () => {
     expect((await forget('')).isError).toBe(true)
     // What was refused, or dropped, is no write to read back.
     for (const answer of [gone, await forget(store.list(reviewer.id)[0]!.id), await save({})]) expect(parseMemoryWrite(text(answer))).toBeNull()
+  })
+
+  it('tells the agent how much room is left and how many entries wait', async () => {
+    const id = open({ profile: reviewer })
+    const { save } = tools(id)
+    const first = text(await save({ text: '审查先看测试' }))
+    expect(first).toContain(`本处已用 6 / ${MAX_PROJECT_MEMORY_CHARS} 字，还剩 ${MAX_PROJECT_MEMORY_CHARS - 6} 字。`)
+    expect(first).not.toContain('待确认')
+    chats.markUnattended(id, 'acceptEdits', 'acceptEdits')
+    const waiting = text(await save({ text: '没人看着时记的' }))
+    expect(waiting).toContain(`本处已用 6 / ${MAX_PROJECT_MEMORY_CHARS} 字，还剩 ${MAX_PROJECT_MEMORY_CHARS - 6} 字；待确认 1 / ${MAX_PENDING_MEMORIES} 条，不计入已用，用户接受时才占字数。`)
   })
 
   it('say when an entry waits for the user, and what stays as it was until then', async () => {
@@ -238,7 +249,7 @@ describe('memory MCP tools', () => {
     // The project's room filled to the last character.
     for (const letter of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) expect((await save({ text: letter.repeat(MAX_MEMORY_CHARS) })).isError).toBe(false)
     expect((await save({ text: 'h'.repeat(MAX_PROJECT_MEMORY_CHARS - 7 * MAX_MEMORY_CHARS) })).isError).toBe(false)
-    expect(await refused({ text: '放不下的一条' })).toBe(`没能保存：这个项目的记忆最多 ${MAX_PROJECT_MEMORY_CHARS} 字，已用 ${MAX_PROJECT_MEMORY_CHARS} 字，这条 6 字放不下。先把相近的几条合并成一条，或删掉过时的，再保存`)
+    expect(await refused({ text: '放不下的一条' })).toBe(`没能保存：这个项目的记忆最多 ${MAX_PROJECT_MEMORY_CHARS} 字，已用 ${MAX_PROJECT_MEMORY_CHARS} 字，还剩 0 字，这条 6 字放不下。先把相近的几条合并成一条，或删掉过时的，再保存`)
     // What applies everywhere has room of its own.
     expect((await save({ text: '放不下的一条', scope: 'everywhere' })).isError).toBe(false)
     const nowhere = tools(open({ profile: reviewer, projects: [] }))

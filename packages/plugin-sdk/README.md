@@ -113,6 +113,29 @@ runPlugin({
 
 **和旧 Antumi 的兼容。** SDK 在握手里告诉 Antumi 它会处理 `event`、`schedule`、`command`，Antumi 只向声明了的插件发这些调用，旧 SDK（0.9.0 及以前）因此在新 Antumi 上不受影响。反过来在不支持这些功能的 Antumi 上：事件、定时和命令根本不会被叫起；`settings`、`secrets` 是空对象，`locale` 是 `zh-CN`；读 `dataDir` 抛出 `request-failed` 错误，提示升级 Antumi；`host.call` 和 `host.storage` 抛出 `code` 为 `unsupported` 的 `PluginHostError`。需要这些功能的插件应把 `engines.antumi` 设为带它们的 Antumi 版本，这样旧版本直接装不上。
 
+## 0.20.0：文件查看器
+
+`@antumi/plugin-sdk/page` 多了 `host.onFile` 和 `pageWorker`，给 manifest 的 `contributes.fileViewers` 用。原有的不变，旧插件不用改。只有查看器的插件不需要后台，也就不用 `runPlugin`。
+
+```ts
+import { connect, pageWorker, type PageFile } from '@antumi/plugin-sdk/page'
+
+const host = await connect()
+const worker = pageWorker('sheet.worker.js')
+worker.onmessage = (event) => draw(event.data)
+host.onFile((file: PageFile | null) => {
+  if (!file) { showDeleted(); return }
+  worker.postMessage(file.bytes, [file.bytes])
+})
+```
+
+- `onFile(listener)`：文件已经到了就立刻调用一次，以后每次在磁盘上变了再调用一次，参数是 `{ name, extension, size, modifiedAt, bytes }`；文件被删时是 `null`，恢复后又是新的文件。大文件要读一会儿，第一次调用之前请显示加载中。返回取消监听的函数。普通页面和视图里永远不会被调用。
+- `bytes` 是一个 `ArrayBuffer`，几个监听函数拿到的是同一个。用 transfer 交给 Worker 后，页面自己就读不到了。
+- `pageWorker(path)`：用页面目录里的脚本启动 Worker，`path` 相对页面的 HTML。框架没有自己的 origin，直接 `new Worker(url)` 会抛 `SecurityError`。脚本要打包成经典脚本（IIFE），不能是 ES module。
+- 查看器里 `host.call` 一律失败，`host.on` 的状态是 `unsupported`；`host.open` 只在用户刚点击或按键后有效；`host.setState` 只保留到文件的标签关闭。
+
+完整规则见 [插件文档](https://github.com/flyhero/antumi/blob/main/docs/PLUGINS.md) 的「文件查看器」。
+
 ## 0.19.0：额度的窗口名称和读取间隔
 
 额度读数多两个可选字段，原有的不变，旧插件不用改。
@@ -334,7 +357,7 @@ runPlugin({
 
 ```sh
 pnpm --filter @antumi/plugin-sdk build
-pnpm --filter @antumi/plugin-sdk pack --out /absolute/path/antumi-plugin-sdk-0.19.0.tgz
+pnpm --filter @antumi/plugin-sdk pack --out /absolute/path/antumi-plugin-sdk-0.20.0.tgz
 pnpm verify:plugin-sdk
 ```
 

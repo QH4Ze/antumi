@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { ResolvedFile } from '@antumi/protocol'
-import type { FilesSnapshot } from '../../shared/panel-window'
+import type { FileViewerRef, FilesSnapshot } from '../../shared/panel-window'
 import { isMarkdownPath } from './file-links'
 
 // The folders the files panel shows, and the conversation they came from when there is one: a
@@ -17,8 +17,10 @@ export function fileScopeParams(scope: FileScope): { conversationId: string } | 
   return scope.conversationId ? { conversationId: scope.conversationId } : { roots: [...scope.roots] }
 }
 
-// `dirty`: the editor holds changes not saved to disk.
-export type FileTab = { file: ResolvedFile; line: number | null; reveal: number; scrollTop: number; scrollLeft: number; dirty: boolean; preview: boolean }
+export type { FileViewerRef }
+// `dirty`: the editor holds changes not saved to disk. `viewer`: the plugin viewer the user switched
+// this file to; `viewerStates`: what each viewer keeps for it, by viewerKey.
+export type FileTab = { file: ResolvedFile; line: number | null; reveal: number; scrollTop: number; scrollLeft: number; dirty: boolean; preview: boolean; viewer?: FileViewerRef | undefined; viewerStates?: Record<string, unknown> | undefined }
 // `expanded` lists the open folders of the file tree; null until the user folds one, when every project is open.
 export type FileTabs = { tabs: FileTab[]; active: string | null; wrap: boolean; tree: boolean; expanded: string[] | null }
 export const EMPTY_FILE_TABS: FileTabs = { tabs: [], active: null, wrap: true, tree: true, expanded: null }
@@ -27,7 +29,7 @@ export const useFileTabs = create<Record<string, FileTabs>>()(() => ({}))
 export function openedFile(state: FileTabs, file: ResolvedFile, line: number | null): FileTabs {
   const existing = state.tabs.find((tab) => tab.file.path === file.path)
   const preview = line === null && (existing?.preview ?? (isMarkdownPath(file.path) || /\.svg$/i.test(file.path)))
-  const tab: FileTab = { file, line, reveal: (existing?.reveal ?? 0) + 1, scrollTop: existing?.scrollTop ?? 0, scrollLeft: existing?.scrollLeft ?? 0, dirty: existing?.dirty ?? false, preview }
+  const tab: FileTab = { ...existing, file, line, reveal: (existing?.reveal ?? 0) + 1, scrollTop: existing?.scrollTop ?? 0, scrollLeft: existing?.scrollLeft ?? 0, dirty: existing?.dirty ?? false, preview }
   return { ...state, active: file.path, tabs: existing ? state.tabs.map((each) => each.file.path === file.path ? tab : each) : [...state.tabs, tab] }
 }
 
@@ -40,6 +42,16 @@ export function closedFile(state: FileTabs, path: string): FileTabs {
 export function markedDirty(state: FileTabs, path: string, dirty: boolean): FileTabs {
   return state.tabs.some((tab) => tab.file.path === path && tab.dirty !== dirty)
     ? { ...state, tabs: state.tabs.map((tab) => tab.file.path === path ? { ...tab, dirty } : tab) } : state
+}
+
+const viewerKey = (viewer: FileViewerRef) => `${viewer.plugin}/${viewer.viewer}`
+
+export function pickedViewer(state: FileTabs, path: string, { plugin, viewer }: FileViewerRef): FileTabs {
+  return { ...state, tabs: state.tabs.map((tab) => tab.file.path === path ? { ...tab, viewer: { plugin, viewer } } : tab) }
+}
+
+export function keptViewerState(state: FileTabs, path: string, viewer: FileViewerRef, value: unknown): FileTabs {
+  return { ...state, tabs: state.tabs.map((tab) => tab.file.path === path ? { ...tab, viewerStates: { ...tab.viewerStates, [viewerKey(viewer)]: value } } : tab) }
 }
 
 export function expandedFolders(state: FileTabs, roots: readonly string[]): readonly string[] {
@@ -75,6 +87,10 @@ export function updateFileTabs(id: string, change: (state: FileTabs) => FileTabs
     const next = change(before)
     return next === before ? state : { [id]: next }
   })
+}
+
+export function fileViewerState(id: string, path: string, viewer: FileViewerRef): unknown {
+  return useFileTabs.getState()[id]?.tabs.find((tab) => tab.file.path === path)?.viewerStates?.[viewerKey(viewer)] ?? null
 }
 
 // Whether closing this page would lose edits of a file: they are kept nowhere but in it.

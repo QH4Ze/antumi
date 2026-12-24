@@ -310,9 +310,9 @@ export const CODEX_MODES: Record<string, CodexMode> = {
   acceptEdits: DEFAULT_MODE,
   readOnly: { approvalPolicy: 'on-request', sandbox: 'read-only' },
   bypass: { approvalPolicy: 'never', sandbox: 'danger-full-access' },
-  // Plan mode keeps Codex to reading, with the sandbox to back it up. Last, so the policy and
-  // sandbox alone read as readOnly (see codexMode).
-  plan: { approvalPolicy: 'on-request', sandbox: 'read-only' }
+  // Plan mode keeps Codex to reading locally, with the sandbox to back it up, and lets it reach
+  // the network for lookups. Last, so the policy and sandbox alone read as readOnly (see codexMode).
+  plan: { approvalPolicy: 'on-request', sandbox: 'read-only', network: true }
 }
 const PLAN_MODE = 'plan'
 const PLAN_SAVED = '计划已保存到任务里，等它依赖的任务完成后再执行。现在不要实现，也不要再修改计划，回复一句确认即可。'
@@ -346,7 +346,7 @@ function sandboxPolicy(sandbox: Sandbox, writableRoots: readonly string[], netwo
     case 'workspace-write':
       return { type: 'workspaceWrite', writableRoots: [...writableRoots], networkAccess: network, excludeTmpdirEnvVar: false, excludeSlashTmp: false }
     case 'read-only':
-      return { type: 'readOnly', networkAccess: false }
+      return { type: 'readOnly', networkAccess: network }
     case 'danger-full-access':
       return { type: 'dangerFullAccess' }
   }

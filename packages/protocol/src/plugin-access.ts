@@ -63,10 +63,11 @@ export function accessAdded(before: PluginAccess | undefined, after: PluginAcces
   return added.antumi.length + added.network.length + added.files.length + added.processes.length > 0 || added.networkFromSettings ? added : null
 }
 
-// Whether a package has code in it: a backend (entry) or a script an agent runs (an MCP server's
-// main). A package of data and remote addresses alone has none, which is what 不含代码 promises.
-export function pluginHasCode(manifest: { entry?: unknown; contributes: { mcpServers?: ReadonlyArray<{ main?: string } | { url: string }> } }): boolean {
-  return manifest.entry !== undefined || (manifest.contributes.mcpServers ?? []).some((server) => 'main' in server)
+// Whether a package has code in it: a backend (entry), a file viewer's scripts or a script an agent
+// runs (an MCP server's main). A package of data and remote addresses alone has none, which is what
+// 不含代码 promises.
+export function pluginHasCode(manifest: { entry?: unknown; contributes: { fileViewers?: readonly unknown[]; mcpServers?: ReadonlyArray<{ main?: string } | { url: string }> } }): boolean {
+  return manifest.entry !== undefined || (manifest.contributes.fileViewers ?? []).length > 0 || (manifest.contributes.mcpServers ?? []).some((server) => 'main' in server)
 }
 
 // What a version adds over the installed one, as a client lists it: its access list's additions, and
@@ -80,7 +81,7 @@ export const PluginAccessAdded = PluginAccess.extend({
 })
 export type PluginAccessAdded = z.infer<typeof PluginAccessAdded>
 export const readableAccessAdded = PluginAccessAdded.extend({ antumi: readableGrants })
-type Reaching = { id: string; access?: PluginAccess; entry?: unknown; contributes: { tools?: readonly unknown[]; mcpServers?: ReadonlyArray<{ name: string; main: string } | { name: string; url: string }> } }
+type Reaching = { id: string; access?: PluginAccess; entry?: unknown; contributes: { tools?: readonly unknown[]; fileViewers?: readonly unknown[]; mcpServers?: ReadonlyArray<{ name: string; main: string } | { name: string; url: string }> } }
 
 // A server counts as added unless the old version had one of that name reaching the same way, and
 // tools only when it had none: more of them, as in a server's own script, are the same reach.

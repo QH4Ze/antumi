@@ -38,6 +38,14 @@ describe('conversationState', () => {
     expect(label({ lastExit: { code: 0, at: 1 } }).label).toBe('空闲')
     expect(label({ lastExit: { code: 1, at: 1 } })).toMatchObject({ label: '异常退出', failed: true, detail: 'Agent 异常退出（code 1），发消息会重新启动它' })
   })
+
+  it('is idle only when there is nothing to do or answer', () => {
+    const request = { requestId: 'async:c1', kind: 'question' as const, tool: null, title: '?', decisions: [], open: 1, async: true }
+    expect(label({ sessionId: 's', chat: { turn: 'idle' } }).idle).toBe(true)
+    for (const patch of [{ sessionId: 's', chat: { turn: 'idle' as const, request } }, { sessionId: 's', chat: { turn: 'running' as const } }, { lastExit: { code: 1, at: 1 } }]) {
+      expect(label(patch).idle).toBeUndefined()
+    }
+  })
 })
 
 describe('conversationGlyph', () => {

@@ -168,11 +168,12 @@ export class PluginService {
     })
   }
 
-  // What the manifest declares to run in its backend, each left out when there is none.
+  // What else the manifest declares, file viewers aside to run in its backend, each left out when there is none.
   private declared(manifest: PluginManifest) {
-    const { settings = [], events = [], schedules = [], commands = [], menus, views = [], mentions = [], promptContext, beforeTool, quotas = [], checkins = [], tools = [] } = manifest.contributes
+    const { settings = [], events = [], schedules = [], commands = [], menus, views = [], fileViewers = [], mentions = [], promptContext, beforeTool, quotas = [], checkins = [], tools = [] } = manifest.contributes
     return {
       ...(views.length > 0 ? { views } : {}),
+      ...(fileViewers.length > 0 ? { fileViewers } : {}),
       ...(mentions.length > 0 ? { mentions } : {}),
       ...(promptContext ? { promptContext } : {}),
       ...(beforeTool ? { beforeTool } : {}),

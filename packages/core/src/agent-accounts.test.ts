@@ -1237,6 +1237,25 @@ describe('AgentAccountStore', () => {
     await settled(accounts)
   })
 
+  it('keeps a Codex account whose sign-in file cannot be read, and says so until it can', async () => {
+    const accounts = store()
+    await accounts.load()
+    const { account } = await accounts.add('codex', null)
+    const file = path.join(root, 'agent-accounts', 'codex', account.id, 'auth.json')
+    writeFileSync(file, Buffer.from([0x62, 0x14, 0x23, 0x65, 0xff, 0x00, 0x9c]))
+    exits.shift()?.()
+    await vi.waitFor(() => expect(touched).toEqual([['codex', account.id, false]]))
+    const listed = () => accounts.list().accounts.find((each) => each.agent === 'codex' && each.id === account.id)
+    expect(listed()).toMatchObject({ signedIn: false, authState: 'failed', signInUnreadable: true })
+    expect(existsSync(file)).toBe(true)
+    // Let through by the encryption software, it reads as signed in.
+    writeFileSync(file, JSON.stringify({ tokens: { access_token: 'a', account_id: 'one' } }))
+    await accounts.refresh('codex')
+    expect(listed()).toMatchObject({ signedIn: true, authState: 'signed-in' })
+    expect(listed()).not.toHaveProperty('signInUnreadable')
+    await settled(accounts)
+  })
+
   it('drops an account whose first sign-in ended without it signed in, and keeps one that signed in or one signing in again', async () => {
     const traeOwn = path.join(root, 'own-trae')
     mkdirSync(path.join(traeOwn, 'cli'), { recursive: true })

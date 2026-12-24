@@ -526,6 +526,10 @@ describe('WebGateway', () => {
       expect(policyOf(opened)).toEqual(expect.arrayContaining(['sandbox allow-scripts', `script-src http://${local()}/frame/${plugin.id}/`]))
       expect((await get(`/frame/${plugin.id}/js/a.js`)).text).toBe('go()')
       expect((await get(`/frame/${plugin.id}/js/../../${document.id}/`)).status).toBe(404)
+      const viewer = await add(token, { kind: 'plugin', pageId, page: { version: '1.0.0', entry: 'my page.html', viewer: true, files } })
+      const policy = policyOf(await get(viewer.url))
+      expect(policy).toEqual(expect.arrayContaining(['sandbox allow-scripts', `img-src http://${local()}/frame/${viewer.id}/ data: blob:`, 'worker-src blob:', "connect-src 'none'"]))
+      expect(policy.join(' ')).not.toContain('https:')
       expect((await api('POST', '/api/frames', token, { kind: 'plugin', pageId, page: { version: '1.0.0', entry: '../x.html', files } })).status).toBe(400)
     })
 

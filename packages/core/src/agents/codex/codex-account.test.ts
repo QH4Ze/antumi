@@ -2,7 +2,8 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, sy
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { codexAccounts, codexEmail } from './codex-account'
+import { codexAccounts, codexEmail, codexSignInOwner } from './codex-account'
+import { codexAuthentication, hasCodexCredentials } from './codex-usage'
 
 const jwt = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`
 
@@ -11,6 +12,40 @@ describe('codexEmail', () => {
     expect(codexEmail({ tokens: { id_token: jwt({ email: 'me@work.com' }) } })).toBe('me@work.com')
     expect(codexEmail({ tokens: null, OPENAI_API_KEY: 'k' })).toBeNull()
     expect(codexEmail({ tokens: { id_token: 'garbage' } })).toBeNull()
+  })
+})
+
+describe('the Codex sign-in file', () => {
+  let home: string
+  const write = (content: string | Buffer) => writeFileSync(path.join(home, 'auth.json'), content)
+  const chatgpt = (account: string, sub: string, access = 'a') => JSON.stringify({ tokens: { access_token: access, account_id: account, id_token: jwt({ sub, email: `${sub}@x.com` }) } })
+  beforeEach(() => { home = mkdtempSync(path.join(os.tmpdir(), 'antumi-codex-auth-')) })
+  afterEach(() => rmSync(home, { recursive: true, force: true }))
+
+  it('tells one that cannot be read from one that is not there', async () => {
+    expect(await hasCodexCredentials(home)).toBe(false)
+    write('')
+    expect(await hasCodexCredentials(home)).toBe(false)
+    write('{}')
+    expect(await hasCodexCredentials(home)).toBe(false)
+    write(chatgpt('one', 'me'))
+    expect(await hasCodexCredentials(home)).toBe(true)
+    // What a company's file encryption hands a program it does not let through.
+    write(Buffer.from([0x62, 0x14, 0x23, 0x65, 0xff, 0x00, 0x9c, 0x81]))
+    expect(await hasCodexCredentials(home)).toBeNull()
+    expect(await codexAuthentication(home)).toEqual({ signedIn: null })
+    expect(await codexSignInOwner(home)).toBeNull()
+  })
+
+  it('knows its owner across a renewed token, and from another person, workspace or key', async () => {
+    const owner = async (content: string) => { write(content); return codexSignInOwner(home) }
+    const first = await owner(chatgpt('one', 'me'))
+    expect(first).not.toBeNull()
+    expect(await owner(chatgpt('one', 'me', 'renewed'))).toBe(first)
+    const others = [await owner(chatgpt('one', 'you')), await owner(chatgpt('two', 'me')), await owner(JSON.stringify({ OPENAI_API_KEY: 'sk-1' })), await owner(JSON.stringify({ OPENAI_API_KEY: 'sk-2' }))]
+    expect(new Set([first, ...others]).size).toBe(5)
+    expect(JSON.stringify(others)).not.toContain('sk-')
+    expect(await owner('{}')).toBeNull()
   })
 })
 

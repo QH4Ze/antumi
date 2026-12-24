@@ -51,6 +51,7 @@ describe('ScheduleService', () => {
   // it heard of.
   let routine: Routine | null
   let picked: AgentKind
+  let routinePass: () => Promise<void>
   let heard: ScheduledRun[]
   let beforeQuotaWait: ((agent: AgentKind) => Promise<void>) | undefined
 
@@ -90,7 +91,7 @@ describe('ScheduleService', () => {
       emit: (runs) => { announced = runs },
       limitChanged: (conversationId, limit) => limits.announce(conversationId, limit),
       routines: {
-        pass: async () => {},
+        pass: () => routinePass(),
         get: (id) => (routine?.id === id ? routine : null),
         pickAgent: () => picked,
         runChanged: (changed) => { heard.push(changed) }
@@ -167,6 +168,7 @@ describe('ScheduleService', () => {
     starts = []
     dependencies = new Map()
     routine = null
+    routinePass = async () => {}
     picked = 'claude'
     heard = []
     serve()
@@ -353,6 +355,28 @@ describe('ScheduleService', () => {
     await settle()
     expect(run(approval.id)).toMatchObject({ status: 'cancelled', error: 'plan-answered' })
     expect(run(message.id)?.status).toBe('waiting')
+  })
+
+  it('runs the pass asked for during one that fails, then and later, and only logs the failure', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let passes = 0
+    let failing = true
+    routinePass = async () => {
+      passes += 1
+      if (failing) {
+        failing = false
+        throw new Error('disk I/O error')
+      }
+    }
+    for (const total of [2, 4]) {
+      failing = total === 2
+      schedules.kick()
+      schedules.kick()
+      await vi.waitFor(() => expect(passes).toBe(total))
+      await settle()
+    }
+    expect(logged).toHaveBeenCalledOnce()
+    logged.mockRestore()
   })
 
   it('goes one run per agent at a time, in the order the user put them', async () => {
@@ -719,6 +743,45 @@ describe('ScheduleService', () => {
       expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--resume', session]))
       // Cleared, it follows the agent's active account again.
       expect((await conversations.setAccount(created.id, null)).chatOptions?.account).toBeNull()
+    })
+
+    it('starts an idle agent again before a message once its account was signed in as another, resuming the session', async () => {
+      let owner: string | null = 'first'
+      conversations.setAccounts({ exists: () => true, activeOf: () => 'default', launch: async () => ({ id: 'default', env: null }), signInOwner: async () => owner })
+      const { id } = await conversations.create('claude', [])
+      await conversations.send(id, 'refactor the payments module')
+      await settle()
+      const session = conversations.stages(id).at(-1)?.providerSessionId
+      const spawned = daemon.spawns.length
+      // The same sign-in, and one that cannot be read for now, leave it running.
+      await conversations.send(id, 'go on')
+      await settle()
+      owner = null
+      await conversations.send(id, 'go on')
+      await settle()
+      expect(daemon.spawns).toHaveLength(spawned)
+      owner = 'second'
+      await conversations.send(id, 'on the other account')
+      await settle()
+      expect(daemon.spawns).toHaveLength(spawned + 1)
+      expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--resume', session]))
+      expect(userTexts(id).at(-1)).toContain('on the other account')
+      await conversations.send(id, 'and on')
+      await settle()
+      expect(daemon.spawns).toHaveLength(spawned + 1)
+    })
+
+    it('resumes from a limit in a new process once its account was signed in as another', async () => {
+      let owner = 'first'
+      conversations.setAccounts({ exists: () => true, activeOf: () => 'default', launch: async () => ({ id: 'default', env: null }), signInOwner: async () => owner })
+      limits = new UsageLimitResumes(schedules, conversations, { list: () => usage }, (_conversationId, items) => emitted.push(...items), () => clock, () => null)
+      const { id } = await limitedChat(clock + HOUR)
+      const spawned = daemon.spawns.length
+      owner = 'second'
+      clock += HOUR + 5_000
+      await due()
+      expect(daemon.spawns).toHaveLength(spawned + 1)
+      expect(continues(id)).toHaveLength(1)
     })
 
     it('waits for the reset as before when no other account has quota', async () => {

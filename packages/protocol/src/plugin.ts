@@ -16,6 +16,7 @@ import { PLUGIN_MENU_PLACES, PluginCommand, PluginCommandId, PluginCommandResult
 import { PluginIcon } from './plugin-icon'
 import { PluginCallContext, PluginHostRequest } from './plugin-host'
 import { MAX_PLUGIN_VIEWS, PluginView, PluginViewDeclaration, PluginViewId, PluginViewTarget } from './plugin-views'
+import { MAX_PLUGIN_FILE_VIEWERS, PluginFileViewer, readableFileViewers } from './plugin-file-viewers'
 import { MAX_PLUGIN_MENTION_SOURCES, PluginMentionAnswer, PluginMentionRequest, PluginMentionSource } from './plugin-mentions'
 import { MAX_PLUGIN_QUOTAS, PluginQuotaDeclaration, PluginQuotaId, PluginQuotaReading } from './plugin-quotas'
 import { checkinEnginesReady, MAX_PLUGIN_CHECKINS, PLUGIN_CHECKINS_ENGINES, PluginCheckinClaim, PluginCheckinDeclaration, PluginCheckinId, PluginCheckinInspection, PluginCheckinReceipt } from './plugin-checkins'
@@ -134,6 +135,8 @@ export const PluginManifest = z.object({
     menus: PluginMenus.optional(),
     // Panels and overview cards (plugin-views.ts); their ids share the pages' namespace.
     views: z.array(PluginViewDeclaration).max(MAX_PLUGIN_VIEWS).refine((views) => distinct(views.map((view) => view.id))).optional(),
+    // Frames for files Antumi cannot show itself (plugin-file-viewers.ts); no backend is involved.
+    fileViewers: z.array(PluginFileViewer).max(MAX_PLUGIN_FILE_VIEWERS).refine((viewers) => distinct(viewers.map((viewer) => viewer.id))).optional(),
     // Sources of `@` references in the composer, and context added to what the user sends (plugin-mentions.ts, plugin-prompt-context.ts).
     mentions: z.array(PluginMentionSource).max(MAX_PLUGIN_MENTION_SOURCES).refine((sources) => distinct(sources.map((source) => source.id))).optional(),
     promptContext: PluginPromptContextDeclaration.optional(),
@@ -152,10 +155,10 @@ export const PluginManifest = z.object({
   browserSites: z.array(PluginBrowserSite).max(8).refine((sites) => new Set(sites.map((site) => site.id)).size === sites.length).optional(),
   env: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32).default([])
 }).superRefine((manifest, context) => {
-  const { sources, pages, settings = [], events = [], schedules = [], commands = [], menus = {}, views = [], mentions = [], promptContext, beforeTool, quotas = [], checkins = [], tools = [], mcpServers = [] } = manifest.contributes
+  const { sources, pages, settings = [], events = [], schedules = [], commands = [], menus = {}, views = [], fileViewers = [], mentions = [], promptContext, beforeTool, quotas = [], checkins = [], tools = [], mcpServers = [] } = manifest.contributes
   const coded = sources.length + pages.length + events.length + schedules.length + commands.length + views.length + mentions.length + quotas.length + (promptContext ? 1 : 0) + (beforeTool ? 1 : 0)
   // One with nothing does nothing.
-  if (coded + pluginContributions(manifest).length === 0) context.addIssue({ code: 'custom', path: ['contributes'], message: 'A plugin must contribute something' })
+  if (coded + fileViewers.length + pluginContributions(manifest).length === 0) context.addIssue({ code: 'custom', path: ['contributes'], message: 'A plugin must contribute something' })
   if (coded + settings.length + tools.length > 0 && !manifest.entry) context.addIssue({ code: 'custom', path: ['entry'], message: needsEntry })
   for (const checkin of checkins) {
     if (!quotas.some((quota) => quota.id === checkin.target.quota)) context.addIssue({ code: 'custom', path: ['contributes', 'checkins'], message: `Check-in ${checkin.id} is for undeclared quota ${checkin.target.quota}` })
@@ -175,6 +178,7 @@ export const PluginManifest = z.object({
   }
   if (pages.filter((page) => page.placement === 'settings').length > 1) context.addIssue({ code: 'custom', path: ['contributes', 'pages'], message: 'At most one page may be the settings page' })
   for (const view of views) if (pages.some((page) => page.id === view.id)) context.addIssue({ code: 'custom', path: ['contributes', 'views'], message: `View ${view.id} has the id of a page` })
+  for (const viewer of fileViewers) if ([...pages, ...views].some((each) => each.id === viewer.id)) context.addIssue({ code: 'custom', path: ['contributes', 'fileViewers'], message: `File viewer ${viewer.id} has the id of a page or view` })
   for (const event of events) {
     const scope = PLUGIN_EVENT_SCOPES[event]
     if (scope && !manifest.access?.antumi.some((grant) => grant.scope === scope)) context.addIssue({ code: 'custom', path: ['contributes', 'events'], message: `${event} needs ${scope} in access.antumi` })
@@ -296,6 +300,8 @@ export const PluginInfo = z.object({
     const parsed = PluginViewDeclaration.safeParse(view)
     return parsed.success ? [parsed.data] : []
   })).optional(),
+  // Its file viewers (feature plugin-file-viewers), absent when it declares none.
+  fileViewers: readableFileViewers.optional(),
   // A required setting is not filled in (feature plugin-settings): its calls would fail until it is.
   settingsMissing: z.literal(true).optional(),
   // Whether core keeps data for it (feature plugin-host), so uninstalling can ask about deleteData.
@@ -349,6 +355,7 @@ export const PluginInspection = z.object({
   icon: PluginDisplayIcon.optional().catch(undefined),
   access: PluginAccess.optional(), code: z.boolean(),
   sources: z.array(PluginSource), pages: z.array(PluginPage), contributions: readableContributions,
+  fileViewers: readableFileViewers.optional(),
   // The package's hash, from a ZIP (a folder has none), for the install to name in its approval.
   sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   // What it adds over the version of the same plugin installed now, when one is.
@@ -478,6 +485,8 @@ export const MAX_PLUGIN_PAGE_BYTES = 8 * 1024 * 1024
 export const PluginPageFiles = z.object({
   version: PluginVersion,
   entry: z.string().min(1).max(240),
+  // A file viewer's: served under the policy that lets it reach nothing (plugin-page-files.ts).
+  viewer: z.literal(true).optional(),
   files: z.array(z.object({ path: z.string().min(1).max(240), base64: z.string().max(Math.ceil(MAX_PLUGIN_PAGE_BYTES / 3) * 4) })).max(256)
 })
 export type PluginPageFiles = z.infer<typeof PluginPageFiles>

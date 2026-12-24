@@ -7,6 +7,10 @@ export type PageTheme = { scheme: 'light' | 'dark'; variables: Record<string, st
 // send and what it refused (the manifest does not list the event, or the access list lacks its
 // scope), unsupported when the app does not answer (an older Antumi) or cannot send them.
 export type PageEventStatus = { state: 'idle' | 'pending' | 'active' | 'unsupported'; granted: string[]; refused: string[] }
+// The file a file viewer (contributes.fileViewers) was opened for. extension is lowercase, without
+// the dot; modifiedAt is in milliseconds. Every listener gets the same bytes: transferring them to a
+// worker empties them for the page and for the rest.
+export type PageFile = { name: string; extension: string; size: number; modifiedAt: number; bytes: ArrayBuffer }
 // Past this a page that asked is taken to run in an Antumi that does not know events.
 const EVENT_ANSWER_MS = 3000
 const MAX_EVENT_NAMES = 14
@@ -28,6 +32,10 @@ export type PageHost = {
   on<N extends PluginEventName>(name: N, callback: (event: PluginEventOf<N>) => void): () => void
   readonly eventStatus: PageEventStatus
   onEventStatus(listener: (status: PageEventStatus) => void): () => void
+  // For a file viewer: its file, at once when it is here already, then again whenever it changed on
+  // disk; null once it is deleted. Reading a large file takes a moment, so show that it is loading
+  // until the first call. Never called in a page or a view. Returns the way to stop listening.
+  onFile(listener: (file: PageFile | null) => void): () => void
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -39,6 +47,11 @@ function theme(value: unknown): value is PageTheme {
     && Object.entries(value.variables).every(([key, value]) => key.length <= 64 && typeof value === 'string' && value.length <= 500)
 }
 
+function pageFile(value: unknown): value is PageFile {
+  return record(value) && typeof value.name === 'string' && typeof value.extension === 'string' && typeof value.size === 'number'
+    && typeof value.modifiedAt === 'number' && value.bytes instanceof ArrayBuffer
+}
+
 function hostMessage(value: unknown): value is PluginPageHostMessage {
   if (!record(value) || typeof value.antumiPluginPage !== 'string') return false
   switch (value.kind) {
@@ -47,6 +60,8 @@ function hostMessage(value: unknown): value is PluginPageHostMessage {
     case 'visibility': return typeof value.visible === 'boolean'
     case 'subscribed': return names(value.granted) && names(value.refused) && (value.unsupported === undefined || typeof value.unsupported === 'boolean')
     case 'event': return record(value.event) && typeof value.event.name === 'string' && typeof value.event.at === 'number' && record(value.event.data)
+    case 'file': return pageFile(value.file)
+    case 'fileGone': return true
     case 'response': return typeof value.id === 'number' && Number.isInteger(value.id)
       && (value.error === undefined || typeof value.error === 'string' && value.error.length <= 2000)
     default: return false
@@ -94,12 +109,31 @@ function reportVisibility(visible: boolean): void {
   if (document.visibilityState !== before) document.dispatchEvent(new Event('visibilitychange'))
 }
 
+// The DOM's Worker, so named that these declarations also check in a project without the DOM's types.
+export type PageWorker = typeof globalThis extends { Worker: { prototype: infer W } } ? W : unknown
+
+// A worker from a script of the page's own directory: path is relative to the page's HTML. The frame
+// has no origin, so `new Worker(url)` is refused there; this starts one that loads the script. The
+// script is a classic one (bundle it as an IIFE), and like the page it reaches no network.
+export function pageWorker(path: string): PageWorker {
+  const script = new URL(path, document.baseURI).href
+  // Not revoked: a browser may read it only after this returns, and one line goes with the frame.
+  return new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(script)})`], { type: 'text/javascript' })))
+}
+
 export function connect(): Promise<PageHost> {
   const token = location.hash.slice(1)
   const send = (message: PluginPageFrameMessage) => parent.postMessage(message, '*')
   return new Promise((resolve, reject) => {
     let current: { theme: PageTheme; locale: string; state: unknown } | undefined
     const listeners = new Set<(theme: PageTheme) => void>()
+    // undefined until the app says something of a file.
+    let file: PageFile | null | undefined
+    const fileListeners = new Set<(file: PageFile | null) => void>()
+    const setFile = (next: PageFile | null) => {
+      file = next
+      for (const listener of fileListeners) { try { listener(next) } catch (error) { reportError(error) } }
+    }
     const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>()
     const timer = setTimeout(() => {
       window.removeEventListener('message', receive)
@@ -168,6 +202,11 @@ export function connect(): Promise<PageHost> {
       },
       get eventStatus() { return status },
       onEventStatus(listener) { statusListeners.add(listener); return () => { statusListeners.delete(listener) } },
+      onFile(listener) {
+        fileListeners.add(listener)
+        if (file !== undefined) listener(file)
+        return () => { fileListeners.delete(listener) }
+      },
       get theme() { return current?.theme ?? { scheme: 'light', variables: {} } },
       get locale() { return current?.locale ?? 'en' },
       get state() { return current?.state ?? null },
@@ -212,6 +251,10 @@ export function connect(): Promise<PageHost> {
         for (const callback of handlers.get(message.event.name) ?? []) {
           try { callback(message.event) } catch { /* one listener's failure does not cost another its event */ }
         }
+      } else if (message.kind === 'file' && current) {
+        setFile(message.file)
+      } else if (message.kind === 'fileGone' && current) {
+        setFile(null)
       } else if (message.kind === 'response' && current) {
         const call = pending.get(message.id)
         if (!call) return

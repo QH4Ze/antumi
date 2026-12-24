@@ -78,7 +78,15 @@ export type AgentMemory = z.infer<typeof AgentMemory>
 // the one returned, new or already kept, holds the words without its name.
 export const MemoryWriteOutcome = z.enum(['saved', 'folded', 'replaced', 'replaced-missing', 'replace-held', 'replace-refused'])
 export type MemoryWriteOutcome = z.infer<typeof MemoryWriteOutcome>
-export const MemoryWrite = z.object({ memory: AgentMemory, outcome: MemoryWriteOutcome.catch('saved') })
+// How full the entry's scope is after the write, and how many of the agent's entries wait for the
+// user, in every scope. Only an agent's own write says it: a caller is not told of another's memory.
+export const MemoryUsage = z.object({
+  used: z.number().int().nonnegative(),
+  capacity: z.number().int().positive(),
+  pending: z.number().int().nonnegative()
+})
+export type MemoryUsage = z.infer<typeof MemoryUsage>
+export const MemoryWrite = z.object({ memory: AgentMemory, outcome: MemoryWriteOutcome.catch('saved'), usage: MemoryUsage.optional() })
 export type MemoryWrite = z.infer<typeof MemoryWrite>
 
 // The memory a conversation runs with, as core works it out. project: where its project entries

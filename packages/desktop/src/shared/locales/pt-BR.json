@@ -5001,7 +5001,8 @@
     "viewMode": "{value1} modo de visualização",
     "source": "Fonte",
     "selectAFileOnTheLeft": "Selecione um arquivo à esquerda.",
-    "openTheFileTreeToSelectAFile": "Abra a árvore de arquivos para selecionar um arquivo."
+    "openTheFileTreeToSelectAFile": "Abra a árvore de arquivos para selecionar um arquivo.",
+    "openWith": "Abrir com"
   },
   "FileImage": {
     "imagePreview": "Visualização da imagem",
@@ -5035,6 +5036,12 @@
     "renderingMarkdown": "Renderizando Markdown…",
     "fileContent": "Conteúdo do arquivo",
     "copyAllContent": "Copie todo o conteúdo"
+  },
+  "FileViewer": {
+    "tooLarge": "Este arquivo excede 25 MiB e não pode ser pré-visualizado.",
+    "changing": "Este arquivo ainda está sendo gravado. Recarregue-o em instantes.",
+    "install": "Instale “{name}” para pré-visualizar",
+    "noBackend": "Um visualizador de arquivos não tem back-end para chamar."
   },
   "FileTree": {
     "filterOrTypeToSearchTheEntireProject": "Filtre ou digite ? para pesquisar todo o projeto",
@@ -6855,6 +6862,7 @@
     "browserWaiting": "Finalize o login no navegador; isso acontece sozinho (até 5 minutos).",
     "browserDone": "Conectado. Antumi renova o token sozinho.",
     "browserFailed": "O login não foi concluído: {value1}",
+    "signInUnreadable": "Não foi possível ler o arquivo de login do {value1}. Um software de criptografia de arquivos neste computador pode estar bloqueando: libere o Antumi e o {value1} nele e entre novamente.",
     "loginEnded": "Este login terminou; faça login novamente no navegador",
     "loginRenewFailed": "Falha na renovação do token: {value1}. O token atual ainda funciona; Antumi tentará novamente.",
     "browserClose": "Fechar",
@@ -8311,6 +8319,7 @@
     "title": "Mercado de plug-ins",
     "kindSources": "Fontes",
     "kindPages": "Páginas",
+    "kindFileViewers": "Visualizadores de arquivos",
     "kindSkills": "Habilidades",
     "kindChatCommands": "Comandos de barra",
     "kindMcpServers": "Servidores MCP",

@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import type { ResolvedFile } from '@antumi/protocol'
-import { closedFile, EMPTY_FILE_TABS, expandedFolders, exportFileTabs, fileDraft, fileScopeKey, fileScopeParams, forgetFileTabs, hasUnsavedFiles, importFileTabs, keepFileDraft, markedDirty, openedFile, registerFileDraft, revealedFile, revealedFolder, saveFileScroll, toggledFolder, updateFileTabs, useFileTabs } from './file-tabs'
+import { FilesSnapshot } from '../../shared/panel-window'
+import { closedFile, EMPTY_FILE_TABS, expandedFolders, exportFileTabs, fileDraft, fileScopeKey, fileScopeParams, fileViewerState, forgetFileTabs, hasUnsavedFiles, importFileTabs, keepFileDraft, keptViewerState, markedDirty, openedFile, pickedViewer, registerFileDraft, revealedFile, revealedFolder, saveFileScroll, toggledFolder, updateFileTabs, useFileTabs } from './file-tabs'
 
 const file: ResolvedFile = { path: '/project/a.ts', root: '/project', relative: 'a.ts', kind: 'file' }
 afterEach(() => importFileTabs({ tabs: {}, drafts: [] }))
@@ -123,4 +124,16 @@ it('knows of unsaved edits in any conversation', () => {
   updateFileTabs('first', (state) => markedDirty(state, file.path, true))
   updateFileTabs('second', (state) => openedFile(state, file, null))
   expect(hasUnsavedFiles()).toBe(true)
+})
+
+it('keeps a viewer and what it remembers with the open file, across windows and until it closes', () => {
+  const viewer = { plugin: 'demo.office', viewer: 'word' }
+  updateFileTabs('scope', () => keptViewerState(pickedViewer(openedFile(EMPTY_FILE_TABS, file, null), file.path, viewer), file.path, viewer, { page: 3 }))
+  updateFileTabs('scope', (state) => openedFile(state, file, null))
+  importFileTabs(FilesSnapshot.parse({ ...exportFileTabs(), filesFolders: null }))
+  expect(useFileTabs.getState().scope?.tabs[0]?.viewer).toEqual(viewer)
+  expect(fileViewerState('scope', file.path, viewer)).toEqual({ page: 3 })
+  expect(fileViewerState('scope', file.path, { ...viewer, viewer: 'excel' })).toBeNull()
+  updateFileTabs('scope', (state) => openedFile(closedFile(state, file.path), file, null))
+  expect(fileViewerState('scope', file.path, viewer)).toBeNull()
 })

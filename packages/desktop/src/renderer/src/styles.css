@@ -66,6 +66,9 @@
   --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 6%), transparent);
   /* Something floating over other apps' windows (the card of waiting requests). */
   --shadow-float: 0 6px 20px light-dark(rgb(0 0 0 / 16%), transparent);
+  /* Menus and cards over the page, and dialogs over all of it. */
+  --shadow-menu: 0 8px 24px light-dark(rgb(0 0 0 / 14%), transparent);
+  --shadow-dialog: 0 24px 64px light-dark(rgb(0 0 0 / 28%), transparent);
   /* Latin fonts before Chinese ones: Microsoft YaHei has Latin letters of its own, and ahead of
      Segoe UI it would set Windows' English in them. */
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -405,13 +408,11 @@ textarea {
 }
 
 /* Flush with the window's top, its right edge and the status bar, as the chat beside it is: square
-   there, and no border of its own to double the status bar's. Docked rather than floating, it
-   casts no shadow, which would fall across the status bar. */
+   there, and no border of its own to double the status bar's. */
 :root:not([data-backdrop][data-backdrop-scope='frame']) .utility-panel-dock > .side-panel {
   border-right: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
-  box-shadow: none;
 }
 
 :root:not([data-backdrop][data-backdrop-scope='frame']) .utility-panel-dock > .side-panel:first-child {
@@ -457,7 +458,6 @@ textarea {
   margin: 8px;
   min-width: 0;
   animation: none;
-  box-shadow: none;
 }
 
 .utility-panel-dock > .side-panel {
@@ -1276,7 +1276,6 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
   white-space: nowrap;
   font-size: 12px;
   color: var(--text-muted);
-  font-family: var(--mono);
 }
 
 /* The agent's mark at the head of a conversation's line, the size of the text beside it. */
@@ -1311,7 +1310,7 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  box-shadow: var(--shadow-menu);
   color: var(--text);
   font-size: 12px;
   line-height: 1.5;
@@ -2432,7 +2431,7 @@ button.task-tag:hover {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  box-shadow: var(--shadow-menu);
 }
 
 .menu.menu-end {
@@ -3101,7 +3100,6 @@ body.side-panel-resizing * {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
   animation: panel-in 0.22s ease-out;
 }
 
@@ -3254,10 +3252,28 @@ body.side-panel-resizing * {
 /* The task inspector: what the agent changed, next to its chat. */
 .inspector-panel { container: inspector / inline-size; }
 
+/* Flush beside its chat as the utility dock is: one line between them, its own left border, and no
+   corners. The separator straddles that line, wider to grab than it looks, coloured only to drag. */
+.inspector-panel, .side-panel-separator:has(+ .inspector-panel) { --side-panel-separator-size: 0px; }
+.inspector-panel { border-width: 0 0 0 1px; border-radius: 0; }
+.inspector-panel[data-maximized] { border-left: 0; }
+/* Above the chat's sticky header (2), which would hide the half of the line over the chat. */
+.side-panel-separator:has(+ .inspector-panel) { z-index: 3; }
+.side-panel-separator:has(+ .inspector-panel)::before { content: ''; position: absolute; inset: 0 -4px; }
+.side-panel-separator:has(+ .inspector-panel)::after { top: 0; bottom: 0; width: 2px; }
+.side-panel-separator:has(+ .inspector-panel):not(:hover, :focus-visible, [data-dragging='true'])::after { background: transparent; }
+/* A task's inspector sits under the task's header, inside the pane's padding: the body reaches the
+   pane's edges for it, the chat keeping the padding, and a line closes it off from the header. */
+.terminal-body:has(> .inspector-panel) { margin: 0 -20px -12px 0; }
+.terminal-body:has(> .inspector-panel) > .chat-view { margin: 0 20px 12px 0; }
+.terminal-body > .inspector-panel { border-top-width: 1px; }
+
 .inspector-header {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* As tall as the conversation's header beside it. */
+  min-height: 44px;
   padding: 6px 6px 6px 10px;
   border-bottom: 1px solid var(--border);
 }
@@ -4430,7 +4446,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  box-shadow: var(--shadow-menu);
   font-size: 12px;
   line-height: 1.4;
   white-space: normal;
@@ -4796,7 +4812,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: 14px;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
+  box-shadow: var(--shadow-dialog);
   /* Popovers inside must be able to hang past the edge. */
   overflow: visible;
 }
@@ -6148,8 +6164,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 8px 4px;
-  padding: 8px 12px;
+  margin: 0 8px var(--entry-gap, 2px);
+  padding: 6px 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -6159,8 +6175,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   cursor: pointer;
 }
 
-/* The entries above the lists stand 4px apart; the first keeps a little air above. */
-.overview-entry { margin-top: 8px; gap: 8px; }
+/* The first of the entries above the lists keeps a little air above. */
+.overview-entry { margin-top: 8px; }
 .inbox-entry.overview-entry[aria-current='true'] { box-shadow: none; }
 
 .inbox-entry svg {
@@ -7021,7 +7037,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: 12px;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 30%);
+  box-shadow: var(--shadow-dialog);
 }
 
 /* A fixed frame the image is fitted to, zoomed and turned in. */
@@ -8634,7 +8650,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface) 90%, transparent);
   backdrop-filter: blur(6px);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+  box-shadow: var(--shadow);
   color: var(--text);
   font: inherit;
   font-size: 12px;
@@ -9285,7 +9301,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border: 1px solid var(--border-2);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  box-shadow: var(--shadow-menu);
   transform: translateX(-50%);
 }
 
@@ -11914,7 +11930,7 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .board-crumb-sep { color: var(--text-3); }
 
 /* The sidebar's way to the board, with what is running and waiting counted on it. */
-.sidebar-tasks { flex: 0 0 auto; margin-bottom: 4px; }
+.sidebar-tasks { flex: 0 0 auto; margin-bottom: var(--entry-gap, 2px); }
 .sidebar-tasks-entry { position: relative; display: flex; }
 .sidebar-tasks-entry .inbox-entry { margin: 0 8px; padding-right: 40px; }
 .sidebar-tasks-add { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); }

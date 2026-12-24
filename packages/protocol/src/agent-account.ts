@@ -31,6 +31,9 @@ export const AgentAccount = z.object({
   signedIn: z.boolean(),
   // Optional for compatibility with older cores, which report only `signedIn`.
   authState: AccountAuthState.optional(),
+  // Its sign-in file is there but cannot be read (a company's file encryption, say), so whether it is
+  // signed in is unknown. Older cores leave it out.
+  signInUnreadable: z.boolean().optional(),
   createdAt: z.number(),
   edition: z.string().max(40).nullable().optional(),
   // For an agent whose sign-in has more than one site (its descriptor's accountSites): the one this

@@ -13,7 +13,9 @@ const GUIDE_URL = `${PROJECT_GITHUB_URL}/blob/main/docs/PLUGINS.md`
 
 // The market as a large view inside the window. It asks for the index when it opens and when the
 // user refreshes it, never on a timer; a card opens the entry in full, within the same view.
-export function PluginMarketDialog({ market, loading, installedIds, ready, busy, installing, status, onLoad, onInstall, onClose }: {
+export function PluginMarketDialog({ initialId = null, market, loading, installedIds, ready, busy, installing, status, onLoad, onInstall, onClose }: {
+  // The entry to open first, in full.
+  initialId?: string | null
   market: PluginMarket | null
   loading: boolean
   installedIds: ReadonlySet<string>
@@ -32,7 +34,7 @@ export function PluginMarketDialog({ market, loading, installedIds, ready, busy,
   const [query, setQuery] = useState('')
   const [installedOnly, setInstalledOnly] = useState(false)
   const [sort, setSort] = useState<MarketSort>('name')
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState(initialId)
   // The card whose install was pressed last, which shows it is working while the install runs.
   const [installingId, setInstallingId] = useState<string | null>(null)
   const load = useRef(onLoad)

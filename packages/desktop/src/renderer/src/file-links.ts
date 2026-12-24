@@ -10,7 +10,8 @@ const EXTENSIONS = new Set([
   'js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'json', 'jsonc', 'md', 'mdx', 'py', 'go', 'rs', 'java', 'kt', 'kts',
   'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rb', 'php', 'css', 'scss', 'less', 'html', 'vue', 'svelte',
   'yml', 'yaml', 'toml', 'ini', 'sh', 'bash', 'zsh', 'sql', 'xml', 'gradle', 'txt', 'lock', 'proto',
-  'graphql', 'dart', 'lua', 'ex', 'exs', 'env', 'properties', 'conf'
+  'graphql', 'dart', 'lua', 'ex', 'exs', 'env', 'properties', 'conf',
+  'docx', 'doc', 'xlsx', 'xls', 'xlsm', 'pptx', 'ppt', 'pdf', 'csv'
 ])
 
 export type FileReference = { path: string; line: number | null }

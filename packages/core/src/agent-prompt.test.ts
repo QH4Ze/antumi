@@ -290,6 +290,7 @@ describe('chatStartPrompt', () => {
     const prompt = chatStartPrompt(task, workspace, [])
     expect(prompt.startsWith('Use token API\n\n接入 TokenService')).toBe(true)
     expect(prompt).toContain('然后给出实现计划；我确认之后再开始修改代码')
+    expect(prompt).toContain('可以联网查阅资料，但不要修改任何远程数据')
     expect(prompt).not.toContain('saved-plan')
   })
 
@@ -319,6 +320,7 @@ describe('chatPlanPrompt for a task waiting on others', () => {
   it('plans read-only and asks for a plan to keep, with no antumi tools to call', () => {
     const prompt = chatPlanPrompt(task, refining(), [])
     expect(prompt).toContain('这次只读代码、讨论和规划，不要修改任何文件')
+    expect(prompt).toContain('可以联网查阅资料，但不要修改任何远程数据')
     expect(prompt).toContain('我保存后，它会在依赖完成、开始执行时交给执行的 agent')
     expect(prompt).not.toContain('propose_task_details')
     expect(prompt).not.toContain('read_task_details')

@@ -6,6 +6,7 @@ import { contentText, getLanguage, t } from './i18n'
 const KIND_TEXT: Record<string, () => string> = {
   sources: () => t('PluginMarket.kindSources'),
   pages: () => t('PluginMarket.kindPages'),
+  fileViewers: () => t('PluginMarket.kindFileViewers'),
   skills: () => t('PluginMarket.kindSkills'),
   chatCommands: () => t('PluginMarket.kindChatCommands'),
   mcpServers: () => t('PluginMarket.kindMcpServers'),

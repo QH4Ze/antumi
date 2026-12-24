@@ -5001,7 +5001,8 @@
     "viewMode": "{value1} view mode",
     "source": "Source",
     "selectAFileOnTheLeft": "Select a file on the left.",
-    "openTheFileTreeToSelectAFile": "Open the file tree to select a file."
+    "openTheFileTreeToSelectAFile": "Open the file tree to select a file.",
+    "openWith": "Open with"
   },
   "FileImage": {
     "imagePreview": "Image preview",
@@ -5035,6 +5036,12 @@
     "renderingMarkdown": "Rendering Markdown…",
     "fileContent": "File content",
     "copyAllContent": "Copy all content"
+  },
+  "FileViewer": {
+    "tooLarge": "This file exceeds 25 MiB and cannot be previewed.",
+    "changing": "This file is still being written. Reload it in a moment.",
+    "install": "Install “{name}” to preview",
+    "noBackend": "A file viewer has no backend to call."
   },
   "FileTree": {
     "filterOrTypeToSearchTheEntireProject": "Filter, or type ? to search the entire project",
@@ -6855,6 +6862,7 @@
     "browserWaiting": "Finish signing in in the browser; this goes on by itself (up to 5 minutes).",
     "browserDone": "Signed in. Antumi renews the token by itself.",
     "browserFailed": "Sign-in did not finish: {value1}",
+    "signInUnreadable": "The {value1} sign-in file cannot be read. File encryption software on this computer may be blocking it: allow Antumi and {value1} there, then sign in again.",
     "loginEnded": "This sign-in has ended; sign in again in the browser",
     "loginRenewFailed": "Renewing the token failed: {value1}. The current token still works; Antumi will try again.",
     "browserClose": "Close",
@@ -8311,6 +8319,7 @@
     "title": "Plugin market",
     "kindSources": "Sources",
     "kindPages": "Pages",
+    "kindFileViewers": "File viewers",
     "kindSkills": "Skills",
     "kindChatCommands": "Slash commands",
     "kindMcpServers": "MCP servers",

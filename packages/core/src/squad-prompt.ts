@@ -16,7 +16,7 @@ export function squadRoster(squad: Squad): string {
 export function squadPlanBrief(squad: Squad): PlanBrief {
   return {
     opening: [
-      `这个任务会交给团队「${squad.name}」执行，你是队长。现在先和我一起规划，这次只读代码、讨论和规划，不要修改任何文件。`,
+      `这个任务会交给团队「${squad.name}」执行，你是队长。现在先和我一起规划，这次只读代码、讨论和规划，不要修改任何文件；规划期间可以联网查阅资料，但不要修改任何远程数据。`,
       squadRoster(squad)
     ].join('\n'),
     settle: '3. 我们达成一致后，给出完整的实现计划：目标、实现方案、涉及的文件、验收标准，以及分工：每项工作交给哪位成员、先后顺序（只读分析可以并行；开发工作按目录拆开、互不重叠的可以并行，其余串行）。我批准后，你会用派活工具带领成员按这份计划执行。'

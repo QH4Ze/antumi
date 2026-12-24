@@ -40,7 +40,7 @@ try {
   config.compilerOptions.skipLibCheck = false
   config.include = ['src/main.ts', 'src/page.ts', 'src/testing.ts']
   await writeFile(configFile, JSON.stringify(config, null, 2))
-  await writeFile(path.join(consumer, 'src/page.ts'), `import { connect, type PageHost, type PageTheme } from '@antumi/plugin-sdk/page'
+  await writeFile(path.join(consumer, 'src/page.ts'), `import { connect, pageWorker, type PageFile, type PageHost, type PageTheme } from '@antumi/plugin-sdk/page'
 import { runPlugin, type PluginPages } from '@antumi/plugin-sdk'
 const pages: PluginPages = { dashboard: { echo: (params) => params } }
 void runPlugin
@@ -49,6 +49,7 @@ export async function initialize(): Promise<PageHost> {
   const host = await connect()
   const theme: PageTheme = host.theme
   void theme
+  host.onFile((file: PageFile | null) => { if (file) pageWorker('viewer.worker.js') })
   return host
 }
 `)
@@ -89,6 +90,7 @@ void connect()
   assert.match(browser, /antumiPluginPage/)
   const pageEntry = await import(pathToFileURL(path.join(consumer, 'node_modules/@antumi/plugin-sdk/dist/page.js')).href)
   assert.equal(typeof pageEntry.connect, 'function')
+  assert.equal(typeof pageEntry.pageWorker, 'function')
   const child = spawn(process.execPath, [path.join(consumer, 'dist/plugin/main.mjs')], { stdio: ['pipe', 'pipe', 'inherit'] })
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const timeout = setTimeout(() => child.kill(), 10_000)

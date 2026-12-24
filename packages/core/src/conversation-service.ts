@@ -625,9 +625,9 @@ export class ConversationService {
 
   // The user's model providers, for a conversation started on one; without them none can be.
   private providers: ModelProviderStore | null = null
-  private accounts: Pick<AgentAccountStore, 'launch' | 'activeOf' | 'exists'> & Partial<Pick<AgentAccountStore, 'home'>> | null = null
+  private accounts: Pick<AgentAccountStore, 'launch' | 'activeOf' | 'exists'> & Partial<Pick<AgentAccountStore, 'home' | 'signInOwner'>> | null = null
   setModelProviders(providers: ModelProviderStore): void { this.providers = providers }
-  setAccounts(accounts: Pick<AgentAccountStore, 'launch' | 'activeOf' | 'exists'> & Partial<Pick<AgentAccountStore, 'home'>>): void { this.accounts = accounts }
+  setAccounts(accounts: Pick<AgentAccountStore, 'launch' | 'activeOf' | 'exists'> & Partial<Pick<AgentAccountStore, 'home' | 'signInOwner'>>): void { this.accounts = accounts }
 
   // What the agent started beside its own process on this home, asked to go before the home itself does:
   // a gateway left running keeps serving on the key the conversation started it with. An agent that starts
@@ -1685,6 +1685,7 @@ export class ConversationService {
 
   async resumeDelegation(id: string): Promise<Conversation> {
     const current = this.writable(id)
+    if (await this.leaveChangedSignIn(id)) return this.resumeDelegation(id)
     if (!current.taskId) return this.continue(id)
     if (current.sessionId && this.chats.activity(id) !== null) return current
     return this.start(id, current.agent, '', false, { planOnly: current.planOnly })
@@ -1696,11 +1697,35 @@ export class ConversationService {
   async leaveSpentAccount(id: string): Promise<void> {
     const current = this.get(id)
     const stage = this.store.latestStage(id, current.agent)
-    if (!this.accounts || !stage?.account || stage.route || stage.account === this.accounts.activeOf(current.agent)) return
-    // One the user chose its account for stays on it.
-    if (this.keptAccount(id, current.agent)) return
+    // One the user chose its account for stays on it, though that account may have been signed in as another.
+    if (!this.accounts || !stage?.account || stage.route || stage.account === this.accounts.activeOf(current.agent) || this.keptAccount(id, current.agent)) {
+      await this.leaveChangedSignIn(id)
+      return
+    }
     if (!current.sessionId || this.launching.has(id) || !this.chats.restartable(id)) return
     await this.stop(id)
+  }
+
+  // Whose sign-in each live stage's process started on, by stage. An agent reads its sign-in once, so
+  // where another program has since signed the same account folder in as someone else, the process goes
+  // on as the one before. In memory: an agent that outlived a core restart is left as it is.
+  private readonly stageSignIns = new Map<string, string>()
+
+  // Stops an idle agent whose account was signed in as another since it started, so its next start
+  // resumes the session there; whether it did. A sign-in that cannot be read, or is gone, says nothing.
+  async leaveChangedSignIn(id: string): Promise<boolean> {
+    const free = () => {
+      const { sessionId } = this.get(id)
+      return sessionId && !this.launching.has(id) && !this.stopping.has(sessionId) && this.chats.restartable(id) ? sessionId : null
+    }
+    const sessionId = free()
+    const stage = sessionId ? this.store.activeStage(id) : null
+    const started = stage ? this.stageSignIns.get(stage.id) : undefined
+    if (!sessionId || !stage?.account || started === undefined) return false
+    const now = await this.accounts?.signInOwner?.(stage.agent, stage.account) ?? null
+    if (now === null || now === started || free() !== sessionId) return false
+    await this.stop(id)
+    return true
   }
 
   async handoff(id: string, agent: AgentKind, note: string, stopRunning: boolean, allowBypass?: boolean, choice: HandoffChoice = {}): Promise<Conversation> {
@@ -2651,6 +2676,9 @@ export class ConversationService {
         if (prepared.env) env = { ...env, ...prepared.env }
         if (prepared.unsetEnv?.length) unsetEnv = [...new Set([...unsetEnv, ...prepared.unsetEnv])]
       }
+      // Read before the process does: a change in between only starts it once more than needed.
+      const signedInAs = stage.account && !stage.route ? await this.accounts?.signInOwner?.(agent, stage.account) : null
+      if (signedInAs) this.stageSignIns.set(stage.id, signedInAs)
       await refreshActiveAgentProxy()
       const proxy = applyActiveAgentProxy(agent, env, unsetEnv, Boolean(locked))
       env = proxy.env
@@ -3724,6 +3752,8 @@ export class ConversationService {
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
     if (this.preparingOf(conversation)) throw new Rejection('conversation-preparing', 'the issue is still being fetched')
     const writing = this.squadGuard?.(conversation, byUser) ?? null
+    // A task's or a team's chat is started again by what runs it, not here.
+    if (!steer && !conversation.taskId && !conversation.squadRunId && !conversation.parentConversationId && await this.leaveChangedSignIn(id)) await this.continue(id)
     const restarting = byUser ? this.restartAfterLetGo(id) : null
     if (restarting) await restarting
     if (adapterOf(conversation.agent).turns?.serialized) {
@@ -3846,6 +3876,7 @@ export class ConversationService {
       }
     }
     if (idleOnly) requireIdle()
+    await this.leaveChangedSignIn(id)
     const run: UnattendedRun = held ? heldRun({ ...held, permission }) : { mode, permission }
     const note = `${held?.waits ? UNATTENDED_WAITS_NOTE : UNATTENDED_NOTE}${lookOnly ? LOOK_ONLY_NOTE : ''}`
     const plan = idleOnly || held?.waits ? null : this.waitingPlan(conversation)
@@ -4868,6 +4899,7 @@ export class ConversationService {
       if (current.taskId) this.renewalHandoffs.delete(current.id)
       const stage = this.store.activeStage(current.id)
       if (stage?.sessionId === sessionId) this.store.endStage(stage.id, stopped ? null : exitCode)
+      if (stage) this.stageSignIns.delete(stage.id)
       void this.importHooks?.after(current.id).catch((error: unknown) => console.error('[antumi-core] observing imported session failed:', error))
       this.changed(this.store.update(current.id, { sessionId: null }))
     }

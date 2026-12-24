@@ -5001,7 +5001,8 @@
     "viewMode": "{value1} 显示方式",
     "source": "源码",
     "selectAFileOnTheLeft": "从左侧选择文件。",
-    "openTheFileTreeToSelectAFile": "打开文件树选择文件。"
+    "openTheFileTreeToSelectAFile": "打开文件树选择文件。",
+    "openWith": "打开方式"
   },
   "FileImage": {
     "imagePreview": "图片预览",
@@ -5035,6 +5036,12 @@
     "renderingMarkdown": "正在渲染 Markdown…",
     "fileContent": "文件内容",
     "copyAllContent": "复制全部内容"
+  },
+  "FileViewer": {
+    "tooLarge": "文件超过 25 MiB，无法预览。",
+    "changing": "文件还在写入，请稍后重新加载。",
+    "install": "安装「{name}」即可预览",
+    "noBackend": "文件查看器没有可以调用的后台。"
   },
   "FileTree": {
     "filterOrTypeToSearchTheEntireProject": "筛选，或输入 ? 搜索整个项目",
@@ -6855,6 +6862,7 @@
     "browserWaiting": "在浏览器里登录完成后，这里会自动继续（最多等 5 分钟）。",
     "browserDone": "登录成功，令牌由 Antumi 自动续期。",
     "browserFailed": "登录没有完成：{value1}",
+    "signInUnreadable": "读不出 {value1} 的登录文件，可能被这台电脑上的文件加密软件拦截。在加密软件里放行 Antumi 和 {value1} 后，再重新登录。",
     "loginEnded": "登录已失效，请重新在浏览器里登录",
     "loginRenewFailed": "令牌续期失败：{value1}。现在的令牌还能用，Antumi 会再试。",
     "browserClose": "关闭",
@@ -8311,6 +8319,7 @@
     "title": "插件市场",
     "kindSources": "来源",
     "kindPages": "页面",
+    "kindFileViewers": "文件查看器",
     "kindSkills": "技能",
     "kindChatCommands": "斜杠命令",
     "kindMcpServers": "MCP 服务",

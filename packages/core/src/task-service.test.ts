@@ -1771,5 +1771,37 @@ describe('TaskService', () => {
       service.move(task.id, 'done')
       expect(deliveries()).toHaveLength(2)
     })
+
+    it('skips trust and check commands on read-only reference projects when submitting for review', async () => {
+      const configs = new ProjectConfigStore(path.join(dir, 'project-trust.json'))
+      const terminals = projectTerminals()
+      service.setWorktreeSetup(new WorktreeSetup(configs, terminals))
+      const editable = configured('app')
+      const reference = initRepo('ref')
+      mkdirSync(path.join(reference, '.antumi'))
+      writeFileSync(path.join(reference, '.antumi', 'project.json'), JSON.stringify({ setup: 'pnpm install', check: 'pnpm ref-check' }))
+      await configs.trust(editable, (await configs.info(editable))?.hash ?? '')
+
+      const task = readyTask('Skip reference check', [editable, reference])
+      service.update({ id: task.id, references: [{ path: reference, reference: true }] })
+      await service.start(task.id)
+      await settle()
+      const worktree = service.get(task.id).repos[0]?.worktreePath ?? ''
+
+      // Untrusted reference project must not block submission or run its check in the user's main checkout.
+      expect((await service.submitChecked(task.id)).status).toBe('review')
+      expect(terminals.ran.filter((run) => run.purpose === 'check')).toEqual([{ cwd: worktree, command: 'pnpm test', purpose: 'check' }])
+
+      // Even if trusted and failing, a reference project's check must still be skipped on resubmit.
+      await configs.trust(reference, (await configs.info(reference))?.hash ?? '')
+      terminals.codes['pnpm ref-check'] = 1
+      await service.resumeChat(task.id)
+      await settle()
+      expect((await service.submitChecked(task.id)).status).toBe('review')
+      expect(terminals.ran.filter((run) => run.purpose === 'check')).toEqual([
+        { cwd: worktree, command: 'pnpm test', purpose: 'check' },
+        { cwd: worktree, command: 'pnpm test', purpose: 'check' }
+      ])
+    })
   })
 })

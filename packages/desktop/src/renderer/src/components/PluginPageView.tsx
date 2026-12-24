@@ -5,6 +5,7 @@ import { leavePluginPage, useCore } from '../core-store'
 import { getLanguage, getLocale, t, useLocale } from '../i18n'
 import { usePreferences } from '../preferences'
 import { useChatTypeface } from '../chat-typeface'
+import type { FileMessage } from '../file-feed'
 import { findFramedSurface, pluginPageStateKey, type PluginPageRef } from '../plugin-pages'
 import { pluginPageFiles } from '../plugin-page-files'
 import { pluginPageHub } from '../plugin-page-hub'
@@ -28,6 +29,16 @@ function restored(key: string): unknown {
   try { return pluginPageState(JSON.parse(localStorage.getItem(key) ?? 'null')) } catch { return null }
 }
 
+// A file viewer's frame has a file in place of a backend: attach gives it to the frame once it is
+// ready, until the function it returns is called, and what the page keeps goes to keep. Such a frame
+// reaches nothing: its calls are refused, it hears no events, and it opens a link only as the user
+// clicks in it, since an address could carry the file away.
+export type FramedFile = {
+  attach(post: (message: FileMessage) => void): () => void
+  state(): unknown
+  keep(state: unknown): void
+}
+
 type Outgoing<M = PluginPageHostMessage> = M extends unknown ? Omit<M, 'antumiPluginPage'> : never
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 2000)
 // The largest message a page may send: a call's params, with room for the rest of it.
@@ -41,7 +52,7 @@ const MAX_FRAME_MESSAGE = MAX_PLUGIN_PAGE_PARAMS + 1024
 // with setState stays.
 // embedded: drawn inside another surface (a plugin's settings dialog) rather than the main pane,
 // sized by it; the page's leave() closes that surface rather than leaving a sidebar page.
-export function PluginPageView({ plugin, page, visible = true, target = null, embedded = null }: PluginPageRef & { visible?: boolean; target?: PluginViewTarget | null; embedded?: { onLeave: () => void } | null }) {
+export function PluginPageView({ plugin, page, visible = true, target = null, embedded = null, file = null }: PluginPageRef & { visible?: boolean; target?: PluginViewTarget | null; embedded?: { onLeave: () => void } | null; file?: FramedFile | null }) {
   const rpc = useCore((s) => s.rpc)
   const language = useLocale((s) => s.language)
   const version = useCore((s) => findFramedSurface(s.plugins, { plugin, page }, language)?.version ?? null)
@@ -60,6 +71,8 @@ export function PluginPageView({ plugin, page, visible = true, target = null, em
   // Read when the page asks, so a new callback each render reloads nothing.
   const leave = useRef(embedded?.onLeave ?? leavePluginPage)
   leave.current = embedded?.onLeave ?? leavePluginPage
+  const viewed = useRef(file)
+  viewed.current = file
   const [generation, setGeneration] = useState(0)
   // The address belongs to the frame it was made for: a new token shows no frame, not one on the old
   // page's address, until its own address is in.
@@ -81,6 +94,7 @@ export function PluginPageView({ plugin, page, visible = true, target = null, em
     let opened = 0
     let keyed = 0
     let unsubscribeEvents = () => {}
+    let detachFile = () => {}
     setFrameSrc(null); setError(null)
     void pluginPageFiles(rpc, ref, version).then(async (files) => {
       if (canceled) return
@@ -91,7 +105,7 @@ export function PluginPageView({ plugin, page, visible = true, target = null, em
       setFrameSrc({ token, url })
     }).catch((failure: unknown) => { if (!canceled) setError(reason(failure)) })
 
-    const post = (message: Outgoing) => frame.current?.contentWindow?.postMessage({ antumiPluginPage: token, ...message }, '*')
+    const post = (message: Outgoing) => frame.current?.contentWindow?.postMessage({ antumiPluginPage: token, ...message }, '*', message.kind === 'file' ? [message.file.bytes] : [])
     const theme = () => container.current && typefaceProbe.current ? snapshotPluginPageTheme(container.current, typefaceProbe.current) : null
     sendTheme.current = () => {
       const current = ready ? theme() : null
@@ -144,8 +158,15 @@ export function PluginPageView({ plugin, page, visible = true, target = null, em
         const current = theme()
         if (!current) return
         ready = true
-        post({ kind: 'init', theme: current, state: restored(stateKey), locale: getLocale(), language: getLanguage() })
+        const given = viewed.current
+        post({ kind: 'init', theme: current, state: given ? given.state() : restored(stateKey), locale: getLocale(), language: getLanguage() })
         if (!shown.current) post({ kind: 'visibility', visible: false })
+        detachFile()
+        if (given) detachFile = given.attach(post)
+      } else if (viewed.current && message.kind === 'call') {
+        post({ kind: 'response', id: message.id, error: t('FileViewer.noBackend') })
+      } else if (viewed.current && message.kind === 'subscribe') {
+        post({ kind: 'subscribed', granted: [], refused: message.events, unsupported: true })
       } else if (message.kind === 'call') {
         if (shown.current) call(message)
         else for (const refused of held.hold(message, Date.now())) turnAway(refused)
@@ -157,18 +178,20 @@ export function PluginPageView({ plugin, page, visible = true, target = null, em
       } else if (message.kind === 'open') {
         const now = Date.now()
         if (!webAddress(message.url) || now - opened < OPEN_SPACING_MS) return
+        if (viewed.current && !(navigator.userActivation?.isActive && document.activeElement === frame.current)) return
         opened = now
         void openWebPage(message.url)
       } else if (message.kind === 'state') {
         const state = pluginPageState(message.value)
         if (message.value !== null && state === null) return
+        if (viewed.current) { viewed.current.keep(state); return }
         try { localStorage.setItem(stateKey, JSON.stringify(state)) } catch { /* full storage: the page starts afresh next time */ }
       } else if (message.kind === 'key') {
         const now = Date.now()
         if (now - keyed < KEY_SPACING_MS) return
         keyed = now
         runShortcutChord({ key: message.key, code: message.code, metaKey: message.meta, ctrlKey: message.ctrl, altKey: message.alt, shiftKey: message.shift })
-      } else if (message.kind === 'leave') {
+      } else if (message.kind === 'leave' && !viewed.current) {
         leave.current()
       }
     }
@@ -181,6 +204,7 @@ export function PluginPageView({ plugin, page, visible = true, target = null, em
     return () => {
       canceled = true
       unsubscribeEvents()
+      detachFile()
       sendTheme.current = null
       sendVisibility.current = null
       window.removeEventListener('message', onMessage)
@@ -201,7 +225,7 @@ export function PluginPageView({ plugin, page, visible = true, target = null, em
         <span>{t('PluginPage.failed', { message: error })}</span><SupportActions error={error} />
         <button type="button" className="button" onClick={() => setGeneration((n) => n + 1)}>{t('PluginPage.retry')}</button>
       </div></div>
-      : !src ? <div className="detail-empty" role="status"><div className="detail-empty-body">{t('PluginPage.loading')}</div></div>
+      : !src ? <div className="detail-empty" role="status"><div className="detail-empty-body">{file ? t('FileEditor.readingFile') : t('PluginPage.loading')}</div></div>
       // A reload is a new frame (key), never a new src: main stops a plugin frame from navigating.
       : <iframe key={token} ref={frame} className="plugin-page-frame" title={label} src={`${src}${targetQuery}#${token}`} sandbox="allow-scripts" referrerPolicy="no-referrer" />}
   </section>

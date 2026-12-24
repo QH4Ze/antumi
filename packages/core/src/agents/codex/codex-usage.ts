@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AgentAuthentication, ResetCreditOutcome, ResetCredits, UsageWindow } from '@antumi/protocol'
 import { fetchUsageJson, type UsageReading } from '../../usage-source'
+import { codexAuthUnreadable } from './codex-account'
 import { readCodexAuth, type CodexTokens } from './codex-auth'
 
 // The endpoint behind Codex's /status; only ChatGPT sign-ins have plan limits.
@@ -186,13 +187,15 @@ async function readTokens(home?: string) {
 }
 
 // Whether Codex has an account here, without asking the service anything.
-export async function hasCodexCredentials(home?: string): Promise<boolean> {
-  return (await readCodexAuth(home)) !== null
+// Null where its sign-in file is there but cannot be read.
+export async function hasCodexCredentials(home?: string): Promise<boolean | null> {
+  if (await readCodexAuth(home)) return true
+  return await codexAuthUnreadable(home) ? null : false
 }
 
 export async function codexAuthentication(home?: string): Promise<AgentAuthentication> {
   const auth = await readCodexAuth(home)
-  return auth ? { signedIn: true, authSource: auth.type === 'chatgpt' ? 'account' : 'native-provider' } : { signedIn: false }
+  return auth ? { signedIn: true, authSource: auth.type === 'chatgpt' ? 'account' : 'native-provider' } : { signedIn: await codexAuthUnreadable(home) ? null : false }
 }
 
 // Sent as the Codex client, the one these endpoints serve; same headers as Orca.

@@ -16,6 +16,10 @@ describe('fileReference', () => {
     expect(fileReference('/etc/hosts')).toEqual({ path: '/etc/hosts', line: null })
   })
 
+  it('reads a document by its bare name', () => {
+    for (const name of ['report.docx', '季度 报表.xlsx', 'out/slides.PPTX', 'paper.pdf', 'rows.csv', 'old.doc', 'old.xls', 'macro.xlsm', 'old.ppt']) expect(fileReference(name)).toEqual({ path: name, line: null })
+  })
+
   it('leaves code that only looks a little like a path alone', () => {
     for (const text of ['module.exports', 'v1.2.3', 'origin/main', 'hello()', 'git status', 'https://example.com/a.js']) {
       expect(fileReference(text)).toBeNull()

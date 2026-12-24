@@ -2,7 +2,8 @@ import { t } from './i18n'
 import { reasonText, sourceProblemText } from './labels'
 import { conversationWaiting, type Conversation } from '@antumi/protocol'
 
-export type ConversationState = { label: string; running: boolean; failed: boolean; detail: string | null }
+// `idle` is nothing going on and nothing to answer: the mark says it alone where there is no room for words.
+export type ConversationState = { label: string; running: boolean; failed: boolean; idle?: true; detail: string | null }
 
 // The mark before a conversation's name, most urgent first: it waits on the user, its agent is at
 // work, it failed, a turn finished while the user was elsewhere, or nothing is going on.
@@ -59,7 +60,7 @@ export function conversationState(conversation: Conversation): ConversationState
   // A question the agent asked in passing, still open after its turn.
   if (sessionId && chat?.turn === 'idle' && chat.request?.async) return { label: t('ChatWorking.waitingForYourAnswer'), running: false, failed: false, detail: t('conversationState.agentHasAQuestionForYouAnswerIn') }
   if (!sessionId && lastExit?.code) return { label: t('SettingsPage.unexpectedExit'), running: false, failed: true, detail: t('attention.agentExitedUnexpectedlyCodeSendAMessageTo', { value1: lastExit.code }) }
-  return { label: t('SquadWorkPanel.idle'), running: false, failed: false, detail: t('conversationState.sendAMessageToContinue') }
+  return { label: t('SquadWorkPanel.idle'), running: false, failed: false, idle: true, detail: t('conversationState.sendAMessageToContinue') }
 }
 
 // Why an issue's fetch stopped, in the words the reason has here; the core's own words otherwise.

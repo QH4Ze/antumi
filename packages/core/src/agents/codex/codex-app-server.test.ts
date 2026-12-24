@@ -342,7 +342,7 @@ describe('CodexAppServer options', () => {
     driver.apply({ dir: 'option', at, option: 'effort', value: 'ultra' })
     expect(stateOf(driver)).toMatchObject({ permissionMode: 'readOnly', model: 'gpt-6-sol', effort: 'ultra' })
     expect(driver.send('go').wire).toMatchObject({
-      params: { approvalPolicy: 'on-request', sandboxPolicy: { type: 'readOnly' }, model: 'gpt-6-sol', effort: 'ultra' }
+      params: { approvalPolicy: 'on-request', sandboxPolicy: { type: 'readOnly', networkAccess: false }, model: 'gpt-6-sol', effort: 'ultra' }
     })
   })
 
@@ -356,10 +356,14 @@ describe('CodexAppServer options', () => {
     expect(allowed.send('go').wire).toMatchObject({ params: { approvalPolicy: 'never', sandboxPolicy: { type: 'dangerFullAccess' } } })
   })
 
-  it('lets the auto mode reach the network, as Claude Code does, and keeps asking and read-only modes off it', () => {
+  it('lets the auto and plan modes reach the network, as Claude Code does, and keeps asking and read-only modes off it', () => {
     const driver = live(OPTIONS)
     expect(driver.send('go').wire).toMatchObject({ params: { approvalPolicy: 'on-request', sandboxPolicy: { type: 'workspaceWrite', networkAccess: true } } })
-    for (const [mode, sandboxPolicy] of [['ask', { type: 'workspaceWrite', networkAccess: false }], ['readOnly', { type: 'readOnly', networkAccess: false }]] as const) {
+    for (const [mode, sandboxPolicy] of [
+      ['ask', { type: 'workspaceWrite', networkAccess: false }],
+      ['readOnly', { type: 'readOnly', networkAccess: false }],
+      ['plan', { type: 'readOnly', networkAccess: true }]
+    ] as const) {
       const other = live(OPTIONS)
       other.apply({ dir: 'option', at, option: 'permissionMode', value: mode })
       expect(other.send('go').wire).toMatchObject({ params: { sandboxPolicy } })
@@ -522,20 +526,20 @@ describe('CodexAppServer commands', () => {
   }
   const modeOf = (driver: CodexAppServer) => ofKind(driver.items.list(), 'state')[0]?.permissionMode
 
-  it('keeps a stage that may only plan in plan mode and read-only, and keeps its plan when asked', () => {
+  it('keeps a stage that may only plan in plan mode and read-only, with network for lookups, and keeps its plan when asked', () => {
     const driver = new CodexAppServer('stage-1', { ...OPTIONS, planOnly: true, allowBypass: true, preferred: { permissionMode: 'acceptEdits' } })
     const { open } = handshake(driver, 'thread-1', { model: 'gpt-x' })
     expect(open).toMatchObject({ params: { approvalPolicy: 'on-request', sandbox: 'read-only' } })
     expect(ofKind(driver.items.list(), 'state')[0]).toMatchObject({ permissionMode: 'plan', permissionModes: ['plan'] })
     expect(() => driver.setOption('permissionMode', 'acceptEdits')).toThrow(expect.objectContaining({ reason: 'chat-option-invalid' }))
     const turn = driver.send('Plan a README').wire
-    expect(turn).toMatchObject({ params: { sandboxPolicy: { type: 'readOnly' }, collaborationMode: { mode: 'plan' } } })
+    expect(turn).toMatchObject({ params: { sandboxPolicy: { type: 'readOnly', networkAccess: true }, collaborationMode: { mode: 'plan' } } })
     driver.apply({ dir: 'out', at, frame: turn, ref: 'ref-1' })
     driver.apply({ dir: 'in', at, frame: { method: 'item/completed', params: { item: { type: 'plan', id: 'p1', text: '1. Write README.md' } } } })
     driver.apply({ dir: 'in', at, frame: { method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed', error: null } } } })
     expect(() => driver.respond('plan:p1', { decision: 'allowForSession' })).toThrow(expect.objectContaining({ reason: 'plan-only' }))
     const [kept] = driver.respond('plan:p1', { decision: 'deny', saved: true })
-    expect(kept).toMatchObject({ params: { input: [{ text: expect.stringContaining('计划已保存') }], sandboxPolicy: { type: 'readOnly' }, collaborationMode: { mode: 'plan' } } })
+    expect(kept).toMatchObject({ params: { input: [{ text: expect.stringContaining('计划已保存') }], sandboxPolicy: { type: 'readOnly', networkAccess: true }, collaborationMode: { mode: 'plan' } } })
     driver.apply({ dir: 'out', at, frame: kept, ref: 'ref-2' })
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: 'denied' })
     expect(modeOf(driver)).toBe('plan')
@@ -746,7 +750,7 @@ describe('CodexAppServer commands', () => {
       method: 'turn/start',
       params: {
         approvalPolicy: 'on-request',
-        sandboxPolicy: { type: 'readOnly' },
+        sandboxPolicy: { type: 'readOnly', networkAccess: true },
         collaborationMode: { mode: 'plan', settings: { model: 'gpt-x', reasoning_effort: 'low', developer_instructions: null } }
       }
     })

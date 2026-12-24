@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MAX_FILE_PREVIEW_BYTES } from '@antumi/protocol'
+import { MAX_FILE_PREVIEW_BYTES, MAX_FILE_VIEW_BYTES } from '@antumi/protocol'
 import { ConversationFiles, fileScope, projectLocation } from './conversation-files'
 
 describe('conversation files', () => {
@@ -52,6 +52,31 @@ describe('conversation files', () => {
     expect(await files.read('chat', empty)).toMatchObject({ kind: 'text', text: '' })
     expect(await files.read('chat', path.join(primary, 'gone'))).toEqual({ kind: 'unavailable', reason: 'not-found' })
     expect(await files.read('chat', primary)).toEqual({ kind: 'unavailable', reason: 'is-directory' })
+  })
+
+  it('reads any file in pieces, saying its size and time with each', async () => {
+    const file = path.join(primary, 'report.docx')
+    await writeFile(file, Buffer.from([0, 1, 2, 3, 4]))
+    const { mtimeMs } = await stat(file)
+    const at = (offset: number, length: number) => files.readBytes('chat', file, offset, length)
+    expect(await at(0, 3)).toEqual({ kind: 'bytes', base64: Buffer.from([0, 1, 2]).toString('base64'), size: 5, mtimeMs })
+    expect(await at(3, 3)).toMatchObject({ base64: Buffer.from([3, 4]).toString('base64') })
+    expect(await at(9, 3)).toMatchObject({ base64: '', size: 5 })
+    expect(await at(0, 0)).toEqual({ kind: 'bytes', base64: '', size: 5, mtimeMs })
+  })
+
+  it('says why a file\'s bytes cannot be read, however few are asked for', async () => {
+    const big = path.join(primary, 'big.xlsx')
+    await writeFile(big, '')
+    await truncate(big, MAX_FILE_VIEW_BYTES + 1)
+    for (const length of [0, 10]) {
+      expect(await files.readBytes('chat', big, 0, length)).toEqual({ kind: 'unavailable', reason: 'too-large' })
+      expect(await files.readBytes('chat', primary, 0, length)).toEqual({ kind: 'unavailable', reason: 'is-directory' })
+      expect(await files.readBytes('chat', path.join(primary, 'gone.docx'), 0, length)).toEqual({ kind: 'unavailable', reason: 'not-found' })
+    }
+    await truncate(big, MAX_FILE_VIEW_BYTES)
+    expect(await files.readBytes('chat', big, 0, 1)).toMatchObject({ kind: 'bytes', size: MAX_FILE_VIEW_BYTES })
+    await expect(files.readBytes('chat', 'big.xlsx', 0, 1)).rejects.toMatchObject({ reason: 'file-path-invalid' })
   })
 
   it('rejects binary bytes and invalid UTF-8 instead of decoding them as text', async () => {

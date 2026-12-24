@@ -36,6 +36,19 @@ describe('plugin page bundles', () => {
     expect(script).toBe('script-src antumi-plugin:')
   })
 
+  it('serves a file viewer\'s files under a policy that reaches nothing', () => {
+    const bundles = new PluginPageBundles()
+    const url = bundles.create(1, { ...page([file('index.html', ''), file('sheet.worker.js', '')]), viewer: true })
+    for (const path of ['index.html', 'sheet.worker.js']) {
+      const response = bundles.serve(new Request(at(url, path)))
+      const policy = response.headers.get('content-security-policy') ?? ''
+      expect(policy).toContain('worker-src blob:')
+      expect(policy).toContain('img-src antumi-plugin: data: blob:;')
+      expect(policy).not.toContain('https:')
+      expect(response.headers.get('cache-control')).toBe('no-store')
+    }
+  })
+
   it('answers GET alone, and 404 for unknown files, types and bundles', () => {
     const bundles = new PluginPageBundles()
     const url = bundles.create(1, page([file('index.html', 'x'), file('tool.exe', 'MZ'), file('README', 'r'), file('a.constructor', 'c')]))

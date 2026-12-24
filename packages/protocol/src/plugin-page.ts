@@ -47,6 +47,10 @@ export const PluginPageFrameMessage = z.intersection(Token, z.discriminatedUnion
 ]))
 export type PluginPageFrameMessage = z.infer<typeof PluginPageFrameMessage>
 
+// A file as a viewer's frame is given it. Its name alone, never where it is.
+export const PluginPageFile = z.object({ name: z.string(), extension: z.string(), size: z.number(), modifiedAt: z.number(), bytes: z.instanceof(ArrayBuffer) })
+export type PluginPageFile = z.infer<typeof PluginPageFile>
+
 export const PluginPageHostMessage = z.intersection(Token, z.discriminatedUnion('kind', [
   // The answer to ready. locale and language as in PluginCallContext: an older SDK checks locale
   // is zh-CN or en and ignores language.
@@ -59,6 +63,9 @@ export const PluginPageHostMessage = z.intersection(Token, z.discriminatedUnion(
   // unsupported: this Antumi cannot deliver events (an older core), so nothing will come.
   z.object({ kind: z.literal('subscribed'), granted: PluginPageEventNames, refused: PluginPageEventNames, unsupported: z.boolean().optional() }),
   z.object({ kind: z.literal('event'), event: PluginEvent }),
+  // For a file viewer: its file after init and whenever it changed on disk, and that it is gone.
+  z.object({ kind: z.literal('file'), file: PluginPageFile }),
+  z.object({ kind: z.literal('fileGone') }),
   z.object({ kind: z.literal('response'), id: z.number().int(), result: z.unknown().optional(), error: z.string().max(2000).optional() })
 ]))
 export type PluginPageHostMessage = z.infer<typeof PluginPageHostMessage>

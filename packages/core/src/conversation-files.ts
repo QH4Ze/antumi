@@ -1,8 +1,8 @@
-import { constants } from 'node:fs'
+import { constants, type Stats } from 'node:fs'
 import { open, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { MAX_DIRECTORY_ENTRIES, MAX_FILE_PREVIEW_BYTES, type Conversation, type DirectoryEntry, type DirectoryListing, type FileRead, type FileWrite, type ResolvedFile } from '@antumi/protocol'
+import { MAX_DIRECTORY_ENTRIES, MAX_FILE_PREVIEW_BYTES, MAX_FILE_VIEW_BYTES, type Conversation, type DirectoryEntry, type DirectoryListing, type FileBytes, type FileRead, type FileWrite, type ResolvedFile } from '@antumi/protocol'
 import { findFiles } from './file-search'
 import { Rejection } from './rejection'
 
@@ -27,6 +27,11 @@ export function projectLocation(file: string, roots: readonly string[], paths = 
 
 function missing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+}
+
+function bytesRefusal(info: Stats): FileBytes | null {
+  if (!info.isFile()) return { kind: 'unavailable', reason: info.isDirectory() ? 'is-directory' : 'not-a-file' }
+  return info.size > MAX_FILE_VIEW_BYTES ? { kind: 'unavailable', reason: 'too-large' } : null
 }
 
 export class ConversationFiles {
@@ -95,6 +100,36 @@ export class ConversationFiles {
         } catch {
           return { kind: 'unavailable', reason: 'binary' }
         }
+      } finally {
+        await handle.close()
+      }
+    } catch (error) {
+      return { kind: 'unavailable', reason: missing(error) ? 'not-found' : 'unreadable' }
+    }
+  }
+
+  // One piece of any file, for a plugin's viewer to join up; length 0 only looks at it.
+  async readBytes(scope: FileScope, file: string, offset: number, length: number): Promise<FileBytes> {
+    this.roots(scope)
+    if (!path.isAbsolute(file)) throw new Rejection('file-path-invalid', '读取文件需要绝对路径')
+    try {
+      const info = await stat(file)
+      const refusal = bytesRefusal(info)
+      if (refusal) return refusal
+      if (length === 0) return { kind: 'bytes', base64: '', size: info.size, mtimeMs: info.mtimeMs }
+      const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK)
+      try {
+        const opened = await handle.stat()
+        const replaced = bytesRefusal(opened)
+        if (replaced) return replaced
+        const buffer = Buffer.alloc(Math.min(length, Math.max(0, opened.size - offset)))
+        let read = 0
+        while (read < buffer.length) {
+          const { bytesRead } = await handle.read(buffer, read, buffer.length - read, offset + read)
+          if (bytesRead === 0) break
+          read += bytesRead
+        }
+        return { kind: 'bytes', base64: buffer.toString('base64', 0, read), size: opened.size, mtimeMs: opened.mtimeMs }
       } finally {
         await handle.close()
       }

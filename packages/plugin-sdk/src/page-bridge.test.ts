@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connect, pickText } from './page-bridge'
+import { connect, pageWorker, pickText, type PageFile } from './page-bridge'
 
 function frame() {
   const messages: unknown[] = []
@@ -92,6 +92,42 @@ describe('page bridge', () => {
     expect(f.document.visibilityState).toBe('hidden')
     f.send({ kind: 'visibility', visible: 'no' })
     expect(f.document.events).toHaveLength(2)
+  })
+
+  it('hands a viewer its file, each newer version and its deletion', async () => {
+    const f = frame(); const connected = connect()
+    const file = (size: number) => ({ name: 'Report.DOCX', extension: 'docx', size, modifiedAt: 5, bytes: new ArrayBuffer(size) })
+    f.send({ kind: 'file', file: file(1) })
+    f.init(); const host = await connected
+    const early: (PageFile | null)[] = []
+    host.onFile((given) => { early.push(given) })
+    // One sent before init belongs to nothing.
+    expect(early).toEqual([])
+    f.send({ kind: 'file', file: { ...file(2), bytes: 'AA==' } })
+    expect(early).toEqual([])
+    f.send({ kind: 'file', file: file(3) })
+    const late: (PageFile | null)[] = []
+    const stop = host.onFile((given) => { late.push(given) })
+    expect(late).toHaveLength(1)
+    expect(late[0]?.bytes).toBe(early[0]?.bytes)
+    f.send({ kind: 'fileGone' })
+    stop()
+    f.send({ kind: 'file', file: file(4) })
+    expect(late.map((given) => given?.size ?? null)).toEqual([3, null])
+    expect(early.map((given) => given?.size ?? null)).toEqual([3, null, 4])
+  })
+
+  it('starts a worker that loads a script beside the page', async () => {
+    frame()
+    vi.stubGlobal('document', { baseURI: 'antumi-plugin://id/word/index.html#token' })
+    const blobs: Blob[] = []
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => { if (blob instanceof Blob) blobs.push(blob); return 'blob:null/1' })
+    const started: string[] = []
+    vi.stubGlobal('Worker', class { constructor(url: string) { started.push(url) } })
+    pageWorker('lib/sheet.worker.js')
+    expect(started).toEqual(['blob:null/1'])
+    expect(await blobs[0]?.text()).toBe('importScripts("antumi-plugin://id/word/lib/sheet.worker.js")')
+    vi.restoreAllMocks()
   })
 
   it('matches responses, passes errors and times calls out', async () => {

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PluginAccess } from './plugin-access'
+import { PluginFileExtensions } from './plugin-file-viewers'
 import { PluginDisplayIcon, PluginId, PluginVersion, RecommendedPlugin } from './plugin'
 
 // The plugin market: an index in flyhero/antumi-plugins (market/plugins.json, checked by its
@@ -26,7 +27,9 @@ const pinnedFields = {
   access: PluginAccess, scanned: PluginMarketScan,
   // The manifest's icon, copied by the index (a file's as its data URL); a bad one costs the icon,
   // never the entry.
-  icon: PluginDisplayIcon.optional().catch(undefined)
+  icon: PluginDisplayIcon.optional().catch(undefined),
+  // What its file viewers open, for a file nothing installed can show; as lenient as the icon.
+  fileExtensions: PluginFileExtensions.optional().catch(undefined)
 }
 
 // The index's own rules (market/index.mjs) that the download address and the author column rest on.

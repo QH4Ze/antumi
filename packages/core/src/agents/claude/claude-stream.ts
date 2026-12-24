@@ -1461,7 +1461,10 @@ export class ClaudeStream implements ChatDriver {
       : result.is_error || (result.subtype && result.subtype !== 'success')
         ? 'failed'
         : 'completed'
-    const error = state === 'failed' ? (str(result.result) ?? result.errors?.join('\n') ?? result.subtype ?? null) : null
+    // A failed turn can carry the model's closing words in `result` and why it failed in `errors`
+    // ([auto_mode_unchecked] does).
+    const errors = result.errors?.map((entry) => entry.trim()).filter(Boolean).join('\n') || null
+    const error = state === 'failed' ? (errors ?? str(result.result) ?? result.subtype ?? null) : null
     // A refusal alone is not enough: with extra usage on, the turn goes on past the limit.
     const said = state === 'failed' && error ? usageLimitText(error) : null
     const limit = state === 'failed' && (said || this.refused) ? { message: error, resetsAt: this.refused?.resetsAt ?? said?.resetsAt ?? null } : null

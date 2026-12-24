@@ -4,7 +4,8 @@ import {
   type PluginPageBundle, type PluginPageFiles
 } from '@antumi/protocol'
 
-const HEADERS = { 'content-security-policy': pluginPagePolicy(`${PLUGIN_PAGE_SCHEME}:`), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
+const SOURCE = `${PLUGIN_PAGE_SCHEME}:`
+const HEADERS = { 'content-security-policy': pluginPagePolicy(SOURCE), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 
 type Bundle = PluginPageBundle<Buffer> & { owner: number }
 
@@ -14,10 +15,10 @@ export class PluginPageBundles {
   private readonly bundles = new Map<string, Bundle>()
 
   create(owner: number, page: PluginPageFiles): string {
-    const { files, bytes } = readPluginPageFiles(page, (base64) => Buffer.from(base64, 'base64'))
+    const { files, bytes, policy } = readPluginPageFiles(page, (base64) => Buffer.from(base64, 'base64'))
     if (this.ownerBytes(owner) + bytes > MAX_PLUGIN_PAGE_OWNER_BYTES) throw new Error('Plugin pages are too large')
     const id = randomUUID()
-    this.bundles.set(id, { owner, files, bytes })
+    this.bundles.set(id, { owner, files, bytes, policy })
     return `${PLUGIN_PAGE_SCHEME}://${id}/${page.entry.split('/').map(encodeURIComponent).join('/')}`
   }
 
@@ -36,7 +37,7 @@ export class PluginPageBundles {
     const path = bundle ? filePath(request.url) : null
     const body = path ? bundle?.files.get(path) : undefined
     const type = path ? pluginPageType(path) : null
-    return body && type ? new Response(new Uint8Array(body), { headers: { 'content-type': type, ...HEADERS } }) : new Response('not found', { status: 404, headers: HEADERS })
+    return bundle && body && type ? new Response(new Uint8Array(body), { headers: { ...HEADERS, 'content-type': type, 'content-security-policy': bundle.policy(SOURCE) } }) : new Response('not found', { status: 404, headers: HEADERS })
   }
 
   private ownerBytes(owner: number): number {

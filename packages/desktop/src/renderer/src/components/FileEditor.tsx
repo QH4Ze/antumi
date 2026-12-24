@@ -4,19 +4,22 @@ import type { FileRead, ResolvedFile } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
 import { isImagePath, isMarkdownPath } from '../file-links'
+import { chosenFileViewer } from '../plugin-file-viewers'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
-import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
+import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, pickedViewer, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab, type FileViewerRef } from '../file-tabs'
 import { MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { FileSource, type FileDisk, type FileSourceHandle } from './FileSource'
 import { FileImage } from './FileImage'
 import { FileTree } from './FileTree'
+import { FileUnavailable } from './FileUnavailable'
+import { FileViewer, useFileViewers, useFileViewersSupported } from './FileViewer'
 import { OpenWithButton } from './OpenWithButton'
 import { useFocusCount } from './Inspector'
-import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
+import { ContextMenu, MenuItem, MenuRadioItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
 import { FileMenu, FileMenuItems } from './FileMenu'
 import { Segmented } from './SettingsControls'
-import { ChatIcon, CheckIcon, CloseIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
+import { ChatIcon, CheckIcon, CloseIcon, FileChangesIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
 import { askConfirm } from '../confirm-dialog'
 import { MarkdownThemePicker } from './MarkdownThemePicker'
 
@@ -28,15 +31,27 @@ const REASON: Record<Extract<FileRead, { kind: 'unavailable' }>['reason'], strin
   unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
 }))
 
-function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
+function FileContent({ scope, tab, wrap, writable, source, refresh, preview, viewer, onViewing }: {
   scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; preview: boolean
+  // The plugin viewer for a file that is not text; onViewing hears whether it is the one on screen.
+  viewer: FileViewerRef | null; onViewing(viewing: boolean): void
 }) {
   const rpc = useCore((state) => state.rpc)
   const [result, setResult] = useState<FileRead | null>(null)
   const [loading, setLoading] = useState(true)
   const path = tab.file.path
+  const viewable = useFileViewersSupported()
+  const unsupported = result?.kind === 'unavailable' && (result.reason === 'binary' || result.reason === 'too-large')
+  const viewing = unsupported && viewer !== null
+  // A viewer looks after its own file's changes; reading it as text again would tell nothing.
+  const viewed = useRef(viewing)
+  viewed.current = viewing
   useEffect(() => {
-    if (!rpc) return
+    onViewing(viewing)
+    return () => onViewing(false)
+  }, [viewing])
+  useEffect(() => {
+    if (!rpc || viewed.current) return
     let current = true
     setLoading(true)
     void rpc.call('files.read', { ...fileScopeParams(scope), path }).catch(() => ({ kind: 'unavailable', reason: 'unreadable' } as const)).then((read) => {
@@ -50,6 +65,8 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
       ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} />
       : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
         ? <FileImage path={path} version={refresh} />
+        : viewing ? <FileViewer key={`${viewer.plugin}/${viewer.viewer}`} scope={scope} file={tab.file} viewer={viewer} refresh={refresh} />
+        : unsupported ? <FileUnavailable file={tab.file} reason={REASON[result.reason]} offer={viewable} />
         : <p className="inspector-empty muted" role="status">{result?.kind === 'unavailable' ? REASON[result.reason] : t('FileEditor.readingFile')}</p>}
   </div>
 }
@@ -116,7 +133,11 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const markdown = active && isMarkdownPath(active.file.path)
   const svg = active && /\.svg$/i.test(active.file.path)
   const image = active && isImagePath(active.file.path)
-  const text = active && (!image || svg)
+  const viewers = useFileViewers(active && !svg ? active.file.path : null)
+  const viewer = chosenFileViewer(viewers, active?.viewer)
+  const [viewing, setViewing] = useState(false)
+  const [pickingViewer, setPickingViewer] = useState(false)
+  const text = active && (!image || svg) && !viewing
   const preview = Boolean((markdown || svg) && active.preview)
   const browsable = editor && roots.length > 0
   const tree = browsable && state.tree
@@ -170,6 +191,10 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
       {menu && <ContextMenu at={menu} align="end" trigger={more.current} label={t('FileEditor.fileActions')} onClose={() => setMenu(null)}>
         {writable && active?.dirty && <MenuItem label={t('FileEditor.save')} icon={<CheckIcon />} hint={saveKey} onSelect={() => { setMenu(null); source.current?.save() }} />}
         {text && <MenuItem label={state.wrap ? t('FileEditor.disableWordWrap') : t('FileEditor.wordWrap')} icon={<span aria-hidden>↩</span>} onSelect={() => { setMenu(null); updateFileTabs(key, (state) => ({ ...state, wrap: !state.wrap })) }} />}
+        {active && viewing && viewer && viewers.length > 1 && <MenuSubmenu label={t('FileEditor.openWith')} icon={<FileChangesIcon />} value={viewer.label} open={pickingViewer} onOpen={() => setPickingViewer(true)} onClose={() => setPickingViewer(false)}>
+          {viewers.map((each) => <MenuRadioItem key={`${each.plugin}/${each.viewer}`} label={each.label} checked={each === viewer}
+            onSelect={() => { setMenu(null); updateFileTabs(key, (state) => pickedViewer(state, active.file.path, each)) }} />)}
+        </MenuSubmenu>}
         <MenuItem label={t('BrowserPanel.reload')} icon={<RefreshIcon />} onSelect={() => { setMenu(null); setRefreshCount((count) => count + 1) }} />
         {active && <><div className="menu-separator" role="separator" /><FileMenuItems scope={scope} file={active.file} inPanel onClose={() => setMenu(null)} /></>}
       </ContextMenu>}
@@ -186,14 +211,14 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
         {active ? <>
           <div className="file-editor-location">
             <Breadcrumb file={active.file} onFolder={showFolder} />
-            {markdown && preview && <MarkdownThemePicker compact />}
-            {(markdown || svg) && <div className="file-editor-mode">
+            {markdown && preview && !viewing && <MarkdownThemePicker compact />}
+            {(markdown || svg) && !viewing && <div className="file-editor-mode">
               <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : 'Markdown' })}</span>
               <Segmented labelId={modeLabel} value={preview ? 'preview' : 'edit'} options={[{ value: 'edit', label: writable ? t('chatTools.edit') : t('FileEditor.source') }, { value: 'preview', label: t('chatTools.preview') }]} onChange={(mode) => setPreview(mode === 'preview')} />
             </div>}
           </div>
           {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />
-            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} />}
+            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} viewer={viewer} onViewing={setViewing} />}
         </> : <p className="inspector-empty muted">{tree ? t('FileEditor.selectAFileOnTheLeft') : t('FileEditor.openTheFileTreeToSelectAFile')}</p>}
       </div>
     </div>

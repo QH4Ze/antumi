@@ -16,6 +16,7 @@ A plugin lives in your own repository. It needs no change to Antumi's source and
 | Add a page you draw yourself to the sidebar | [`page-plugin`](../templates/page-plugin/README.md) | [Pages](PLUGINS.md#插件页面) |
 | Do something when a task changes, on a schedule, or from a menu | [`event-plugin`](../templates/event-plugin/README.md) | [Backend](PLUGINS.md#插件后台设置宿主事件定时和命令) |
 | Add a panel, overview card or badge that Antumi draws | [`view-plugin`](../templates/view-plugin/README.md) | [Views](PLUGINS.md#插件界面视图徽标和聊天卡片) |
+| Show a file format the files panel cannot open | [`page-plugin`](../templates/page-plugin/README.md) without its backend, plus the declaration | [File viewers](PLUGINS.md#文件查看器) |
 | Ship skills, slash commands, MCP servers, pets or themes, with no code | [`pack-plugin`](../templates/pack-plugin/README.md) | [Data](PLUGINS.md#数据贡献), [themes](PLUGINS.md#主题和配色) |
 | Show plan quotas, or support daily check-ins | [`checkin-plugin`](../templates/checkin-plugin/README.md) | [Quotas](PLUGINS.md#套餐额度), [check-ins](PLUGINS.md#每日签到) |
 | Give agents tools, or stop them before they act | [`event-plugin`](../templates/event-plugin/README.md), plus the declaration | [Tools](PLUGINS.md#给智能体的工具), [before an agent acts](PLUGINS.md#在智能体动手前拦下) |

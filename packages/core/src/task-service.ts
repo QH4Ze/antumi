@@ -1087,7 +1087,9 @@ export class TaskService {
     if (this.checking.has(task.id)) throw new Rejection('check-running')
     this.checking.add(task.id)
     try {
-      const failures = await this.setup.check(conversationId, task.repos.map((repo) => ({ path: repo.path, dir: repo.worktreePath ?? repo.path })))
+      // Reference projects are read-only and have no worktree, so never ask trust or run check there.
+      const checked = task.repos.filter((repo) => !repo.reference).map((repo) => ({ path: repo.path, dir: repo.worktreePath ?? repo.path }))
+      const failures = await this.setup.check(conversationId, checked)
       // The user may have gone on with the agent while it ran.
       const now = this.get(id)
       const after = checkSubmit(now, this.turnOf(now))

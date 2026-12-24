@@ -16,6 +16,17 @@ export const FileRead = z.discriminatedUnion('kind', [
 ])
 export type FileRead = z.infer<typeof FileRead>
 
+// The largest file a plugin's viewer is handed, and the most of it one files.readBytes answers.
+export const MAX_FILE_VIEW_BYTES = 25 * 1024 * 1024
+export const MAX_FILE_CHUNK_BYTES = 2 * 1024 * 1024
+// size and mtimeMs are the file's as the bytes were read: a reader joining chunks starts over when
+// they change. Fewer bytes than asked for: the file ends there.
+export const FileBytes = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('bytes'), base64: z.string().max(Math.ceil(MAX_FILE_CHUNK_BYTES / 3) * 4), size: z.number().int().nonnegative(), mtimeMs: z.number() }),
+  z.object({ kind: z.literal('unavailable'), reason: z.enum(['not-found', 'is-directory', 'not-a-file', 'too-large', 'unreadable']) })
+])
+export type FileBytes = z.infer<typeof FileBytes>
+
 export const MAX_DIRECTORY_ENTRIES = 5000
 
 // `kind` is what a link points at; `other` is a broken link, a socket or the like.

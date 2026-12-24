@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  pluginPagePolicy, pluginPageType, previewPolicy, readPluginPageFiles, urlPath, validPluginPagePath, VISUALIZATION_POLICY,
+  pluginPageType, previewPolicy, readPluginPageFiles, urlPath, validPluginPagePath, VISUALIZATION_POLICY,
   type AgentPreviewRef, type PluginPageBundle, type WebFrame, type WebFrameRequest
 } from '@antumi/protocol'
 
@@ -94,7 +94,7 @@ export class WebFrames {
     const file = named.slice(1)
     const body = validPluginPagePath(file) ? content.bundle.files.get(file) : undefined
     const type = pluginPageType(file)
-    return body && type ? { kind: 'body', type, body, policy: pluginPagePolicy(source) } : null
+    return body && type ? { kind: 'body', type, body, policy: content.bundle.policy(source) } : null
   }
 }
 

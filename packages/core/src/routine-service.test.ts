@@ -464,6 +464,23 @@ describe('RoutineService', () => {
     expect(store.list().map((chat) => chat.id)).toEqual([first.conversationId])
   })
 
+  it('pauses a reused routine whose chat was handed to an agent that cannot run unattended', async () => {
+    const { routine, dueAt } = dailySoon()
+    routines.update(routine.id, { conversationMode: 'reuse' })
+    clock = dueAt
+    await tick()
+    const first = runs(routine.id)[0]!
+    expect(first).toMatchObject({ status: 'started', agent: 'claude' })
+    store.update(first.conversationId!, { agent: 'cursor' })
+    clock = dueAt + DAY
+    await tick()
+    expect(rawRuns().filter((each) => each.error !== null).map((each) => [each.status, each.error])).toEqual([['cancelled', 'agent-unattended-unsupported']])
+    expect(routines.get(routine.id)).toMatchObject({ enabled: false, nextRunAt: null, pausedReason: 'agent-unattended-unsupported' })
+    await expect(routines.runNow(routine.id)).rejects.toMatchObject({ reason: 'agent-unattended-unsupported' })
+    await tick()
+    expect(routines.get(routine.id)).toMatchObject({ enabled: false, pausedReason: 'agent-unattended-unsupported' })
+  })
+
   it('opens a new dedicated chat when the project changes and independent chats when switched back', async () => {
     const { routine, dueAt } = dailySoon()
     routines.update(routine.id, { conversationMode: 'reuse' })

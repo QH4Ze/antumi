@@ -28,9 +28,16 @@ describe('Codex native authentication', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it.each(['{}', '{"OPENAI_API_KEY":""}', '{"OPENAI_API_KEY":"  ","tokens":null}', '{"tokens":null}', 'invalid'])('rejects missing credential material: %s', async (raw) => {
+  it.each(['{}', '{"OPENAI_API_KEY":""}', '{"OPENAI_API_KEY":"  ","tokens":null}', '{"tokens":null}'])('rejects missing credential material: %s', async (raw) => {
     await writeFile(path.join(home, 'auth.json'), raw)
     expect(await hasCodexCredentials()).toBe(false)
+    expect(await readCodexUsage()).toEqual({ signedIn: false })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('cannot tell from a file that is not JSON, and reads no quota with it', async () => {
+    await writeFile(path.join(home, 'auth.json'), 'invalid')
+    expect(await hasCodexCredentials()).toBeNull()
     expect(await readCodexUsage()).toEqual({ signedIn: false })
     expect(fetch).not.toHaveBeenCalled()
   })

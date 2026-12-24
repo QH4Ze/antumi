@@ -42,6 +42,7 @@ function stubDocument(entries: Readonly<Record<string, readonly FakeElement[]>>)
 }
 
 beforeEach(() => {
+  vi.stubGlobal('location', { hash: '' })
   useCore.setState(useCore.getInitialState(), true)
   usePreferences.setState(usePreferences.getInitialState(), true)
 })
@@ -51,6 +52,19 @@ afterEach(() => {
 })
 
 describe('a chord pressed outside the window', () => {
+  it('in a panel\'s own window, goes to the main one but for the files it finds itself', () => {
+    const forwardPanelShortcut = vi.fn()
+    vi.stubGlobal('window', { antumi: { forwardPanelShortcut } })
+    stubDocument({})
+    vi.stubGlobal('HTMLInputElement', FakeElement)
+    vi.stubGlobal('location', { hash: '#panel-files' })
+    expect(runShortcutChord(primary('k', 'KeyK'))).toBe(true)
+    expect(useCore.getState().search).toBe('files')
+    expect(runShortcutChord(primary(',', 'Comma'))).toBe(true)
+    expect(useCore.getState().settingsOpen).toBe(false)
+    expect(forwardPanelShortcut).toHaveBeenCalledWith({ action: 'open-settings', addressFocused: false })
+  })
+
   it('runs the app shortcut it matches', () => {
     expect(runShortcutChord(primary('k', 'KeyK'))).toBe(true)
     expect(useCore.getState().search).toBe('all')

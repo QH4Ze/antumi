@@ -154,7 +154,8 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
         <span className="muted" title={conversation.projectPaths.join('\n') || conversation.workspacePath}>{primaryProjectName(conversation.projectPaths)}</span>
         <BranchStatus target={{ kind: 'conversation', id }} updatedAt={conversation.updatedAt} />
         <ChatRulesChip conversation={conversation} onOpen={showConversationRules} />
-        <span className={state.failed ? 'conversation-exit-failed' : 'muted'} title={state.detail ?? undefined}>{state.label}</span>
+        {/* Idle is said by the ring before the title. */}
+        {!state.idle && <span className={state.failed ? 'conversation-exit-failed' : 'muted'} title={state.detail ?? undefined}>{state.label}</span>}
         {archived && <span className="archived-tag">{t('ConversationList.archived')}</span>}
         {conversation.plugin && <PluginOriginPill pluginId={conversation.plugin} />}
         <PluginBadges kind="conversation" id={id} />
