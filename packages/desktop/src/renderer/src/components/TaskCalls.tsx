@@ -35,11 +35,12 @@ export function TaskCallCard({ call, detail = false }: { call: TaskCall; detail?
     setCancelling(false)
   }
   const working = call.state === 'running' || call.state === 'starting'
+  const statusTone = call.state === 'review' || call.state === 'done' ? 'completed' : call.state
   const actions = <>
     <button type="button" className="link-button" disabled={!taskExists} onClick={() => selectTask(call.taskId)}>{t('HandedOutTasks.openTask')}</button>
     {taskCallOpen(call) && <button type="button" className="link-button" disabled={cancelling} onClick={() => void cancel()}>{t('HandedOutTasks.cancel')}</button>}
   </>
-  if (!detail) return <article className="chat-delegation" data-task-call-id={call.id} data-state={call.state === 'review' ? 'completed' : call.state} data-active={working || undefined}>
+  if (!detail) return <article className="chat-delegation" data-task-call-id={call.id} data-state={statusTone} data-active={working || undefined}>
     <header className="chat-delegation-header">
       <span className="chat-delegation-heading"><BoardIcon />{t('HandedOutTasks.title')}</span>
       <span className="chat-delegation-state" role="status">{working && <Spinner label={t(STATE[call.state])} />}{t(STATE[call.state])}</span>
@@ -52,8 +53,8 @@ export function TaskCallCard({ call, detail = false }: { call: TaskCall; detail?
     <DelegationDelivery id={call.parentId} callId={call.id} />
     <footer className="chat-delegation-footer"><div className="chat-delegation-actions">{actions}</div></footer>
   </article>
-  return <article ref={record} className="delegation-record" data-focused={focused || undefined} data-task-call-id={call.id}>
-    <div className="delegation-record-head"><TaskCallAvatar call={call} /><strong title={call.name}>{call.name}</strong><span className="delegation-status" data-state={call.state}>{t(STATE[call.state])}</span></div>
+  return <article ref={record} className="delegation-record" data-task-call-id={call.id}>
+    <div className="delegation-record-head"><TaskCallAvatar call={call} /><strong title={call.name}>{call.name}</strong><span className="delegation-status" data-state={statusTone}>{t(STATE[call.state])}</span></div>
     <details className="delegation-instruction"><summary title={call.brief}>{call.title}</summary><p>{call.brief}</p></details>
     {call.result && <details className="delegation-result" open={focused || undefined}><summary>{t('AgentProfiles.result')}</summary><p>{call.result}</p></details>}
     <AgentCallQuestions call={call} name={call.name} all />
@@ -66,10 +67,11 @@ export function TaskCallCard({ call, detail = false }: { call: TaskCall; detail?
 // The inspector's list of them, newest first.
 export function TaskCalls({ conversationId }: { conversationId: string }) {
   const { calls, error } = useTaskCalls(conversationId)
+  const focused = useCore((state) => state.agentCallFocus)
   if (!calls?.length && !error) return null
   return <section className="delegation-team"><header className="delegation-panel-header"><h3>{t('HandedOutTasks.title')}</h3></header>
     {error && <p className="modal-error">{error}</p>}
-    <ol className="delegation-list">{[...(calls ?? [])].sort((a, b) => b.createdAt - a.createdAt).map((call) => <li className="delegation-item" key={call.id}><TaskCallCard call={call} detail /></li>)}</ol>
+    <ol className="delegation-list">{[...(calls ?? [])].sort((a, b) => b.createdAt - a.createdAt).map((call) => <li className="delegation-item" key={call.id} data-focused={call.id === focused || undefined}><TaskCallCard call={call} detail /></li>)}</ol>
   </section>
 }
 
