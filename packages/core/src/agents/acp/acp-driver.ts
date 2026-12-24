@@ -49,7 +49,10 @@ const Plan = z.looseObject({ toolCallId: z.string(), plan: z.string(), name: z.s
 // A question asked as a form (ACP's elicitation/create, form mode).
 const FormChoice = z.looseObject({ const: z.string(), title: z.string().optional(), description: z.string().optional() })
 const FormField = z.looseObject({ type: z.string().optional(), title: z.string().optional(), description: z.string().optional(), oneOf: z.array(FormChoice).optional(), enum: z.array(z.string()).optional(), items: z.looseObject({ anyOf: z.array(FormChoice).optional(), oneOf: z.array(FormChoice).optional() }).optional() })
-const FormQuestion = z.looseObject({ mode: z.literal('form'), message: z.string(), requestedSchema: z.looseObject({ properties: z.record(z.string(), FormField) }) })
+const FormQuestion = z.looseObject({ mode: z.literal('form'), message: z.string(), requestedSchema: z.looseObject({ properties: z.record(z.string(), FormField), required: z.array(z.string()).nullish() }) })
+// Marks an accepted form as skipped (AcpDialect.formDeclineEndsTurn), so its card says so, from the log too.
+const FORM_SKIPPED = 'antumi/skipped'
+const SkippedForm = z.looseObject({ _meta: z.looseObject({ [FORM_SKIPPED]: z.literal(true) }) })
 
 function formFields(properties: z.infer<typeof FormQuestion>['requestedSchema']['properties'], otherSuffix: string | undefined) {
   const entries = Object.entries(properties)
@@ -150,7 +153,7 @@ const MAX_PENDING_CHILDREN = 32
 const MAX_CHILD_FRAMES = 128
 const PermissionOutcome = z.looseObject({ outcome: z.looseObject({ outcome: z.string(), optionId: z.string().optional() }) })
 type FormApproval = NonNullable<ReturnType<NonNullable<AcpDialect['formApproval']>>>
-type Pending = { rawId: string | number; itemId: string; kind: 'permission' | 'permissionQuestion' | 'question' | 'formQuestion' | 'formApproval' | 'plan'; options?: z.infer<typeof Permission>['options']; planRunMode?: ChatPermissionMode; form?: FormApproval }
+type Pending = { rawId: string | number; itemId: string; kind: 'permission' | 'permissionQuestion' | 'question' | 'formQuestion' | 'formApproval' | 'plan'; options?: z.infer<typeof Permission>['options']; planRunMode?: ChatPermissionMode; form?: FormApproval; skippable?: boolean }
 const FORM = 'elicitation/create'
 type Request = { method: string; params: unknown }
 // A user message as the agent's session holds it: its text, and the agent's own messages just before
@@ -673,9 +676,13 @@ export class AcpDriver implements ChatDriver {
       return [result(pending.rawId, { outcome: answer.decision === 'deny' ? { outcome: 'cancelled' } : { outcome: 'answered', answers } })]
     }
     if (pending.kind === 'formQuestion') {
-      if (answer.decision === 'deny') return [result(pending.rawId, { action: 'decline' })]
       const item = this.items.get(pending.itemId)
       const asked = item?.kind === 'question' ? item.questions : []
+      if (answer.decision === 'deny') {
+        if (!pending.skippable) return [result(pending.rawId, { action: 'decline' })]
+        const field = asked.find((question) => question.freeTextField)?.freeTextField
+        return [result(pending.rawId, { action: 'accept', content: field && answer.message ? { [field]: answer.message } : {}, _meta: { [FORM_SKIPPED]: true } })]
+      }
       const fields: Array<[string, string | string[]]> = []
       for (const question of asked) {
         const other = question.freeTextField
@@ -928,7 +935,7 @@ export class AcpDriver implements ChatDriver {
       if (pending.kind === 'plan' && plan && outcome?.outcome === 'accepted') this.execution = { text: plan.prompt, images: [], ref: `${this.id('plan')}:${this.stageId}:${id}` }
     } else if (item?.kind === 'question') {
       if (pending.kind === 'formQuestion') {
-        const accepted = z.looseObject({ action: z.literal('accept'), content: z.record(z.string(), z.union([z.string(), z.array(z.string())])) }).safeParse(frame.result).data
+        const accepted = SkippedForm.safeParse(frame.result).success ? undefined : z.looseObject({ action: z.literal('accept'), content: z.record(z.string(), z.union([z.string(), z.array(z.string())])) }).safeParse(frame.result).data
         this.items.put({ ...item, answers: accepted ? Object.fromEntries(Object.entries(accepted.content).map(([field, value]) => [field, Array.isArray(value) ? value : [value]])) : null, resolution: accepted ? 'answered' : 'cancelled' }, at)
         this.finishPending(id)
         return
@@ -1009,6 +1016,7 @@ export class AcpDriver implements ChatDriver {
       return
     }
     if (frame.method && frame.id !== undefined) { this.reverse(frame, at); return }
+    if (frame.method === '$/cancel_request') { this.withdrawForm(frame.params, at); return }
     if (frame.method === 'session/update') {
       const update = z.looseObject({ sessionId: z.string(), update: Update }).safeParse(frame.params)
       if (!update.success) return
@@ -1971,7 +1979,7 @@ export class AcpDriver implements ChatDriver {
           freeTextField
         }))
         const itemId = `q:${id}`
-        this.pending.set(id, { rawId: frame.id, itemId, kind: 'formQuestion' })
+        this.pending.set(id, { rawId: frame.id, itemId, kind: 'formQuestion', skippable: this.dialect.formDeclineEndsTurn === true && !requestedSchema.required?.length })
         this.items.put({ id: itemId, kind: 'question', requestId: id, questions, answers: null, resolution: null }, at)
         return
       }
@@ -1987,6 +1995,18 @@ export class AcpDriver implements ChatDriver {
       }
     }
     this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: this.asked(frame.method) ? -32602 : -32601, message: 'Antumi does not handle this request or its parameters' } })
+  }
+
+  // The agent no longer waits for a form's answer (OpenCode gives up on one of its own after a minute).
+  private withdrawForm(params: unknown, at: number): void {
+    const rawId = z.looseObject({ requestId: Id }).safeParse(params).data?.requestId
+    const id = rawId === undefined ? undefined : keyOf(rawId)
+    const pending = id === undefined ? undefined : this.pending.get(id)
+    if (id === undefined || pending?.kind !== 'formQuestion') return
+    const item = this.items.get(pending.itemId)
+    if (item?.kind === 'question') this.items.put({ ...item, resolution: 'cancelled' }, at)
+    this.finishPending(id)
+    this.owed.set(id, result(pending.rawId, { action: 'cancel' }))
   }
 
   private cancelPending(at: number): void {

@@ -107,7 +107,8 @@ export const opencode: AgentAdapter = {
     retryByRestart: true,
     // It ends the turn on a rejected request, whose answer carries no words: the user's reason
     // reaches it as the next message.
-    denialAsMessage: true
+    denialAsMessage: true,
+    questionDenialInReply: true
   },
   optionsFromState: true,
   discovery: { commands: ['opencode'], applications: { darwin: ['OpenCode.app'] } }

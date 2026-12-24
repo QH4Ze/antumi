@@ -948,5 +948,38 @@ describe('OpenCode over ACP', () => {
     expect(skipping.respond(websearch.requestId, { decision: 'deny' })).toEqual([{ jsonrpc: '2.0', id: 'frm_ws', result: { action: 'decline' } }])
     expect(skipping.interrupt()).toContainEqual({ jsonrpc: '2.0', id: 'frm_ws', result: { action: 'cancel' } })
   })
+
+  it('skips a question without ending the turn, its reason in the first free-text field, and shows it skipped from the log too', () => {
+    const ask = (id: string) => ({ jsonrpc: '2.0', id, method: 'elicitation/create', params: { mode: 'form', sessionId: 'ses_1', message: 'Questions', requestedSchema: { type: 'object', properties: {
+      q0: { type: 'string', title: 'Token store', description: 'Which token store?', oneOf: [{ const: 'file', title: 'file' }] },
+      q1: { type: 'array', title: 'Checks', description: 'Which checks?', items: { anyOf: [{ const: 'Lint', title: 'Lint' }] } },
+      q1_custom: { type: 'string', title: 'Checks (other)', description: 'Add your own answer' }
+    }, required: [] } } })
+    const { driver, apply, replay } = recording('2.6.7')
+    apply({ dir: 'out', at: 3, frame: driver.send('ask me').logged, ref: 'ask' })
+    for (const [id, message, content] of [['frm_1', undefined, {}], ['frm_2', 'assume and go on', { q1_custom: 'assume and go on' }]] as const) {
+      apply({ dir: 'in', at: 4, frame: ask(id) })
+      const asked = items(driver, 'question').at(-1)!
+      const skipped = driver.respond(asked.requestId, { decision: 'deny', ...(message ? { message } : {}) })
+      expect(skipped).toEqual([{ jsonrpc: '2.0', id, result: { action: 'accept', content, _meta: { 'antumi/skipped': true } } }])
+      for (const frame of skipped) apply({ dir: 'out', at: 5, frame })
+      expect(items(driver, 'question').at(-1)).toMatchObject({ resolution: 'cancelled', answers: null })
+    }
+    replay()
+  })
+
+  it('closes a question OpenCode stopped waiting for', () => {
+    const { driver, apply, replay } = recording('2.6.7')
+    apply({ dir: 'out', at: 3, frame: driver.send('search').logged, ref: 'search' })
+    apply({ dir: 'in', at: 4, frame: { jsonrpc: '2.0', id: 0, method: 'elicitation/create', params: { mode: 'form', sessionId: 'ses_1', message: 'Web Search', requestedSchema: { type: 'object', properties: {
+      choice: { type: 'string', description: 'Search the web?', oneOf: [{ const: 'allow', title: 'Allow' }] }
+    }, required: ['choice'] } } } })
+    const asked = items(driver, 'question')[0]!
+    apply({ dir: 'in', at: 5, frame: { jsonrpc: '2.0', method: '$/cancel_request', params: { requestId: 0 } } })
+    expect(items(driver, 'question')[0]).toMatchObject({ resolution: 'cancelled' })
+    expect(() => driver.respond(asked.requestId, { decision: 'deny' })).toThrow()
+    expect(due(driver)).toEqual([{ jsonrpc: '2.0', id: 0, result: { action: 'cancel' } }])
+    replay()
+  })
 })
 

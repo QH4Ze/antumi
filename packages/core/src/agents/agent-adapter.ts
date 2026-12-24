@@ -383,6 +383,8 @@ export interface AgentAdapter {
     retryByRestart?: boolean
     // The message that goes with a denial reaches it only as a message of its own.
     denialAsMessage?: boolean
+    // But for a question, whose skip carries it.
+    questionDenialInReply?: boolean
     // It goes in the denial itself. With neither, the agent is only told no.
     denialInReply?: boolean
   }

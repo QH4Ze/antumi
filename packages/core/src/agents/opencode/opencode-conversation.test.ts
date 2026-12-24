@@ -107,6 +107,13 @@ beforeEach(() => {
           queueMicrotask(() => daemon.emit(write.sessionId, { id: frame.id, result: { stopReason: 'end_turn' } }))
           continue
         }
+        if (text.endsWith('ask me')) {
+          queueMicrotask(() => daemon.emit(write.sessionId, { id: 'form', method: 'elicitation/create', params: { mode: 'form', sessionId: prompt.sessionId, message: 'Questions', requestedSchema: { type: 'object', properties: {
+            q0: { type: 'string', title: 'Database', description: 'Which database?', oneOf: [{ const: 'pg', title: 'Postgres' }] },
+            q0_custom: { type: 'string', title: 'Database (other)', description: 'Type your own answer' }
+          } } } }))
+          continue
+        }
         const reply = id(++messages)
         queueMicrotask(() => {
           daemon.emit(write.sessionId, { method: 'session/update', params: { sessionId: prompt.sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId: reply, content: { type: 'text', text: `echo: ${prompt.prompt.at(-1)?.text}` } } } })
@@ -130,6 +137,19 @@ async function twoTurns(): Promise<string> {
   expect(turns(created.id)).toHaveLength(2)
   return created.id
 }
+
+it('gives the reason a question is skipped in the answer, not as another message', async () => {
+  const created = await service.create('opencode', [])
+  await service.send(created.id, 'ask me'); await settle()
+  const asked = service.chatPage(created.id).items.find((item) => item.kind === 'question')
+  if (asked?.kind !== 'question') throw new Error('no question')
+  await service.respond(created.id, asked.requestId, { decision: 'deny', message: 'assume and go on' }); await settle()
+  expect(daemon.written(service.get(created.id).sessionId!)).toContainEqual(expect.objectContaining({ id: 'form', result: expect.objectContaining({ action: 'accept', content: { q0_custom: 'assume and go on' } }) }))
+  const items = service.chatPage(created.id).items
+  expect(items.find((item) => item.kind === 'question')).toMatchObject({ resolution: 'cancelled' })
+  expect(items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [] })
+  expect(kept.get('ses_1')).toHaveLength(1)
+})
 
 it('starts OpenCode with the agents Antumi adds and its MCP server, reporting once listed, in its environment', async () => {
   await service.create('opencode', [])

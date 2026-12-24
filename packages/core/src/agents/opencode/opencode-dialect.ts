@@ -30,6 +30,7 @@ export const opencodeDialect: AcpDialect = {
   formQuestions: true,
   formFieldDescriptions: true,
   formOtherSuffix: '_custom',
+  formDeclineEndsTurn: true,
   childSession(update) {
     const marker = ChildUpdate.safeParse(update).data?._meta?.['opencode/child-session']
     if (marker === undefined) return undefined

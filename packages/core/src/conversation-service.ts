@@ -4477,7 +4477,8 @@ export class ConversationService {
     const turns = stage ? adapterOf(stage.agent).turns : undefined
     if (answer.decision === 'deny' && answer.message) {
       if (answer.plugin === undefined) {
-        if (turns?.denialAsMessage) await this.chats.send(id, answer.message, [], true)
+        const question = stage && turns?.questionDenialInReply && this.chats.items(this.chatStage(conversation, stage)).some((each) => each.kind === 'question' && each.requestId === requestId)
+        if (turns?.denialAsMessage && !question) await this.chats.send(id, answer.message, [], true)
       } else if (!turns?.denialInReply) {
         // An agent only told no would take it for the user's: it always hears whose it was and why.
         const ref = randomUUID()

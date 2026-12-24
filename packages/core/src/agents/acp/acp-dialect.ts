@@ -94,6 +94,10 @@ export interface AcpDialect {
   readonly formFieldDescriptions?: boolean
   // The suffix of a form field that takes a question's custom answer.
   readonly formOtherSuffix?: string
+  // It ends the whole turn on a question form declined or cancelled. One with nothing required is
+  // skipped by accepting it unanswered, so the agent goes on, with the reason in its first
+  // free-text field, where there is one.
+  readonly formDeclineEndsTurn?: boolean
   // The words for a failed prompt, from the detail its error carries (data.message or data.details)
   // and the error itself.
   promptError?(detail: string | null, error: { message: string; data?: unknown }): string
