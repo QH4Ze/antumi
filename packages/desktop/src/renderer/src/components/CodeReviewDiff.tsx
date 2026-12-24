@@ -151,6 +151,7 @@ export function CodeReviewDiff({
                   type="button"
                   className="cr-diff-file-toggle"
                   aria-expanded={!isCollapsed}
+                  title={t(isCollapsed ? 'CodeReview.expandFile' : 'CodeReview.collapseFile')}
                   onClick={() => setCollapsed((prev) => ({ ...prev, [file.filename]: !prev[file.filename] }))}
                 >
                   <span className="cr-group-chevron" data-open={!isCollapsed || undefined}><ChevronDownIcon /></span>
