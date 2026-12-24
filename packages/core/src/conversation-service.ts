@@ -883,7 +883,7 @@ export class ConversationService {
     })
   }
   private listed(conversation: Conversation, includeTasks = false, includeSquads = false, includeDelegates = false): boolean {
-    return (includeTasks || !conversation.taskId) && !isHelper(conversation) && !conversation.discussionId && !isLocked(conversation) && (includeSquads || !conversation.squadRunId) && (includeDelegates || !conversation.parentConversationId)
+    return (includeTasks || !conversation.taskId) && !isHelper(conversation) && !conversation.discussionId && !conversation.codeReviewKey && !isLocked(conversation) && (includeSquads || !conversation.squadRunId) && (includeDelegates || !conversation.parentConversationId)
   }
   private waitingMember(conversation: Conversation, includeTasks: boolean): boolean {
     if (conversation.sessionId === null || conversation.archivedAt != null) return false
@@ -1124,7 +1124,7 @@ export class ConversationService {
     agent: AgentKind,
     projectPaths: readonly string[],
     allowBypass?: boolean,
-    start: { permissionMode?: string; model?: string; effort?: string; serviceTier?: string; worktree?: boolean; branch?: string; deferStart?: boolean; deferWorkspace?: boolean; helperOf?: string; helperContext?: boolean; modelProvider?: string; profile?: AgentProfile; parentId?: string; callId?: string; readOnly?: boolean; readOnlyByInstruction?: boolean; referencePaths?: readonly string[]; unlisted?: boolean; investigation?: { source: TaskSource; title: string; automaticId?: string } ; channel?: ConversationChannel; title?: string; account?: string; projectGroupPath?: string; codingRulesDisabled?: boolean; codingRuleIds?: readonly string[]; plugin?: string } = {},
+    start: { permissionMode?: string; model?: string; effort?: string; serviceTier?: string; worktree?: boolean; branch?: string; deferStart?: boolean; deferWorkspace?: boolean; helperOf?: string; helperContext?: boolean; modelProvider?: string; profile?: AgentProfile; parentId?: string; callId?: string; readOnly?: boolean; readOnlyByInstruction?: boolean; referencePaths?: readonly string[]; unlisted?: boolean; investigation?: { source: TaskSource; title: string; automaticId?: string } ; channel?: ConversationChannel; title?: string; account?: string; projectGroupPath?: string; codingRulesDisabled?: boolean; codingRuleIds?: readonly string[]; plugin?: string; codeReviewKey?: string } = {},
     routine: { id: string; title: string } | null = null,
     id: string = randomUUID(),
     discussion: { id: string; title: string } | null = null,
@@ -1219,6 +1219,7 @@ export class ConversationService {
     if (start.codingRulesDisabled) this.store.setCodingRulesDisabled(id, true)
     if (start.codingRuleIds) this.store.setCodingRuleIds(id, start.codingRuleIds)
     if (start.plugin) this.store.setPlugin(id, start.plugin)
+    if (start.codeReviewKey) this.store.setCodeReviewKey(id, start.codeReviewKey)
     // Named once, by who opened it: no agent is asked to title it.
     if (start.title) this.store.update(id, { title: start.title, titleLocked: true })
     if (start.referencePaths?.length) this.store.setReferencePaths(id, start.referencePaths)

@@ -696,7 +696,35 @@ export const MIGRATIONS = [
   // a new one; and the turns still out, which every read of a group chat asks for.
   `ALTER TABLE discussion_posts ADD COLUMN ref TEXT;
    CREATE UNIQUE INDEX discussion_post_ref ON discussion_posts(discussion_id, ref) WHERE ref IS NOT NULL;
-   CREATE INDEX discussion_pending_posts ON discussion_posts(discussion_id, updated_at) WHERE state = 'pending';`
+   CREATE INDEX discussion_pending_posts ON discussion_posts(discussion_id, updated_at) WHERE state = 'pending';`,
+  `ALTER TABLE conversations ADD COLUMN code_review_key TEXT;
+   CREATE TABLE code_review_pins (
+     pr_key TEXT PRIMARY KEY,
+     repo_json TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     summary_json TEXT NOT NULL,
+     pinned_at INTEGER NOT NULL
+   );
+   CREATE TABLE code_review_drafts (
+     id TEXT PRIMARY KEY,
+     pr_key TEXT NOT NULL,
+     path TEXT NOT NULL,
+     side TEXT NOT NULL,
+     line INTEGER NOT NULL,
+     start_line INTEGER,
+     start_side TEXT,
+     body TEXT NOT NULL,
+     source TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX code_review_drafts_pr ON code_review_drafts(pr_key, created_at);
+   CREATE TABLE code_review_chats (
+     pr_key TEXT PRIMARY KEY,
+     conversation_id TEXT NOT NULL,
+     head_sha TEXT NOT NULL,
+     updated_at INTEGER NOT NULL
+   );`
 ]
 
 

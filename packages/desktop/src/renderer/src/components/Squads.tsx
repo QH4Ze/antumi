@@ -73,7 +73,7 @@ export function SquadsEntry() {
   const supported = has('squads')
   const profilesSupported = has('agent-profiles')
   const presetsSupported = has('discussion-presets')
-  const open = useWindow((state) => state.section === 'squads' && !state.routinesOpen && !state.overviewOpen && !state.worktreesOpen)
+  const open = useWindow((state) => state.section === 'squads' && !state.routinesOpen && !state.codeReviewOpen && !state.overviewOpen && !state.worktreesOpen)
   if (!supported && !profilesSupported && !presetsSupported) return null
   const hubTitle = profilesSupported || presetsSupported
   return (

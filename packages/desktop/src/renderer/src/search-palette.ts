@@ -38,7 +38,7 @@ export function matchScore(text: string, query: string): number {
 
 // The conversations the sidebar lists: not a task's, a helper's, a group chat member's and so on.
 export function isListedConversation(conversation: Conversation): boolean {
-  return !isHelper(conversation) && !conversation.taskId && !conversation.routineId && !conversation.discussionId && !conversation.squadRunId && !conversation.parentConversationId
+  return !isHelper(conversation) && !conversation.taskId && !conversation.routineId && !conversation.discussionId && !conversation.squadRunId && !conversation.parentConversationId && !conversation.codeReviewKey
 }
 
 // A title match first, then the project it is in; a conversation found only by what was said in it

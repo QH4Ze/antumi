@@ -19,7 +19,7 @@ import { usePanelShortcut } from '../panel-shortcuts'
 // user currently has open, matching the active section (a task's included).
 export function quoteTarget(w: WindowState, state: Pick<CoreState, 'tasks'>, terminal: Terminal | undefined): string | null {
   if (terminal?.conversationId) return terminal.conversationId
-  if (w.settingsOpen || w.overviewOpen || w.inboxOpen || w.worktreesOpen || w.routinesOpen) return null
+  if (w.settingsOpen || w.overviewOpen || w.inboxOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen) return null
   if (w.section === 'conversations') return w.selectedConversationId
   if (w.section === 'tasks') return w.selectedId ? state.tasks[w.selectedId]?.conversationId ?? null : null
   return null

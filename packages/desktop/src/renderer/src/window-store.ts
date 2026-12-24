@@ -75,6 +75,7 @@ export type WindowState = {
   routinesTab: RoutinesTab
   // The host the routines' page was opened from, where a new one is made; null where nothing said.
   routinesHost: HostKey | null
+  codeReviewOpen: boolean
   overviewOpen: boolean
   // The getting-started guide stands in the overview's place until anything else is opened.
   guideOpen: boolean
@@ -183,6 +184,7 @@ export const useWindow = create<WindowState>()(() => ({
   routinesOpen: false,
   routinesTab: 'routines',
   routinesHost: null,
+  codeReviewOpen: false,
   overviewOpen: true,
   guideOpen: false,
   terminalPanelOpen: false,
@@ -237,6 +239,7 @@ function nonChatPage(s: WindowState): string | null {
   if (s.inboxOpen) return 'inbox'
   if (s.worktreesOpen) return 'worktrees'
   if (s.routinesOpen) return 'routines'
+  if (s.codeReviewOpen) return 'code-review'
   if (s.section === 'squads') return 'agents'
   if (s.section === 'plugin') return 'plugin'
   if (s.section === 'discussions') return s.selectedDiscussionId ? null : 'discussions'
@@ -259,7 +262,7 @@ export function setSettingsOpen(open: boolean, section: string | null = null, co
   useWindow.setState({ settingsOpen: open, settingsSection: section, settingsCodingRulesProject: codingRulesProject, ...(open ? { overviewOpen: false } : {}) })
 }
 
-const PAGES_CLOSED = { settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false } as const
+const PAGES_CLOSED = { settingsOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false } as const
 
 export function selectSquad(id: string | null, draft = false): void {
   useWindow.setState({ section: 'squads', agentProfilesTab: 'squads', selectedSquadId: id, squadDraft: draft, ...PAGES_CLOSED })
@@ -305,7 +308,7 @@ export function setInboxTab(host: HostKey, key: string): void {
 }
 
 export function setWorktreesOpen(open: boolean): void {
-  useWindow.setState(open ? { worktreesOpen: true, routinesOpen: false, overviewOpen: false, inboxOpen: false, settingsOpen: false } : OVERVIEW)
+  useWindow.setState(open ? { worktreesOpen: true, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, settingsOpen: false } : OVERVIEW)
 }
 
 // The reservations are a tab of the routines' page: what runs once, beside what runs again.
@@ -316,7 +319,12 @@ export function setSchedulesOpen(open: boolean, host?: HostKey): void {
 // Without a tab, the page opens on the one it was left on. `host`: whose routines it is opened for.
 export function setRoutinesOpen(open: boolean, tab?: RoutinesTab, host?: HostKey): void {
   if (!open) return openOverview()
-  useWindow.setState((w) => ({ routinesOpen: true, routinesHost: host ?? (w.routinesOpen ? w.routinesHost : null), ...(tab ? { routinesTab: tab } : {}), worktreesOpen: false, overviewOpen: false, inboxOpen: false, settingsOpen: false }))
+  useWindow.setState((w) => ({ routinesOpen: true, routinesHost: host ?? (w.routinesOpen ? w.routinesHost : null), ...(tab ? { routinesTab: tab } : {}), worktreesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, settingsOpen: false }))
+}
+
+export function setCodeReviewOpen(open: boolean): void {
+  if (!open) return openOverview()
+  useWindow.setState({ codeReviewOpen: true, routinesOpen: false, worktreesOpen: false, overviewOpen: false, inboxOpen: false, settingsOpen: false })
 }
 
 export function useSchedulesOpen(): boolean {
@@ -331,7 +339,7 @@ export function closeConversationDraft(): void {
 // but a task, which goes back to the task board.
 const OVERVIEW = {
   overviewOpen: true, guideOpen: false, section: 'tasks', selectedId: null, selectedConversationId: null, conversationDraft: false,
-  squadDraft: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false, settingsOpen: false
+  squadDraft: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, settingsOpen: false
 } as const
 
 export function openOverview(): void {
@@ -347,7 +355,8 @@ export function dropConversationDraft(): void {
     inboxOpen: s.inboxOpen,
     worktreesOpen: s.worktreesOpen,
     routinesOpen: s.routinesOpen,
-    overviewOpen: !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen
+    codeReviewOpen: s.codeReviewOpen,
+    overviewOpen: !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen && !s.codeReviewOpen
   })
 }
 
@@ -367,7 +376,7 @@ export function useStatsOpen(): boolean {
 // The task board stands where a task would: the tasks section with none open and no page over it.
 export function useTaskBoardOpen(): boolean {
   return useWindow((s) => s.section === 'tasks' && s.selectedId === null && !s.inboxOpen && !s.worktreesOpen
-    && !s.routinesOpen && !s.overviewOpen && !s.settingsOpen)
+    && !s.routinesOpen && !s.codeReviewOpen && !s.overviewOpen && !s.settingsOpen)
 }
 
 // --- Inspectors ---

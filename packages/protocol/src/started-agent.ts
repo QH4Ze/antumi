@@ -10,7 +10,7 @@ export function latestStartedAgent(tasks: Iterable<Pick<Task, 'agent' | 'created
   const started = [
     ...[...tasks].flatMap((task) => task.agent ? [{ agent: task.agent, at: task.createdAt }] : []),
     ...[...conversations]
-      .filter((each) => !isHelper(each) && !each.taskId && !each.discussionId && !each.squadRunId && !each.parentConversationId && !each.routineId && !each.channel)
+      .filter((each) => !isHelper(each) && !each.taskId && !each.discussionId && !each.squadRunId && !each.parentConversationId && !each.routineId && !each.channel && !each.codeReviewKey)
       .map((each) => ({ agent: each.agent, at: each.createdAt }))
   ]
   return started.sort((a, b) => b.at - a.at)[0]?.agent ?? null

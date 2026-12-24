@@ -54,7 +54,7 @@ function scopeOf(conversationId: string | null): string {
 }
 
 export function browserPanelScope(w: WindowState, s: Pick<CoreState, 'tasks'>): string {
-  if (w.settingsOpen || w.worktreesOpen || w.routinesOpen || w.overviewOpen || w.inboxOpen) return USER_TABS
+  if (w.settingsOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen || w.overviewOpen || w.inboxOpen) return USER_TABS
   if (w.section === 'conversations') return w.conversationDraft ? USER_TABS : scopeOf(w.selectedConversationId)
   if (w.section !== 'tasks' || !w.selectedId) return USER_TABS
   return scopeOf((w.view === 'chat' ? w.taskMemberConversationId : null) ?? s.tasks[w.selectedId]?.conversationId ?? null)

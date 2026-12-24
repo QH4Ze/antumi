@@ -26,10 +26,10 @@ export function savedCoordinator(existing: { coordinator?: boolean | undefined }
 // Where a conversation of a saved agent runs as its agent's own: home, direct, a routine's run, an
 // open chat platform thread. Not a member's, a team's, a task's, a group chat's, a helper's or an
 // issue's, which run as something else's part.
-type Entry = Pick<Conversation, 'channel' | 'parentConversationId' | 'agentCallId' | 'squadRunId' | 'taskId' | 'discussionId' | 'helperOf' | 'source' | 'autoInvestigationId'>
+type Entry = Pick<Conversation, 'channel' | 'parentConversationId' | 'agentCallId' | 'squadRunId' | 'taskId' | 'discussionId' | 'helperOf' | 'source' | 'autoInvestigationId' | 'codeReviewKey'>
 export function ownEntry(conversation: Partial<Entry>): boolean {
   return !isLocked(conversation) && !conversation.parentConversationId && !conversation.agentCallId && !conversation.squadRunId && !conversation.taskId
-    && !conversation.discussionId && !conversation.helperOf && !conversation.source && !conversation.autoInvestigationId
+    && !conversation.discussionId && !conversation.helperOf && !conversation.source && !conversation.autoInvestigationId && !conversation.codeReviewKey
 }
 
 // Whether the conversation runs as an agent that coordinates, by the agent it was given.

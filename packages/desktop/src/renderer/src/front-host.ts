@@ -42,7 +42,7 @@ export function configurationHost(): HostKey {
   return here(w.configurationHost) ?? here(w.configurationChoice) ?? here(hostInFront(w)) ?? here(w.lastHost) ?? here('local') ?? connectedFirst()
 }
 
-const configuring = (w: WindowState): boolean => w.settingsOpen || w.routinesOpen || w.worktreesOpen || (w.section === 'squads' && !w.overviewOpen && !w.inboxOpen)
+const configuring = (w: WindowState): boolean => w.settingsOpen || w.routinesOpen || w.codeReviewOpen || w.worktreesOpen || (w.section === 'squads' && !w.overviewOpen && !w.inboxOpen)
 
 // One of the configuration pages opens on the host last chosen on one, else on the one in front, and
 // stays on it while such a page is open, whatever is selected behind it; a team opened by itself is of

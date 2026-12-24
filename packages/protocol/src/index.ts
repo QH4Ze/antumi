@@ -140,6 +140,7 @@ export * from './source-profile'
 export * from './agent-group'
 export * from './agent-memory'
 export * from './pull-request'
+export * from './code-review'
 
 export * from './source-comments'
 export * from './mobile'

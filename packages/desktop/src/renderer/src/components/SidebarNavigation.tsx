@@ -12,6 +12,7 @@ import { CountBadge } from './CountBadge'
 import { InboxEntry } from './InboxEntry'
 import { OverviewEntry } from './OverviewEntry'
 import { RoutinesEntry } from './RoutinesEntry'
+import { CodeReviewEntry } from './CodeReviewEntry'
 import { SidebarTasks } from './SidebarTasks'
 import { SquadsEntry } from './Squads'
 import { PluginPageEntries } from './PluginPageEntries'
@@ -22,14 +23,14 @@ export function openSidebarConversations(): void {
   // Return without clearing the selected chat, draft or split panes.
   useWindow.setState((s) => ({
     section: s.section === 'discussions' ? 'discussions' : 'conversations',
-    settingsOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false
+    settingsOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false
   }))
 }
 
 // A task's chat is a chat too: its row is in the list, which stays beside it.
 export function useConversationsOpen(): boolean {
   return useWindow((s) => (s.section === 'conversations' || s.section === 'discussions' || (s.section === 'tasks' && s.selectedId !== null && s.view === 'chat'))
-    && !s.settingsOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen)
+    && !s.settingsOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen && !s.codeReviewOpen)
 }
 
 // Beside the icons the list belongs to the conversations entry: another page puts it away for as
@@ -64,6 +65,7 @@ export function SidebarNavigation() {
       <BackendLocationMenu compact={collapsed} />
       <OverviewEntry />
       <InboxEntry />
+      <CodeReviewEntry />
       <RoutinesEntry />
       <PluginPageEntries />
       <SquadsEntry />

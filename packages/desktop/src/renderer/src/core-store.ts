@@ -193,7 +193,7 @@ function contextFolder(w: WindowState, s: CoreState): string | undefined {
 // What the user is looking at, which the files panel follows: a key that changes when they look
 // elsewhere, and the folders it has, null where it has none (a page, or nothing selected).
 export function filesContext(w: WindowState, s: Pick<CoreState, 'tasks' | 'conversations' | 'discussions'>): { key: string; scope: FileScope | null } {
-  if (w.settingsOpen || w.overviewOpen || w.inboxOpen || w.worktreesOpen || w.routinesOpen || w.section === 'plugin') return { key: 'page', scope: null }
+  if (w.settingsOpen || w.overviewOpen || w.inboxOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen || w.section === 'plugin') return { key: 'page', scope: null }
   if (w.section === 'discussions') {
     const discussion = w.selectedDiscussionId ? s.discussions[w.selectedDiscussionId] : undefined
     return { key: `discussion:${w.selectedDiscussionId ?? ''}`, scope: discussion?.projectPaths.length ? { conversationId: null, roots: discussion.projectPaths } : null }
@@ -271,12 +271,12 @@ export function visibleConversationIds(
     | 'overviewOpen'
     | 'inboxOpen'
     | 'conversationDraft'
-  >,
+  > & { codeReviewOpen?: boolean },
   s: Pick<CoreState, 'tasks' | 'conversations'>,
   splitPanes?: readonly string[]
 ): ReadonlySet<string> {
   const ids = new Set<string>()
-  if (w.settingsOpen || w.worktreesOpen || w.routinesOpen || w.overviewOpen || w.inboxOpen) return ids
+  if (w.settingsOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen || w.overviewOpen || w.inboxOpen) return ids
   if (w.section === 'conversations') {
     if (w.conversationDraft) return ids
     if (w.selectedConversationId) ids.add(w.selectedConversationId)
@@ -753,6 +753,7 @@ export function selectTask(id: string | null, view?: TaskView): void {
     inboxOpen: false,
     worktreesOpen: false,
     routinesOpen: false,
+    codeReviewOpen: false,
     overviewOpen: false,
     settingsOpen: false,
     view: chat ? 'chat' : 'detail',
@@ -795,7 +796,7 @@ export function selectConversation(id: string | null): void {
   }
   const { section, selectedConversationId } = useWindow.getState()
   setSplitPanes(panesAfterSelect(savedPanes(), section === 'conversations' ? selectedConversationId : null, id))
-  useWindow.setState((w) => ({ selectedConversationId: id, section: 'conversations', inspectorFile: w.section === 'conversations' && w.selectedConversationId === id ? w.inspectorFile : null, chatTodoReveal: w.section === 'conversations' && w.selectedConversationId === id ? w.chatTodoReveal : null, settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false }))
+  useWindow.setState((w) => ({ selectedConversationId: id, section: 'conversations', inspectorFile: w.section === 'conversations' && w.selectedConversationId === id ? w.inspectorFile : null, chatTodoReveal: w.section === 'conversations' && w.selectedConversationId === id ? w.chatTodoReveal : null, settingsOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false }))
   if (!id) return
   clearUnseen(id)
   markRoutineRunSeen(id)
@@ -1279,7 +1280,7 @@ export async function refreshModelProviderQuota(host: HostKey, id: string): Prom
 // `issue`: the inbox issue the conversation is opened to look into.
 export function openConversationDraft(host: HostKey | null, projects?: readonly string[], issue: DraftIssue | null = null, from: WindowState['conversationDraftFrom'] = null, profileId: string | null = null, carry: DraftCarry | null = null): void {
   const profile = reusableAgentProfile(coreOf(host).getState().agentProfiles, profileId ?? from?.configuration.profileId, from?.configuration.agent)
-  useWindow.setState({ selectedConversationId: null, section: 'conversations', settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'single', conversationDraftCarry: carry, conversationDraftProjects: projects ? { paths: [...projects] } : null, conversationDraftIssue: issue, conversationDraftFrom: from, discussionDraftFrom: null, discussionDraftPreset: null, draftProfileId: profile?.id ?? null })
+  useWindow.setState({ selectedConversationId: null, section: 'conversations', settingsOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'single', conversationDraftCarry: carry, conversationDraftProjects: projects ? { paths: [...projects] } : null, conversationDraftIssue: issue, conversationDraftFrom: from, discussionDraftFrom: null, discussionDraftPreset: null, draftProfileId: profile?.id ?? null })
 }
 
 // The agents whose memory was asked for over each connection, with the latest asking of each.
@@ -1624,7 +1625,7 @@ export async function setAwakeMode(host: HostKey, mode: ComputerAwakeStatus['mod
 // A turn that was going and is now over, in a conversation the user is not looking at. A
 // routine's conversation is left out: core keeps whether its run was looked at.
 function finishedUnseen(w: WindowState, s: CoreState, previous: Conversation | undefined, next: Conversation): boolean {
-  if (next.delegation?.open || isHelper(next) || next.routineId || next.discussionId || next.squadRunId || next.parentConversationId) return false
+  if (next.delegation?.open || isHelper(next) || next.routineId || next.discussionId || next.squadRunId || next.parentConversationId || next.codeReviewKey) return false
   // Both columns of a split are in view: neither one finishing is news. Nor is a task's chat open.
   const looking = w.section === 'conversations' && (w.selectedConversationId === next.id || Boolean(visiblePanes(w)?.includes(next.id)))
     || w.section === 'tasks' && w.view === 'chat' && w.selectedId !== null && s.tasks[w.selectedId]?.conversationId === next.id

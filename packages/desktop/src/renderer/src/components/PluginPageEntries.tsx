@@ -10,7 +10,7 @@ import type { HostKey } from '../../../shared/backend-location'
 // one entry, which opens it on the host the window's other pages show, else on one that has it.
 export function PluginPageEntries() {
   const pages = useHosts((s) => s.rpc?.features.includes('plugin-pages') ? s.plugins : null)
-  const open = useWindow((s) => s.section === 'plugin' && !s.settingsOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen ? s.pluginPage : null)
+  const open = useWindow((s) => s.section === 'plugin' && !s.settingsOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen && !s.codeReviewOpen ? s.pluginPage : null)
   const language = useLocale((s) => s.language)
   const entries = new Map<string, { entry: ReturnType<typeof availablePluginPages>[number]; hosts: HostKey[] }>()
   for (const { host, value } of pages) {

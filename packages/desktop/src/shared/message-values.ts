@@ -8185,4 +8185,95 @@ export interface MessageValues {
   "HostChoice.fixedByIssue": { host: unknown }
   "HostChoice.noHandoff": NoValues
   "HostChoice.modeThere": { host: unknown; was: unknown }
+  "CodeReview.title": NoValues
+  "CodeReview.searchPlaceholder": NoValues
+  "CodeReview.openPastedUrl": { owner: unknown; name: unknown; number: unknown }
+  "CodeReview.filterMenu": NoValues
+  "CodeReview.filterState": NoValues
+  "CodeReview.stateOpen": NoValues
+  "CodeReview.stateClosed": NoValues
+  "CodeReview.stateAll": NoValues
+  "CodeReview.account": NoValues
+  "CodeReview.refresh": NoValues
+  "CodeReview.groupPinned": NoValues
+  "CodeReview.groupAuthored": NoValues
+  "CodeReview.groupReviewRequested": NoValues
+  "CodeReview.groupTeamReviewRequested": NoValues
+  "CodeReview.emptyGroup": NoValues
+  "CodeReview.emptySelection": NoValues
+  "CodeReview.notSignedIn": NoValues
+  "CodeReview.pin": NoValues
+  "CodeReview.unpin": NoValues
+  "CodeReview.tabOverview": NoValues
+  "CodeReview.tabDiff": NoValues
+  "CodeReview.description": NoValues
+  "CodeReview.noDescription": NoValues
+  "CodeReview.viewUnified": NoValues
+  "CodeReview.viewSplit": NoValues
+  "CodeReview.openInBrowser": NoValues
+  "CodeReview.filesTruncated": NoValues
+  "CodeReview.noPatch": NoValues
+  "CodeReview.statusHeading": NoValues
+  "CodeReview.statusOpen": NoValues
+  "CodeReview.statusDraft": NoValues
+  "CodeReview.statusMerged": NoValues
+  "CodeReview.statusClosed": NoValues
+  "CodeReview.reviewsHeading": NoValues
+  "CodeReview.reviewTeam": NoValues
+  "CodeReview.noReviewers": NoValues
+  "CodeReview.checksHeading": NoValues
+  "CodeReview.noChecks": NoValues
+  "CodeReview.labelsHeading": NoValues
+  "CodeReview.noLabels": NoValues
+  "CodeReview.submitHeading": NoValues
+  "CodeReview.submitAs": { login: unknown }
+  "CodeReview.draftCount": { count: number | string }
+  "CodeReview.reviewSummaryPlaceholder": NoValues
+  "CodeReview.eventComment": NoValues
+  "CodeReview.eventApprove": NoValues
+  "CodeReview.eventRequestChanges": NoValues
+  "CodeReview.selfReviewHint": NoValues
+  "CodeReview.submitReview": NoValues
+  "CodeReview.submittingReview": NoValues
+  "CodeReview.submitConfirm": { event: unknown; number: unknown; drafts: string }
+  "CodeReview.reviewSubmitted": NoValues
+  "CodeReview.draftBadge": NoValues
+  "CodeReview.draftAiBadge": NoValues
+  "CodeReview.editDraft": NoValues
+  "CodeReview.deleteDraft": NoValues
+  "CodeReview.saveDraft": NoValues
+  "CodeReview.cancel": NoValues
+  "CodeReview.commentLinePlaceholder": { line: unknown }
+  "CodeReview.commentRangePlaceholder": { start: unknown; end: unknown }
+  "CodeReview.conversationHeading": NoValues
+  "CodeReview.replyPlaceholder": NoValues
+  "CodeReview.replyInlinePlaceholder": NoValues
+  "CodeReview.reply": NoValues
+  "CodeReview.sending": NoValues
+  "CodeReview.aiPlaceholder": NoValues
+  "CodeReview.aiTabHint": NoValues
+  "CodeReview.aiDefaultPrompt": NoValues
+  "CodeReview.aiPanelTitle": NoValues
+  "CodeReview.aiCollapse": NoValues
+  "CodeReview.aiExpand": NoValues
+  "CodeReview.aiReset": NoValues
+  "CodeReview.aiSend": NoValues
+  "CodeReview.aiStop": NoValues
+  "CodeReview.aiModeLocal": { name: unknown }
+  "CodeReview.aiModeDiffOnly": NoValues
+  "CodeReview.aiReadOnlyByInstruction": NoValues
+  "CodeReview.aiStaleNotice": NoValues
+  "CodeReview.aiReviewLatest": NoValues
+  "CodeReview.aiOldCommitBadge": NoValues
+  "CodeReview.aiFindingsHeading": { count: unknown }
+  "CodeReview.aiToDraft": NoValues
+  "CodeReview.aiDraftAdded": NoValues
+  "CodeReview.aiJumpDiff": NoValues
+  "CodeReview.aiWorking": NoValues
+  "CodeReview.localContextBadge": NoValues
+  "CodeReview.loading": NoValues
+  "CodeReview.diffFiles": { count: unknown }
+  "CodeReview.expandFile": NoValues
+  "CodeReview.collapseFile": NoValues
+  "CodeReview.addImage": NoValues
 }
