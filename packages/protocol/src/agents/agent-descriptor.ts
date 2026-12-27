@@ -107,9 +107,10 @@ export type AgentDescriptor = {
     // too late is refused or runs at once, where whoever waits on the turn can see it. Unset: it
     // takes none into a turn, or may run one later with nothing said, after the work was handed back.
     managedSteer?: boolean
-    // Starts a turn of its own when work it left running in the background ends (Claude Code does,
-    // unless the user stopped that work): a conversation another one manages waits for that turn
-    // before its result is read. Unset: nothing comes after its turn, so its end is the work's.
+    // A turn of its own follows when work it left running in the background ends (Claude Code starts
+    // one, Antumi starts it for Codex), unless the user stopped that work: a conversation another one
+    // manages waits for that turn before its result is read. Unset: nothing comes after its turn, so
+    // its end is the work's.
     backgroundWake?: true
     // Streaming metrics a turn can report for its model requests. Unset: the protocol exposes none.
     turnMetrics?: { ttfb?: boolean; tps?: boolean }

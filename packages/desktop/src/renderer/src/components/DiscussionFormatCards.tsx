@@ -7,7 +7,7 @@ import { ChatIcon, GroupChatIcon, PenLineIcon, SearchIcon, SparkIcon } from './i
 const ICONS: Readonly<Record<FormatChoice, ComponentType>> = { auto: SparkIcon, roundtable: GroupChatIcon, review: PenLineIcon, research: SearchIcon, free: ChatIcon }
 
 // The new group chat's formats side by side, one picked, as a radio group: arrows move the pick.
-// Auto, picked, names the format it now runs. A pick core cannot run shows as the one it falls to.
+// A pick core cannot run shows as the one it falls to.
 export function DiscussionFormatCards({ choices, value, resolved, disabled, onChange }: {
   choices: readonly FormatChoice[]
   value: FormatChoice
@@ -53,7 +53,7 @@ export function DiscussionFormatCards({ choices, value, resolved, disabled, onCh
             onKeyDown={(event) => onKeyDown(event, index)}
           >
             <span className="discussion-draft-format-icon" aria-hidden="true"><Icon /></span>
-            <span className="discussion-draft-format-name">{auto ? checked ? t('discussionFormats.autoWith', { format: DISCUSSION_FORMATS[resolved].label }) : t('discussionFormats.auto') : DISCUSSION_FORMATS[choice].label}</span>
+            <span className="discussion-draft-format-name">{auto ? t('discussionFormats.auto') : DISCUSSION_FORMATS[choice].label}</span>
             <span className="visually-hidden">{auto ? t('discussionFormats.autoDescription') : DISCUSSION_FORMATS[choice].description}</span>
           </button>
         )

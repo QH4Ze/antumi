@@ -4,12 +4,13 @@ import { Clock, MessageSquare, Play } from 'lucide-react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import type { ScheduledRun } from '@antumi/protocol'
 import { Sheet } from '../components/sheet'
+import { CodeBox } from '../components/chat'
 import { Markdown } from '../components/markdown'
 import { Button, EmptyState, ListGroup, ListRow, Muted, Screen } from '../components/ui'
 import { t } from '../i18n'
 import { pop } from '../navigation'
 import { openRoutineConversation, routineRuns, runRoutineNow, useSession } from '../session'
-import { runError, runStatus, runStatusLabel, runTime } from '../routines'
+import { precheckText, runError, runStatus, runStatusLabel, runTime } from '../routines'
 import { space, type, useTheme } from '../theme'
 
 const PAGE = 30
@@ -37,7 +38,7 @@ export function RoutineScreen({ id }: { id: string }) {
   requestRef.current = request
   const shown = history?.owner === request ? history : undefined
   const selected = shown?.runs?.find((run) => run.id === selectedId)
-  const error = selected ? runError(selected) : null
+  const error = selected ? precheckText(selected) ?? runError(selected) : null
   const [reload, setReload] = useState(0)
   const [starting, setStarting] = useState(false)
   const latestStatus = latest ? runStatus(latest) : null
@@ -97,7 +98,7 @@ export function RoutineScreen({ id }: { id: string }) {
       {shown.runs.map((run) => {
         const status = runStatus(run)
         const conversationId = run.conversationId
-        const detail = Boolean(run.result || (run.error && status !== 'skipped') || (conversationId && conversationId !== run.id))
+        const detail = Boolean(run.result || run.precheck || runError(run) || (conversationId && conversationId !== run.id))
         return <ListRow key={run.id} title={runTime(run)} subtitle={runStatusLabel(run)}
           subtitleTone={status === 'awaiting' ? 'waiting' : status === 'running' || status === 'starting' ? 'running' : status === 'failed' ? 'danger' : 'muted'}
           onPress={detail ? () => setSelectedId(run.id) : conversationId ? () => open(conversationId) : undefined} />
@@ -107,6 +108,10 @@ export function RoutineScreen({ id }: { id: string }) {
     {selected ? <Sheet title={runTime(selected)} onClose={() => setSelectedId(null)} animationType={reduceMotion ? 'none' : 'slide'}>
       <Muted>{runStatusLabel(selected)}</Muted>
       {error ? <Text style={[type.secondary, { color: theme.textMuted }]} selectable>{error}</Text> : null}
+      {selected.precheck?.output ? <View style={{ gap: space.sm }}>
+        <Text style={[type.rowTitle, { color: theme.text }]}>{t('precheckOutput')}</Text>
+        <CodeBox text={selected.precheck.output} />
+      </View> : null}
       {selected.result ? <View style={{ gap: space.sm }}>
         <Text style={[type.rowTitle, { color: theme.text }]}>{t('routineRunResult')}</Text>
         <Markdown text={selected.result} />

@@ -12,6 +12,8 @@ import { continueConversation } from './ConversationActions'
 export type ChatSurface = {
   // Which inspector the chat's side panel is: a task's or a free conversation's.
   inspector: 'task' | 'conversation'
+  // The chat may open no side panel, so files are not previewed from it.
+  noSidePanel?: boolean
   sourceUpdates?: SourceUpdateTarget
   // The side panel on a plan (by item key; null for the newest), or on the changes.
   showPlan(key: string | null): void
@@ -92,6 +94,7 @@ export function conversationSurface(conversation: Conversation, handoff: ((agent
 export function readOnlySurface(conversation: Conversation): ChatSurface {
   return {
     ...conversationSurface(conversation),
+    noSidePanel: true,
     showPlan: () => {},
     showChanges: () => {},
     showFileChange: () => {},

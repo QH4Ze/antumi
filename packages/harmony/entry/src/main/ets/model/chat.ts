@@ -89,6 +89,22 @@ export interface Question {
   questions: QuestionEntry[]
   resolution: string | null
   async: boolean
+  // Of a question left with ask_user, or a proposal: what the agent was doing and why it asks; for
+  // a proposal, all that would be made. null from an older core.
+  context: string | null
+  // How one with no answer ended: dismissed, superseded or closed; null else, as where the user
+  // wrote something instead.
+  closed: string | null
+  proposal: Proposed | null
+}
+
+// What a proposal would make, and what came of it (protocol's proposal.ts).
+export interface Proposed {
+  name: string
+  // created, failed or said; null while it is open, or turned down.
+  outcome: string | null
+  // What was made is called, why it could not be, or what the user wrote instead.
+  detail: string
 }
 
 export interface TurnEnd {
@@ -108,6 +124,19 @@ export interface Notice {
   // Core offers to try the turn again; stop: it still runs, silent, and goes first.
   retry: boolean
   retryStops: boolean
+  // How a routine's run came out, noted in its agent's home conversation; null for any other notice.
+  run: RunNote | null
+}
+
+// Protocol's RoutineRunNote.
+export interface RunNote {
+  title: string
+  at: number
+  // completed, failed, interrupted or not-started
+  outcome: string
+  result: string
+  error: string | null
+  conversationId: string | null
 }
 
 export interface UsageLimit {
@@ -173,6 +202,10 @@ export interface ChatItem {
   // A message's, a notice's or a usage limit's words.
   text: string
   streaming: boolean
+  // A reply that only says there is nothing to say (model/quiet-turn.ts).
+  quiet: boolean
+  // A user message sent into a running turn rather than starting one.
+  steer: boolean
   images: ChatImage[]
   // A user message's: submitted or undelivered, as core last knew; null for one it holds no word of.
   delivery: string | null
@@ -191,7 +224,7 @@ export interface ChatItem {
 
 function blank(id: string, stageId: string, revision: number, at: number, kind: string): ChatItem {
   return {
-    id: id, stageId: stageId, revision: revision, at: at, kind: kind, text: '', streaming: false, images: [], delivery: null,
+    id: id, stageId: stageId, revision: revision, at: at, kind: kind, text: '', streaming: false, quiet: false, steer: false, images: [], delivery: null,
     tool: null, approval: null, question: null, turn: null, notice: null, usageLimit: null, todos: [], state: null, references: []
   }
 }
@@ -301,6 +334,35 @@ function decisionOf(value: JsonValue | undefined): string {
   return value === 'allow' || value === 'allowForSession' ? value : 'deny'
 }
 
+function proposedOf(value: JsonValue | undefined): Proposed | null {
+  const record = recordOrNull(value)
+  if (record === null) return null
+  // A cached one is as read before.
+  const kept = textOrNull(record['name'])
+  if (kept !== null) return { name: kept, outcome: textOrNull(record['outcome']), detail: textOf(record['detail'], '') }
+  const fields = recordOrNull(record['fields'])
+  const name = fields === null ? null : textOrNull(fields[record['kind'] === 'routine' ? 'title' : 'name'])
+  if (name === null) return null
+  const outcome = recordOrNull(record['outcome'])
+  const kind = outcome === null ? null : textOrNull(outcome['kind'])
+  if (outcome === null || (kind !== 'created' && kind !== 'failed' && kind !== 'said')) return { name: name, outcome: null, detail: '' }
+  return { name: name, outcome: kind, detail: textOf(outcome[kind === 'created' ? 'name' : kind === 'failed' ? 'reason' : 'text'], '') }
+}
+
+const RUN_OUTCOMES = ['completed', 'failed', 'interrupted', 'not-started']
+
+function runNoteOf(value: JsonValue | undefined): RunNote | null {
+  const record = recordOrNull(value)
+  if (record === null) return null
+  const title = textOrNull(record['title'])
+  const outcome = textOf(record['outcome'], '')
+  if (title === null || RUN_OUTCOMES.indexOf(outcome) < 0) return null
+  return {
+    title: title, at: numberOf(record['at'], 0), outcome: outcome, result: textOf(record['result'], ''), error: textOrNull(record['error']),
+    conversationId: textOrNull(record['conversationId'])
+  }
+}
+
 function questionOf(record: JsonRecord): Question | null {
   const requestId = textOrNull(record['requestId'])
   if (requestId === null) return null
@@ -328,8 +390,17 @@ function questionOf(record: JsonRecord): Question | null {
     requestId: requestId,
     questions: questions,
     resolution: resolution === null || resolution === undefined ? null : textOf(resolution, 'cancelled'),
-    async: flagOf(record['async'])
+    async: flagOf(record['async']),
+    context: textOrNull(record['context']),
+    closed: textOrNull(record['closed']),
+    proposal: proposedOf(record['proposal'])
   }
+}
+
+// Whether an answer may say the user was shown all a proposal would make, without which core takes
+// no yes to one: the card shows its context whole, scrolled to its end (protocol's shownInFull).
+export function shownInFull(question: Question): boolean {
+  return question.requestId.startsWith('ask-user:proposal:') && question.context !== null && question.context.length > 0
 }
 
 // Form questions with a named freeTextField send custom text in that field; all other agents take
@@ -468,10 +539,12 @@ export function parseChatItem(value: JsonValue | undefined): ChatItem | null {
     item.text = textOf(record['text'], '')
     item.images = imagesOf(record['images'])
     item.delivery = textOrNull(record['delivery'])
+    item.steer = flagOf(record['steer'])
     item.references = parseFileReferences(record['references'])
   } else if (kind === 'assistant' || kind === 'reasoning') {
     item.text = textOf(record['text'], '')
     item.streaming = flagOf(record['streaming'])
+    item.quiet = flagOf(record['quiet'])
   } else if (kind === 'tool') {
     item.tool = toolOf(record)
   } else if (kind === 'approval') {
@@ -487,7 +560,8 @@ export function parseChatItem(value: JsonValue | undefined): ChatItem | null {
     item.notice = {
       level: level === 'warning' || level === 'error' ? level : 'info',
       retry: action !== null && action['kind'] === 'retryTurn',
-      retryStops: action !== null && flagOf(action['stop'])
+      retryStops: action !== null && flagOf(action['stop']),
+      run: runNoteOf(record['routineRun'])
     }
   } else if (kind === 'usageLimit') {
     const status = textOf(record['status'], 'cancelled')
@@ -510,7 +584,7 @@ export function parseChatItem(value: JsonValue | undefined): ChatItem | null {
   if (!known || unreadable) {
     const placeholder = blank(id, stageId, revision, at, 'notice')
     placeholder.text = say('unsupported_item')
-    placeholder.notice = { level: 'info', retry: false, retryStops: false }
+    placeholder.notice = { level: 'info', retry: false, retryStops: false, run: null }
     return placeholder
   }
   return item
@@ -530,10 +604,12 @@ export function parseCachedChatItem(value: JsonValue | undefined): ChatItem | nu
     item.text = textOf(record['text'], '')
     item.images = imagesOf(record['images'])
     item.delivery = textOrNull(record['delivery'])
+    item.steer = flagOf(record['steer'])
     item.references = parseCachedFileReferences(record['references'])
   } else if (kind === 'assistant' || kind === 'reasoning') {
     item.text = textOf(record['text'], '')
     item.streaming = flagOf(record['streaming'])
+    item.quiet = flagOf(record['quiet'])
   } else if (kind === 'tool') {
     const tool = recordOrNull(record['tool'])
     if (tool === null) return null
@@ -558,7 +634,8 @@ export function parseCachedChatItem(value: JsonValue | undefined): ChatItem | nu
     item.notice = {
       level: level === 'warning' || level === 'error' ? level : 'info',
       retry: flagOf(notice['retry']),
-      retryStops: flagOf(notice['retryStops'])
+      retryStops: flagOf(notice['retryStops']),
+      run: runNoteOf(notice['run'])
     }
   } else if (kind === 'usageLimit') {
     const limit = recordOrNull(record['usageLimit'])
@@ -686,12 +763,16 @@ export function approvalTool(items: ChatItem[], item: ChatItem): ToolCall | null
   return found !== undefined ? found.tool : null
 }
 
-// The request the chat waits on, newest first: an approval, or a question that holds the turn.
+// The request answered in the dock, as the Android app's open-request.ts: the newest one the agent
+// stopped for, else the newest question it asked in passing, so one holding it up comes first.
 export function openRequest(items: ChatItem[]): ChatItem | null {
+  let passing: ChatItem | null = null
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]
     if (item.approval !== null && item.approval.resolution === null) return item
-    if (item.question !== null && item.question.resolution === null && !item.question.async) return item
+    if (item.question === null || item.question.resolution !== null) continue
+    if (!item.question.async) return item
+    if (passing === null) passing = item
   }
-  return null
+  return passing
 }

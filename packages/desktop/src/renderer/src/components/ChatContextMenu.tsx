@@ -13,10 +13,12 @@ import { linkTarget, type FileReference } from '../file-links'
 import { copyRegionText } from './ChatCopyRegion'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { FileMenuItems } from './FileMenu'
-import { CodeIcon, CopyIcon, DocumentIcon, FolderIcon, LinkIcon, RefreshIcon, SparkIcon, TranslateIcon } from './icons'
+import { CodeIcon, CopyIcon, DocumentIcon, FolderIcon, LinkIcon, RefreshIcon, SparkIcon, SpeakerIcon, StopIcon, TranslateIcon } from './icons'
 import { PluginCommandMenuItems } from './PluginCommandMenuItems'
 import { Spinner } from './Spinner'
 import { coreOf } from '../hosts'
+import { useCanReadAloud } from '../read-aloud/read-aloud-readiness'
+import { readAloud, stopReading, useReading } from '../read-aloud/read-aloud-player'
 
 export const ChatFilesContext = createContext<ChatFileScope | null>(null)
 export function useChatFiles(): ChatFileScope | null { return useContext(ChatFilesContext) }
@@ -35,6 +37,8 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
   const parent = useCore((state) => state.conversations[scope.conversationId])
   const [menu, setMenu] = useState<Menu | null>(null)
   const translateSupported = useTranslateSupported()
+  const readable = useCanReadAloud(usePreferences((preferences) => preferences.readAloud))
+  const reading = useReading((state) => state.reading !== null)
   const sequence = useRef(0)
   const close = useCallback(() => { sequence.current++; setMenu(null) }, [])
   useEffect(() => { close(); return () => { sequence.current++ } }, [scope.conversationId, close])
@@ -80,6 +84,8 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
     : <ContextMenu at={menu.at} scrollBoundary={list.current} label={t('ChatContextMenu.chatContent')} onClose={close}>
     <HandToHelperItem parent={parent} selection={menu.selection} inspector={scope.inspector} onClose={close} />
     {menu.selection.trim() && translateSupported && <MenuItem label={t('ChatContextMenu.translate')} icon={<TranslateIcon />} onSelect={() => setMenu({ ...menu, translating: menu.selection.trim() })} />}
+    {menu.selection.trim() && readable && <MenuItem label={t('ReadAloud.readSelection')} icon={<SpeakerIcon />} onSelect={() => { close(); void readAloud({ key: 'selection', conversationId: scope.conversationId, markdown: menu.selection }) }} />}
+    {reading && <MenuItem label={t('ReadAloud.stop')} icon={<StopIcon />} onSelect={() => { close(); stopReading() }} />}
     {menu.selection && <MenuItem label={t('ChatContextMenu.copySelection')} icon={<CopyIcon />} onSelect={() => copy(menu.selection)} />}
     {menu.text && <MenuItem label={t('ChatContextMenu.copyContent')} icon={<DocumentIcon />} onSelect={() => copy(menu.text)} />}
     {menu.code !== null && <MenuItem label={t('ChatContextMenu.copyCode')} icon={<CodeIcon />} onSelect={() => copy(menu.code ?? '')} />}

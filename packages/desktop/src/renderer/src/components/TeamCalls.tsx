@@ -1,19 +1,45 @@
+import { TeamOrbit } from './TeamOrbit'
 import { useEffect, useRef, useState } from 'react'
-import { squadCallOpen, squadCallState, type SquadCall } from '@antumi/protocol'
+import { squadCallOpen, squadCallState, teamCallsWaitingOnUser, type SquadCall, type SquadMember } from '@antumi/protocol'
 import { selectTask, useCore, usePerform } from '../core-store'
 import { useWindow } from '../window-store'
 import { useTeamCalls } from '../team-calls'
 import { t } from '../i18n'
-import { SquadIcon } from './icons'
+import { AgentIcon, CheckIcon, ClockIcon, CloseIcon, InboxIcon, PauseIcon, WarningIcon } from './icons'
+import { ProfileAvatar } from './AgentAvatar'
+import { useJustFinished } from '../chat-motion'
+import { teamBadge } from '../squad-badge'
+import { badgeStyle, SquadMark, TeamBadge } from './TeamBadge'
 import { Spinner } from './Spinner'
 import { DelegationDelivery } from './DelegationDelivery'
 import './agent-calls.css'
 import './chat-delegation.css'
+import './team-call.css'
 
 const STATE = {
   completed: 'AgentProfiles.callState.completed', queued: 'TeamCalls.queued', starting: 'TeamCalls.starting', running: 'TeamCalls.running', awaiting: 'TeamCalls.awaiting',
   paused: 'TeamCalls.paused', review: 'TeamCalls.review', failed: 'TeamCalls.failed', cancelled: 'TeamCalls.cancelled'
 } as const
+
+const stateIcons = { queued: ClockIcon, awaiting: WarningIcon, paused: PauseIcon, review: InboxIcon, completed: CheckIcon, failed: WarningIcon, cancelled: CloseIcon }
+
+function TeamRoster({ call, waiting }: { call: SquadCall; waiting: Set<string> }) {
+  const { members, leaderId } = call.squad
+  const leader = members.find((member) => member.id === leaderId)
+  const others = members.filter((member) => member.id !== leaderId)
+  const face = (member: SquadMember) => (
+    <span key={member.id} className="team-call-face" data-waiting={waiting.has(member.id) || undefined}
+      title={member.id === leaderId ? t('SquadWorkPanel.leader') + ' · ' + member.name : member.name}>
+      {member.profileId ? <ProfileAvatar profile={{ id: member.profileId, agent: member.agent }} /> : <AgentIcon agent={member.agent} />}
+    </span>
+  )
+  return <span className="team-call-roster" aria-label={members.map((member) => member.name).join(' · ')} role="img">
+    {leader && face(leader)}
+    <span className="team-call-line" />
+    {others.slice(0, 4).map(face)}
+    {others.length > 4 && <span className="team-call-face" title={others.slice(4).map((member) => member.name).join(' · ')}>+{others.length - 4}</span>}
+  </span>
+}
 
 export function TeamCallCard({ call, detail = false }: { call: SquadCall; detail?: boolean }) {
   const perform = usePerform()
@@ -23,6 +49,11 @@ export function TeamCallCard({ call, detail = false }: { call: SquadCall; detail
   useEffect(() => { if (detail && focused) record.current?.scrollIntoView({ block: 'nearest' }) }, [detail, focused])
   const state = squadCallState(call)
   const working = call.state === 'running' || call.state === 'starting'
+  const finished = useJustFinished(squadCallOpen(call)) && (state === 'review' || state === 'completed')
+  const badge = teamBadge(call.squad)
+  const waiting = teamCallsWaitingOnUser([call])
+  const StatusIcon = state === 'starting' || state === 'running' ? null : stateIcons[state]
+  const status = <>{StatusIcon ? <StatusIcon /> : <Spinner label={t(STATE[state])} />}{t(STATE[state])}</>
   const taskExists = useCore((state) => Boolean(state.tasks[call.taskId]))
   const cancel = async () => {
     setCancelling(true)
@@ -33,17 +64,34 @@ export function TeamCallCard({ call, detail = false }: { call: SquadCall; detail
     <button type="button" className="link-button" disabled={!taskExists} onClick={() => selectTask(call.taskId)}>{t('TeamCalls.openTask')}</button>
     {squadCallOpen(call) && <button type="button" className="link-button" disabled={cancelling} onClick={() => void cancel()}>{t('AgentProfiles.cancelCall')}</button>}
   </>
-  if (!detail) return <article className="chat-delegation" data-team-call-id={call.id} data-state={state} data-active={working || undefined}>
-    <header className="chat-delegation-header"><span className="chat-delegation-heading">{t('TeamCalls.title')}</span><span className="chat-delegation-state" role="status">{working && <Spinner label={t(STATE[call.state])} />}{t(STATE[state])}</span></header>
-    <div className="chat-delegation-recipient"><span className="chat-delegation-avatar"><SquadIcon /></span><strong>{call.squad.name}</strong></div>
+  const showOrbit = working || finished || state === 'awaiting' || state === 'paused'
+  const waitingIds = new Set(waiting.map(({ member }) => member.id))
+  const attention = waiting.length > 0 && <p className="team-call-waiting">
+    {t('TeamCalls.awaiting')} · {waiting.map(({ member }) => member.name).join(' · ')}
+  </p>
+  if (!detail) return <article className="chat-delegation" style={badgeStyle(badge.color)} data-team-call-id={call.id} data-state={state} data-active={working || undefined} data-finished={finished || undefined}>
+    <header className="chat-delegation-header">
+      {!showOrbit && <TeamBadge badge={badge} />}
+      <span className="chat-delegation-heading">
+        <strong title={call.squad.name}>{call.squad.name}</strong>
+        <span>{t('Squads.totalPeople', { count: call.squad.members.length })}</span>
+      </span>
+      <span className="chat-delegation-state" role="status">{status}</span>
+    </header>
+    {showOrbit && <TeamOrbit call={call} waiting={waitingIds} finished={finished} />}
+    {attention}
     <p className="chat-delegation-goal" title={call.instruction}>{call.instruction}</p>
     {call.error && <p className="chat-delegation-error">{call.error}</p>}
-    {call.result && <div className="chat-delegation-preview"><SquadIcon /><p>{call.result}</p></div>}
+    {call.result && <div className="chat-delegation-preview"><InboxIcon /><p>{call.result}</p></div>}
     <DelegationDelivery id={call.parentId} callId={call.id} />
-    <footer className="chat-delegation-footer"><div className="chat-delegation-actions">{actions}</div></footer>
+    <footer className="chat-delegation-footer">
+      <div className="chat-delegation-actions">{actions}</div>
+      {!showOrbit && <TeamRoster call={call} waiting={waitingIds} />}
+    </footer>
   </article>
   return <article ref={record} className="delegation-record" data-team-call-id={call.id}>
-    <div className="delegation-record-head"><SquadIcon /><strong title={call.squad.name}>{call.squad.name}</strong><span className="delegation-status" data-state={state}>{t(STATE[state])}</span></div>
+    <div className="delegation-record-head"><SquadMark squad={call.squad} /><strong title={call.squad.name}>{call.squad.name}</strong><span className="delegation-status" data-state={state}>{status}</span></div>
+    {attention}
     <details className="delegation-instruction"><summary>{call.instruction}</summary><p>{call.instruction}</p></details>
     {detail && call.result && <details className="delegation-result" open={focused || undefined}><summary>{t('AgentProfiles.result')}</summary><p>{call.result}</p></details>}
     {call.error && <p className="modal-error" role="status">{call.error}</p>}

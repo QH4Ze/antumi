@@ -4,6 +4,7 @@ import { startNote } from '../../agent-prompt'
 import type { AgentLaunch } from '../agent-adapter'
 import { codexProviderLaunch } from './codex-provider'
 import { codexThreadEnv } from './codex-threads'
+import { LEFT_COMMANDS_NOTE } from './codex-left-commands'
 import { lockedCodexCommand } from './codex-lockdown'
 
 // The ChatGPT app's own browser, which its unified-computer-use plugin gives every Codex as the
@@ -42,7 +43,10 @@ function codexServer(server: AgentMcpServer): string {
 export function codexCommand(launch: AgentLaunch): AgentCommand {
   if (launch.lockdown) return lockedCodexCommand(launch, launch.lockdown)
   const { mcp, userMcp = [], knowledgeBase, instructions, todos = true, provider, preferred, account } = launch
-  const note = startNote({ knowledgeBase, instructions, todos: Boolean(mcp) && todos })
+  // Said only beside other words of Antumi's: alone it would take the place of the user's own
+  // developer_instructions in config.toml.
+  const start = startNote({ knowledgeBase, instructions, todos: Boolean(mcp) && todos })
+  const note = start ? `${start}\n\n${LEFT_COMMANDS_NOTE}` : start
   const onProvider = provider ? codexProviderLaunch(provider, preferred?.model) : null
   // A provider's models bring their own windows. An account shares the user's config.toml, so it
   // takes these as the user's own sign-in does.

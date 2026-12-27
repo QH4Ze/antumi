@@ -8,7 +8,7 @@ import type { HostKey } from '../../../shared/backend-location'
 import { SupportActions } from './ContactAuthor'
 import { getLanguage, localized, t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { agentDescriptor, agentMode, AgentKind, checkRoutineProfile, HOURLY_EVERY, MAX_CRON_LENGTH, nextOccurrence, routineProfileRun, routineReads, RoutineAgent, type CronPreview, type Routine, type RoutineConversationMode, type RoutineFields, type RoutineHandoff, type RoutineSchedule } from '@antumi/protocol'
+import { agentDescriptor, agentMode, AgentKind, checkRoutineProfile, HOURLY_EVERY, MAX_CRON_LENGTH, MAX_PRECHECK_TIMEOUT_SECONDS, nextOccurrence, precheckFolder, PRECHECK_TIMEOUT_SECONDS, RoutinePrecheck, routineProfileRun, routineReads, RoutineAgent, type CronPreview, type Routine, type RoutineConversationMode, type RoutineFields, type RoutineHandoff, type RoutineSchedule } from '@antumi/protocol'
 import type { RoutineTemplate } from '../routine-templates'
 import { useChatOptionsSupported, useCore, useHostKey } from '../core-store'
 import { useHostsToChoose } from '../host-choice'
@@ -18,6 +18,7 @@ import { dismissError, showError, useWindow } from '../window-store'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
+import { acceptProposal, type ProposalRef } from '../proposals'
 import { createRoutine, AUTO_AGENT_LABEL, updateRoutine, WEEKDAY_LABEL } from '../routines'
 import { scheduleTime, UNATTENDED_LABEL } from '../schedules'
 import { AgentAvatar } from './AgentAvatar'
@@ -29,11 +30,12 @@ import { ChangedHint, ProjectsHint } from './ChangedHint'
 import { HandoffTargetPicker, handoffIsTeam, HANDOFF_START_OPTIONS } from './HandoffTargetPicker'
 import { EditorAway, useHostAway, useLastReached } from './HostAway'
 import { HostPicker, NamedTitle } from './HostPicker'
+import { ChevronRightIcon } from './icons'
 import { ProjectPicker, projectNames } from './ProjectPicker'
 import { useSettingsLink } from './SchedulePicker'
 import { Segmented } from './SettingsControls'
 import { useOccludesBrowser } from '../browser-occlusion'
-import { useAgentHomeSupported } from '../agent-home'
+import { agentHome, useAgentHomeSupported } from '../agent-home'
 
 type Kind = RoutineSchedule['kind']
 const KIND_OPTIONS: readonly { value: Kind; label: string }[] = localized(() => ([
@@ -71,8 +73,9 @@ function scheduleFrom(kind: Kind, time: string, days: readonly number[], every: 
 // Makes a routine, or changes one: what to do, which agent in which projects, and when. Runs go
 // unattended in the mode the settings give every scheduled run. A new one may start from a
 // template, or from another routine's fields when it is copied, all to change at will. Set to another
-// host, a new one opens again there with what was `moved`.
-export function RoutineEditor({ routine, seed = null, template = null, moved = null, onMove, onClose }: { routine: Routine | null; seed?: RoutineFields | null; template?: RoutineTemplate | null; moved?: MovedRoutine | null; onMove?: (host: HostKey, moved: MovedRoutine) => void; onClose: () => void }) {
+// host, a new one opens again there with what was `moved`. One an agent proposed is made as saved here,
+// which settles the proposal.
+export function RoutineEditor({ routine, seed = null, template = null, moved = null, proposal = null, onMove, onClose }: { routine: Routine | null; seed?: RoutineFields | null; template?: RoutineTemplate | null; moved?: MovedRoutine | null; proposal?: ProposalRef | null; onMove?: (host: HostKey, moved: MovedRoutine) => void; onClose: () => void }) {
   const host = useHostKey()
   const submitKey = useShortcutLabel('submit-form')
   useOccludesBrowser()
@@ -108,6 +111,11 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
   const homes = useLastReached(useAgentHomeSupported())
   const [into, setInto] = useState<'new' | 'home'>(start.into)
   const home = profile !== null && homes && into === 'home'
+  // A run with a conversation of its own may be noted in the agent's home (feature routine-home-notes).
+  const notesSupported = features?.includes('routine-home-notes') ?? false
+  const hasHome = useCore((s) => profile !== null && agentHome(profile, s.conversations) !== null)
+  const [noteHome, setNoteHome] = useState(start.noteHome)
+  const notesHome = noteHome ?? hasHome
   const reads = readOnly
   const [agent, setAgent] = useState<RoutineAgent>(start.agent)
   const [projectPaths, setProjectPaths] = useState<string[]>(() => [...start.projectPaths])
@@ -129,6 +137,10 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
   const [handoffTarget, setHandoffTarget] = useState<string | null>(start.handoffTarget)
   const [handoffAutoStart, setHandoffAutoStart] = useState(start.handoffAutoStart)
   const [handoffInstruction, setHandoffInstruction] = useState(start.handoffInstruction)
+  // The command that decides whether a scheduled run goes at all (feature routine-precheck).
+  const precheckSupported = features?.includes('routine-precheck') ?? false
+  const [precheckCommand, setPrecheckCommand] = useState(start.precheckCommand)
+  const [precheckTimeout, setPrecheckTimeout] = useState(start.precheckTimeout)
   const [busy, setBusy] = useState(false)
   const at = useHostPlace()
   const attached = useComposerImages(start.images)
@@ -213,9 +225,14 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
     const agent = AgentKind.safeParse(handoffTarget)
     return agent.success ? { kind: 'agent', agent: agent.data, ...base, ...(handoffAutoStart ? {} : { autoStart: false }) } : null
   }
+  // Set, but not one core takes: undefined.
+  const command = precheckCommand.trim()
+  const timeoutSeconds = Number.isNaN(precheckTimeout) || precheckTimeout === PRECHECK_TIMEOUT_SECONDS ? undefined : precheckTimeout
+  const precheck = command ? RoutinePrecheck.safeParse({ command, ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }) }).data : null
+  const precheckHomeless = precheckSupported && command !== '' && precheckFolder({ projectPaths: home ? [] : projectPaths }) === null
   // Whether the model is there is not known until the models are in.
   const lookingUp = moved !== null && told.runner && model !== null && agent !== 'auto' && optionsSupported && catalog === undefined
-  const canSubmit = connected && !away && !busy && !lookingUp && attached.uploading === 0 && hasPrompt && validSchedule && !runnerGone && (!handoffOn || handoffTarget !== null)
+  const canSubmit = connected && !away && !busy && !lookingUp && attached.uploading === 0 && hasPrompt && validSchedule && !runnerGone && (!handoffOn || handoffTarget !== null) && (!precheckSupported || (precheck !== undefined && !precheckHomeless))
 
   async function submit() {
     if (!canSubmit || submitting.current) return
@@ -227,6 +244,7 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
       schedule,
       ...(conversationModeSupported ? { conversationMode } : {}),
       ...(handoffSupported ? { handoff: handoffFields() } : {}),
+      ...(precheckSupported ? { precheck: precheck ?? null } : {}),
       target: profile ? {
         kind: 'profile',
         profileId: profile.id,
@@ -234,7 +252,8 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
         projectPaths: home ? [] : projectPaths,
         text: text.trim(),
         ...(attached.images.length ? { images: attached.images.map((image) => image.id) } : {}),
-        ...(reads && profile.capability === 'develop' ? { readOnly: true } : {})
+        ...(reads && profile.capability === 'develop' ? { readOnly: true } : {}),
+        ...(notesSupported && !home ? { noteHome: notesHome } : {})
       } : {
         kind: 'new',
         agent,
@@ -246,7 +265,9 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
         ...(agent !== 'auto' && chosenEffort ? { effort: chosenEffort } : {})
       }
     }
-    const saved = routine ? await updateRoutine(host, routine.id, fields) : await createRoutine(host, fields)
+    const saved = routine ? await updateRoutine(host, routine.id, fields)
+      : proposal ? await acceptProposal(host, proposal, { kind: 'routine', fields: { ...fields, ...(seed?.enabled === false ? { enabled: false } : {}) } })
+        : await createRoutine(host, fields)
     submitting.current = false
     setBusy(false)
     if (!saved) return
@@ -265,8 +286,8 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
     setBusy(true)
     try {
       const draft: RoutineDraft = {
-        title, text, images: attached.images, conversationMode, profileId, readOnly, into, agent, projectPaths, modelProvider, model: chosenModel, effort: chosenEffort,
-        kind, time, days, every, minute, expression, handoffOn, handoffTarget, handoffAutoStart, handoffInstruction
+        title, text, images: attached.images, conversationMode, profileId, readOnly, into, noteHome, agent, projectPaths, modelProvider, model: chosenModel, effort: chosenEffort,
+        kind, time, days, every, minute, expression, handoffOn, handoffTarget, handoffAutoStart, handoffInstruction, precheckCommand, precheckTimeout
       }
       const there = await moveRoutine(host, next, draft, runnerWith(null), (missing) => projectNames(host, missing))
       if (!shown.current) return
@@ -388,6 +409,10 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
               {home ? t('RoutineEditor.intoHomeHint', { name: profile.name }) : t('RoutineEditor.intoNewHint')}
               {home && run?.kind === 'allowed' && agentMode(profile) === null && ` ${t('RoutineEditor.intoHomeAllowed')}`}
             </span>
+            {notesSupported && !home && (
+              <label className="routine-editor-reads"><input type="checkbox" checked={notesHome} disabled={busy} onChange={(event) => setNoteHome(event.target.checked)} />{t('RoutineEditor.noteHome')}</label>
+            )}
+            {notesSupported && !home && notesHome && <span className="muted routine-editor-note">{hasHome ? t('RoutineEditor.noteHomeHint') : t('RoutineEditor.noteHomeLater')}</span>}
           </div>
         )}
 
@@ -417,11 +442,10 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
             )}
             {kind === 'hourly' && (
               <>
-                <label className="routine-editor-every">{tr('RoutineEditor.everyHours', {
-                  value1: <select className="input" aria-label={t('RoutineEditor.hourInterval')} value={every} onChange={(e) => setEvery(Number(e.target.value))}>
-                    {HOURLY_EVERY.map((count) => <option key={count} value={count}>{count}</option>)}
-                  </select>
-                })}</label>
+                <div className="routine-editor-every">{tr('RoutineEditor.everyHours', {
+                  value1: <ChatPicker label={t('RoutineEditor.hourInterval')} value={String(every)} placeholder="" size="large" placement="below"
+                    options={HOURLY_EVERY.map((count) => ({ value: String(count), label: String(count) }))} onChange={(value) => setEvery(Number(value))} />
+                })}</div>
                 <label className="routine-editor-every">{tr('RoutineEditor.atMinute', {
                   value1: <input
                     type="number"
@@ -509,6 +533,45 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
         )}
 
         {moved && moved.handoff !== null && told.handoff && <ChangedHint now={handoffSupported ? t('HostChoice.later') : t('HostChoice.noHandoff')} was={moved.handoff} />}
+
+        {precheckSupported && (
+          <div className="modal-field">
+            <details className="routine-editor-precheck" open={start.precheckCommand !== '' || undefined}>
+              <summary><ChevronRightIcon />{t('RoutineEditor.precheck')}<span className={command ? 'routine-editor-precheck-now mono' : 'routine-editor-precheck-now'}>{command || t('RoutineEditor.precheckEvery')}</span></summary>
+              <div className="routine-editor-precheck-fields">
+                <textarea
+                  className="input routine-editor-precheck-command"
+                  aria-label={t('RoutineEditor.precheckCommand')}
+                  aria-describedby={`${ids}-precheck-help`}
+                  value={precheckCommand}
+                  disabled={busy}
+                  onChange={(event) => setPrecheckCommand(event.target.value)}
+                  rows={2}
+                  maxLength={4000}
+                  spellCheck={false}
+                />
+                <span id={`${ids}-precheck-help`} className="muted routine-editor-note">{tr('RoutineEditor.precheckHint', { code: (children) => <code>{children}</code> })}</span>
+                <label className="routine-editor-every">{t('RoutineEditor.precheckTimeout')}
+                  <input
+                    type="number"
+                    className="input routine-editor-precheck-time"
+                    aria-invalid={precheck === undefined}
+                    min={1}
+                    max={MAX_PRECHECK_TIMEOUT_SECONDS}
+                    step={1}
+                    placeholder={String(PRECHECK_TIMEOUT_SECONDS)}
+                    value={Number.isNaN(precheckTimeout) ? '' : precheckTimeout}
+                    disabled={busy}
+                    onChange={(event) => setPrecheckTimeout(event.target.valueAsNumber)}
+                  />
+                </label>
+              </div>
+            </details>
+            {precheck === undefined && <span className="modal-error routine-editor-note" role="alert">{t('RoutineEditor.precheckTimeoutRange', { max: MAX_PRECHECK_TIMEOUT_SECONDS })}</span>}
+            {precheckHomeless && <span className="modal-error routine-editor-note" role="alert">{t('RoutineEditor.precheckNeedsProject')}</span>}
+          </div>
+        )}
+        {moved && !precheckSupported && command !== '' && <ChangedHint now={t('HostChoice.noPrecheck')} was={command} />}
 
         {profile && routineReads(profile, { readOnly: reads }) && <p className="muted routine-editor-mode">{t('RoutineEditor.runsReading')}</p>}
         {run?.kind === 'waits' && profile ? <p className="muted routine-editor-mode">{t('RoutineEditor.runsWaiting', { name: profile.name, mode: modeLabel(profile.agent, run.mode) })}</p>

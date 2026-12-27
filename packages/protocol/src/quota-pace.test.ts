@@ -45,6 +45,11 @@ describe('windowPace', () => {
     expect(windowPace(weekly(100, 0.05), NOW)?.pace).toBe('exhausted')
   })
 
+  it('reports no pace at 100% when the service still allows requests', () => {
+    expect(windowPace({ ...weekly(100, 0.5), limited: false }, NOW)).toBeNull()
+    expect(windowPace({ ...weekly(100, 0.5), limited: true }, NOW)?.pace).toBe('exhausted')
+  })
+
   it('sees a window running out before its reset, and when', () => {
     const pace = windowPace(weekly(60, 0.4), NOW)
     expect(pace?.pace).toBe('over')
@@ -112,6 +117,8 @@ describe('recommendAgent', () => {
     expect(recommendAgent([usage('claude', [weekly(85, 0.7)]), usage('codex', [weekly(30, 0.5)])], ['claude', 'codex'], NOW)).toEqual({ agent: 'codex', reason: 'room' })
     expect(recommendAgent([usage('claude', [weekly(20, 0.5)]), usage('codex', [weekly(30, 0.5)])], ['claude', 'codex'], NOW)).toBeNull()
     expect(recommendAgent([expiring], ['codex'], NOW)).toBeNull()
+    // A plan's cap on one provider's models says nothing of what else the agent runs on.
+    expect(recommendAgent([usage('claude', [weekly(85, 0.7)]), usage('opencode', [weekly(100, 0.5, 'opencode-go/')])], ['claude', 'opencode'], NOW)).toEqual({ agent: 'claude', reason: 'room' })
     expect(recommendAgent([usage('claude', [weekly(100, 0.5)]), usage('codex', [weekly(100, 0.5)])], ['claude', 'codex'], NOW)).toBeNull()
   })
 })

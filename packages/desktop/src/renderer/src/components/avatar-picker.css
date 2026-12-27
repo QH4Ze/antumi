@@ -1,0 +1,20 @@
+.modal.avatar-picker { width: min(436px, calc(100vw - 24px)); overflow: auto; }
+.avatar-picker .modal-body { gap: 14px; padding: 18px 22px; }
+.avatar-picker .button svg { width: 15px; height: 15px; }
+.avatar-picker-preview { display: grid; justify-items: center; gap: 4px; font-size: 14px; }
+.avatar-picker-preview .agent-avatar { width: 76px; height: 76px; }
+.avatar-picker .segmented { display: flex; }
+.avatar-picker .segmented button { flex: 1; }
+.avatar-picker-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; aspect-ratio: 3 / 2; align-content: space-evenly; }
+.avatar-picker :is(.avatar-picker-grid, .avatar-picker-colors) label { position: relative; display: grid; place-items: center; cursor: pointer; }
+.avatar-picker input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.avatar-picker-grid label { padding: 5px; border-radius: var(--radius); }
+.avatar-picker-grid label:hover { background: var(--fill); }
+.avatar-picker-grid label:has(:checked) { background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
+.avatar-picker-grid .agent-avatar { width: 100%; aspect-ratio: 1; }
+.avatar-picker-colors { display: flex; justify-content: space-between; gap: 6px; padding: 6px; }
+.avatar-picker-colors label { width: min(28px, 8vw); aspect-ratio: 1; border-radius: 50%; }
+.avatar-picker-colors label:has(:checked) { outline: 2px solid var(--text); outline-offset: 2px; }
+.avatar-picker-colors svg { width: 16px; height: 16px; color: var(--text); }
+.avatar-picker label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.avatar-picker footer { display: flex; justify-content: flex-end; gap: 8px; }

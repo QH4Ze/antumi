@@ -244,12 +244,12 @@ export function PetStylePicker({ labelId }: { labelId: string }) {
 
   return (
     <div className="pet-center">
-      <div className="pet-center-tabs" role="tablist" aria-labelledby={labelId}>
+      <div className="segmented pet-center-tabs" role="tablist" aria-labelledby={labelId}>
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'official'}
-          className={`pet-center-tab${tab === 'official' ? ' active' : ''}`}
+          className="pet-center-tab"
           onClick={() => setTab('official')}
         >
           {t('Pet.tabOfficial')}
@@ -259,7 +259,7 @@ export function PetStylePicker({ labelId }: { labelId: string }) {
           type="button"
           role="tab"
           aria-selected={tab === 'mine'}
-          className={`pet-center-tab${tab === 'mine' ? ' active' : ''}`}
+          className="pet-center-tab"
           onClick={() => setTab('mine')}
         >
           {t('Pet.tabMine')}
@@ -269,7 +269,7 @@ export function PetStylePicker({ labelId }: { labelId: string }) {
           type="button"
           role="tab"
           aria-selected={tab === 'community'}
-          className={`pet-center-tab${tab === 'community' ? ' active' : ''}`}
+          className="pet-center-tab"
           onClick={() => setTab('community')}
         >
           {t('Pet.tabCommunity')}
@@ -394,7 +394,6 @@ export function PetSettings() {
             />
             <SettingsRow
               label={t('Pet.rememberPosition')}
-              description={t('Pet.rememberPositionDescription')}
               control={(labelId) => (
                 <Toggle labelId={labelId} checked={rememberPosition} onChange={(value) => setPreference('petRememberPosition', value)} />
               )}
@@ -426,7 +425,6 @@ export function PetSettings() {
       <SettingsGroup>
         <SettingsRow
           label={t('Pet.size')}
-          description={t('Pet.sizeDescription')}
           control={(labelId) => (
             <Resettable
               changed={size !== DEFAULT_PREFERENCES.petSize}
@@ -442,7 +440,6 @@ export function PetSettings() {
         />
         <SettingsRow
           label={t('Pet.opacity')}
-          description={t('Pet.opacityDescription')}
           control={(labelId) => (
             <Resettable
               changed={opacity !== DEFAULT_PREFERENCES.petOpacity}

@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { createRpcClient, rpcSchemas, type RpcConnection } from '@antumi/protocol'
 import { createMcpHandler } from './mcp-server'
 import { todoToolsOverCore } from './mcp-todo-tools'
 import { TaskStore } from './task-store'
-import { TodoStore } from './todo-store'
+import { TodoStore, type TodoRun } from './todo-store'
 
 const Frame = z.object({ id: z.number(), method: z.string(), params: z.unknown() })
 
@@ -17,6 +18,7 @@ describe('to-do MCP tools', () => {
   let todos: TodoStore
   let rpc: RpcConnection
   let userTodos: boolean
+  let run: TodoRun | null
 
   // A core that answers the to-do methods from a store of its own.
   beforeEach(() => {
@@ -25,13 +27,25 @@ describe('to-do MCP tools', () => {
     tasks = new TaskStore(file)
     todos = new TodoStore(file)
     userTodos = true
+    run = null
+    const db = new DatabaseSync(file)
+    db.prepare("INSERT INTO conversations (id, title, title_locked, agent, workspace_path, managed_workspace, routine_id, created_at, updated_at) VALUES (?, '巡视', 1, 'claude', '/w', 0, ?, 0, 0)").run(earlierRun, 'r')
+    db.close()
     const answer = (method: string, raw: unknown): unknown => {
       if (method === 'system.chatSettings') return { promptSuggestions: true, userTodos }
       if (method === 'todos.list') return todos.list(rpcSchemas['todos.list'].params.parse(raw).id)
-      if (method === 'todos.routineOpen') return todos.openInRoutine(rpcSchemas['todos.routineOpen'].params.parse(raw).id, 'r', (id) => (id === earlierRun ? 'r' : null))
+      if (method === 'todos.routineOpen') return todos.openInRoutine(rpcSchemas['todos.routineOpen'].params.parse(raw).id, 'r')
       if (method === 'todos.add') {
         const { id, ...group } = rpcSchemas['todos.add'].params.parse(raw)
         return todos.add(id, group)
+      }
+      if (method === 'todos.agentAdd') {
+        const { id, ...group } = rpcSchemas['todos.agentAdd'].params.parse(raw)
+        return run ? todos.addInRun(id, group, run) : { groups: todos.add(id, group), refused: [] }
+      }
+      if (method === 'todos.agentCheck') {
+        const { id, groupId, itemId, done } = rpcSchemas['todos.agentCheck'].params.parse(raw)
+        return todos.checkByAgent(id, groupId, itemId, done, run?.routineId ?? null, run !== null)
       }
       const { id, groupId, itemId, done } = rpcSchemas['todos.check'].params.parse(raw)
       return todos.check(id, groupId, itemId, done)
@@ -91,6 +105,30 @@ describe('to-do MCP tools', () => {
     expect(shown).toContain('这条会话还没有待办。')
     expect(shown).toContain('之前的运行记下、还没做完的待办')
     expect(shown).toContain('- 任务「登录页」等你验收 · 要用户做')
+  })
+
+  it('says what a run may not write down and why, and ticks what an earlier run left', async () => {
+    rpc = { ...rpc, features: ['conversation-todos', 'routine-todos', 'todo-asks'] }
+    run = { id: conversationId, routineId: 'r', patrol: true }
+    const tools = todoToolsOverCore(async (action) => action(rpc), conversationId)
+    const tool = (name: string) => tools.find((each) => each.spec.name === name)!
+    const link = 'https://github.com/acme/web/pull/12'
+    const [earlier] = todos.add(earlierRun, { title: '巡视', items: [{ text: 'PR 等你评审', owner: 'user', link }] })
+    const listed = text(await tool('user_todo_list').run({}))
+    expect(listed).toContain(`PR 等你评审 · 要用户做 · ${link}（id ${earlier!.items[0]!.id}）`)
+
+    const added = text(await tool('user_todo_add').run({ title: '巡视', items: [
+      { text: 'PR 还没看', link: `${link}/files` }, { text: '登录页等你验收', ask: '帮我验收登录页' }, '二', '三', '四', '五', '六'
+    ] }))
+    expect(added).toContain('「PR 还没看」：已经记着，没变就不用再记')
+    expect(added).toContain('「六」：巡视每次最多记 5 项')
+    expect(todos.list(conversationId)[0]?.items).toHaveLength(5)
+    expect(todos.list(conversationId)[0]?.items[0]).toMatchObject({ text: '登录页等你验收', ask: '帮我验收登录页', owner: 'user' })
+    expect(text(await tool('user_todo_add').run({ title: '巡视', items: ['二'] }))).toContain('没有记下新的待办')
+
+    expect(text(await tool('user_todo_check').run({ group: earlier!.id, item: earlier!.items[0]!.id }))).toContain('已勾掉')
+    expect(todos.list(earlierRun)[0]?.items[0]).toMatchObject({ done: true, doneBy: 'agent' })
+    expect((await tool('user_todo_add').run({ title: 'x', items: [{ text: 'y', link: 'javascript:alert(1)' }] })).isError).toBe(true)
   })
 
   it('refuses every call once the user turns to-dos off, though the agent still holds the tools', async () => {

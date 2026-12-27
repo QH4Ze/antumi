@@ -2,8 +2,9 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
-import { WECHAT_MAX_CONVERSATIONS, WechatRemoteNotifications, canBindWechatAgent, canBindWechatConversation, isAntumiRequest, isCommandTool, isHome, isTerminalRunTool, isHostApproval, isPlanApproval, type AgentProfile, type ChatItem, type Conversation, type WechatRemoteNotification, type WechatRemoteStatus } from '@antumi/protocol'
+import { PULL_REQUEST_WATCH_PREFIX, WECHAT_MAX_CONVERSATIONS, WechatRemoteNotifications, canBindWechatAgent, canBindWechatConversation, isAntumiRequest, isProposalRequest, isCommandTool, isHome, isTerminalRunTool, isHostApproval, isPlanApproval, type AgentProfile, type ChatItem, type Conversation, type WechatRemoteNotification, type WechatRemoteStatus } from '@antumi/protocol'
 import type { ChatAnswer } from './chat-driver'
+import { turnReplyItem } from './chat-items'
 import { redact, withoutMachinePaths } from './channel-output'
 import type { CredentialStore } from './credential-store'
 import { Rejection } from './rejection'
@@ -24,8 +25,9 @@ const HELP = [
 ].join('\n')
 const FILE_TOOLS = new Map([['Read', '读取文件'], ['Edit', '编辑文件'], ['Write', '写入文件']])
 // Turns no one started at the desktop: a scheduled or routine run's, and those work coming back
-// began (a handed-out member's, task's or team's result, a member's question), by their message's ref.
-const UNATTENDED_REFS = ['schedule:', 'agent-result:', 'agent-question:']
+// began (a handed-out member's, task's or team's result, a member's question, news of a watched
+// pull request), by their message's ref.
+const UNATTENDED_REFS = ['schedule:', 'agent-result:', 'agent-question:', PULL_REQUEST_WATCH_PREFIX]
 
 // home: an agent's home conversation, which a message starts.
 function statusLine(conversation: Conversation, home = false): string {
@@ -731,7 +733,7 @@ export class WechatRemoteService {
 
   private turn(run: Running, item: Turn): void {
     const id = run.binding.conversation
-    if (!id) return
+    if (!id || (item.state === 'completed' && turnReplyItem(this.options.items(id), item)?.quiet)) return
     const ref = item.id.startsWith('turn:') ? item.id.slice(5) : ''
     const ours = ref.startsWith('wechat-') && this.store.isWaiting(ref)
     // In an agent's home, what it said with nobody at the desktop to start it goes out in full.
@@ -788,6 +790,8 @@ export class WechatRemoteService {
 
   private questionSummary(run: Running, id: string, item: Question): { text: string; fingerprint: string } | null {
     const question = item.questions[0]
+    // What a proposal would make does not fit a message: the user sees all of it before saying yes.
+    if (isProposalRequest(item.requestId)) return null
     if (!question || item.questions.length !== 1 || question.options.length < 2 || question.options.length > 6 || isAntumiRequest(item.requestId)) return null
     const description = this.clean(run, id, question.question).replace(/\s+/g, ' ').trim()
     const labels = question.options.map((option) => this.clean(run, id, option.label).replace(/\s+/g, ' ').trim())

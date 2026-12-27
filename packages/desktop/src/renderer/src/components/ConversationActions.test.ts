@@ -9,7 +9,7 @@ import { useInitialMessages } from '../initial-messages'
 import { resetDismissedPetFailures, useDismissedPetFailures } from '../pet-dismissed-failures'
 import { useConfirmDialog } from '../confirm-dialog'
 import { t } from '../i18n'
-import { archiveConversation, continueConversation, ConversationContextMenu, deleteConversation, copyConversationId, newConversationFrom, sendToNewConversation } from './ConversationActions'
+import { archiveConversation, continueConversation, ConversationContextMenu, deleteConversation, copyConversationId, copyConversationLink, newConversationFrom, sendToNewConversation } from './ConversationActions'
 import { ConversationDraft } from './ConversationDraft'
 import { ConversationView } from './ConversationView'
 import { TEST_HOST, testCore, renderToStaticMarkup } from '../test-host'
@@ -420,6 +420,13 @@ describe('send to a new conversation', () => {
     vi.stubGlobal('navigator', { userAgent: 'Mac', platform: 'MacIntel', clipboard: { writeText } })
     copyConversationId(source.id)
     expect(writeText).toHaveBeenCalledWith(source.id)
+  })
+
+  it('copies a link to the conversation that says nothing of it but its id', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { userAgent: 'Mac', platform: 'MacIntel', clipboard: { writeText } })
+    copyConversationLink(source.id)
+    expect(writeText).toHaveBeenCalledWith(`https://antumi.top/open/?lk_jump_to_browser=true#${source.id}`)
   })
 
 })

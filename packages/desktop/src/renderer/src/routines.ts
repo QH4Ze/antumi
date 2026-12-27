@@ -1,5 +1,5 @@
 import { localized, t } from './i18n'
-import { nextOccurrence, ROUTINE_FAILURES_TO_PAUSE, ROUTINE_PAUSED_BY_FAILURES, type AgentProfile, type Routine, type RoutineAgent, type RoutineFields, type RoutineSchedule, type ScheduledRun } from '@antumi/protocol'
+import { isPrecheckSkip, nextOccurrence, PRECHECK_UNAVAILABLE, PRECHECKS_UNAVAILABLE_TO_PAUSE, ROUTINE_FAILURES_TO_PAUSE, ROUTINE_PAUSED_BY_FAILURES, ROUTINE_PAUSED_BY_PRECHECK, type AgentProfile, type Routine, type RoutineAgent, type RoutineFields, type RoutineSchedule, type ScheduledRun } from '@antumi/protocol'
 import type { Notice } from './attention'
 import { perform } from './core-store'
 import { agentLabel, reasonText } from './labels'
@@ -81,6 +81,16 @@ export function isLate(run: Pick<ScheduledRun, 'status' | 'settledAt' | 'dueAt'>
   return run.status === 'started' && run.settledAt !== null && run.dueAt !== null && run.dueAt !== undefined && run.settledAt - run.dueAt > LATE_MS
 }
 
+// Why a run was skipped for its precheck.
+function precheckText({ error, precheck }: Pick<ScheduledRun, 'error' | 'precheck'>): string {
+  if (error === PRECHECK_UNAVAILABLE) {
+    if (precheck?.problem === 'folder-missing') return t('routines.skippedPrecheckFolder')
+    return precheck?.problem === 'command-not-found' ? t('routines.skippedPrecheckCommand') : t('routines.skippedPrecheckUnavailable')
+  }
+  if (precheck?.timedOut) return t('routines.skippedPrecheckTimeout')
+  return precheck?.exitCode == null ? t('routines.skippedPrecheck') : t('routines.skippedPrecheckExit', { code: String(precheck.exitCode) })
+}
+
 // Where a routine's run stands, in a few words: waiting as any run, else how it went.
 export function runOutcomeText(run: ScheduledRun, now: number): string {
   const late = isLate(run) && run.dueAt != null ? t('routines.catchUpOriginally', { value1: scheduleTime(run.dueAt, now) }) : ''
@@ -93,12 +103,13 @@ export function runOutcomeText(run: ScheduledRun, now: number): string {
     case 'cancelled':
       if (run.error === 'previous-running') return t('routines.skippedPreviousRunUnfinished')
       if (run.error === 'previous-awaiting') return t('routines.skippedPreviousRunAwaiting')
+      if (isPrecheckSkip(run)) return precheckText(run)
       return run.error ? t('routines.cancelled', { value1: reasonText(run.error, run.error) }) : t('ChatRequestCards.cancelled')
     case 'started': {
       const at = scheduleTime(run.finishedAt ?? run.settledAt ?? now, now)
       switch (run.outcome) {
         case 'completed':
-          return t('routines.completed', { at: at, late: late })
+          return t(run.quiet ? 'routines.completedQuiet' : 'routines.completed', { at: at, late: late })
         case 'failed':
           return t('routines.failed', { value1: reasonText(run.error ?? '', run.error ?? t('DiscussionView.unknownReason')), late: late })
         case 'interrupted':
@@ -115,7 +126,8 @@ export function runOutcomeText(run: ScheduledRun, now: number): string {
 // Why core paused the routine by itself, while it stays paused; null once the user paused or resumed it.
 export function pausedText(routine: Pick<Routine, 'enabled' | 'pausedReason'>): string | null {
   if (routine.enabled || !routine.pausedReason) return null
-  return routine.pausedReason === ROUTINE_PAUSED_BY_FAILURES ? t('RoutinesSection.pausedByFailures', { count: ROUTINE_FAILURES_TO_PAUSE })
+  if (routine.pausedReason === ROUTINE_PAUSED_BY_FAILURES) return t('RoutinesSection.pausedByFailures', { count: ROUTINE_FAILURES_TO_PAUSE })
+  return routine.pausedReason === ROUTINE_PAUSED_BY_PRECHECK ? t('RoutinesSection.pausedByPrecheck', { count: PRECHECKS_UNAVAILABLE_TO_PAUSE })
     : t('RoutinesSection.pausedFor', { reason: reasonText(routine.pausedReason, routine.pausedReason) })
 }
 
@@ -134,7 +146,7 @@ function outcomeNotice(run: ScheduledRun): string | null {
   if (run.status !== 'started' || run.finishedAt == null) return null
   switch (run.outcome) {
     case 'completed':
-      return t('routines.done')
+      return run.quiet ? null : t('routines.done')
     case 'failed':
       return t('routines.failed_2630', { value1: reasonText(run.error ?? '', run.error ?? t('DiscussionView.unknownReason')) })
     case 'interrupted':
@@ -148,7 +160,8 @@ function outcomeNotice(run: ScheduledRun): string | null {
 
 // A routine's latest run that just ended, or could not start: told of, as nobody may have been
 // there. Judged on the run, so the window's own notice for the conversation does not repeat it.
-// A routine that just paused itself for failing is told of once, in place of its last failure.
+// A routine that just paused itself for failing is told of once, in place of its last failure; one
+// skipped for its precheck is told of only when that is why it paused.
 export function routineNoticesBetween(prev: readonly Routine[], next: readonly Routine[]): Notice[] {
   const before = new Map(prev.map((routine) => [routine.id, routine]))
   return next.flatMap((routine) => {
@@ -159,10 +172,16 @@ export function routineNoticesBetween(prev: readonly Routine[], next: readonly R
     if (routine.pausedReason === ROUTINE_PAUSED_BY_FAILURES && previous.pausedReason !== ROUTINE_PAUSED_BY_FAILURES) {
       return [{ title: t('routines.routine', { value1: routine.title }), body: t('routines.pausedByFailuresNotice', { count: ROUTINE_FAILURES_TO_PAUSE }), target: { kind: 'routines' } }]
     }
+    if (routine.pausedReason === ROUTINE_PAUSED_BY_PRECHECK && previous.pausedReason !== ROUTINE_PAUSED_BY_PRECHECK) {
+      return [{ title: t('routines.routine', { value1: routine.title }), body: t('routines.pausedByPrecheckNotice', { count: PRECHECKS_UNAVAILABLE_TO_PAUSE }), target: { kind: 'routines' } }]
+    }
     const was = previous.lastRun
     if (!run) return []
+    // A question it left (ask_user) being answered ends no run: that reads as awaiting with the end it had.
     const settledNow = was?.id !== run.id || (was.finishedAt == null && run.finishedAt != null) || (was.status !== 'failed' && run.status === 'failed')
-      || (was.outcome === 'awaiting' && run.outcome !== 'awaiting')
+      || (was.outcome === 'awaiting' && run.outcome !== 'awaiting' && was.finishedAt !== run.finishedAt)
+      // A wake-up of its agent's had something to say after all.
+      || Boolean(was.quiet && !run.quiet)
     if (!settledNow) return []
     const body = outcomeNotice(run)
     if (!body) return []

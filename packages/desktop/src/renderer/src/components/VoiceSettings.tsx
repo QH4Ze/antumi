@@ -382,7 +382,6 @@ export function VoiceSettings() {
         />
         <SettingsRow
           label={t('Voice.deviceLabel')}
-          description={t('Voice.deviceDescription')}
           control={() => (
             <div className="voice-settings-actions">
               <ChatPicker
@@ -412,7 +411,6 @@ export function VoiceSettings() {
       <SettingsGroup title={t('Voice.sectionEngine')} icon={<CloudIcon />}>
         <SettingsRow
           label={t('Voice.engineModeLabel')}
-          description={t('Voice.engineModeDescription')}
           control={(labelId) => (
             <Segmented<VoiceEngineMode>
               labelId={labelId}

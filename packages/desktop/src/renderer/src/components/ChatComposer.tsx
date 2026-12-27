@@ -51,6 +51,8 @@ import { useVoiceInput } from '../voice/use-voice-input'
 import { VoiceErrorNotice, VoiceInputButton, VoicePreviewBar } from './VoiceInputButton'
 import { usePromptEnhance } from '../prompt-enhance'
 import { PromptEnhanceButton, PromptEnhanceNotice } from './PromptEnhanceButton'
+import { usePluginDraft } from '../plugin-draft'
+import { PluginDraftNotice } from './PluginDraftNotice'
 import { parenthesized } from '../text-punctuation'
 import { coreOf } from '../hosts'
 
@@ -484,6 +486,10 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
     value, setValue, input: editorRef, agent: compact ? null : conversation.agent, modelProvider: conversation.modelProvider ?? null,
     conversationId: id, quotes, disabled: hidden || inputReadOnly || voice.active
   })
+  const pluginDraft = usePluginDraft({
+    composer: id, value, setValue, input: editorRef, agent: compact || editing ? null : conversation.agent, modelProvider: conversation.modelProvider ?? null,
+    quotes, disabled: hidden || inputReadOnly || voice.active
+  })
   const mentionMenu = useChatMentionMenu({
     conversationId: conversation.id, value, setText, setValue, roots: conversation.projectPaths,
     cwd: conversation.workspacePath, agent: conversation.agent, input: editorRef, suppressed: inputHistory.browsing
@@ -847,11 +853,12 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
       {!hidden && <VoicePreviewBar voice={voice} />}
       {!hidden && <VoiceErrorNotice voice={voice} />}
       {!hidden && <PromptEnhanceNotice enhance={enhance} />}
+      {!hidden && <PluginDraftNotice draft={pluginDraft} />}
       {/* Under the input, inside its box: what goes with the message, how the agent runs, and send. */}
       {!hidden && <div className="chat-options">
         {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={inputReadOnly} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined}
-          more={compact || editing ? undefined : (close) => <PluginAddMenuItems target={{ kind: 'conversation', id }} onClose={close} />} />}
-        {!compact && !editing && <PluginButtons place="composer" target={{ kind: 'conversation', id }} side="top" />}
+          more={compact || editing ? undefined : (close) => <PluginAddMenuItems target={{ kind: 'conversation', id }} composer={id} onClose={close} />} />}
+        {!compact && !editing && <PluginButtons place="composer" target={{ kind: 'conversation', id }} composer={id} side="top" />}
         {!compact && !handoff.target && !optionsBar && <RouteBadge conversation={conversation} locked={Boolean(conversation.profile || conversation.helperOf || conversation.squadRunId || conversation.discussionId)} tooltipSide="top" />}
         {/* One route menu for the agent at work and the one taking over, so picking an agent keeps
             it open. Only a handoff under way holds it: a send's busy moment would make it blink. */}
@@ -897,6 +904,7 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
         {canInterruptSend && (
           <button type="button" className="button ghost chat-steer-button" data-tooltip-side="top-end" data-tooltip={t('ChatComposer.interruptAndSendTooltip', { value1: agentLabel(conversation.agent), keys: steerKey ? parenthesized(steerKey) : '' })} onClick={() => void send(false, written, true)}>{t('ChatComposer.interruptAndSend')}</button>
         )}
+        {!compact && !editing && <PluginButtons place="composerActions" target={{ kind: 'conversation', id }} composer={id} side="top-end" />}
         <PromptEnhanceButton enhance={enhance} />
         <VoiceInputButton voice={voice} />
         {handingOff && !opening ? (

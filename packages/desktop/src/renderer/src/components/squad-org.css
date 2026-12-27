@@ -1,10 +1,42 @@
-/* A team card draws its roster as a small chart: the leader on top, a line down to each member. */
-.squad-cards.squad-org-list { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); }
-.squad-org-list .squad-card { min-height: 320px; }
-.squad-org-list .squad-card-top { justify-content: center; }
-.squad-org-list .squad-card-name { flex: none; max-width: 100%; font-size: 16px; }
-.squad-org-list .squad-card-description { text-align: center; }
-.squad-org-list .squad-card-foot { justify-content: center; }
+.squads-section .squads-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.squads-section .list-search { flex: 1 1 240px; max-width: 320px; margin: 0; }
+.squad-cards.squad-org-list { grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 16px; }
+.squad-org-list .squad-card-new { min-height: 220px; }
+.squad-org-list .squad-team-card { position: relative; padding: 0; gap: 0; cursor: default; }
+.squad-org-list .squad-team-card:hover { background: var(--surface); box-shadow: none; border-color: color-mix(in srgb, var(--team) 65%, var(--border)); }
+.squad-team-body { display: flex; flex: 1; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: var(--radius-lg); }
+.squad-team-body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.squad-team-cap { padding: 16px 18px 12px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: linear-gradient(110deg, color-mix(in srgb, var(--team) 12%, var(--surface)), color-mix(in srgb, var(--team) 5%, var(--surface))); }
+.squad-team-card .squad-card-name { font-size: 17px; }
+.squad-team-total, .squad-lead-tag { flex: none; font-size: 12px; font-weight: 550; color: color-mix(in srgb, var(--team) 65%, var(--text)); }
+.squad-team-cap .squad-card-description { font-size: 13px; margin-top: 10px; min-height: auto; }
+.squad-team-card .squad-org { margin: auto 16px 0; padding: 18px 0 12px; }
+.squad-team-card .squad-org-seat[data-lead] { flex-direction: row; gap: 10px; max-width: 100%; }
+.squad-team-card .squad-org-seat[data-lead] .squad-org-face { flex: none; width: 48px; height: 48px; background: var(--fill); }
+.squad-team-card .squad-org-seat .squad-org-face:has(.agent-avatar) { background: transparent; }
+.squad-team-card .squad-org-face svg { width: 23px; height: 23px; }
+.squad-team-card .squad-org-seat[data-lead] svg { width: 30px; height: 30px; }
+.squad-team-card .squad-org-name { color: var(--text); font-size: 13px; }
+.squad-lead-info { display: grid; min-width: 0; gap: 3px; }
+.squad-lead-info .squad-org-name { font-size: 14px; line-height: 22px; }
+.squad-lead-tag { margin-right: 6px; border-radius: var(--radius-sm); padding: 3px 6px; background: color-mix(in srgb, var(--team) 12%, var(--surface)); }
+.squad-lead-info small, .squad-team-stats { color: var(--text-muted); font-size: 12px; }
+.squad-team-stats { margin: 0 10px 14px; text-align: center; }
+.squad-team-actions { display: flex; margin-inline: 14px; padding: 7px 0; gap: 8px; border-top: 1px solid var(--border); }
+.squad-team-actions button { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 6px; padding: 7px 4px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; font-size: 13px; }
+.squad-team-actions button:not(.squad-team-open) { color: var(--accent); }
+.squad-team-actions button:disabled { opacity: .5; cursor: default; }
+.squad-team-actions button:focus-visible { outline: 2px solid var(--focus); }
+.squad-team-actions button:hover:not(:disabled) { background: var(--fill); }
+.squad-team-actions svg { width: 16px; height: 16px; flex: none; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .squad-team-card { transition: border-color 150ms; }
+  .squad-team-card .squad-org-face { transition: translate 180ms ease-out; }
+  .squad-team-card:hover .squad-org-face { translate: 0 -3px; }
+  .squad-team-card:hover .squad-org-row > :nth-child(2) .squad-org-face { transition-delay: 45ms; }
+  .squad-team-card:hover .squad-org-row > :nth-child(3) .squad-org-face { transition-delay: 90ms; }
+  .squad-team-card:hover .squad-org-row > :nth-child(4) .squad-org-face { transition-delay: 135ms; }
+}
 .squad-org { --org-line: color-mix(in srgb, var(--text-3) 55%, transparent); display: flex; flex-direction: column; align-items: center; }
 .squad-org-seat { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .squad-org-face { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius); background: var(--fill); color: var(--text-muted); }
@@ -50,15 +82,10 @@ button.squad-chart-seat:hover:not(:disabled), .squad-chart-add:hover:not(:disabl
 .squad-org-slot[data-dragging] { opacity: 0.45; }
 .squad-chart .squad-org-slot[data-drop-target='before'] { box-shadow: inset 2px 0 0 var(--focus); }
 .squad-chart .squad-org-slot[data-drop-target='after'] { box-shadow: inset -2px 0 0 var(--focus); }
-.squad-seat-empty { margin: 4px 0 0; text-align: center; }
 .squad-seat-detail { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding: 12px 16px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .squad-seat-detail-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .squad-seat-fields { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
 
-/* The name is short and the line under it is long: side by side, wrapping when the page is narrow. */
-.squad-fields-row { display: flex; flex-wrap: wrap; gap: 12px; }
-.squad-field-name { flex: 0 1 240px; }
-.squad-field-description { flex: 1 1 280px; }
 /* A logo or a drawn face needs no tile: the people carry their own backdrop, the clay none. */
 .squad-org-face:has(> .agent-mark), .squad-org-face:has(> .agent-avatar), .squad-org-seat[data-lead] .squad-org-face:has(> .agent-mark), .squad-org-seat[data-lead] .squad-org-face:has(> .agent-avatar) { background: none; }
 .squad-org-face > .agent-mark { width: 28px; height: 28px; }
@@ -68,3 +95,52 @@ button.squad-chart-seat:hover:not(:disabled), .squad-chart-add:hover:not(:disabl
 .squad-editor-footer { position: sticky; bottom: 0; align-items: center; padding: 12px 0; background: var(--bg); }
 .squad-save-status { margin: 0; color: var(--text-3); font-size: 12px; text-align: right; }
 .squad-save-status[data-error] { color: var(--danger); }
+
+.squad-detail { container: squad-detail / inline-size; }
+.squad-detail .agents-page-header { margin-bottom: 4px; }
+.squad-inline { display: block; width: 100%; min-width: 0; padding: 3px 6px; margin-left: -6px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; text-overflow: ellipsis; }
+.squad-inline:hover { background: var(--fill); }
+.squad-inline:focus { outline: none; border-color: var(--focus); color: var(--text); background: var(--surface); }
+.squad-detail .squad-editor-form { gap: 12px; }
+.squad-detail .squad-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.squad-detail .squad-block, .squad-detail .squad-seat-detail { margin: 0; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.squad-detail .squad-member-title strong { overflow: hidden; text-overflow: ellipsis; }
+.squad-detail .squad-chart-seat[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+@container squad-detail (min-width: 820px) {
+  .squad-detail .squad-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .squad-detail .squad-seat-detail { grid-area: 1 / 2 / 3 / 3; }
+}
+@container squad-detail (max-width: 600px) {
+  .squad-detail .agents-page-header { flex-wrap: wrap; }
+  .squad-detail .squad-header-actions { order: 1; width: 100%; }
+}
+
+.squad-detail .agents-page-header .agents-page-mark { display: grid; width: 50px; height: 50px; margin: 3px 4px 0 0; }
+.squad-detail .agents-page-header:has(.squad-badge-picker) :is(h2, p) { overflow: visible; }
+.squad-detail .squad-team-symbol:not(.squad-crest) { width: 50px; height: 50px; border-radius: var(--radius-lg); }
+.squad-detail .squad-badge-trigger .squad-crest { width: 50px; height: 50px; }
+.squad-detail .squad-team-symbol svg { width: 28px; height: 28px; }
+.squad-badge-picker { position: relative; }
+.squad-badge-trigger, .squad-badge-shuffle, .squad-badge-options button { display: grid; place-items: center; background: transparent; border: none; padding: 0; border-radius: var(--radius); cursor: pointer; }
+.squad-badge-shuffle { position: absolute; bottom: -5px; right: -5px; width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; color: var(--text); background: var(--surface-float); box-shadow: var(--shadow); }
+.squad-badge-shuffle svg { width: 13px; height: 13px; }
+.squad-badge-shuffle:hover { color: var(--team); }
+.squad-badge-trigger { anchor-name: --team-badge; }
+.squad-badge-panel { position: fixed; position-anchor: --team-badge; inset: auto; top: calc(anchor(bottom) + 10px); left: clamp(8px, anchor(left), 100vw - 360px); margin: 0; width: min(352px, 100vw - 16px); max-height: min(75vh, 100vh - 140px); overflow: auto; padding: 16px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--surface-float); box-shadow: var(--shadow-menu); color: var(--text); font-size: 13px; }
+.squad-badge-options { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; margin: 10px 0 16px; }
+.squad-badge-options button { height: 35px; color: var(--text-muted); background: var(--fill); }
+.squad-badge-options svg { width: 19px; height: 19px; }
+.squad-badge-options button:is(:hover, [aria-pressed=true]) { outline: 1px solid var(--team); color: var(--team); background: color-mix(in srgb, var(--team) 9%, transparent); }
+.squad-badge-colors button, .squad-badge-colors button:is(:hover, [aria-pressed=true]) { justify-self: center; width: 25px; height: 25px; background: var(--team); color: var(--accent-text); border-radius: 50%; outline-offset: 2px; }
+.squad-badge-colors svg { width: 16px; height: 16px; }
+.squad-badge-footer { display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border); }
+
+@supports not (position-anchor: --team-badge) {
+  .squad-badge-panel { inset: 0; margin: auto; }
+}
+
+.squad-badge-panel .segmented { display: flex; }
+.squad-badge-panel .segmented button { flex: 1; }
+.squad-badge-options.squad-crest-options { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.squad-crest-options button { height: 44px; }
+.squad-crest-options .squad-crest { width: min(40px, 100%); height: 40px; }

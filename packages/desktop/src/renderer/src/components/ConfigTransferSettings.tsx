@@ -189,7 +189,7 @@ export function ConfigTransferSettings() {
             </label>
           ))}
         </div>
-        <div className="settings-inline-actions">
+        <div className="settings-inline-actions config-transfer-actions">
           <button type="button" className="button primary" disabled={busy !== null || categories.length === 0} onClick={() => void runExport()}>
             {busy === 'export' ? t('ConfigTransfer.exporting') : t('ConfigTransfer.exportAction')}
           </button>
@@ -197,7 +197,7 @@ export function ConfigTransferSettings() {
       </SettingsGroup>
 
       <SettingsGroup title={t('ConfigTransfer.importTitle')} icon={<DownloadIcon />}>
-        <p className="settings-note">{t('ConfigTransfer.importHint', at)}</p>
+        <p className="settings-note">{t('ConfigTransfer.importHint')}</p>
         <input
           ref={fileRef}
           id={fileId}
@@ -210,7 +210,7 @@ export function ConfigTransferSettings() {
             if (file) void chooseFile(file)
           }}
         />
-        <div className="settings-inline-actions">
+        <div className="settings-inline-actions config-transfer-actions">
           <button type="button" className="button" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
             {busy === 'preview' ? t('ConfigTransfer.reading') : t('ConfigTransfer.chooseFile')}
           </button>

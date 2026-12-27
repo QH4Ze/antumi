@@ -19,7 +19,7 @@ export function SidebarTasks() {
         <button type="button" className="inbox-entry" aria-current={open} aria-label={t('SidebarTasks.tasks', { value1: waiting ? t('SidebarTasks.needYourResponse', { waiting: waiting }) : '' })} onClick={() => selectTask(null)}>
           <BoardIcon />
           <span className="sidebar-navigation-label">{t('sidebar.tasks')}</span>
-          <CountBadge count={waiting} title={t('SidebarTasks.tasksNeedYourResponse', { waiting: waiting })} />
+          <CountBadge count={waiting} data-waiting title={t('SidebarTasks.tasksNeedYourResponse', { waiting: waiting })} />
         </button>
         <button
           type="button"

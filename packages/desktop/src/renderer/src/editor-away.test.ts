@@ -20,7 +20,7 @@ let page: FakeElement
 let box: ReturnType<typeof fakeCore>
 const settled = () => act(async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve() })
 const nameField = () => {
-  const found = elements(page, (each) => each.nodeName === 'INPUT' && (each.getAttribute('id') ?? '').endsWith('-name'))[0]
+  const found = elements(page, (each) => each.nodeName === 'INPUT' && each.getAttribute('aria-label') === 'Name')[0]
   if (!found) throw new Error('no name field')
   return found
 }
@@ -36,7 +36,7 @@ beforeEach(async () => {
   connect()
   tellHosts(told(HERE), told(BOX))
   useWindow.setState(useWindow.getInitialState(), true)
-  openAgentProfile(BOX, profile.id)
+  openAgentProfile(BOX, profile.id, 'config')
   const made = container()
   page = made.node
   root = createRoot(made.element)

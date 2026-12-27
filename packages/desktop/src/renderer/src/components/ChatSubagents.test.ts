@@ -25,6 +25,15 @@ describe('subagent card', () => {
     expect(html).toContain('12 工具')
     expect(html).not.toContain('用了 10 分钟')
   })
+  it('names the model on the second line, Claude\'s by its short name and the id on hover', () => {
+    const card = (model: string) => renderToStaticMarkup(createElement(ChatSubagents, { tools: [{ ...subagent({ tools: 3, tokens: 0, durationMs: 0 }), model }] }))
+    expect(card('claude-haiku-4-5-20251001')).toContain('title="claude-haiku-4-5-20251001">Haiku 4.5</span>')
+    expect(card('claude-opus-5[1m]')).toContain('>Opus 5</span>')
+    expect(card('glm-5')).toContain('>glm-5</span>')
+  })
+  it('keeps to one line when the agent says nothing about the subagent', () => {
+    expect(render(null)).not.toContain('chat-subagent-metrics')
+  })
 })
 
 describe('subagent fan', () => {

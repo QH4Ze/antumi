@@ -46,6 +46,11 @@
       "buildFunction": "AgentBuilder"
     },
     {
+      "name": "memories",
+      "pageSourceFile": "src/main/ets/pages/Memories.ets",
+      "buildFunction": "MemoriesBuilder"
+    },
+    {
       "name": "routine",
       "pageSourceFile": "src/main/ets/pages/Routine.ets",
       "buildFunction": "RoutineBuilder"

@@ -38,7 +38,7 @@ Antumi 是开源的多智能体工作台，支持 [24 种 Agent](#支持的-agen
 | [Linux](https://github.com/flyhero/antumi/releases/latest) | x64 的 `.deb` 或 `.AppImage`。 |
 | 手机 | [Android APK](https://github.com/flyhero/antumi/releases?q=tag:mobile-v0&expanded=true) · [iOS 公测](https://testflight.apple.com/join/dgFaHhws) · [鸿蒙 HAP](https://github.com/flyhero/antumi/releases?q=tag:harmony-v0&expanded=true)（需[自行签名](docs/GETTING-STARTED.md#鸿蒙手机签名安装)） |
 | 鸿蒙 PC | [从源码构建](packages/harmony-pc/README.md) |
-| 网页 | 在桌面端的「设置 → 网页访问」打开后，[用浏览器使用](docs/GETTING-STARTED.md#在浏览器里使用)这台电脑上的 Antumi。需 0.23.4 或更高版本（目前为[测试版](https://github.com/flyhero/antumi/releases)）。 |
+| 网页 | 在桌面端的「设置 → 网页访问」打开后，[用浏览器使用](docs/GETTING-STARTED.md#在浏览器里使用)这台电脑上的 Antumi。需 0.23.4 或更高版本。 |
 
 ## 无缝衔接
 
@@ -126,10 +126,7 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
 
 ## 赞助
 
-赞助用于持续开发、中转服务和各平台证书。感谢以下赞助者。
-
-- **经费支持**　[聚天地之灵气](https://github.com/dashangxue)、[侯明汕](https://aircompressor.work)、云、深山鹧鸪、铭川Milo、小纽扣、[Bone](https://github.com/Bone111)
-- **中转服务支持**　[urzeye](https://github.com/urzeye)
+感谢每一位为 Antumi 提供开发经费、分担证书费用或提供中转服务的朋友。
 
 <table>
   <tr>
@@ -146,12 +143,14 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
   </tr>
 </table>
 
-赞助时留言写上昵称或 GitHub 账号，之后会在这里致谢。
+赞助时留言写上昵称或 GitHub 账号，之后会在赞助墙上致谢。
+
+[赞助 Antumi](https://antumi.top/sponsor/) · [查看赞助墙](https://antumi.top/sponsor/#supporters)
 
 ## 贡献者
 
 <a href="https://github.com/flyhero/antumi/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=flyhero/antumi" alt="Antumi 的贡献者" />
+  <img src="https://contrib.rocks/image?repo=flyhero/antumi" width="600" alt="Antumi 的贡献者" />
 </a>
 
 ## Star 趋势

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changedFileIndex, insideProjects, locateInspectorFile } from './inspector-file'
+import { changedFileIndex, insideProjects, locateInspectorFile, sameFile } from './inspector-file'
 
 describe('inspector file location', () => {
   const projects = [{ project: '/repo/api', folder: '/wt/api' }, { project: '/repo/api-web', folder: '/wt/api-web' }]
@@ -64,5 +64,13 @@ describe('inspector file location', () => {
     // Without the repository's root, /w/repo/x.ts is x.ts at /w/repo or repo/x.ts at /w.
     const entries = [{ project: '/w/repo', file: 'x.ts' }, { project: '/w/repo', file: 'repo/x.ts' }]
     expect(changedFileIndex(entries, { project: '/w/repo', file: '/w/repo/x.ts' }, '/w/repo')).toBe(-1)
+  })
+})
+
+describe('sameFile', () => {
+  it('matches a path by its folder, and on Windows in either case', () => {
+    expect(sameFile('src/a.ts', '/wt/api/src/a.ts', ['/wt/web', '/wt/api'])).toBe(true)
+    expect(sameFile('/wt/api/A.ts', '/wt/api/a.ts', ['/wt/api'])).toBe(false)
+    expect(sameFile('c:\\ws\\a.md', 'C:\\ws\\a.md', ['C:\\ws'])).toBe(true)
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { trackedBranch, type GitOutgoing, type GitStatus, type GitTarget } from '@antumi/protocol'
 import { useHostKey } from '../host-scope'
 import { getLanguage, t } from '../i18n'
@@ -6,6 +6,8 @@ import { useCore } from '../core-store'
 import { setPreference, usePreferences } from '../preferences'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { projectName } from './ProjectPicker'
+import { ChatPicker, PickerChoices, PickerShell } from './ChatPicker'
+import { ChevronDownIcon } from './icons'
 
 const SHOWN = 5
 
@@ -23,7 +25,6 @@ export function GitPushDialog({ target, status, busy, push, close }: {
   useOccludesBrowser()
   const rpc = useCore((s) => s.rpc)
   const dialog = useRef<HTMLDialogElement>(null)
-  const listId = useId()
   const branch = status.branch ?? ''
   const tracked = trackedBranch(status.branches.find((entry) => entry.ref === `refs/heads/${branch}`))
   const [remote, setRemote] = useState(tracked?.remote ?? (status.remotes.includes('origin') ? 'origin' : status.remotes[0] ?? ''))
@@ -62,12 +63,14 @@ export function GitPushDialog({ target, status, busy, push, close }: {
       <div className="git-push-route">
         <span className="mono">{branch}</span>
         <span className="muted" aria-hidden="true">→</span>
-        <select className="input git-push-remote" aria-label={t('GitPush.remote')} value={remote} onChange={(event) => setRemote(event.target.value)}>
-          {status.remotes.map((entry) => <option key={entry}>{entry}</option>)}
-        </select>
+        <ChatPicker label={t('GitPush.remote')} value={remote} placeholder="" size="large" placement="below" onChange={setRemote}
+          options={status.remotes.map((entry) => ({ value: entry, label: entry }))} />
         <span aria-hidden="true">:</span>
-        <input className="input mono git-push-target" aria-label={t('GitPush.target')} list={listId} value={name} data-other={other || undefined} spellCheck={false} onChange={(event) => setName(event.target.value)} />
-        <datalist id={listId}>{remoteBranches.map((entry) => <option key={entry} value={entry} />)}</datalist>
+        <input className="input mono git-push-target" aria-label={t('GitPush.target')} value={name} data-other={other || undefined} spellCheck={false} onChange={(event) => setName(event.target.value)} />
+        {remoteBranches.length > 0 && <PickerShell label={t('ConversationBranches.searchBranches')} spoken={t('ConversationBranches.searchBranches')} disabled={false} align="end" placement="below" iconOnly value={<ChevronDownIcon />}>
+          {(done) => <PickerChoices heading={t('ConversationBranches.searchBranches')} value={name} options={remoteBranches.map((entry) => ({ value: entry, label: entry }))}
+            search={{ label: t('ConversationBranches.searchBranches'), empty: t('ConversationBranches.noMatchingBranches') }} onSelect={(next) => { done(); setName(next) }} />}
+        </PickerShell>}
         {isNew && <span className="git-push-tag">{upstream ? t('GitPush.new') : t('GitPush.newAndUpstream')}</span>}
       </div>
       {other && <p className="git-push-other">{upstream ? t('GitPush.otherName', { name: trimmed, upstream }) : t('GitPush.otherNameNoUpstream', { name: trimmed })}</p>}

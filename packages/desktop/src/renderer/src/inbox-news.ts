@@ -64,9 +64,9 @@ export function inboxNoticesBetween(prev: Readonly<Record<string, SourceInbox>>,
 export function startInboxSeen(host: HostKey): () => void {
   const update = () => {
     const { sources, inboxes } = coreOf(host).getState()
-    const { inboxOpen, inboxTab } = useWindow.getState()
+    const { inboxOpen, inboxTab, marketOpen } = useWindow.getState()
     const active = activeInboxes(sources, inboxes)
-    const looking = inboxOpen && (inboxTab === null || inboxTab.host === host) && !document.hidden && document.hasFocus()
+    const looking = inboxOpen && !marketOpen && (inboxTab === null || inboxTab.host === host) && !document.hidden && document.hasFocus()
     const seen = useHostPreferences.of(host).getState().inboxSeen
     const next = seenAfter(seen, active, new Set(looking ? shownInboxes(active, inboxTab?.key ?? null) : []))
     if (next !== seen) setHostPreference(host, 'inboxSeen', next)
@@ -76,7 +76,7 @@ export function startInboxSeen(host: HostKey): () => void {
     if (next.inboxes !== prev.inboxes || next.sources !== prev.sources) update()
   })
   const offWindow = useWindow.subscribe((next, prev) => {
-    if (next.inboxOpen !== prev.inboxOpen || next.inboxTab !== prev.inboxTab) update()
+    if (next.inboxOpen !== prev.inboxOpen || next.marketOpen !== prev.marketOpen || next.inboxTab !== prev.inboxTab) update()
   })
   window.addEventListener('focus', update)
   return () => { offCore(); offWindow(); window.removeEventListener('focus', update) }

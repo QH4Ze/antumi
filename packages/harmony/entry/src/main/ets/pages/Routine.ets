@@ -1,9 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { Session } from '../session/session';
-import { RoutineRun, RoutineSummary, routineModeText, runError, runHasDetail, runStatusLabel, runTime, runTone, runUnderWay } from '../model/routines';
+import { RoutineRun, RoutineSummary, routineModeText, precheckText, runError, runHasDetail, runStatusLabel, runTime, runTone, runUnderWay } from '../model/routines';
 import { say } from '../model/words';
 import { sessionFor } from '../common/SessionPage';
-import { PALETTE_KEY, Space, Type, currentColors } from '../common/Theme';
+import { PALETTE_KEY, Radius, Space, Type, currentColors } from '../common/Theme';
 import { PaletteColors } from '../model/palettes';
 import { ListGroup, ListRow } from '../common/ListGroup';
 import { ActionButton, EmptyState } from '../common/Ui';
@@ -168,6 +168,29 @@ struct RoutinePage {
             .fontColor(this.colors.textMuted)
             .copyOption(CopyOptions.LocalDevice)
             .width('100%')
+        }
+        if (precheckText(this.selected) !== null) {
+          this.Muted(precheckText(this.selected)!)
+        }
+        if (this.selected.precheck !== null && this.selected.precheck.output.length > 0) {
+          Column({ space: Space.sm }) {
+            Text(say('precheck_output'))
+              .fontSize(Type.rowTitle.size)
+              .fontWeight(Type.rowTitle.weight)
+              .fontColor(this.colors.text)
+            Text(this.selected.precheck.output)
+              .fontSize(12)
+              .lineHeight(18)
+              .fontFamily('monospace')
+              .fontColor(this.colors.textMuted)
+              .copyOption(CopyOptions.LocalDevice)
+              .width('100%')
+              .padding(Space.sm)
+              .borderRadius(Radius.tile)
+              .backgroundColor(this.colors.codeBg)
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
         }
         if (this.selected.result !== null && this.selected.result.length > 0) {
           Column({ space: Space.sm }) {

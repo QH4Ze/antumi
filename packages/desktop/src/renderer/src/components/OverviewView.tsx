@@ -1,22 +1,22 @@
 import { SupportActions } from './ContactAuthor'
 import { getLanguage, localized, t, tr } from '../i18n'
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type ChatDecision } from '@antumi/protocol'
 import { quickApproval, type ActionableItem } from '../attention'
 import {
   openAttentionItem, refreshAttentionSummaries, selectConversation, selectTask, showView, keepsStats, perform,
   useOverview, useCore, usePerform, useHostKey
 } from '../core-store'
-import { type OverviewFilter, setConversationInspectorOpen, setConversationInspectorTab, setInspectorOpen, setOverviewFilter, setOverviewScroll, setOverviewView, setRoutinesOpen, setSchedulesOpen, setSettingsOpen, setTaskInspectorTab, useWindow } from '../window-store'
+import { type OverviewFilter, setOverviewFilter, setOverviewScroll, setOverviewView, setRoutinesOpen, setSchedulesOpen, useWindow } from '../window-store'
 import { DashboardPanel } from './DashboardPanel'
 import { Segmented } from './SettingsControls'
-import { addQuote } from '../chat-quotes'
 import { getAllTodos, receiveTodos, useAllTodos, useTodoOverviewShown } from '../conversation-todos'
 import {
   classifyBatchFailures, completeOverviewTodos, filterOverviewTodos, groupTodosByProject, overviewTodos,
   pruneTodoSelection, selectableTodoTargets, selectedConversationCount, todoKey,
-  type TodoCheckOutcome, type TodoEntry, type TodoGrouping, type TodoLine, type TodoOwnerFilter, type TodoTarget, type TodoProjectGroup
+  type TodoCheckOutcome, type TodoEntry, type TodoGrouping, type TodoOwnerFilter, type TodoTarget, type TodoProjectGroup
 } from '../overview-todos'
+import { KeepChecked, openTodos, TodoLineView, type TodoBatchControl } from './TodoLineView'
 import { agentLabel, agoText, chatDayAndTime, dayWithWeekday, timeOfDay } from '../labels'
 import { laterByDay, waitBreakdown, type HostRow, type OverviewRow } from '../overview'
 import { markRoutineAllSeen, runRoutineNow } from '../routines'
@@ -29,21 +29,20 @@ import { conversationActivity, latestSquadRun, taskActivity, type WorkActivity }
 import { SchedulePicker } from './SchedulePicker'
 import { WorkingSummary } from './WorkingSummary'
 import { AgentIcon, BoardIcon, ChatIcon, ClockIcon, FolderIcon, RefreshIcon, SquadIcon } from './icons'
-import { ResumableSessionList, resumableSummary } from './ResumableSessions'
-import { canResume, resumableSessions } from '../resumable-sessions'
+import { BringOverButton, BringOverList, BringOverOutcome, bringOutcomeTitle } from './BringOver'
+import { closeBringOutcome, useBringOver, useBringSources } from '../bring-over-controller'
 import { useExternalSessionsWhen } from '../external-sessions'
 import { useHostPreferences } from '../host-preferences'
 import { usePreferences } from '../preferences'
 import { useProviderProbes } from '../provider-probes'
-import { labelValue } from '../text-punctuation'
 import type { CoreState } from '../host-store'
 import { HostScope, useHostKeys, useHosts } from '../host-scope'
-import { openHostSettings, rememberConfigurationHost, useFrontHost } from '../front-host'
+import { openHostSettings, useFrontHost } from '../front-host'
 import { useMerged } from '../merged-hosts'
 import { EachHost, FrontScope, ItemScope } from './HostScopes'
 import { useInterruptedHosts } from '../host-links'
-import { useHostMarks, type HostMarks } from '../host-marks'
-import { HostMark, Mark, RowHostMark, spokenMark } from './HostMark'
+import { useHostMarks } from '../host-marks'
+import { HostMark, Mark, RowHostMark } from './HostMark'
 import { coreOf, hostOf } from '../hosts'
 import type { HostKey } from '../../../shared/backend-location'
 import { useHostPlace } from '../host-place'
@@ -271,12 +270,12 @@ function Timeline({ rows, time, next }: { rows: HostRow[]; time: (row: OverviewR
   return <ol className="overview-timeline">{rows.map((row) => <HostScope key={row.key} host={row.host}><TimelineItem row={row} time={time(row)} next={row.key === next} /></HostScope>)}</ol>
 }
 
-function Panel({ title, count, actions, children }: { title: string; count: number; actions?: ReactNode; children: ReactNode }) {
+function Panel({ title, count, actions, children }: { title: string; count?: number; actions?: ReactNode; children: ReactNode }) {
   return (
     <section className="overview-panel" aria-label={title}>
       <header>
         <h3>{title}</h3>
-        <span className="overview-count">{count}</span>
+        {count !== undefined && <span className="overview-count">{count}</span>}
         {actions && <div className="overview-panel-actions">{actions}</div>}
       </header>
       {children}
@@ -286,105 +285,6 @@ function Panel({ title, count, actions, children }: { title: string; count: numb
 
 function Rows({ rows, section }: { rows: HostRow[]; section: 'mine' | 'running' | 'unread' }) {
   return <ul className="overview-rows">{rows.map((row) => <HostScope key={row.key} host={row.host}><Row row={row} section={section} /></HostScope>)}</ul>
-}
-
-// Where a conversation's (or its task's) to-dos are: its chat, with the inspector on them.
-function openTodos(entry: TodoEntry): void {
-  if (entry.taskId) {
-    selectTask(entry.taskId)
-    showView('chat')
-    setInspectorOpen(true)
-    setTaskInspectorTab('todos')
-  } else {
-    selectConversation(entry.conversationId)
-    setConversationInspectorOpen(true)
-    setConversationInspectorTab('todos')
-  }
-}
-
-// Items checked off on this visit to the overview, kept on show (done) until the user leaves it.
-const KeepChecked = createContext<(itemId: string) => void>(() => {})
-
-type TodoBatchControl = {
-  active: boolean
-  busy: boolean
-  selected: ReadonlySet<string>
-  toggle: (key: string) => void
-  toggleMany: (keys: readonly string[], checked: boolean) => void
-}
-
-// One item: checked off here as in its conversation, and unchecked again while it is still on show;
-// in batch mode, selects the item instead of submitting immediately. One its agent can take on is
-// handed to it as the to-dos panel does, a quote waiting in that chat's input for the user to send.
-function TodoLineView({ entry, line, batch, markOf = () => null, showSource = false }: { entry: TodoEntry; line: TodoLine; batch: TodoBatchControl; markOf?: HostMarks['row']; showSource?: boolean }) {
-  const host = useHostKey()
-  const interrupted = useInterruptedHosts()
-  const perform = usePerform()
-  const [busy, setBusy] = useState(false)
-  const keep = useContext(KeepChecked)
-  const { done } = line.item
-  const itemKey = todoKey(entry.conversationId, line.groupId, line.item.id)
-  const picked = batch.active && !done && batch.selected.has(itemKey)
-  const check = async () => {
-    if (busy) return
-    setBusy(true)
-    keep(itemKey)
-    const groups = await perform((rpc) => rpc.call('todos.check', { id: entry.conversationId, groupId: line.groupId, itemId: line.item.id, done: !done }))
-    if (groups) receiveTodos(entry.conversationId, groups)
-    setBusy(false)
-  }
-  const checkboxLabel = batch.active
-    ? showSource
-      ? picked ? t('OverviewView.deselectTodoItemFromSource', { value1: line.item.text, value2: entry.title }) : t('OverviewView.selectTodoItemFromSource', { value1: line.item.text, value2: entry.title })
-      : picked ? t('OverviewView.deselectTodoItem', { value1: line.item.text }) : t('OverviewView.selectTodoItem', { value1: line.item.text })
-    : showSource
-      ? done ? t('OverviewView.markIncompleteFromSource', { value1: line.item.text, value2: entry.title }) : t('OverviewView.completeTodoItemFromSource', { value1: line.item.text, value2: entry.title })
-      : labelValue(done ? t('OverviewView.markIncomplete') : t('ChatSubagents.done'), line.item.text)
-  const agentAction = !batch.active && line.item.owner === 'agent' && !done && (
-    <span className="overview-actions overview-secondary">
-      <button type="button" className="button ghost" aria-label={t('OverviewView.assignToAgent_1297', { value1: line.item.text })} data-tooltip={t('OverviewView.openConversationAndPutThisInTheComposer')}
-        onClick={() => {
-          addQuote(entry.conversationId, null, line.item.text, t('OverviewView.pleaseHandleThisToDoAndMarkIt'))
-          openTodos(entry)
-        }}>{t('OverviewView.assignToAgent')}</button>
-    </span>
-  )
-  return (
-    <li className={showSource ? 'overview-todo-line overview-todo-line-sourced' : 'overview-todo-line'} data-owner={line.item.owner} data-done={done || undefined} data-selected={picked || undefined}>
-      <input
-        type="checkbox"
-        checked={batch.active ? picked : done}
-        disabled={batch.active ? done || batch.busy : busy}
-        aria-label={checkboxLabel}
-        onChange={batch.active ? () => batch.toggle(itemKey) : () => void check()}
-      />
-      {showSource ? (
-        <div className="overview-todo-body">
-          <span className="overview-todo-text">{line.item.text}</span>
-          <div className="overview-todo-source-row">
-            <button
-              type="button"
-              className="overview-todo-source"
-              aria-label={t('OverviewView.openSourceConversation', { value1: entry.title }) + spokenMark(host, markOf(host), interrupted(host))}
-              title={t('OverviewView.openSourceConversation', { value1: entry.title })}
-              onClick={() => openTodos(entry)}
-            >
-              <span className="overview-todo-source-icon" aria-hidden="true"><AgentIcon agent={entry.agent} /></span>
-              <span>{entry.title}</span>
-            </button>
-            <Mark mark={markOf(host)} interrupted={interrupted(host)} />
-            <span className="overview-todo-group">{line.group}{line.note ? ` · ${line.note}` : ''}</span>
-          </div>
-        </div>
-      ) : (
-        <>
-          <span className="overview-todo-text">{line.item.text}</span>
-          <span className="overview-todo-group">{line.group}{line.note ? ` · ${line.note}` : ''}</span>
-        </>
-      )}
-      {agentAction}
-    </li>
-  )
 }
 
 const SHOWN_TODOS = 3
@@ -410,8 +310,10 @@ function TodoGroupCheckbox({ label, openKeys, batch }: { label: string; openKeys
 }
 
 function TodoEntryView({ entry, now, batch, expanded, onToggleExpand }: { entry: TodoEntry; now: number; batch: TodoBatchControl; expanded: boolean; onToggleExpand: () => void }) {
-  const openKeys = entry.lines.filter((line) => !line.item.done).map((line) => todoKey(entry.conversationId, line.groupId, line.item.id))
-  const shown = batch.active && expanded ? entry.lines : entry.lines.slice(0, SHOWN_TODOS)
+  const openKeys = entry.lines.filter((line) => !line.item.done).map((line) => todoKey(line.conversationId, line.groupId, line.item.id))
+  // A patrol's are in several conversations, so the rest unfold here rather than in one of them.
+  const inPlace = batch.active || entry.patrol
+  const shown = inPlace && expanded ? entry.lines : entry.lines.slice(0, SHOWN_TODOS)
   const more = entry.lines.length - SHOWN_TODOS
   return (
     <li className="overview-todo">
@@ -426,9 +328,9 @@ function TodoEntryView({ entry, now, batch, expanded, onToggleExpand }: { entry:
         </button>
       </div>
       <ul className="overview-todo-lines">
-        {shown.map((line) => <TodoLineView key={todoKey(entry.conversationId, line.groupId, line.item.id)} entry={entry} line={line} batch={batch} />)}
+        {shown.map((line) => <TodoLineView key={todoKey(line.conversationId, line.groupId, line.item.id)} entry={entry} line={line} batch={batch} />)}
       </ul>
-      {more > 0 && (batch.active
+      {more > 0 && (inPlace
         ? <button type="button" className="link-button overview-todo-more" onClick={onToggleExpand}>{expanded ? t('OverviewView.collapseItems') : t('OverviewView.expandRemainingItems', { value1: more })}</button>
         : <button type="button" className="link-button overview-todo-more" onClick={() => openTodos(entry)}>{tr('OverviewView.more_1303', { more: more })}</button>)}
     </li>
@@ -461,7 +363,7 @@ function TodoProjectGroupView({ group, now, batch, expanded, onToggleExpand }: {
         </div>
       </div>
       <ul className="overview-todo-lines">
-        {shown.map(({ key, entry, line }) => <ItemScope key={key} id={entry.conversationId}><TodoLineView entry={entry} line={line} batch={batch} markOf={marks.row} showSource /></ItemScope>)}
+        {shown.map(({ key, entry, line }) => <ItemScope key={key} id={line.conversationId}><TodoLineView entry={entry} line={line} batch={batch} markOf={marks.row} showSource /></ItemScope>)}
       </ul>
       {more > 0 && (
         <button type="button" className="link-button overview-todo-more" onClick={onToggleExpand}>
@@ -472,28 +374,30 @@ function TodoProjectGroupView({ group, now, batch, expanded, onToggleExpand }: {
   )
 }
 
-// Before there is any work here, the work already under way in a terminal, to go on with. Not while
-// the setup guide offers the same.
-function ResumablePanel() {
+// Before there is any work here, the work done elsewhere, to bring over. Not while the setup guide
+// offers the same.
+function BringOverPanel() {
   const at = useHostPlace()
   const host = useHostKey()
   const blank = useCore((s) => Object.keys(s.tasks).length === 0 && Object.keys(s.conversations).length === 0)
-  const environment = useCore((s) => s.environment)
-  const providers = useCore((s) => s.modelProviders)
-  const disabled = useHostPreferences((s) => s.disabledAgents)
-  const guiding = usePreferences((s) => s.setup.status === 'active' && s.setup.sessionChoice === 'pending')
-  const probes = useProviderProbes((s) => s.probes)
-  const sessions = useExternalSessionsWhen(blank)
-  if (!blank || guiding || !sessions) return null
-  const { count, agents, shown } = resumableSessions(sessions, (agent) => canResume(agent, environment, disabled, providers, probes))
-  if (!shown.length) return null
+  const guiding = usePreferences((s) => s.setup.status === 'active')
+  const sources = useBringSources(blank && !guiding)
+  const { outcome } = useBringOver()
+  if (guiding) return null
+  if (outcome) return (
+    <Panel title={bringOutcomeTitle(outcome)}>
+      <div className="overview-bring-over"><BringOverOutcome outcome={outcome} guided={false} /></div>
+      <button type="button" className="button" onClick={() => closeBringOutcome(host)}>{t('BringOver.close')}</button>
+    </Panel>
+  )
+  if (!sources?.length) return null
   return (
-    <Panel title={t('ResumableSessions.title')} count={count}>
-      <p className="resumable-note">{resumableSummary(count, agents, at)}</p>
-      <ResumableSessionList sessions={shown} />
-      {count > shown.length && <div className="resumable-more">
-        <button type="button" className="link-button" onClick={() => openHostSettings(host, 'session-import')}>{t('ResumableSessions.viewAll')}</button>
-      </div>}
+    <Panel title={t('BringOver.title')}>
+      <div className="overview-bring-over">
+        <p>{t('BringOver.found', at)}</p>
+        <BringOverList sources={sources} />
+      </div>
+      <BringOverButton sources={sources} className="button primary" />
     </Panel>
   )
 }
@@ -588,7 +492,9 @@ export function OverviewView() {
     return activity?.workers ?? []
   }), [data.running, tasks, conversations, runs, getLanguage()])
   // What is left to do across conversations: not waiting on anyone, so apart from 等我.
-  const todos = overviewTodos(allTodos, conversations, tasks, now, withArchived, kept)
+  const routines = useHosts((s) => s.routines)
+  const patrols = new Map(routines.flatMap(({ value }) => value.filter((routine) => routine.patrol).map((routine) => [routine.id, routine.title] as const)))
+  const todos = overviewTodos(allTodos, conversations, tasks, now, withArchived, kept, patrols)
   const projects = useMergedProjects()
   const filteredTodoEntries = filterOverviewTodos(todos.entries, todoOwner)
   const filteredTodoCount = filteredTodoEntries.reduce((sum, entry) => sum + entry.mine + entry.agents, 0)
@@ -816,12 +722,12 @@ export function OverviewView() {
           <>
             <ul className="overview-todos">
               {visibleTodos.map((entry) => (
-                <ItemScope key={entry.conversationId} id={entry.conversationId}><TodoEntryView
+                <ItemScope key={entry.key} id={entry.conversationId}><TodoEntryView
                   entry={entry}
                   now={now}
                   batch={todoBatch}
-                  expanded={expandedTodoGroups.has(`conversation:${entry.conversationId}`)}
-                  onToggleExpand={() => toggleExpandedTodoGroup(`conversation:${entry.conversationId}`)}
+                  expanded={expandedTodoGroups.has(`conversation:${entry.key}`)}
+                  onToggleExpand={() => toggleExpandedTodoGroup(`conversation:${entry.key}`)}
                 /></ItemScope>
               ))}
             </ul>
@@ -838,7 +744,7 @@ export function OverviewView() {
           setWithArchived(next)
           setBatchNotice(null)
           if (!next) {
-            const visible = overviewTodos(allTodos, conversations, tasks, now, false, kept)
+            const visible = overviewTodos(allTodos, conversations, tasks, now, false, kept, patrols)
             setSelectedTodos((current) => pruneTodoSelection(current, selectableTodoTargets(filterOverviewTodos(visible.entries, todoOwner))))
           }
         }}>{t(withArchived ? 'OverviewView.hideArchivedItems' : 'OverviewView.includeArchivedItems', { count: todos.archived })}</button>}
@@ -894,7 +800,7 @@ export function OverviewView() {
         {(running || next) && <div className="overview-column">{running}{next}</div>}
       </div>
       {empty && reached && <>
-        <FrontScope><ResumablePanel /></FrontScope>
+        <FrontScope><BringOverPanel /></FrontScope>
         <p className="attention-empty muted">{t('OverviewView.noWorkInProgress')}</p>
       </>}
       </>}

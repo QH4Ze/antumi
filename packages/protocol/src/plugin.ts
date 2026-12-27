@@ -20,6 +20,7 @@ import { MAX_PLUGIN_FILE_VIEWERS, PluginFileViewer, readableFileViewers } from '
 import { MAX_PLUGIN_MENTION_SOURCES, PluginMentionAnswer, PluginMentionRequest, PluginMentionSource } from './plugin-mentions'
 import { MAX_PLUGIN_QUOTAS, PluginQuotaDeclaration, PluginQuotaId, PluginQuotaReading } from './plugin-quotas'
 import { unmetEngineFloor } from './plugin-engines'
+import { PluginPlatforms } from './plugin-platforms'
 import { MAX_PLUGIN_CHECKINS, PluginCheckinClaim, PluginCheckinDeclaration, PluginCheckinId, PluginCheckinInspection, PluginCheckinReceipt } from './plugin-checkins'
 import { MAX_PLUGIN_STYLE_FILES } from './plugin-styles'
 import { MAX_PLUGIN_TOOLS, PluginTool, PluginToolArgs, PluginToolName, PluginToolResult, pluginToolsRecordName } from './plugin-tools'
@@ -119,6 +120,9 @@ export const PluginManifest = z.object({
   // naming a file too is neither form, rather than a path with the file dropped.
   icon: z.union([PluginIconFile, PluginIcon.extend({ file: z.never().optional() })]).optional(),
   engines: z.object({ antumi: z.string().min(1).max(100) }),
+  // The systems it runs on, all of them without it. An older Antumi drops the key and installs it
+  // anyway, so it needs no engine floor: core takes such a record as unchanged (sameManifest).
+  platforms: PluginPlatforms.optional(),
   // Plugins from before pages name sources alone. The later keys stay absent rather than empty, so
   // an older manifest reads back exactly as it was saved.
   contributes: z.object({
@@ -184,6 +188,7 @@ export const PluginManifest = z.object({
   for (const scope of beforeTool ? BEFORE_TOOL_SCOPES : []) {
     if (!manifest.access?.antumi.some((grant) => grant.scope === scope)) context.addIssue({ code: 'custom', path: ['contributes', 'beforeTool'], message: `beforeTool needs ${scope} in access.antumi` })
   }
+  if (commands.some((command) => command.draft) && !manifest.access?.antumi.some((grant) => grant.scope === 'composer:draft')) context.addIssue({ code: 'custom', path: ['contributes', 'commands'], message: 'A command with draft needs composer:draft in access.antumi' })
   const unless = unlessProblem(settings)
   if (unless) context.addIssue({ code: 'custom', path: ['contributes', 'settings'], message: unless })
   if (pages.filter((page) => page.placement === 'settings').length > 1) context.addIssue({ code: 'custom', path: ['contributes', 'pages'], message: 'At most one page may be the settings page' })

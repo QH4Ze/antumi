@@ -36,7 +36,7 @@ export function fakeCore(answers: Record<string, Answer> = {}, features: string[
     const answer = answers[method]
     const result = answer ? answer(params) : method.endsWith('.list') ? [] : null
     if (result === SILENT) return
-    queueMicrotask(() => client.receive(JSON.stringify({ jsonrpc: '2.0', id, ...(result instanceof Error ? { error: { code: -32000, message: result.message } } : { result }) })))
+    void Promise.resolve(result).then((settled) => client.receive(JSON.stringify({ jsonrpc: '2.0', id, ...(settled instanceof Error ? { error: { code: -32000, message: settled.message } } : { result: settled }) })))
   })
   const rpc: RpcConnection = { ...client, features, close: () => {}, closed: new Promise(() => {}) }
   return { rpc, asked, methods: () => asked.map((each) => each.method), params: (method: string) => asked.filter((each) => each.method === method).map((each) => each.params) }

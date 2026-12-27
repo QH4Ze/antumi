@@ -34,6 +34,7 @@ function fakeChats(found: Conversation = conversation()) {
     continue: vi.fn(async () => { order.push('continue'); return found }),
     send: vi.fn(async () => { order.push('send') }),
     create: vi.fn(async (..._args: Parameters<PluginConversationDeps['chats']['create']>) => found),
+    discardFailed: vi.fn(async (_id: string) => {}),
     rename: vi.fn(() => found),
     setArchived: vi.fn(async () => found),
     startModesFor: vi.fn(async () => ['ask' as const, 'acceptEdits' as const, 'bypass' as const]),
@@ -67,9 +68,12 @@ describe('plugin conversations', () => {
     const mapped = pluginConversation(full)
     expect(mapped).toEqual({
       id: ID, title: 'Chat', agent: 'claude', profileName: 'Reviewer', projects: ['/code/app'], taskId: 't1', routineId: null,
-      state: 'waiting', lastTurn: 'failed', archived: false, pinned: true, source: null, plugin: 'acme.board', createdAt: 1, updatedAt: 2
+      state: 'waiting', lastTurn: 'failed', archived: false, pinned: true, source: null, plugin: 'acme.board', readOnly: false, createdAt: 1, updatedAt: 2
     })
     expect(Object.keys(mapped).sort()).toEqual(Object.keys(PluginConversation.shape).sort())
+    // One that only reads says so, a team's leader (read-only by its brief alone, in a task) does not.
+    expect(pluginConversation(conversation({ workspaceReadOnly: true, readOnlyByInstruction: true })).readOnly).toBe(true)
+    expect(pluginConversation(conversation({ workspaceReadOnly: true, readOnlyByInstruction: true, taskId: 't1' })).readOnly).toBe(false)
     expect(JSON.stringify(mapped)).not.toMatch(/bypass|opus|work@|my-key|secret instructions|rm -rf|say yes/)
     // A folder Antumi made is no project, and no path of the machine's is given for it.
     expect(pluginConversation(conversation({ managedWorkspace: true, workspacePath: '/home/me/.antumi/sessions/x/workspace', projectPaths: [] })).projects).toEqual([])
@@ -226,7 +230,9 @@ describe('plugin conversations', () => {
     { name: 'the user\'s default', agent: 'claude' as const, choice: { held: null, profile: null, globalDefault: 'acceptEdits' as const, offered: ['ask', 'acceptEdits'] as const }, mode: 'acceptEdits' },
     { name: 'a default the agent lacks', agent: 'claude' as const, choice: { held: null, profile: null, globalDefault: 'bypass' as const, offered: ['ask', 'acceptEdits'] as const }, mode: 'ask' },
     { name: 'the mode the agent is held to', agent: 'codex' as const, choice: { held: 'readOnly' as const, profile: { capability: 'develop' as const }, globalDefault: 'bypass' as const, offered: ['readOnly', 'ask'] as const }, mode: 'readOnly' },
-    { name: 'an agent that only reads', agent: 'codex' as const, choice: { held: null, profile: { capability: 'readOnly' as const }, globalDefault: 'bypass' as const, offered: [] as const }, mode: 'readOnly' }
+    { name: 'an agent that only reads', agent: 'codex' as const, choice: { held: null, profile: { capability: 'readOnly' as const }, globalDefault: 'bypass' as const, offered: [] as const }, mode: 'readOnly' },
+    { name: 'reading only where the plugin asks, over the mode the agent is held to', agent: 'codex' as const, choice: { held: 'bypass' as const, profile: { capability: 'develop' as const }, globalDefault: 'bypass' as const, offered: ['readOnly', 'ask', 'bypass'] as const, readOnly: true }, mode: 'readOnly' },
+    { name: 'the user\'s default where the agent has no read-only mode to be asked for', agent: 'kimi' as const, choice: { held: null, profile: null, globalDefault: 'acceptEdits' as const, offered: ['ask', 'acceptEdits'] as const, readOnly: true }, mode: 'acceptEdits' }
   ])('starts a conversation in $name', ({ agent, choice, mode }) => {
     expect(pluginStartMode(agent, choice)).toBe(mode)
   })
@@ -234,12 +240,29 @@ describe('plugin conversations', () => {
   it('opens a conversation as the user set new ones to start, recording the plugin', async () => {
     const { chats, call } = setup(undefined, { defaultPermissionMode: 'ask' })
     expect(await call('conversations.create', { projects: ['/code/app'], agent: 'claude', title: 'Review', permissionMode: 'bypass', model: 'opus' })).toMatchObject({ result: { ok: true, conversation: { id: ID } } })
-    expect(chats.create).toHaveBeenCalledWith('claude', ['/code/app'], false, { permissionMode: 'ask', model: undefined, effort: undefined, modelProvider: undefined, title: 'Review', plugin: 'acme.board' })
+    expect(chats.create).toHaveBeenCalledWith('claude', ['/code/app'], false, { permissionMode: 'ask', model: undefined, effort: undefined, modelProvider: undefined, title: 'Review', plugin: 'acme.board' }, null, expect.any(String))
     // A saved agent runs as the user keeps it: its model, provider and the mode it is held to.
     const kept = setup(undefined, { defaultPermissionMode: 'ask' }, 'bypass')
     await kept.call('conversations.create', { projects: [], profileId: profile.id })
-    expect(kept.chats.create).toHaveBeenCalledWith('codex', [], true, expect.objectContaining({ permissionMode: 'bypass', model: 'gpt-x', modelProvider: 'my-key', profile, plugin: 'acme.board' }))
+    expect(kept.chats.create).toHaveBeenCalledWith('codex', [], true, expect.objectContaining({ permissionMode: 'bypass', model: 'gpt-x', modelProvider: 'my-key', profile, plugin: 'acme.board' }), null, expect.any(String))
     expect(kept.chats.runScheduled).not.toHaveBeenCalled()
+  })
+
+  it('opens a conversation that only reads where the plugin asks, by its brief and never fenced', async () => {
+    const { chats, call } = setup(undefined, { defaultPermissionMode: 'bypass' })
+    await call('conversations.create', { projects: ['/code/app'], agent: 'codex', readOnly: true })
+    expect(chats.create).toHaveBeenCalledWith('codex', ['/code/app'], false, expect.objectContaining({ permissionMode: 'readOnly', readOnly: true, readOnlyByInstruction: true, plugin: 'acme.board' }), null, expect.any(String))
+    // An agent with no read-only mode is told to read only, in the mode the user starts new ones in.
+    const told = setup(undefined, { defaultPermissionMode: 'ask' })
+    await told.call('conversations.create', { projects: [], agent: 'kimi', readOnly: true })
+    expect(told.chats.create).toHaveBeenCalledWith('kimi', [], false, expect.objectContaining({ permissionMode: 'ask', readOnly: true, readOnlyByInstruction: true }), null, expect.any(String))
+    // Over the mode a saved agent is held to: a plugin narrows what the user set, and only narrows.
+    const kept = setup(undefined, {}, 'bypass')
+    await kept.call('conversations.create', { projects: [], profileId: profile.id, readOnly: true })
+    expect(kept.chats.create).toHaveBeenCalledWith('codex', [], false, expect.objectContaining({ permissionMode: 'readOnly', readOnly: true, readOnlyByInstruction: true, profile }), null, expect.any(String))
+    const plain = setup()
+    await plain.call('conversations.create', { projects: [], agent: 'claude', readOnly: false })
+    expect(plain.chats.create.mock.calls[0]![3]).not.toHaveProperty('readOnly')
   })
 
   it.each([
@@ -252,6 +275,23 @@ describe('plugin conversations', () => {
     const { chats, call } = setup(undefined, { disabledAgents: ['cursor'] })
     expect(await call('conversations.create', params)).toMatchObject({ result: { ok: false, reason } })
     expect(chats.create).not.toHaveBeenCalled()
+  })
+
+  it('takes back a conversation whose start failed, saying why it was refused', async () => {
+    const { chats, call } = setup()
+    chats.create.mockRejectedValue(new Rejection('chat-start-failed', 'not signed in'))
+    const refused = { result: { ok: false, reason: 'chat-start-failed', message: 'not signed in' } }
+    expect(await call('conversations.create', { projects: [], agent: 'claude' })).toEqual(refused)
+    expect(chats.discardFailed.mock.calls).toEqual([[chats.create.mock.calls[0]![5]]])
+    // One that cannot be taken back changes nothing of what the plugin is told.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    chats.discardFailed.mockRejectedValue(new Rejection('chat-stop-timeout'))
+    expect(await call('conversations.create', { projects: [], agent: 'claude' })).toEqual(refused)
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+    // Each attempt counts towards the hour, refused or not.
+    for (let index = 2; index < 10; index++) await call('conversations.create', { projects: [], agent: 'claude' })
+    expect(await call('conversations.create', { projects: [], agent: 'claude' })).toMatchObject({ error: { code: 'rate-limited' } })
   })
 
   it('holds a plugin to 10 new conversations an hour, and to its scopes', async () => {

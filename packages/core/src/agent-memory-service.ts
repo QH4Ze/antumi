@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { MAX_MEMORY_CHARS, savesMemoryDirectly, MAX_PENDING_MEMORIES, MAX_REVIEW_PENDING, isHelper, isLocked, memoryCapacity, memoryUse, type AgentMemory, type AgentMemorySource, type AgentProfile, type Conversation, type ConversationMemory, type MemoryScope, type MemoryUsage, type MemoryWrite } from '@antumi/protocol'
-import type { AgentMemoryNote, AgentMemoryStore, MemoryFields } from './agent-memory-store'
+import { MAX_MEMORY_CHARS, savesMemoryDirectly, MAX_PENDING_MEMORIES, MAX_REVIEW_PENDING, isHelper, isLocked, memoryCapacity, memorySnapshot, memoryUse, planMemoryUndo, type AgentMemory, type AgentMemorySource, type AgentProfile, type Conversation, type ConversationMemory, type MemoryChange, type MemoryHistoryRecord, type MemoryScope, type MemoryUndoResult, type MemoryUsage, type MemoryWrite } from '@antumi/protocol'
+import type { AgentMemoryNote, AgentMemoryStore, HistoryFields, MemoryFields } from './agent-memory-store'
 import { redact } from './channel-output'
 import { mainCheckout } from './git-workspaces'
 import { Rejection } from './rejection'
@@ -26,7 +26,8 @@ export type MemoryDeps = {
   // The conversation that called the team working on the task (SquadCall.parentId); null for a
   // task no conversation handed to a team.
   teamCaller(taskId: string): string | null
-  changed(profileId: string): void
+  // pending: how many of its entries wait for the user now.
+  changed(profileId: string, pending: number): void
   // Git could not say which repository a conversation's project is in, so its agent goes without
   // that project's entries.
   unreadable?: (directory: string, reason: string) => void
@@ -47,6 +48,15 @@ export type ReviewBasis = { profileId: string; name: string; project: string | n
 // What the review's model proposes: a new entry, or one in use rewritten. quote: the user's words
 // it is drawn from.
 export type ReviewProposal = { op: 'add'; text: string; scope: MemoryScope; quote: string } | { op: 'update'; id: string; text: string; quote: string }
+
+// How many records of the history are read unless the client says.
+const HISTORY_PAGE = 100
+
+// An entry's part in a record: come into use, or gone from it. One that waits was never in use.
+const came = (after: AgentMemory): MemoryChange => ({ before: null, after: memorySnapshot(after) })
+const went = (before: AgentMemory): MemoryChange[] => (before.status === 'active' ? [{ before: memorySnapshot(before), after: null }] : [])
+
+const writtenIn = (conversation: Conversation): AgentMemorySource => ({ conversationId: conversation.id, ...(conversation.agentCallId ? { callId: conversation.agentCallId } : {}) })
 
 // Shortest a quote may be and still say which words it is.
 const MIN_QUOTE_CHARS = 4
@@ -182,9 +192,9 @@ export class AgentMemoryService {
   // A proposal of the review the user deletes is one it does not make again.
   remove(id: string): void {
     const memory = this.store.get(id)
-    this.store.remove(id)
+    this.drop(memory, 'user', null)
     if (memory.origin === 'review' && memory.status === 'pending') this.store.dismiss(memory.profileId, memory.text)
-    this.deps.changed(memory.profileId)
+    this.announce(memory.profileId)
   }
 
   // A waiting entry put to use, if its scope has room for it once the entry it was written to
@@ -195,8 +205,14 @@ export class AgentMemoryService {
     if (memory.status === 'active') return memory
     const replaced = this.replacedBy(memory)
     this.requireRoom(this.store.list(memory.profileId), memory.project, memory.text.length, replaced?.id)
-    const accepted = this.store.update(id, { status: 'active', replaces: null }, replaced?.id)
-    this.deps.changed(memory.profileId)
+    const accepted = this.store.transact(() => {
+      if (replaced) this.store.remove(replaced.id)
+      // Its own agent may have been told it went, when an undo had it wait again.
+      const entry = this.store.update(id, { status: 'active', replaces: null }, this.store.restored(memory.profileId).has(id))
+      this.log(memory.profileId, { kind: 'accept', origin: memory.origin, source: memory.source, changes: [{ ...came(entry), waited: true }, ...(replaced ? went(replaced) : [])] })
+      return entry
+    })
+    this.announce(memory.profileId)
     return accepted
   }
 
@@ -204,9 +220,71 @@ export class AgentMemoryService {
   // back, and that must not pass for new.
   clear(profileId: string): void {
     this.profile(profileId)
-    this.store.clear(profileId)
-    this.deps.changed(profileId)
+    this.store.transact(() => {
+      const changes = this.store.list(profileId).flatMap(went)
+      this.store.clear(profileId)
+      this.log(profileId, { kind: 'clear', origin: 'user', source: null, changes, cleared: 1 })
+    })
+    this.announce(profileId)
   }
+
+  // How many entries wait for the user, by agent.
+  pendingCounts(): Record<string, number> { return this.store.pendingCounts() }
+
+  // ---- what was done to it, which only the user reads and undoes
+
+  // Newest first.
+  history(profileId: string, limit = HISTORY_PAGE): MemoryHistoryRecord[] {
+    this.profile(profileId)
+    return this.store.history(profileId, limit)
+  }
+
+  // For good: nothing done before can be undone after. The entries stay as they are.
+  clearHistory(profileId: string): void {
+    this.profile(profileId)
+    this.store.clearHistory(profileId)
+    this.announce(profileId)
+  }
+
+  // Takes back one action, whichever, as far as nothing changed its entries since (planMemoryUndo).
+  // What it puts back it takes from entries once kept here, which were cleaned as they came in. The
+  // epoch stays where a clear moved it, so a run from before the clear still waits; clearing again
+  // by undoing that undo moves it on as any clear does.
+  undo(id: number): MemoryUndoResult {
+    const record = this.store.findHistory(id)
+    if (!record) throw new Rejection('memory-history-not-found', '这条历史记录已经不在了')
+    const { profileId } = record
+    this.profile(profileId)
+    const plan = planMemoryUndo(record, this.store.list(profileId))
+    if (plan.kind === 'undone') throw new Rejection('memory-undone', '这一步已经撤回过了')
+    if (plan.kind === 'full') throw new Rejection('memory-full', `撤回后${plan.project === null ? '处处适用的记忆' : '这个项目的记忆'}会有 ${plan.needed} 字，超过上限 ${plan.capacity} 字，什么都没有改。先删掉或合并几条，再撤回`)
+    if (plan.kind === 'pending-full') throw new Rejection(plan.review ? 'memory-review-full' : 'memory-pending-full', `撤回后这条要重新等用户确认，但${plan.review ? '自动整理的提议' : '待确认的记忆'}已满 ${plan.limit} 条，什么都没有改。先处理几条，再撤回`)
+    if (!plan.steps.length) return { record: null, skipped: plan.skipped }
+    const undone = this.store.transact(() => {
+      // The id an entry came back under, where another had taken its own.
+      const ids = new Map<string, string>()
+      const changes = plan.steps.map(({ before, after, waited, replaces }): MemoryChange => {
+        if (waited) {
+          const { origin, source, quote = null, id: own } = after ?? before ?? {}
+          if (own !== undefined) this.store.update(own, { origin, source, quote, status: after ? 'active' : 'pending', replaces: replaces === undefined ? null : ids.get(replaces) ?? replaces }, true)
+          return { before, after, waited }
+        }
+        if (before && !after) this.store.remove(before.id)
+        const { id: _, createdAt: __, ...words } = after ?? {}
+        const entry = !after ? null : before ? this.store.update(before.id, { quote: null, ...words }, true) : this.store.restore(profileId, after)
+        if (entry && after) ids.set(after.id, entry.id)
+        return { before, after: entry && memorySnapshot(entry) }
+      })
+      if (record.cleared < 0) this.store.advanceEpoch(profileId)
+      this.store.markUndone(id)
+      return this.log(profileId, { kind: 'undo', origin: 'user', source: null, changes, undoes: id, cleared: -record.cleared })
+    })
+    this.announce(profileId)
+    return { record: undone, skipped: plan.skipped }
+  }
+
+  // The entries that read as an undo left them, whoever wrote them: news even to their own agent.
+  restored(profileId: string): ReadonlySet<string> { return this.store.restored(profileId) }
 
   // Off keeps the entries; its conversations start without them and cannot write. review: whether
   // the review proposes entries for it.
@@ -214,7 +292,7 @@ export class AgentMemoryService {
     this.profile(profileId)
     if (settings.enabled !== undefined) this.store.setEnabled(profileId, settings.enabled)
     if (settings.review !== undefined) this.store.setReview(profileId, settings.review)
-    this.deps.changed(profileId)
+    this.announce(profileId)
   }
 
   // ---- as the review proposes entries from what the user said
@@ -291,7 +369,7 @@ export class AgentMemoryService {
     const place = await this.place(conversation)
     const project = input.scope || !replacing ? this.scoped(place, input.scope ?? place.defaultScope) : replacing.project
     const status = this.waits(conversation, profileId) ? 'pending' : 'active'
-    const source = { conversationId, ...(conversation.agentCallId ? { callId: conversation.agentCallId } : {}) }
+    const source = writtenIn(conversation)
     // kept: the entry in use it names, which this write leaves as it reads.
     const kept = status === 'pending' && replacing?.status === 'active' ? replacing : null
     const written = this.write(profileId, { text, project, origin: 'agent', status, source }, kept?.origin === 'user' ? null : replacing)
@@ -313,8 +391,8 @@ export class AgentMemoryService {
     if (memory.status === 'active' && this.waits(conversation, profileId)) {
       throw new Rejection('memory-forget-held', '这次运行里不能删除已经生效的记忆（没有人看着、任务来自外部、这次运行、它的上级或它派出的委派读过外部内容（内置浏览器里的网页，或别的会话、任务里来自外部的记录），或记忆在这之后被清空过）；等用户确认的那些可以删。确实该删的，在回复里告诉用户：用户可以在这个智能体的「记忆」页里删掉它')
     }
-    this.store.remove(id)
-    this.deps.changed(profileId)
+    this.drop(memory, 'agent', writtenIn(conversation))
+    this.announce(profileId)
     return memory
   }
 
@@ -381,6 +459,8 @@ export class AgentMemoryService {
   dropNote(conversationId: string): void { this.store.dropNote(conversationId) }
 
   // ---- the rules of a write
+
+  private announce(profileId: string): void { this.deps.changed(profileId, this.store.pendingCount(profileId)) }
 
   private profile(id: string): AgentProfile {
     const profile = this.deps.profiles.saved(id)
@@ -504,6 +584,13 @@ export class AgentMemoryService {
   // without the name: nobody was shown what it would have removed.
   private write(profileId: string, entry: Entry, replacing: AgentMemory | null): MemoryWrite {
     this.profile(profileId)
+    const { write, touched } = this.store.transact(() => this.written(profileId, entry, replacing))
+    if (touched) this.announce(profileId)
+    return write
+  }
+
+  // touched: whether anything kept is different for it.
+  private written(profileId: string, entry: Entry, replacing: AgentMemory | null): { write: MemoryWrite; touched: boolean } {
     const all = this.store.list(profileId)
     const held = replacing !== null && entry.status === 'pending' && replacing.status === 'active' ? replacing : null
     const target = held ? null : replacing
@@ -517,8 +604,8 @@ export class AgentMemoryService {
       const linked = held !== null && twin.status === 'pending' && twin.replaces !== held.id && twin.source !== null && twin.source.conversationId === entry.source?.conversationId
       const memory = promoted ? this.store.update(twin.id, { status: 'active', origin: entry.origin, source: entry.source, replaces: null, quote: entry.quote ?? null })
         : linked ? this.store.update(twin.id, { replaces: held.id }) : twin
-      if (promoted || linked || target) this.deps.changed(profileId)
-      return { memory, outcome: 'folded' }
+      this.logWrite(profileId, entry, [...(promoted ? [came(memory)] : []), ...(target ? went(target) : [])])
+      return { write: { memory, outcome: 'folded' }, touched: promoted || linked || target !== null }
     }
     if (entry.status === 'active') this.requireRoom(all, entry.project, entry.text.length, target?.id)
     else if (all.filter((each) => each.status === 'pending' && each.id !== target?.id).length >= MAX_PENDING_MEMORIES) {
@@ -526,7 +613,29 @@ export class AgentMemoryService {
     }
     const memory = target ? this.store.update(target.id, entry.status === 'active' ? { ...entry, replaces: null, quote: entry.quote ?? null } : { ...entry, quote: entry.quote ?? null })
       : this.store.add({ profileId, ...entry, replaces: held?.id ?? null })
-    this.deps.changed(profileId)
-    return { memory, outcome: target ? 'replaced' : held ? 'replace-held' : 'saved' }
+    if (memory.status === 'active') {
+      const before = target?.status === 'active' ? target : null
+      if (!before) this.logWrite(profileId, entry, [came(memory)])
+      // The same words saved again are the user's from here on, and say nothing new.
+      else if (before.text !== memory.text || before.project !== memory.project) this.logWrite(profileId, entry, [{ before: memorySnapshot(before), after: memorySnapshot(memory) }])
+    }
+    return { write: { memory, outcome: target ? 'replaced' : held ? 'replace-held' : 'saved' }, touched: true }
+  }
+
+  private drop(memory: AgentMemory, origin: 'user' | 'agent', source: AgentMemorySource | null): void {
+    this.store.transact(() => {
+      this.store.remove(memory.id)
+      this.log(memory.profileId, { kind: 'change', origin, source, changes: went(memory) })
+    })
+  }
+
+  // A rewrite of the user's keeps where the entry came from (save); the rewriting is their own.
+  private logWrite(profileId: string, entry: Entry, changes: MemoryChange[]): void {
+    this.log(profileId, { kind: 'change', origin: entry.origin, source: entry.origin === 'user' ? null : entry.source, changes })
+  }
+
+  // One record for one action; none where it changed no entry in use.
+  private log(profileId: string, { undoes = null, cleared = 0, ...record }: Pick<HistoryFields, 'kind' | 'origin' | 'source' | 'changes'> & Partial<Pick<HistoryFields, 'undoes' | 'cleared'>>): MemoryHistoryRecord | null {
+    return record.changes.length ? this.store.addHistory({ profileId, undoes, cleared, ...record }) : null
   }
 }

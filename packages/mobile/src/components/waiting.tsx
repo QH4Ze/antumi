@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronUp, Shield } from 'lucide-react-native'
-import type { Conversation } from '@antumi/protocol'
+import { openRequestOf, type Conversation } from '@antumi/protocol'
 import { conversationRoute, useDiscussions } from '../discussions'
 import { t } from '../i18n'
 import { where } from '../labels'
@@ -29,7 +29,7 @@ export function useWaitingConversations(): Conversation[] {
 // command the place shows (see quickAnswer). opens: the approval is answered in its chat instead.
 export function useQuickAnswer(conversation: Conversation, room?: number, operates = canOperate()) {
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null)
-  const request = conversation.chat?.request ?? null
+  const request = openRequestOf(conversation)
   const quick = quickAnswer(request, operates, room)
   const opens = opensToAnswer(request, operates, room)
   const answer = async (decision: 'allow' | 'deny') => {
@@ -61,7 +61,7 @@ function NeedsYouCard({ conversation, onOpen }: { conversation: Conversation; on
   const { quick, opens, busy, answer } = useQuickAnswer(conversation)
   const caller = useCaller(conversation)
   const group = useGroup(conversation)
-  const question = conversation.chat?.request?.kind === 'question'
+  const question = openRequestOf(conversation)?.kind === 'question'
   const command = requestIsCommand(conversation)
   const face = useSavedFace(conversation.profile?.id)
   return (

@@ -1,4 +1,4 @@
-import type { ChatQuestion } from '@antumi/protocol'
+import { isProposalRequest, type ChatItem, type ChatQuestion } from '@antumi/protocol'
 
 export type QuestionDraft = {
   picked: Record<string, string[]>
@@ -58,4 +58,10 @@ export function collectQuestionAnswers(questions: readonly Pick<ChatQuestion, 'i
     if (combined.length > 0) answers[question.id] = combined
   }
   return answers
+}
+
+// What the card says with its answers of a proposal (antumi_propose): that its context, which holds
+// all that would be made, was there to read to the end. Core takes no yes to one without it.
+export function shownWith(item: Pick<Extract<ChatItem, { kind: 'question' }>, 'requestId' | 'context'>): { shownInFull?: true } {
+  return isProposalRequest(item.requestId) && item.context ? { shownInFull: true } : {}
 }

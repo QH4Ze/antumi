@@ -53,6 +53,16 @@ function harness(reply: Reply = (call) => (call.path.endsWith('/merge_requests/5
   return { client, sources, readGlab, calls, asked, advance: (ms: number) => { now += ms } }
 }
 
+describe('GitLabClient accounts', () => {
+  it('names each credential\'s of the instance alone, and marks an access token\'s bot', async () => {
+    const h = harness((call) => call.path.endsWith('/user') ? Response.json({ id: 1, username: 'me' })
+      : call.path.includes('/discussions') ? Response.json([{ id: 'd', notes: [{ id: 1, body: 'x', author: { username: 'project_9_bot_ab12' }, created_at: '2026-11-07T10:00:00Z' }, { id: 2, body: 'x', author: { username: 'bob' }, created_at: '2026-11-07T10:00:00Z' }] }]) : undefined)
+    expect(await h.client.accounts(self)).toEqual(['me'])
+    expect(h.calls.filter((call) => call.path.endsWith('/user')).map((call) => call.token)).toEqual(['Bearer self-secret'])
+    expect((await h.client.comments(self, 5)).map(({ bot }) => bot)).toEqual([true, undefined])
+  })
+})
+
 describe('GitLabClient remotes', () => {
   it('takes gitlab.com outright, nested groups and all', async () => {
     const h = harness()

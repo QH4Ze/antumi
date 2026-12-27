@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { VOICE_API_PRESET_INFO, type VoiceApiPreset, type VoiceInstallState, type VoiceSecretState } from '../../../shared/voice'
+import { READ_ALOUD_PRESET_INFO } from '../../../shared/read-aloud'
+import { setReadAloudSecret } from '../read-aloud/read-aloud-readiness'
 import { canUseVoiceBridge, getVoiceInstallState, getVoiceSecretState, onVoiceInstallState } from './voice-bridge'
 import type { VoicePreferences } from './voice-preferences'
 
@@ -46,6 +48,8 @@ export function publishVoiceInstallState(next: VoiceInstallState | null, customM
 export function publishVoiceSecretState(preset: VoiceApiPreset, next: VoiceSecretState): void {
   secretFetched.add(preset)
   state = { ...state, secrets: { ...state.secrets, [preset]: next } }
+  // One key for both on a service that does both.
+  if ((preset === 'siliconflow' || preset === 'openai') && READ_ALOUD_PRESET_INFO[preset].sharesVoiceKey) setReadAloudSecret(preset, next)
   notify()
 }
 

@@ -5,25 +5,26 @@ export type SidePanels = {
   portsPanelOpen?: boolean
   filesPanelOpen?: boolean
   gitPanelOpen?: boolean
+  devicesPanelOpen?: boolean
   inspectorOpen: boolean
   conversationInspectorOpen: boolean
   utilityPanelOrder: UtilityPanelKind[]
 }
 
-// Terminal, ports, files, Git, a plugin's panel and the inspectors take the same room beside the content, so one opening
+// Terminal, ports, files, Git, emulators, a plugin's panel and the inspectors take the same room beside the content, so one opening
 // puts the other away, whichever way it was opened (a button, a shortcut, a plan or a review showing
 // itself). The browser panel is not among them. Null when nothing need change.
 export function exclusivePanels(next: SidePanels, previous: SidePanels): Partial<SidePanels> | null {
   const pluginOpen = (order: readonly UtilityPanelKind[]) => order.filter(isPluginPanel)
   const pluginOpened = pluginOpen(next.utilityPanelOrder).some((panel) => !previous.utilityPanelOrder.includes(panel))
-  const dockOpened = pluginOpened || (next.terminalPanelOpen && !previous.terminalPanelOpen) || (next.portsPanelOpen && !previous.portsPanelOpen) || (next.filesPanelOpen && !previous.filesPanelOpen) || (next.gitPanelOpen && !previous.gitPanelOpen)
+  const dockOpened = pluginOpened || (next.terminalPanelOpen && !previous.terminalPanelOpen) || (next.portsPanelOpen && !previous.portsPanelOpen) || (next.filesPanelOpen && !previous.filesPanelOpen) || (next.gitPanelOpen && !previous.gitPanelOpen) || (next.devicesPanelOpen && !previous.devicesPanelOpen)
   const inspectorOpened = (next.inspectorOpen && !previous.inspectorOpen) || (next.conversationInspectorOpen && !previous.conversationInspectorOpen)
   if (dockOpened) {
     return next.inspectorOpen || next.conversationInspectorOpen ? { inspectorOpen: false, conversationInspectorOpen: false } : null
   }
-  if (inspectorOpened && (pluginOpen(next.utilityPanelOrder).length > 0 || next.terminalPanelOpen || next.portsPanelOpen || next.filesPanelOpen || next.gitPanelOpen)) {
+  if (inspectorOpened && (pluginOpen(next.utilityPanelOrder).length > 0 || next.terminalPanelOpen || next.portsPanelOpen || next.filesPanelOpen || next.gitPanelOpen || next.devicesPanelOpen)) {
     const order = next.utilityPanelOrder.filter((panel) => panel === 'browser')
-    return { terminalPanelOpen: false, ...(next.portsPanelOpen ? { portsPanelOpen: false } : {}), ...(next.filesPanelOpen ? { filesPanelOpen: false } : {}), ...(next.gitPanelOpen ? { gitPanelOpen: false } : {}), utilityPanelOrder: order }
+    return { terminalPanelOpen: false, ...(next.portsPanelOpen ? { portsPanelOpen: false } : {}), ...(next.filesPanelOpen ? { filesPanelOpen: false } : {}), ...(next.gitPanelOpen ? { gitPanelOpen: false } : {}), ...(next.devicesPanelOpen ? { devicesPanelOpen: false } : {}), utilityPanelOrder: order }
   }
   return null
 }

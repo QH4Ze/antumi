@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { ChevronDown, ChevronRight, Pin } from 'lucide-react-native'
-import { conversationCrashed, type Conversation } from '@antumi/protocol'
+import { conversationCrashed, openRequestOf, type Conversation } from '@antumi/protocol'
 import { conversationStatus, elapsed, stateWord, turnStart, type StateWord } from '../conversation-rows'
 import { ago, t } from '../i18n'
 import { where } from '../labels'
@@ -58,7 +58,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, sni
   const face = useSavedFace(conversation.profile?.id)
   const text = preview(conversation, snippet)
   const title = conversation.title || t('untitled')
-  const question = conversation.chat?.request?.kind === 'question'
+  const question = openRequestOf(conversation)?.kind === 'question'
   const open = onPress ?? (() => push({ name: 'chat', id: conversation.id }))
   const room = useCommandRoom()
   const { opens } = useQuickAnswer(conversation, room, operate)

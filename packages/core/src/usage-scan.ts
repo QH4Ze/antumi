@@ -1,22 +1,44 @@
 import { createReadStream } from 'node:fs'
-import { open, realpath, stat } from 'node:fs/promises'
+import { open, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { createZstdDecompress } from 'node:zlib'
 import { z } from 'zod'
 import { type UsageEvent } from '@antumi/protocol'
 import { findFiles } from './agent-transcripts'
+import { CcSwitchApp, scanCcSwitch } from './usage-cc-switch'
 import { emptyParser, fingerprint, ParserState, parseUsageLine, usageEvent } from './usage-events'
+import { antigravityLogs, geminiLogs, parseAntigravityUsage, parseGeminiUsage, type UsageLog } from './usage-gemini-logs'
 
 export const ScanCheckpoint = z.object({
   size: z.number(), mtime: z.number(), fileId: z.string(), offset: z.number(), head: z.string(), boundary: z.string(), state: ParserState,
   skipping: z.boolean().default(false)
 })
 export type ScanCheckpoint = z.infer<typeof ScanCheckpoint>
-export type ScanRoot = { agent: 'claude' | 'codex'; home: string }
-export type ScanRequest = { roots: ScanRoot[]; checkpoints: Record<string, ScanCheckpoint>; opencode: string[] }
+const LineFormat = z.enum(['claude', 'codex', 'gemini', 'antigravity'])
+type LineFormat = z.infer<typeof LineFormat>
+// `home` is the agent's own folder, or for ZCode its database.
+export const ScanRoot = z.object({ agent: z.enum([...LineFormat.options, 'zcode']), home: z.string() })
+export type ScanRoot = z.infer<typeof ScanRoot>
+export const ScanRequest = z.object({
+  roots: z.array(ScanRoot), checkpoints: z.record(z.string(), ScanCheckpoint), opencode: z.array(z.string()),
+  ccSwitch: z.object({ file: z.string(), apps: z.array(CcSwitchApp) }).optional()
+})
+export type ScanRequest = z.infer<typeof ScanRequest>
 export type ScanFile = { file: string; reset: boolean; events: UsageEvent[]; checkpoint: ScanCheckpoint | null }
 const MAX_LINE = 32 * 1024 * 1024
+const MAX_JSON = 128 * 1024 * 1024
+
+function json(raw: string): unknown {
+  try { return JSON.parse(raw) } catch { return null }
+}
+const single = (event: UsageEvent | null) => event ? [event] : []
+const PARSERS: Record<LineFormat, (raw: string, state: ParserState) => UsageEvent[]> = {
+  claude: (raw, state) => single(parseUsageLine('claude', raw, state)),
+  codex: (raw, state) => single(parseUsageLine('codex', raw, state)),
+  gemini: (raw, state) => parseGeminiUsage(json(raw), state),
+  antigravity: (raw, state) => parseAntigravityUsage(json(raw), state)
+}
 
 async function digest(file: string, start: number, length: number): Promise<string> {
   const handle = await open(file, 'r')
@@ -27,7 +49,8 @@ async function digest(file: string, start: number, length: number): Promise<stri
   } finally { await handle.close() }
 }
 
-export async function scanJsonl(file: string, agent: 'claude' | 'codex', previous: ScanCheckpoint | undefined): Promise<ScanFile | null> {
+// `seed` is what the log's place tells of it, asked only of a file that changed.
+export async function scanJsonl(file: string, agent: LineFormat, previous: ScanCheckpoint | undefined, seed?: UsageLog['seed']): Promise<ScanFile | null> {
   const info = await stat(file)
   const fileId = `${info.dev}/${info.ino}`
   if (previous && previous.size === info.size && previous.mtime === info.mtimeMs && previous.fileId === fileId) return null
@@ -36,7 +59,7 @@ export async function scanJsonl(file: string, agent: 'claude' | 'codex', previou
     previous.head === await digest(file, 0, Math.min(previous.offset, 4096)) &&
     previous.boundary === await digest(file, Math.max(0, previous.offset - 4096), Math.min(previous.offset, 4096))
   const start = canResume ? previous.offset : 0
-  const state = canResume ? structuredClone(previous.state) : emptyParser()
+  const state = { ...(canResume ? structuredClone(previous.state) : emptyParser()), ...await seed?.() }
   const raw = createReadStream(file, { ...(compressed ? {} : { start, end: Math.max(start, info.size - 1) }) })
   const stream = compressed ? raw.pipe(createZstdDecompress()) : raw
   if (compressed) raw.on('error', (error) => stream.destroy(error))
@@ -49,8 +72,7 @@ export async function scanJsonl(file: string, agent: 'claude' | 'codex', previou
       for (let end = buffer.indexOf(10); end >= 0; end = buffer.indexOf(10, from)) {
         const bytes = buffer.subarray(from, end)
         if (!skipping && pending.length + bytes.length <= MAX_LINE) {
-          const event = parseUsageLine(agent, Buffer.concat([pending, bytes]).toString('utf8'), state)
-          if (event) events.set(event.id, event)
+          for (const event of PARSERS[agent](Buffer.concat([pending, bytes]).toString('utf8'), state)) events.set(event.id, event)
         }
         consumed += pending.length + bytes.length + 1
         pending = Buffer.alloc(0); skipping = false; from = end + 1
@@ -70,6 +92,21 @@ export async function scanJsonl(file: string, agent: 'claude' | 'codex', previou
   } }
 }
 
+// A session kept as one JSON document, which its agent writes anew with every message.
+export async function scanJson(file: string, previous: ScanCheckpoint | undefined, seed: UsageLog['seed']): Promise<ScanFile | null> {
+  const info = await stat(file)
+  const fileId = `${info.dev}/${info.ino}`
+  if (previous && previous.size === info.size && previous.mtime === info.mtimeMs && previous.fileId === fileId) return null
+  const events = new Map<string, UsageEvent>()
+  const document = info.size > MAX_JSON ? null : json(await readFile(file, 'utf8'))
+  if (document !== null) for (const event of parseGeminiUsage(document, { ...emptyParser(), ...await seed() })) events.set(event.id, event)
+  // Caught half written, it holds nothing to replace the events of before with; the finished write brings it back here.
+  return { file, reset: document !== null, events: [...events.values()], checkpoint: whole(fileId, info) }
+}
+
+const whole = (fileId: string, info: { size: number; mtimeMs: number }): ScanCheckpoint =>
+  ({ fileId, size: info.size, mtime: info.mtimeMs, offset: 0, head: '', boundary: '', state: emptyParser(), skipping: false })
+
 const OpenMessage = z.looseObject({ role: z.string().optional(), modelID: z.string().optional(), providerID: z.string().optional(),
   modelId: z.string().optional(), providerId: z.string().optional(),
   model: z.unknown().optional(), cost: z.number().nonnegative().optional(),
@@ -78,7 +115,28 @@ const OpenMessage = z.looseObject({ role: z.string().optional(), modelID: z.stri
 })
 const OpenRow = z.object({ id: z.string(), session: z.string(), at: z.number(), data: z.string(), cwd: z.string().nullable(), model: z.string().nullable() })
 
-export function scanOpenCode(file: string): ScanFile {
+// OpenCode keeps cached input and what the model thought apart from input and output, both billed
+// with them. ZCode, on the same tables, counts them inside, prices nothing (its cost is always 0),
+// and has a subagent's requests under a session of its own: under the one that called it, a turn
+// Antumi recorded is weighed against all of its requests.
+const DATABASES = {
+  opencode: { inside: false, priced: true, callers: false },
+  zcode: { inside: true, priced: false, callers: true }
+} as const
+
+// The session each subagent's session was called from, however deep.
+function callers(db: DatabaseSync): Map<string, string> {
+  const parents = new Map(db.prepare('SELECT id, parent_id FROM session WHERE parent_id IS NOT NULL').all().map((row) => [String(row.id), String(row.parent_id)]))
+  return new Map([...parents.keys()].map((id) => {
+    const seen = new Set<string>()
+    let root = id
+    for (let parent = parents.get(root); parent && !seen.has(parent); parent = parents.get(root)) { seen.add(parent); root = parent }
+    return [id, root]
+  }))
+}
+
+export function scanOpenCode(file: string, agent: keyof typeof DATABASES = 'opencode'): ScanFile {
+  const layout = DATABASES[agent]
   const db = new DatabaseSync(file, { readOnly: true })
   const events: UsageEvent[] = []
   try {
@@ -98,6 +156,7 @@ export function scanOpenCode(file: string): ScanFile {
       return `SELECT id, ${values.join(',')} FROM ${table} s ${index ? `WHERE NOT EXISTS (SELECT 1 FROM ${sessions[0]} newer WHERE newer.id = s.id)` : ''}`
     }).join(' UNION ALL ')
     if (!relation) return { file, reset: true, checkpoint: null, events }
+    const called = layout.callers && columnSets.get('session')?.has('parent_id') ? callers(db) : new Map<string, string>()
     const messageTables = ['session_message', 'message'].filter((table) => tables.has(table))
     const seen = new Set<string>()
     const covered = new Set<string>()
@@ -122,10 +181,11 @@ export function scanOpenCode(file: string): ScanFile {
         const named = z.object({ modelID: z.string().optional(), id: z.string().optional(), providerID: z.string().optional() }).safeParse(modelValue).data
         const model = data.modelID ?? data.modelId ?? named?.modelID ?? named?.id ?? null
         const provider = data.providerID ?? data.providerId ?? named?.providerID
-        events.push(usageEvent('opencode', row.data.id, row.data.at, { session: row.data.session, cwd: row.data.cwd, model: model ? `${provider ? `${provider}/` : ''}${model}` : null, turn: null }, {
-          // OpenCode keeps what the model thought apart from what it answered, both billed as output.
-          input: tokens.input + (tokens.cache?.read ?? 0) + (tokens.cache?.write ?? 0), output: tokens.output + (tokens.reasoning ?? 0),
-          cacheRead: tokens.cache?.read ?? null, cacheWrite: tokens.cache?.write ?? null, cacheWrite1h: null, costUsd: data.cost ?? null
+        const read = tokens.cache?.read ?? 0, write = tokens.cache?.write ?? 0
+        if (layout.inside && tokens.input + tokens.output === 0) continue
+        events.push(usageEvent(agent, row.data.id, row.data.at, { session: called.get(row.data.session) ?? row.data.session, cwd: row.data.cwd, model: model ? `${provider ? `${provider}/` : ''}${model}` : null, turn: null }, {
+          input: layout.inside ? Math.max(tokens.input, read + write) : tokens.input + read + write, output: tokens.output + (layout.inside ? 0 : tokens.reasoning ?? 0),
+          cacheRead: tokens.cache?.read ?? null, cacheWrite: tokens.cache?.write ?? null, cacheWrite1h: null, costUsd: layout.priced ? data.cost ?? null : null
         }))
       }
     }
@@ -136,7 +196,7 @@ export function scanOpenCode(file: string): ScanFile {
       if (input + output <= 0) continue
       const at = Number(raw.time_updated ?? raw.time_created)
       if (!Number.isFinite(at) || at <= 0) continue
-      events.push(usageEvent('opencode', `session:${String(raw.id)}`, at, {
+      events.push(usageEvent(agent, `session:${String(raw.id)}`, at, {
         session: String(raw.id), cwd: typeof raw.directory === 'string' ? raw.directory : null, model: null, turn: null
       }, { input: input + Number(raw.tokens_cache_read ?? 0) + Number(raw.tokens_cache_write ?? 0), output,
         cacheRead: Number(raw.tokens_cache_read ?? 0), cacheWrite: Number(raw.tokens_cache_write ?? 0),
@@ -146,31 +206,50 @@ export function scanOpenCode(file: string): ScanFile {
   } finally { db.close() }
 }
 
+async function claudeOrCodexLogs(folders: readonly string[], home: string): Promise<UsageLog[]> {
+  const found = await Promise.all(folders.map((folder) => findFiles(path.join(home, folder), 8, (name) => /\.jsonl(?:\.zst)?$/.test(name))))
+  return found.flat().map(({ file }) => ({ file, seed: async () => ({}) }))
+}
+const LOGS: Record<LineFormat, (home: string) => Promise<UsageLog[]>> = {
+  claude: (home) => claudeOrCodexLogs(['projects', 'transcripts'], home),
+  codex: (home) => claudeOrCodexLogs(['sessions', 'archived_sessions'], home),
+  gemini: geminiLogs,
+  antigravity: antigravityLogs
+}
+
 export async function scanUsageFiles(request: ScanRequest, emit: (file: ScanFile) => void): Promise<{ files: number; errors: string[] }> {
   const seen = new Set<string>(), errors: string[] = []
   let files = 0
-  for (const root of request.roots) {
-    const folders = root.agent === 'claude' ? ['projects', 'transcripts'] : ['sessions', 'archived_sessions']
-    for (const folder of folders) for (const candidate of await findFiles(path.join(root.home, folder), 8, (name) => /\.jsonl(?:\.zst)?$/.test(name))) {
-      const file = await realpath(candidate.file).catch(() => candidate.file)
+  for (const { agent, home } of request.roots) {
+    if (agent === 'zcode') continue
+    for (const log of await LOGS[agent](home)) {
+      const file = await realpath(log.file).catch(() => log.file)
       if (seen.has(file)) continue
       seen.add(file); files++
-      try { const result = await scanJsonl(file, root.agent, request.checkpoints[file]); if (result) emit(result) }
-      catch { errors.push(`${root.agent}: ${path.basename(file)}`) }
+      try {
+        const result = file.endsWith('.json') ? await scanJson(file, request.checkpoints[file], log.seed) : await scanJsonl(file, agent, request.checkpoints[file], log.seed)
+        if (result) emit(result)
+      } catch { errors.push(`${agent}: ${path.basename(file)}`) }
     }
   }
-  for (const file of request.opencode) {
+  const database = async (name: string, file: string, read: () => Omit<ScanFile, 'file' | 'checkpoint'>) => {
     let info
-    try { info = await stat(file) } catch { continue }
+    try { info = await stat(file) } catch { return }
     files++
     try {
       const wal = await stat(`${file}-wal`).catch(() => null)
       const fileId = `${info.dev}/${info.ino}/${wal?.size ?? 0}/${wal?.mtimeMs ?? 0}`
       const previous = request.checkpoints[file]
-      if (previous?.size === info.size && previous.mtime === info.mtimeMs && previous.fileId === fileId) continue
-      const result = scanOpenCode(file)
-      emit({ ...result, checkpoint: { fileId, size: info.size, mtime: info.mtimeMs, offset: 0, head: '', boundary: '', state: emptyParser(), skipping: false } })
-    } catch { errors.push(`opencode: ${path.basename(file)}`) }
+      if (previous?.size === info.size && previous.mtime === info.mtimeMs && previous.fileId === fileId) return
+      emit({ ...read(), file, checkpoint: whole(fileId, info) })
+    } catch { errors.push(`${name}: ${path.basename(file)}`) }
   }
+  for (const file of request.opencode) await database('opencode', file, () => scanOpenCode(file))
+  for (const { agent, home } of request.roots) if (agent === 'zcode') await database(agent, home, () => scanOpenCode(home, agent))
+  const proxy = request.ccSwitch
+  if (proxy) await database('cc-switch', proxy.file, () => {
+    const events = scanCcSwitch(proxy.file, proxy.apps)
+    return { reset: events !== null, events: events ?? [] }
+  })
   return { files, errors: errors.slice(0, 20) }
 }

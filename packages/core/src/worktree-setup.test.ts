@@ -35,6 +35,22 @@ describe('copyListed', () => {
     expect(readFileSync(path.join(worktree, 'tracked.txt'), 'utf8')).toBe('worktree')
   })
 
+  it('copies a listed folder that holds the worktrees themselves, without them', async () => {
+    const root = path.join(source, '.claude', 'worktrees')
+    const made = path.join(root, 'aaaaaaaa', 'app')
+    mkdirSync(made, { recursive: true })
+    mkdirSync(path.join(root, 'bbbbbbbb', 'app'), { recursive: true })
+    writeFileSync(path.join(root, 'bbbbbbbb', 'app', 'other'), 'x')
+    mkdirSync(path.join(source, '.claude', 'commands'))
+    writeFileSync(path.join(source, '.claude', 'commands', 'go.md'), 'go')
+    writeFileSync(path.join(source, '.claude', 'settings.local.json'), '{}')
+
+    expect(await copyListed(source, made, ['.claude', '.claude/worktrees'])).toEqual(['.claude'])
+    expect(readFileSync(path.join(made, '.claude', 'commands', 'go.md'), 'utf8')).toBe('go')
+    expect(existsSync(path.join(made, '.claude', 'settings.local.json'))).toBe(true)
+    expect(existsSync(path.join(made, '.claude', 'worktrees'))).toBe(false)
+  })
+
   it('copies nothing from outside the project', async () => {
     mkdirSync(path.join(dir, 'outside'))
     writeFileSync(path.join(dir, 'outside', 'secret'), 'x')

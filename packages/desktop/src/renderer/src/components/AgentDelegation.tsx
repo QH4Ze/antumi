@@ -1,3 +1,4 @@
+import { SquadMark } from './TeamBadge'
 import { useTeamCalls } from '../team-calls'
 import { useTaskCalls } from '../task-calls'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
@@ -173,7 +174,8 @@ export function AgentDelegationResult({ conversationId, item }: { conversationId
     const team = teams?.find((each) => each.id === id)
     const task = tasks?.find((each) => each.id === id)
     const name = given?.name ?? call?.profile.name ?? team?.squad.name ?? task?.name
-    return name ? [{ id, name, profile: call?.profile ?? null, profileId: task?.profileId ?? null, agent: call?.profile.agent ?? task?.agent ?? null, state: given?.state ?? call?.state ?? task?.state ?? '', result: given?.result ?? null, error: given?.error ?? null }] : []
+    const avatar = team ? <SquadMark squad={team.squad} /> : <CallAvatar profile={call?.profile} profileId={task?.profileId} agent={call?.profile.agent ?? task?.agent ?? null} />
+    return name ? [{ id, name, avatar, state: given?.state ?? call?.state ?? task?.state ?? '', result: given?.result ?? null, error: given?.error ?? null }] : []
   })
   const show = (callId: string | null) => { pane?.focus(); showAgentCalls(surface.inspector, callId) }
   if (!results.length) {
@@ -185,13 +187,13 @@ export function AgentDelegationResult({ conversationId, item }: { conversationId
       <span className="chat-tool-name">{results.length > 1 ? t('AgentProfiles.resultsReceived', { count: results.length }) : t('AgentProfiles.resultReceived')}</span>
       <span className="chat-tool-summary">{results.map((each, index) => <Fragment key={each.id}>
         {index > 0 && ' · '}
-        <span className="delegation-delivery-agent"><CallAvatar profile={each.profile} profileId={each.profileId} agent={each.agent} />{each.name} <span className="delegation-delivery-state" data-state={each.state}>{endedText(each.state)}</span></span>
+        <span className="delegation-delivery-agent">{each.avatar}{each.name} <span className="delegation-delivery-state" data-state={each.state}>{endedText(each.state)}</span></span>
       </Fragment>)}</span>
       <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
     </button>
     {open && <div className="delegation-delivery-body">{results.map((each) => <section key={each.id} className="delegation-delivery-result">
       <header>
-        <CallAvatar profile={each.profile} profileId={each.profileId} agent={each.agent} />
+        {each.avatar}
         <strong>{each.name}</strong>
         <span className="delegation-delivery-state" data-state={each.state}>{endedText(each.state)}</span>
         <button type="button" className="link-button" onClick={() => show(each.id)}>{t('AgentProfiles.details')}</button>

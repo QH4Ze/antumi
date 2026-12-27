@@ -32,7 +32,7 @@ const plugins = [PluginInfo.parse({
   views: [{ id: 'status', slot: 'panel', title: 'Status', render: 'declarative' }]
 })]
 const DOCKED: readonly UtilityPanelKind[] = ['browser', 'terminal', 'ports', 'files', 'git', PLUGIN]
-const CLOSED = { browser: false, terminal: false, ports: false, files: false, git: false }
+const CLOSED = { browser: false, terminal: false, ports: false, files: false, git: false, devices: false }
 const dock = (kind: UtilityPanelKind) => renderToStaticMarkup(createElement(FrontScope, null, createElement(UtilityPanelDock, { open: { ...CLOSED, [kind]: true }, order: [kind] })))
 const header = (page: string) => /<header class="terminal-panel-header.*?<\/header>/s.exec(page)?.[0] ?? ''
 const named = (page: string) => /host-mark-name">([^<]*)</.exec(header(page))?.[1] ?? null

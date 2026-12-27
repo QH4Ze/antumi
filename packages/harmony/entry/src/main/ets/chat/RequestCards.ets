@@ -1,6 +1,6 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
-import { ChatItem, QuestionEntry, QuestionOption, collectQuestionAnswers } from '../model/chat';
+import { ChatItem, QuestionEntry, QuestionOption, collectQuestionAnswers, shownInFull } from '../model/chat';
 import { decisionText, isPlanApproval, modeName } from '../model/chat-text';
 import { isCommandRequest, relativePath } from '../model/conversation';
 import { dockFolded } from '../model/dock-fold';
@@ -399,7 +399,7 @@ export struct QuestionCard {
     const answers = collectQuestionAnswers(question.questions, this.picked, this.typedText);
     confirmTap();
     this.busy = true;
-    await session(this.getUIContext()).respond(this.conversationId, question.requestId, 'allow', null, null, answers);
+    await session(this.getUIContext()).respond(this.conversationId, question.requestId, 'allow', null, null, answers, shownInFull(question));
     this.busy = false;
   }
 
@@ -419,8 +419,25 @@ export struct QuestionCard {
         }
         .width('100%')
         .flexShrink(0)
+        if (this.item.question !== null && this.item.question.async) {
+          Text($r('app.string.async_question'))
+            .fontSize(Type.meta.size)
+            .lineHeight(Type.meta.line)
+            .fontColor(this.colors.textMuted)
+            .width('100%')
+            .flexShrink(0)
+        }
         Scroll() {
           Column({ space: Space.md }) {
+            // Never cut short: a proposal is agreed to on what this says (shownInFull).
+            if (this.item.question !== null && this.item.question.context !== null && this.item.question.context.length > 0) {
+              Text(this.item.question.context)
+                .fontSize(Type.meta.size)
+                .lineHeight(Type.meta.line)
+                .fontColor(this.colors.textMuted)
+                .copyOption(CopyOptions.LocalDevice)
+                .width('100%')
+            }
             ForEach(this.questions(), (entry: QuestionEntry) => {
               Column({ space: Space.sm }) {
                 Text(entry.question)

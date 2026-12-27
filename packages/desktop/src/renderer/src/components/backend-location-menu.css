@@ -40,5 +40,6 @@
   font-size: 12px;
   font-weight: 600;
 }
+.backend-location-menu-filter-label { padding: 0 10px 4px; }
 .backend-location-menu-state { flex-shrink: 0; margin: 0 0 0 auto; }
 .backend-location-menu:not([data-compact]) > .backend-location-menu-state + svg { margin-left: 0; }

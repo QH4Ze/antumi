@@ -3,9 +3,6 @@ import { openConversationDraft, selectTask } from './core-store'
 import type { HostKey } from '../../shared/backend-location'
 import { openOverview, selectSquad, useWindow } from './window-store'
 import { TOUR_STEPS, onTourPage, tourRoute, tourStep, type TourPage } from './feature-tour'
-import { modalOverlayOpen } from './panel-shortcuts'
-import { setPreference, usePreferences } from './preferences'
-import type { SetupProgress } from './setup-progress'
 
 // Which step of the tour is showing, null when none is; and how many steps in a row had no target
 // on screen, so a tour that finds nothing ends instead of circling.
@@ -82,14 +79,4 @@ export function passFeatureTourStep(host: HostKey): void {
 
 export function featureTourTargetFound(): void {
   if (useFeatureTour.getState().missing !== 0) useFeatureTour.setState({ missing: 0 })
-}
-
-export function markFeatureTourSeen(): void {
-  if (!usePreferences.getState().featureTourSeen) setPreference('featureTourSeen', true)
-}
-
-// To whoever opens Antumi for the first time, before the setup check, which opens once the tour is
-// over: the first thing seen is what is where. Not over a dialog that is already open.
-export function startFeatureTourIfNew(host: HostKey, status: SetupProgress['status'], seen: boolean): void {
-  if (status === 'active' && !seen && !modalOverlayOpen()) startFeatureTour(host)
 }

@@ -216,33 +216,33 @@ export function AppearanceSettings() {
           />
         </SettingsGroup>
         <SettingsGroup title={t('Backdrop.title')} icon={<ImageIcon />}>
-          <SettingsRow label={t('Backdrop.mode')} description={t('Backdrop.modeDescription')} control={(labelId) => <Resettable label={t('Backdrop.mode')} changed={backdropMode !== DEFAULT_PREFERENCES.backdropMode} onReset={() => setPreference('backdropMode', DEFAULT_PREFERENCES.backdropMode)}>
+          <SettingsRow label={t('Backdrop.mode')} control={(labelId) => <Resettable label={t('Backdrop.mode')} changed={backdropMode !== DEFAULT_PREFERENCES.backdropMode} onReset={() => setPreference('backdropMode', DEFAULT_PREFERENCES.backdropMode)}>
             <Segmented labelId={labelId} value={backdropMode} onChange={(value) => setPreference('backdropMode', value)} options={[
               { value: 'none', label: t('common.off') }, { value: 'preset', label: t('Backdrop.modePreset') },
               ...(canManageWallpaper() || backdropMode === 'image' ? [{ value: 'image' as const, label: t('Backdrop.modeImage') }] : [])
             ]} />
           </Resettable>} />
-          {backdropMode === 'preset' && <SettingsRow label={t('Backdrop.preset')} description={t('Backdrop.presetDescription')} control={(labelId) => <BackdropPicker labelId={labelId} />} />}
+          {backdropMode === 'preset' && <SettingsRow label={t('Backdrop.preset')} control={(labelId) => <BackdropPicker labelId={labelId} />} />}
           {backdropMode === 'image' && <WallpaperUploadRow />}
           {backdropMode !== 'none' && <>
-            <SettingsRow label={t('Backdrop.scope')} description={t('Backdrop.scopeDescription')} control={(labelId) => <Resettable label={t('Backdrop.scope')} changed={backdropScope !== DEFAULT_PREFERENCES.backdropScope} onReset={() => setPreference('backdropScope', DEFAULT_PREFERENCES.backdropScope)}>
+            <SettingsRow label={t('Backdrop.scope')} control={(labelId) => <Resettable label={t('Backdrop.scope')} changed={backdropScope !== DEFAULT_PREFERENCES.backdropScope} onReset={() => setPreference('backdropScope', DEFAULT_PREFERENCES.backdropScope)}>
               <Segmented labelId={labelId} value={backdropScope} onChange={(value) => setPreference('backdropScope', value)} options={[
                 { value: 'full', label: t('Backdrop.scopeFull') }, { value: 'frame', label: t('Backdrop.scopeFrame') }
               ]} />
             </Resettable>} />
-            <SettingsRow label={t('Backdrop.opacity')} description={t('Backdrop.opacityDescription')} control={(labelId) => <Resettable label={t('Backdrop.opacity')} changed={backdropOpacity !== DEFAULT_PREFERENCES.backdropOpacity} onReset={() => setPreference('backdropOpacity', DEFAULT_PREFERENCES.backdropOpacity)}>
+            <SettingsRow label={t('Backdrop.opacity')} control={(labelId) => <Resettable label={t('Backdrop.opacity')} changed={backdropOpacity !== DEFAULT_PREFERENCES.backdropOpacity} onReset={() => setPreference('backdropOpacity', DEFAULT_PREFERENCES.backdropOpacity)}>
               <span className="appearance-slider"><input type="range" min={5} max={100} step={1} value={backdropOpacity} aria-labelledby={labelId} onChange={(e) => setPreference('backdropOpacity', Number(e.target.value))} /><output>{backdropOpacity}%</output></span>
             </Resettable>} />
-            <SettingsRow label={t('Backdrop.blur')} description={t('Backdrop.blurDescription')} control={(labelId) => <Resettable label={t('Backdrop.blur')} changed={backdropBlur !== DEFAULT_PREFERENCES.backdropBlur} onReset={() => setPreference('backdropBlur', DEFAULT_PREFERENCES.backdropBlur)}>
+            <SettingsRow label={t('Backdrop.blur')} control={(labelId) => <Resettable label={t('Backdrop.blur')} changed={backdropBlur !== DEFAULT_PREFERENCES.backdropBlur} onReset={() => setPreference('backdropBlur', DEFAULT_PREFERENCES.backdropBlur)}>
               <span className="appearance-slider"><input type="range" min={0} max={30} step={1} value={backdropBlur} aria-labelledby={labelId} onChange={(e) => setPreference('backdropBlur', Number(e.target.value))} /><output>{backdropBlur} px</output></span>
             </Resettable>} />
             <SettingsRow label={t('Backdrop.surfaceOpacity')} description={t('Backdrop.surfaceOpacityDescription')} control={(labelId) => <Resettable label={t('Backdrop.surfaceOpacity')} changed={backdropSurfaceOpacity !== DEFAULT_PREFERENCES.backdropSurfaceOpacity} onReset={() => setPreference('backdropSurfaceOpacity', DEFAULT_PREFERENCES.backdropSurfaceOpacity)}>
               <span className="appearance-slider"><input type="range" min={30} max={95} step={1} value={backdropSurfaceOpacity} aria-labelledby={labelId} onChange={(e) => setPreference('backdropSurfaceOpacity', Number(e.target.value))} /><output>{backdropSurfaceOpacity}%</output></span>
             </Resettable>} />
-            <SettingsRow label={t('Backdrop.glassBlur')} description={t('Backdrop.glassBlurDescription')} control={(labelId) => <Resettable label={t('Backdrop.glassBlur')} changed={backdropGlassBlur !== DEFAULT_PREFERENCES.backdropGlassBlur} onReset={() => setPreference('backdropGlassBlur', DEFAULT_PREFERENCES.backdropGlassBlur)}>
+            <SettingsRow label={t('Backdrop.glassBlur')} control={(labelId) => <Resettable label={t('Backdrop.glassBlur')} changed={backdropGlassBlur !== DEFAULT_PREFERENCES.backdropGlassBlur} onReset={() => setPreference('backdropGlassBlur', DEFAULT_PREFERENCES.backdropGlassBlur)}>
               <span className="appearance-slider"><input type="range" min={0} max={24} step={1} value={backdropGlassBlur} aria-labelledby={labelId} onChange={(e) => setPreference('backdropGlassBlur', Number(e.target.value))} /><output>{backdropGlassBlur} px</output></span>
             </Resettable>} />
-            <SettingsRow label={t('Backdrop.fit')} description={t('Backdrop.fitDescription')} control={(labelId) => <Resettable label={t('Backdrop.fit')} changed={backdropFit !== DEFAULT_PREFERENCES.backdropFit} onReset={() => setPreference('backdropFit', DEFAULT_PREFERENCES.backdropFit)}>
+            <SettingsRow label={t('Backdrop.fit')} control={(labelId) => <Resettable label={t('Backdrop.fit')} changed={backdropFit !== DEFAULT_PREFERENCES.backdropFit} onReset={() => setPreference('backdropFit', DEFAULT_PREFERENCES.backdropFit)}>
               <Segmented labelId={labelId} value={backdropFit} onChange={(value) => setPreference('backdropFit', value)} options={[
                 { value: 'cover', label: t('Backdrop.fitCover') }, { value: 'contain', label: t('Backdrop.fitContain') }
               ]} />
@@ -255,7 +255,6 @@ export function AppearanceSettings() {
           <p className="settings-note">{t('MarkdownTheme.readingHint')}</p>
           <SettingsRow
             label={t('SettingsPage.fontSize')}
-            description={t('SettingsPage.textSizeForMessagesWorkDetailsAndComposer')}
             control={(labelId) => (
               <Resettable label={t('SettingsPage.chatFontSize')} changed={chatFontSize !== DEFAULT_PREFERENCES.chatFontSize} onReset={() => setPreference('chatFontSize', DEFAULT_PREFERENCES.chatFontSize)}>
                 <Stepper
@@ -271,7 +270,6 @@ export function AppearanceSettings() {
           />
           <SettingsRow
             label={t('SettingsPage.lineHeight')}
-            description={t('MarkdownTheme.lineHeightHint')}
             control={(labelId) => <Resettable label={t('SettingsPage.lineHeight')} changed={chatLineHeight !== DEFAULT_PREFERENCES.chatLineHeight} onReset={() => setPreference('chatLineHeight', DEFAULT_PREFERENCES.chatLineHeight)}>
               <Stepper labelId={labelId} value={chatLineHeight} min={1.4} max={2.4} step={0.1} unit="" onChange={(next) => setPreference('chatLineHeight', next)} />
             </Resettable>}
@@ -337,7 +335,6 @@ export function AppearanceSettings() {
           />
           <SettingsRow
             label={t('SettingsPage.terminalFontSize')}
-            description={t('SettingsPage.appliesImmediatelyToOpenTerminals')}
             control={(labelId) => (
               <Resettable label={t('SettingsPage.terminalFontSize')} changed={terminalFontSize !== DEFAULT_PREFERENCES.terminalFontSize} onReset={() => setPreference('terminalFontSize', DEFAULT_PREFERENCES.terminalFontSize)}>
                 <Stepper

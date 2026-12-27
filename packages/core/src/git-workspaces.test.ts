@@ -4,9 +4,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as changes from './git-changes'
-import { gitWorktreeFields, mainCheckout } from './git-workspaces'
+import * as hiddenExec from './hidden-exec'
+import { clearGitVersionCache, gitWorktreeFields, mainCheckout } from './git-workspaces'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  clearGitVersionCache()
+  vi.restoreAllMocks()
+})
+
+const versionResult = (stdout: string) => ({ stdout, stderr: '' })
 
 describe('Git worktree record formats', () => {
   it.each([
@@ -17,28 +23,80 @@ describe('Git worktree record formats', () => {
     ['2.45.1.windows.1', true]
   ] as const)('reads the format supported by Git %s', async (version, nul) => {
     const fields = ['worktree /home/me/项目 with spaces', 'branch refs/heads/main', 'locked "first\\nsecond"', '', '']
-    const run = vi.spyOn(changes, 'git').mockResolvedValueOnce(`git version ${version}\n`).mockResolvedValueOnce(fields.join(nul ? '\0' : '\n'))
+    vi.spyOn(hiddenExec, 'execFileAsync').mockResolvedValueOnce(versionResult(`git version ${version}\n`))
+    const run = vi.spyOn(changes, 'git').mockResolvedValueOnce(fields.join(nul ? '\0' : '\n'))
     expect(await gitWorktreeFields('/home/me/项目 with spaces')).toEqual(fields)
     expect(run).toHaveBeenLastCalledWith('/home/me/项目 with spaces', ['worktree', 'list', '--porcelain', ...(nul ? ['-z'] : [])])
   })
 
   it('keeps newlines inside paths with NUL records', async () => {
     const fields = ['worktree /home/me/first\nbranch refs/heads/fake\nsecond', 'branch refs/heads/main', '', '']
-    vi.spyOn(changes, 'git').mockResolvedValueOnce('git version 2.36.0\n').mockResolvedValueOnce(fields.join('\0'))
+    vi.spyOn(hiddenExec, 'execFileAsync').mockResolvedValueOnce(versionResult('git version 2.36.0\n'))
+    vi.spyOn(changes, 'git').mockResolvedValueOnce(fields.join('\0'))
     expect(await gitWorktreeFields('/home/me/repo')).toEqual(fields)
   })
 
   it('reports a failed listing without retrying another format', async () => {
     const error = new Error('git worktree list failed')
-    const run = vi.spyOn(changes, 'git').mockResolvedValueOnce('git version 2.36.0\n').mockRejectedValueOnce(error)
+    vi.spyOn(hiddenExec, 'execFileAsync').mockResolvedValueOnce(versionResult('git version 2.36.0\n'))
+    const run = vi.spyOn(changes, 'git').mockRejectedValueOnce(error)
     await expect(gitWorktreeFields('/home/me/repo')).rejects.toBe(error)
-    expect(run).toHaveBeenCalledTimes(2)
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('reports an unrecognized version instead of guessing the format', async () => {
-    const run = vi.spyOn(changes, 'git').mockResolvedValueOnce('unexpected version output\n')
+    const probe = vi.spyOn(hiddenExec, 'execFileAsync').mockResolvedValueOnce(versionResult('unexpected version output\n'))
+    const run = vi.spyOn(changes, 'git')
     await expect(gitWorktreeFields('/home/me/repo')).rejects.toThrow('Unrecognized Git version: unexpected version output')
-    expect(run).toHaveBeenCalledTimes(1)
+    expect(probe).toHaveBeenCalledTimes(1)
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('caches the git version probe across concurrent and repeated calls, retrying after failures and PATH changes', async () => {
+    const fields = ['worktree /home/me/repo', 'branch refs/heads/main', '', '']
+    const probe = vi.spyOn(hiddenExec, 'execFileAsync')
+      .mockRejectedValueOnce(new Error('temporary failure'))
+      .mockResolvedValueOnce(versionResult('git version 2.43.0\n'))
+      .mockResolvedValueOnce(versionResult('git version 2.35.0\n'))
+    const run = vi.spyOn(changes, 'git')
+      .mockResolvedValueOnce(fields.join('\0'))
+      .mockResolvedValueOnce(fields.join('\0'))
+      .mockResolvedValueOnce(fields.join('\0'))
+      .mockResolvedValueOnce(fields.join('\n'))
+
+    await expect(gitWorktreeFields('/home/me/repo')).rejects.toThrow('temporary failure')
+    const [first, second] = await Promise.all([gitWorktreeFields('/home/me/repo'), gitWorktreeFields('/home/me/other')])
+    expect(first).toEqual(fields)
+    expect(second).toEqual(fields)
+    expect(await gitWorktreeFields('/home/me/third')).toEqual(fields)
+    expect(probe).toHaveBeenCalledTimes(2)
+
+    const before = process.env.PATH
+    process.env.PATH = `${before ?? ''}${path.delimiter}/custom-git-bin`
+    try {
+      expect(await gitWorktreeFields('/home/me/repo')).toEqual(fields)
+      expect(run).toHaveBeenLastCalledWith('/home/me/repo', ['worktree', 'list', '--porcelain'])
+    } finally {
+      if (before === undefined) delete process.env.PATH
+      else process.env.PATH = before
+    }
+  })
+
+  it('refreshes the cached version and retries without -z if git is downgraded in place', async () => {
+    const fields = ['worktree /home/me/repo', 'branch refs/heads/main', '', '']
+    const probe = vi.spyOn(hiddenExec, 'execFileAsync')
+      .mockResolvedValueOnce(versionResult('git version 2.43.0\n'))
+      .mockResolvedValueOnce(versionResult('git version 2.35.0\n'))
+    const unsupported = Object.assign(new Error('Command failed'), { code: 129, stderr: "error: unknown switch `z'\n" })
+    const run = vi.spyOn(changes, 'git')
+      .mockResolvedValueOnce(fields.join('\0'))
+      .mockRejectedValueOnce(unsupported)
+      .mockResolvedValueOnce(fields.join('\n'))
+
+    expect(await gitWorktreeFields('/home/me/repo')).toEqual(fields)
+    expect(await gitWorktreeFields('/home/me/repo')).toEqual(fields)
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(run).toHaveBeenLastCalledWith('/home/me/repo', ['worktree', 'list', '--porcelain'])
   })
 })
 

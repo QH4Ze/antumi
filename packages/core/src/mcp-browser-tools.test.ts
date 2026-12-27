@@ -69,7 +69,7 @@ describe('browser tools over core', () => {
     outcome = 'awaiting-host'
     expect((await tools.call('navigate', { url: 'https://example.com/x' })).text).toContain('等待用户确认：已在对话里请用户允许访问 example.com')
     outcome = 'denied'
-    expect(await tools.call('navigate', { url: 'https://example.com/x' })).toMatchObject({ isError: true, text: '用户拒绝了访问 example.com。' })
+    expect(await tools.call('navigate', { url: 'https://example.com/x' })).toMatchObject({ isError: true, text: expect.stringMatching(/^没有获准访问 example\.com：/) })
   })
 
   it('returns a screenshot as a picture alone, naming no stored copy in its text', async () => {

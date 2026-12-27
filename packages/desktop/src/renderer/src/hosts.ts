@@ -1,5 +1,6 @@
 import type { HostKey } from '../../shared/backend-location'
 import { createHostStore, type CoreState, type HostStore } from './host-store'
+import { followLanguageOfUnnamed, showUnnamed } from './unnamed-conversations'
 import type { WindowState } from './window-store'
 
 // The hosts (backends) this window shows, each with the store of what it says. There is no "current"
@@ -16,6 +17,8 @@ const kept = new Set<(host: HostKey) => void>()
 // was on its way for a host that is gone, or is asked of an id no host has, ends here.
 const NOWHERE: HostStore = Object.assign(createHostStore(), { setState: () => {} })
 
+followLanguageOfUnnamed(() => stores.values())
+
 function changed(): void {
   keys = [...stores.keys()]
   for (const listener of [...listeners]) listener()
@@ -25,6 +28,7 @@ export function registerHost(host: HostKey): HostStore {
   const known = stores.get(host)
   if (known) return known
   const store = createHostStore()
+  showUnnamed(store)
   keepOwnIds(host, store)
   stores.set(host, store)
   changed()

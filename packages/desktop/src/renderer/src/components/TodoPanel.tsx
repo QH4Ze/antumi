@@ -5,8 +5,10 @@ import { openTodoCount, todoGroupDone, type RpcMethod, type RpcParams, type Todo
 import { addQuote } from '../chat-quotes'
 import { receiveTodos, useConversationTodos } from '../conversation-todos'
 import { perform, revealChatTodo, useHostKey } from '../core-store'
-import { ChatIcon, PencilIcon, PlusIcon, QuoteIcon, TrashIcon } from './icons'
+import { ChatIcon, HandoffIcon, PencilIcon, PlusIcon, QuoteIcon, TrashIcon } from './icons'
 import { TitleEditor } from './TitleEditor'
+import { TodoMarks } from './TodoMarks'
+import { handOver, useCanHandOver } from '../todo-hand-over'
 import { askConfirm } from '../confirm-dialog'
 import type { HostKey } from '../../../shared/backend-location'
 
@@ -99,6 +101,7 @@ function Group({ conversationId, group }: { conversationId: string; group: TodoG
 function Item({ conversationId, groupId, groupTitle, item }: { conversationId: string; groupId: string; groupTitle: string; item: TodoItem }) {
   const host = useHostKey()
   const [editing, setEditing] = useState(false)
+  const canHandOver = useCanHandOver(item)
   return (
     <li className="todo-item" data-done={item.done || undefined}>
       <input
@@ -110,21 +113,28 @@ function Item({ conversationId, groupId, groupTitle, item }: { conversationId: s
       {editing
         ? <TitleEditor title={item.text} label={t('TodoPanel.thisItem')} maxLength={500} onSave={(text) => void change(host, 'todos.edit', { id: conversationId, groupId, itemId: item.id, text })} onDone={() => setEditing(false)} />
         : (
-          <button
-            type="button"
-            className="todo-item-text todo-locate-button"
-            title={t('TodoPanel.locateInChat')}
-            onClick={() => revealChatTodo({ conversationId, groupId, itemId: item.id, title: groupTitle, text: item.text, createdAt: item.createdAt })}
-          >
-            {item.text}
-          </button>
+          <span className="todo-item-body">
+            <button
+              type="button"
+              className="todo-item-text todo-locate-button"
+              title={t('TodoPanel.locateInChat')}
+              onClick={() => revealChatTodo({ conversationId, groupId, itemId: item.id, title: groupTitle, text: item.text, createdAt: item.createdAt })}
+            >
+              {item.text}
+            </button>
+            <TodoMarks item={item} />
+          </span>
         )}
       {/* The owner, or on hover the actions in its place: a slot as wide as both, so the text never rewraps. */}
       <span className="todo-side">
         <span className="todo-owner" data-owner={item.owner}>{OWNER_LABEL[item.owner]}</span>
         {!editing && (
           <span className="todo-actions">
-            {!item.done && (
+            {canHandOver ? (
+              <button type="button" aria-label={t('TodoMarks.handOver')} data-tooltip={t('TodoMarks.handOverHint')} onClick={() => void handOver(host, conversationId, groupId, item)}>
+                <HandoffIcon />
+              </button>
+            ) : !item.done && (
               <button type="button" aria-label={t('OverviewView.assignToAgent')} data-tooltip={t('TodoPanel.assignToAgentPutInComposerForIt')} onClick={() => addQuote(conversationId, null, item.text, t('OverviewView.pleaseHandleThisToDoAndMarkIt'))}>
                 <QuoteIcon />
               </button>

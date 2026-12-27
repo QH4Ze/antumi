@@ -2230,7 +2230,7 @@
     },
     {
       "name": "agent_waiting_many",
-      "value": "%d 处在等你"
+      "value": "%d 件事等你"
     },
     {
       "name": "state_idle",
@@ -3711,6 +3711,266 @@
     {
       "name": "discussion_state_changed",
       "value": "群聊的状态已经变了，请看最新进度"
+    },
+    {
+      "name": "async_question",
+      "value": "Agent 没停下来等 · 回答会作为消息发给它"
+    },
+    {
+      "name": "agent_to_review",
+      "value": "%d 个任务待验收"
+    },
+    {
+      "name": "agent_working_many",
+      "value": "%d 处工作中"
+    },
+    {
+      "name": "state_delegating",
+      "value": "委派工作中"
+    },
+    {
+      "name": "agent_patrol_at",
+      "value": "%s 巡视"
+    },
+    {
+      "name": "tomorrow_at",
+      "value": "明天 %s"
+    },
+    {
+      "name": "nothing_to_say",
+      "value": "没有要告诉你的"
+    },
+    {
+      "name": "agent_wake",
+      "value": "智能体约的叫醒"
+    },
+    {
+      "name": "scheduled_run",
+      "value": "定时运行"
+    },
+    {
+      "name": "routine_run_of",
+      "value": "定时任务 · %s"
+    },
+    {
+      "name": "run_note_completed",
+      "value": "%s 完成"
+    },
+    {
+      "name": "run_note_failed",
+      "value": "%s 失败"
+    },
+    {
+      "name": "run_note_interrupted",
+      "value": "%s 中断"
+    },
+    {
+      "name": "run_note_not_started",
+      "value": "%s 没能开始"
+    },
+    {
+      "name": "open_run",
+      "value": "打开运行"
+    },
+    {
+      "name": "run_awaiting_answer",
+      "value": "在等你回答"
+    },
+    {
+      "name": "run_skipped_awaiting",
+      "value": "上一轮还在等你，已跳过"
+    },
+    {
+      "name": "run_precheck_not_passed",
+      "value": "预检没通过，已跳过"
+    },
+    {
+      "name": "run_precheck_unavailable",
+      "value": "预检没能运行，已跳过"
+    },
+    {
+      "name": "run_quiet",
+      "value": "完成，没有要说的"
+    },
+    {
+      "name": "precheck_exit",
+      "value": "预检没通过（退出码 %d）"
+    },
+    {
+      "name": "precheck_timed_out",
+      "value": "预检超时"
+    },
+    {
+      "name": "precheck_folder_gone",
+      "value": "预检没能运行，项目目录不在了"
+    },
+    {
+      "name": "precheck_command_gone",
+      "value": "预检没能运行，找不到命令"
+    },
+    {
+      "name": "precheck_output",
+      "value": "预检输出"
+    },
+    {
+      "name": "follow_up",
+      "value": "后续要求 %d"
+    },
+    {
+      "name": "follow_up_by_you",
+      "value": "后续要求 %d · 你提的"
+    },
+    {
+      "name": "question_dismissed",
+      "value": "已关闭，没有回答"
+    },
+    {
+      "name": "question_replaced",
+      "value": "已被新的提问取代"
+    },
+    {
+      "name": "question_not_needed",
+      "value": "不再需要回答"
+    },
+    {
+      "name": "answered_otherwise",
+      "value": "没有用选项回答"
+    },
+    {
+      "name": "proposal_waiting",
+      "value": "提议创建「%s」"
+    },
+    {
+      "name": "proposal_created",
+      "value": "已创建「%s」"
+    },
+    {
+      "name": "proposal_declined",
+      "value": "没有采纳「%s」"
+    },
+    {
+      "name": "proposal_failed",
+      "value": "「%1$s」没建成：%2$s"
+    },
+    {
+      "name": "proposal_said",
+      "value": "没有创建「%1$s」，你回了：%2$s"
+    },
+    {
+      "name": "proposal_replaced",
+      "value": "「%s」已被新的提议取代"
+    },
+    {
+      "name": "proposal_closed",
+      "value": "「%s」已不需要处理"
+    },
+    {
+      "name": "tool_ask_user",
+      "value": "给用户留问题"
+    },
+    {
+      "name": "tool_wake_me",
+      "value": "约一次叫醒"
+    },
+    {
+      "name": "tool_wake_cancel",
+      "value": "取消叫醒"
+    },
+    {
+      "name": "tool_conversation_link",
+      "value": "获取会话链接"
+    },
+    {
+      "name": "tool_propose",
+      "value": "提议创建"
+    },
+    {
+      "name": "memories",
+      "value": "记忆"
+    },
+    {
+      "name": "memories_waiting",
+      "value": "%d 条待确认"
+    },
+    {
+      "name": "memories_waiting_for",
+      "value": "%d 条记忆待确认"
+    },
+    {
+      "name": "memories_none",
+      "value": "还没有记忆"
+    },
+    {
+      "name": "memories_loading",
+      "value": "正在读取记忆…"
+    },
+    {
+      "name": "memories_off",
+      "value": "记忆已关闭：条目还在，但运行时不读也不写。"
+    },
+    {
+      "name": "memories_unsupported",
+      "value": "这台电脑的 Antumi 版本暂不支持在手机上查看记忆，请更新电脑端。"
+    },
+    {
+      "name": "memory_pending",
+      "value": "待确认"
+    },
+    {
+      "name": "memory_pending_hint",
+      "value": "接受前不会被使用。"
+    },
+    {
+      "name": "memory_everywhere",
+      "value": "通用"
+    },
+    {
+      "name": "memory_used",
+      "value": "已用 %1$d / %2$d 字"
+    },
+    {
+      "name": "memory_accept",
+      "value": "接受"
+    },
+    {
+      "name": "memory_replaces",
+      "value": "接受后替换：%s"
+    },
+    {
+      "name": "memory_quote",
+      "value": "依据：「%s」"
+    },
+    {
+      "name": "memory_delete",
+      "value": "删除"
+    },
+    {
+      "name": "memory_delete_confirm",
+      "value": "删除这条记忆？"
+    },
+    {
+      "name": "memory_origin_agent",
+      "value": "智能体"
+    },
+    {
+      "name": "memory_origin_user",
+      "value": "你"
+    },
+    {
+      "name": "memory_origin_caller",
+      "value": "主会话"
+    },
+    {
+      "name": "memory_origin_review",
+      "value": "自动整理"
+    },
+    {
+      "name": "memories_none_hint",
+      "value": "它记下的会出现在这里。添加和修改在电脑上进行。"
+    },
+    {
+      "name": "handoff_no_note",
+      "value": "移交给 %s，没有补充说明"
     }
   ]
 }

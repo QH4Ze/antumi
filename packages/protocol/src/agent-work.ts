@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ChannelPlatform } from './channel'
+import { ChatItem } from './chat'
 import { RoutineOutcome, ScheduleStatus } from './schedule'
 import { TaskStatus } from './task'
 
@@ -15,6 +16,8 @@ import { TaskStatus } from './task'
 // - handedOut: what its conversations not archived handed out (delegations, teams, tasks) and has
 //   not ended, by whom it waits on (handedOutItems), as its antumi_work_list reads it. taskId: the
 //   board task of a task or a team; conversationId: a delegation's member. Older cores leave it out.
+// - asks: the questions and proposals its conversations left for the user and nobody has dealt with,
+//   each as its card in the chat (feature agent-work-asks), oldest first.
 export const AgentWork = z.object({
   tasks: z.array(z.object({
     id: z.string(), title: z.string(), status: TaskStatus, awaitingInput: z.boolean(), via: z.enum(['assigned', 'channel']), updatedAt: z.number()
@@ -25,7 +28,10 @@ export const AgentWork = z.object({
   })),
   runs: z.array(z.object({
     id: z.string(), routineId: z.string(), title: z.string(), status: ScheduleStatus.catch('cancelled'), outcome: RoutineOutcome.nullable().catch(null),
-    conversationId: z.string().nullable(), at: z.number()
+    conversationId: z.string().nullable(), at: z.number(),
+    // How its result begins, why it did not end well, and whether it had nothing to say (feature
+    // agent-work-asks); each left out where there is none.
+    result: z.string().optional(), error: z.string().optional(), quiet: z.boolean().optional()
   })),
   threads: z.array(z.object({
     conversationId: z.string().uuid(), title: z.string(), platform: ChannelPlatform, place: z.string(), asker: z.string(),
@@ -35,6 +41,7 @@ export const AgentWork = z.object({
     kind: z.enum(['agent', 'team', 'task']), id: z.string(), name: z.string(), title: z.string(), state: z.string(),
     waits: z.enum(['owner', 'caller', 'running', 'review']), parentId: z.string().uuid(), parentTitle: z.string(),
     taskId: z.string().nullable(), conversationId: z.string().nullable(), updatedAt: z.number()
-  })).optional()
+  })).optional(),
+  asks: z.array(z.object({ conversationId: z.string().uuid(), item: ChatItem })).optional()
 })
 export type AgentWork = z.infer<typeof AgentWork>

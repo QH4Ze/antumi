@@ -1,7 +1,7 @@
 import { useHostKey } from '../host-scope'
 import { SupportActions } from './ContactAuthor'
 import { useEffect, useId, useRef, useState } from 'react'
-import { AgentKind, AutoInvestigationConfig, ChatPermissionMode, DEFAULT_INVESTIGATION_PROMPT, SOURCE_RUN_AWAITING_REPLY, SOURCE_RUN_STOPPED, agentDescriptor, agentSupportsReadOnly, checkHubProfile, checkHubSquad, hubLeader, isFilterSet, type AutoInvestigationFilter, type Squad, type AgentProfile, type AutoInvestigationInfo, type AutoInvestigationRun } from '@antumi/protocol'
+import { AgentKind, AutoInvestigationConfig, ChatPermissionMode, DEFAULT_INVESTIGATION_PROMPT, SOURCE_RUN_AWAITING_REPLY, SOURCE_RUN_AWAITING_WAKE, SOURCE_RUN_STOPPED, agentDescriptor, agentSupportsReadOnly, checkHubProfile, checkHubSquad, hubLeader, isFilterSet, type AutoInvestigationFilter, type Squad, type AgentProfile, type AutoInvestigationInfo, type AutoInvestigationRun } from '@antumi/protocol'
 import { getLanguage, getLocale, t, translated } from '../i18n'
 import { selectConversation, useCore, usePerform } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
@@ -42,7 +42,8 @@ const REASONS = {
   'quota-exhausted': 'AutoInvestigation.quota', 'rate-limited': 'AutoInvestigation.rateLimited', 'delivery-uncertain': 'AutoInvestigation.uncertain',
   'storage-failed': 'AutoInvestigation.storageFailed', 'user-input': 'AutoInvestigation.userInput',
   'already-handled': 'AutoInvestigation.alreadyHandled', 'conversation-deleted': 'AutoInvestigation.deleted',
-  'agent-exited': 'AutoInvestigation.exited', 'user-stopped': 'AutoInvestigation.stopped'
+  'agent-exited': 'AutoInvestigation.exited', 'user-stopped': 'AutoInvestigation.stopped',
+  [SOURCE_RUN_AWAITING_WAKE]: 'AutoInvestigation.awaitingWakeReason'
 } as const
 export function autoInvestigationReason(reason: string | null, message: string | null = null, run?: Pick<AutoInvestigationRun, 'stop'>): string | null {
   if (!reason) return null
@@ -50,9 +51,10 @@ export function autoInvestigationReason(reason: string | null, message: string |
   const key = Object.entries(REASONS).find(([code]) => code === reason)?.[1]
   return key ? t(key) : message || t('AutoInvestigation.checkSettings')
 }
-// A run waiting on a reply on its issue says so, not that it needs the user.
+// A run waiting on a reply on its issue, or for its agent's wake-up, says so, not that it needs the user.
 export const autoInvestigationStatus = (status: AutoInvestigationRun['status'], reason: string | null = null) =>
-  status === 'waiting-user' && reason === SOURCE_RUN_AWAITING_REPLY ? t('AutoInvestigation.awaitingReply') : t(`AutoInvestigation.status.${status}`)
+  status === 'waiting-user' && reason === SOURCE_RUN_AWAITING_REPLY ? t('AutoInvestigation.awaitingReply')
+    : status === 'waiting-user' && reason === SOURCE_RUN_AWAITING_WAKE ? t('AutoInvestigation.awaitingWake') : t(`AutoInvestigation.status.${status}`)
 
 export function AutoInvestigationSummary({ info }: { info: AutoInvestigationInfo }) {
   const { config, summary } = info

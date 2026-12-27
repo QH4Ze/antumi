@@ -1,6 +1,8 @@
 export const DEFAULT_SIDEBAR_WIDTH = 320
 // Beside the menu collapsed to icons, the list takes what is left of the default.
 export const COLLAPSED_NAVIGATION_WIDTH = 56
+// The same menu with its names, as the market can show it.
+export const NAMED_NAVIGATION_WIDTH = 176
 export const DEFAULT_CONVERSATION_LIST_WIDTH = DEFAULT_SIDEBAR_WIDTH - COLLAPSED_NAVIGATION_WIDTH
 // Narrower and the task list's header tools no longer fit beside its name.
 export const MIN_SIDEBAR_WIDTH = 240

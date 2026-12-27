@@ -24,3 +24,18 @@ it('compares fresh readings per account, window and model, across failed polls a
   expect(new Set(events.map((event) => event.id)).size).toBe(3)
   expect(events[0]).toMatchObject({ target: { kind: 'agent', account: 'default' }, window: 'weekly', resetsAt: now + 10000 })
 })
+
+it('does not alert exhausted at 100% when the service says it is not limited', () => {
+  const events: QuotaAlert[] = []
+  const alerts = new QuotaAlerts((alert) => events.push(alert))
+  const now = Date.now()
+  const sample = (usedPercent: number, limited?: boolean, at = now) => {
+    alerts.agent({ agent: 'opencode', account: 'default', plan: 'Go', error: null, resetCredits: null, status: 'ok', updatedAt: at,
+      windows: [{ kind: 'weekly', usedPercent, model: null, resetsAt: now + 10000, windowMinutes: 10080, ...(limited === undefined ? {} : { limited }) }] }, now)
+  }
+  sample(70)
+  sample(100, false)
+  expect(events.map((event) => event.level)).toEqual(['low'])
+  sample(100, true)
+  expect(events.map((event) => event.level)).toEqual(['low', 'exhausted'])
+})

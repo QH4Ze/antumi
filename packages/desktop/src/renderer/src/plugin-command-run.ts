@@ -17,9 +17,9 @@ export function commandTitle(command: PluginCommand, language = getLanguage()): 
 }
 
 // What a result asks of the app: a line to say, a page to open. A command that answers with
-// neither still tells the user it ran.
-export function commandOutcome(result: PluginCommandResult, title: string): { notice: string; open: string | null } {
-  return { notice: result.notice?.trim() || t('PluginCommands.ran', { title }), open: result.open ?? null }
+// neither still tells the user it ran; one that rewrote the draft says so by the input instead.
+export function commandOutcome(result: PluginCommandResult, title: string): { notice: string | null; open: string | null } {
+  return { notice: result.draft ? null : result.notice?.trim() || t('PluginCommands.ran', { title }), open: result.open ?? null }
 }
 
 export function commandArgs(target?: PluginCommandTarget, text?: string): PluginCommandArgs | undefined {
@@ -27,8 +27,9 @@ export function commandArgs(target?: PluginCommandTarget, text?: string): Plugin
   return target || typed ? { ...(target ? { target } : {}), ...(typed ? { text: typed } : {}) } : undefined
 }
 
-// The commands being run and the line the last one left, which one toast says wherever they started.
-export const usePluginCommandRuns = create<{ running: Record<string, string>; notice: { id: number; text: string } | null }>()(() => ({ running: {}, notice: null }))
+// The commands being run and the line the last one left, which one toast says wherever they started,
+// but for one given a draft: it is said by the input, which the toast would cover.
+export const usePluginCommandRuns = create<{ running: Record<string, string>; byInput: Record<string, true>; notice: { id: number; text: string } | null }>()(() => ({ running: {}, byInput: {}, notice: null }))
 let noticeId = 0
 export const dismissCommandNotice = (): void => usePluginCommandRuns.setState({ notice: null })
 
@@ -41,7 +42,7 @@ export type CommandRef = { pluginId: string; command: string; title: string }
 export async function runPluginCommand(host: HostKey, ref: CommandRef, args?: PluginCommandArgs): Promise<PluginCommandResult | null> {
   const key = runningKey(host, ref.pluginId, ref.command)
   if (usePluginCommandRuns.getState().running[key]) return null
-  usePluginCommandRuns.setState((state) => ({ running: { ...state.running, [key]: ref.title }, notice: null }))
+  usePluginCommandRuns.setState((state) => ({ running: { ...state.running, [key]: ref.title }, ...(args?.draft ? { byInput: { ...state.byInput, [key]: true as const } } : {}), notice: null }))
   const plugin = pluginOwnerName(coreOf(host).getState().plugins, ref.pluginId)
   try {
     // Not through perform: it words a source failure as "can't connect", which would hide what the
@@ -54,13 +55,14 @@ export async function runPluginCommand(host: HostKey, ref: CommandRef, args?: Pl
     })
     if (!result) return null
     const outcome = commandOutcome(result, ref.title)
-    usePluginCommandRuns.setState({ notice: { id: ++noticeId, text: outcome.notice } })
+    if (outcome.notice) usePluginCommandRuns.setState({ notice: { id: ++noticeId, text: outcome.notice } })
     if (outcome.open) void openWebPage(host, outcome.open)
     return result
   } finally {
     usePluginCommandRuns.setState((state) => {
       const { [key]: _done, ...running } = state.running
-      return { running }
+      const { [key]: _said, ...byInput } = state.byInput
+      return { running, byInput }
     })
   }
 }
@@ -68,7 +70,7 @@ export async function runPluginCommand(host: HostKey, ref: CommandRef, args?: Pl
 export const pluginCommandsOn = (host: HostKey): boolean => coreOf(host).getState().rpc?.features.includes(PLUGIN_COMMANDS_FEATURE) ?? false
 
 export type PluginCommandPlace = keyof PluginMenus
-export type PluginCommandGroup = { pluginId: string; plugin: string; items: { id: string; title: string; icon?: PluginIcon }[] }
+export type PluginCommandGroup = { pluginId: string; plugin: string; items: { id: string; title: string; icon?: PluginIcon; draft?: true }[] }
 
 // The commands enabled plugins list for a place, grouped by plugin, in the plugin's own order.
 export function menuGroups(plugins: readonly PluginInfo[] | null, place: PluginCommandPlace, supported: boolean): PluginCommandGroup[] {
@@ -77,7 +79,7 @@ export function menuGroups(plugins: readonly PluginInfo[] | null, place: PluginC
     if (!plugin.enabled || plugin.problem) return []
     const items = (plugin.menus?.[place] ?? []).flatMap((id) => {
       const command = plugin.commands?.find((each) => each.id === id)
-      return command ? [{ id, title: commandTitle(command), ...(command.icon ? { icon: command.icon } : {}) }] : []
+      return command ? [{ id, title: commandTitle(command), ...(command.icon ? { icon: command.icon } : {}), ...(command.draft ? { draft: true as const } : {}) }] : []
     })
     return items.length > 0 ? [{ pluginId: plugin.id, plugin: pluginOwnerName(plugins, plugin.id), items }] : []
   })

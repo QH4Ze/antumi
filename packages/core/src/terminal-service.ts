@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { z } from 'zod'
 import { DatabaseSync } from 'node:sqlite'
 import { agentDescriptor, PROCESS_OWNER_ENV, processOwner, Terminal, type AgentKind, type AgentCliInstallation, type ProcessOwner, type TerminalOutput } from '@antumi/protocol'
 import { nodeLaunchHost, resolveCommand, type LaunchHost, type SessionInfo } from '@antumi/protocol/node'
@@ -69,9 +70,19 @@ export function webAddressIn(raw: string): string | null {
 
 const DEFAULT_TAIL = 8000
 
-type Row = { id: string; sessionId: string; cwd: string; title: string; createdAt: number; conversationId: string | null; command: string | null; exited: number; exitCode: number | null; purpose: TerminalPurpose | null }
+type Row = { id: string; sessionId: string; cwd: string; title: string; createdAt: number; conversationId: string | null; command: string | null; exited: number; exitCode: number | null; purpose: TerminalPurpose | typeof QUIET | null }
 
 type TerminalPurpose = NonNullable<Terminal['purpose']>
+
+// A command no tab shows (runQuietly). Its row is there for a core started again to find it by.
+const QUIET = 'quiet'
+const StoredTerminal = Terminal.extend({ exited: Terminal.shape.createdAt })
+const StoredQuiet = StoredTerminal.extend({ purpose: z.literal(QUIET) })
+export type QuietRun = { exitCode: number | null; timedOut: boolean; output: string }
+// How long a command stopped has to go, then again once it is forced to.
+const QUIET_STOP_MS = 2000
+// Of each of its two streams; plain text comes out shorter.
+const QUIET_READ = 16_000
 
 // A command Antumi runs for a project rather than for the agent: its own tab title and environment.
 export type RunOptions = { title?: string; env?: Record<string, string>; purpose?: TerminalPurpose }
@@ -85,6 +96,8 @@ export class TerminalService {
   private readonly confirming = new Map<string, Promise<void>>()
   private readonly closedCommands = new Map<string, string>()
   private readonly spawning = new Map<string, Set<Promise<Terminal>>>()
+  // The sessions of the quiet commands this core waits on.
+  private readonly quiet = new Set<string>()
   private readonly exits = new Map<string, ((exitCode: number | null) => void)[]>()
 
   constructor(
@@ -105,7 +118,7 @@ export class TerminalService {
   }
 
   list(): Terminal[] {
-    return this.rows().map(({ exited, ...row }) => Terminal.parse({ ...row, exited: exited === 1 }))
+    return this.rows().flatMap(({ exited, ...row }) => row.purpose === QUIET ? [] : [Terminal.parse({ ...row, exited: exited === 1 })])
   }
 
   private rows(): Row[] {
@@ -114,7 +127,7 @@ export class TerminalService {
         command, exited, exit_code AS exitCode, purpose FROM terminals ORDER BY created_at`)
       .all()
     return rows.flatMap((row) => {
-      const parsed = Terminal.extend({ exited: Terminal.shape.createdAt }).safeParse(row)
+      const parsed = z.union([StoredTerminal, StoredQuiet]).safeParse(row)
       return parsed.success ? [{ ...parsed.data, conversationId: parsed.data.conversationId ?? null, command: parsed.data.command ?? null, exitCode: parsed.data.exitCode ?? null, purpose: parsed.data.purpose ?? null }] : []
     })
   }
@@ -188,6 +201,65 @@ export class TerminalService {
     if (!row) return Promise.resolve(null)
     if (row.exited === 1) return Promise.resolve(row.exitCode)
     return new Promise((resolve) => this.exits.set(row.sessionId, [...(this.exits.get(row.sessionId) ?? []), resolve]))
+  }
+
+  // Whether the session is a quiet command's, no agent's and no tab's.
+  isQuiet(sessionId: string): boolean {
+    return this.quiet.has(sessionId)
+  }
+
+  // A command nobody watches, run by the shell and in the environment an agent's or a project's is
+  // (spawnCommand), but over pipes: it is given nothing to read, and no tab shows it. Resolves once it
+  // ended, or was stopped with all it started for running over its time or by the signal; an exit code
+  // of null where the daemon lost it. Rejects where it could not be started.
+  async runQuietly(cwd: string, command: string, { timeoutMs, tail = DEFAULT_TAIL, signal }: { timeoutMs: number; tail?: number; signal?: AbortSignal }): Promise<QuietRun> {
+    const id = randomUUID()
+    const { sessionId } = await this.daemon.request('spawnPipe', { ...commandShell(command), cwd, env: { ...terminalEnv(), ...ownedBy({ kind: 'terminal', id }) } })
+    this.quiet.add(sessionId)
+    let timedOut = false
+    let stopping: ReturnType<typeof setTimeout> | undefined
+    let giveUp = () => {}
+    const abandoned = new Promise<null>((resolve) => { giveUp = () => resolve(null) })
+    const stop = () => {
+      if (stopping) return
+      const kill = (force: boolean) => void this.daemon.request('kill', { sessionId, force }).catch(() => {})
+      kill(false)
+      stopping = setTimeout(() => {
+        kill(true)
+        stopping = setTimeout(giveUp, QUIET_STOP_MS)
+      }, QUIET_STOP_MS)
+    }
+    const timeout = setTimeout(() => { timedOut = true; stop() }, timeoutMs)
+    signal?.addEventListener('abort', stop, { once: true })
+    try {
+      this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at, command, purpose) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(id, sessionId, cwd, command.slice(0, 60), this.now(), command, QUIET)
+      const ended = this.waitForExit(id)
+      if (signal?.aborted) stop()
+      await this.daemon.request('requestSessionExit', { sessionId }).catch(() => {})
+      // It can end before the spawn reply reaches core.
+      const attached = await this.daemon.request('attach', { sessionId, maxChars: 0 }).catch(() => null)
+      if (attached?.exited) this.handleExit(sessionId, attached.exitCode)
+      const exitCode = await Promise.race([ended, abandoned])
+      const printed = await this.daemon.request('attach', { sessionId, maxChars: QUIET_READ }).catch(() => null)
+      const output = [printed?.buffer, printed?.stderr].map((text) => plainOutput(text ?? '').trimEnd()).filter(Boolean).join('\n')
+      return { exitCode, timedOut, output: output.slice(-tail) }
+    } finally {
+      clearTimeout(timeout)
+      clearTimeout(stopping)
+      signal?.removeEventListener('abort', stop)
+      this.quiet.delete(sessionId)
+      // Not waited for, and core may be stopping: what is left is found again as the daemon is next met.
+      void this.forget(sessionId).catch(() => {})
+    }
+  }
+
+  // A quiet command's row and the daemon's record of it go. One still running is forced to end, its
+  // row kept for the exit to come back here by.
+  private async forget(sessionId: string): Promise<void> {
+    const running = await this.daemon.request('release', { sessionId }).then(() => false, (error: unknown) => error instanceof Error && error.message === 'session-running')
+    if (running) await this.daemon.request('kill', { sessionId, force: true })
+    else this.db.prepare('DELETE FROM terminals WHERE session_id = ?').run(sessionId)
   }
 
   private settle(sessionId: string, exitCode: number | null): void {
@@ -386,9 +458,10 @@ export class TerminalService {
     const row = this.rows().find((each) => each.sessionId === sessionId)
     if (!row) return
     if (row.command === null) return this.remove(sessionId)
+    if (row.purpose === QUIET && !this.quiet.has(sessionId)) return void this.forget(sessionId).catch(() => {})
     if (row.exited === 1) return
     this.db.prepare('UPDATE terminals SET exited = 1, exit_code = ? WHERE session_id = ?').run(exitCode, sessionId)
-    this.changed()
+    if (row.purpose !== QUIET) this.changed()
     this.settle(sessionId, exitCode)
   }
 
@@ -397,6 +470,8 @@ export class TerminalService {
     const known = new Map(sessions.map((session) => [session.sessionId, session]))
     for (const row of this.rows()) {
       const session = known.get(row.sessionId)
+      // Left behind by a core that stopped: nobody waits on it any more.
+      if (session && row.purpose === QUIET && !this.quiet.has(row.sessionId)) { void this.forget(row.sessionId).catch(() => {}); continue }
       if (!session || (session.exited && row.command === null)) this.remove(row.sessionId)
       else if (session.exited && row.exited === 0) this.handleExit(row.sessionId, session.exitCode)
     }

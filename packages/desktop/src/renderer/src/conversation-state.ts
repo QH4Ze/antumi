@@ -1,25 +1,12 @@
 import { t } from './i18n'
 import { reasonText, sourceProblemText } from './labels'
-import { conversationWaiting, type Conversation } from '@antumi/protocol'
+import { conversationStanding, type Conversation } from '@antumi/protocol'
+
+// Protocol's reading of a conversation, which this puts into words.
+export { conversationGlyph, delegationNeedsInput, type ConversationGlyph } from '@antumi/protocol'
 
 // `idle` is nothing going on and nothing to answer: the mark says it alone where there is no room for words.
 export type ConversationState = { label: string; running: boolean; failed: boolean; idle?: true; detail: string | null }
-
-// The mark before a conversation's name, most urgent first: it waits on the user, its agent is at
-// work, it failed, a turn finished while the user was elsewhere, or nothing is going on.
-export type ConversationGlyph = 'awaiting' | 'running' | 'failed' | 'unseen' | 'idle'
-
-export function delegationNeedsInput(conversation: Conversation): boolean {
-  return conversation.archivedAt == null && (conversation.delegation?.awaiting ?? 0) > 0
-}
-
-export function conversationGlyph(conversation: Conversation, unseen: boolean): ConversationGlyph {
-  if (conversationWaiting(conversation) || delegationNeedsInput(conversation)) return 'awaiting'
-  const state = conversationState(conversation)
-  if (state.running && (conversation.starting || conversation.chat?.turn !== 'idle' || conversation.delegation?.open)) return 'running'
-  if (state.failed) return 'failed'
-  return unseen ? 'unseen' : 'idle'
-}
 
 // How long ago, as the list says it: short, and a date past a week.
 export function timeAgo(at: number, now: number): string {
@@ -48,19 +35,20 @@ export function shortTimeAgo(at: number, now: number): string {
 // agent starts again with the next message and goes when idle, so what it is doing, or how it
 // last failed, is all there is to say.
 export function conversationState(conversation: Conversation): ConversationState {
-  const { sessionId, lastExit, chat } = conversation
-  const { preparing } = conversation
-  if (preparing?.error) return { label: t('conversationState.issueNotFetched'), running: false, failed: true, detail: preparingError(preparing) }
-  if (preparing) return { label: t(preparing.step === 'images' ? 'conversationState.fetchingImages' : 'conversationState.fetchingIssue'), running: true, failed: false, detail: t('conversationState.agentStartsOnceTheIssueIsIn') }
-  if (conversationWaiting(conversation)) return { label: t('conversationState.awaitingApproval'), running: true, failed: false, detail: t('attention.agentNeedsYourApprovalOrAnswer') }
-  if (delegationNeedsInput(conversation)) return { label: t('conversationState.delegationNeedsInput'), running: false, failed: false, detail: null }
-  if (conversation.starting) return { label: t('conversationState.starting'), running: true, failed: false, detail: t('conversationState.preparingAgentYourMessageWillBeSentAfterward') }
-  if (sessionId && chat?.turn === 'running') return { label: t('ConversationList.running'), running: true, failed: false, detail: null }
-  if (conversation.delegation?.open) return { label: t('AgentProfiles.delegating'), running: true, failed: false, detail: t('AgentProfiles.calls') }
-  // A question the agent asked in passing, still open after its turn.
-  if (sessionId && chat?.turn === 'idle' && chat.request?.async) return { label: t('ChatWorking.waitingForYourAnswer'), running: false, failed: false, detail: t('conversationState.agentHasAQuestionForYouAnswerIn') }
-  if (!sessionId && lastExit?.code) return { label: t('SettingsPage.unexpectedExit'), running: false, failed: true, detail: t('attention.agentExitedUnexpectedlyCodeSendAMessageTo', { value1: lastExit.code }) }
-  return { label: t('SquadWorkPanel.idle'), running: false, failed: false, idle: true, detail: t('conversationState.sendAMessageToContinue') }
+  const { lastExit, preparing } = conversation
+  switch (conversationStanding(conversation)) {
+    case 'fetch-failed': return { label: t('conversationState.issueNotFetched'), running: false, failed: true, detail: preparing ? preparingError(preparing) : null }
+    case 'fetching': return { label: t(preparing?.step === 'images' ? 'conversationState.fetchingImages' : 'conversationState.fetchingIssue'), running: true, failed: false, detail: t('conversationState.agentStartsOnceTheIssueIsIn') }
+    case 'awaiting': return { label: t('conversationState.awaitingApproval'), running: true, failed: false, detail: t('attention.agentNeedsYourApprovalOrAnswer') }
+    case 'held': return { label: t('conversationState.delegationNeedsInput'), running: false, failed: false, detail: null }
+    case 'starting': return { label: t('conversationState.starting'), running: true, failed: false, detail: t('conversationState.preparingAgentYourMessageWillBeSentAfterward') }
+    case 'running': return { label: t('ConversationList.running'), running: true, failed: false, detail: null }
+    case 'delegating': return { label: t('AgentProfiles.delegating'), running: true, failed: false, detail: t('AgentProfiles.calls') }
+    // A question the agent asked in passing, still open after its turn.
+    case 'asking': return { label: t('ChatWorking.waitingForYourAnswer'), running: false, failed: false, detail: t('conversationState.agentHasAQuestionForYouAnswerIn') }
+    case 'crashed': return { label: t('SettingsPage.unexpectedExit'), running: false, failed: true, detail: t('attention.agentExitedUnexpectedlyCodeSendAMessageTo', { value1: lastExit?.code ?? 0 }) }
+    case 'idle': return { label: t('SquadWorkPanel.idle'), running: false, failed: false, idle: true, detail: t('conversationState.sendAMessageToContinue') }
+  }
 }
 
 // Why an issue's fetch stopped, in the words the reason has here; the core's own words otherwise.

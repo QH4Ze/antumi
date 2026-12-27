@@ -39,6 +39,9 @@ describe('the viewer of a file', () => {
     const entries = [listed('demo.plain'), listed('demo.office', ['docx', 'xlsx'])]
     expect(marketFileViewer(entries, [], '/work/a.XLSX')?.id).toBe('demo.office')
     expect(marketFileViewer(entries, [], '/work/a.zip')).toBeNull()
+    const windows = entries.map((entry) => ({ ...entry, platforms: ['windows' as const] }))
+    expect(marketFileViewer(windows, [], '/work/a.docx', 'macos')).toBeNull()
+    expect(marketFileViewer(windows, [], '/work/a.docx', 'windows')?.id).toBe('demo.office')
     expect(marketFileViewer(entries, [plugin('demo.office', ['docx'], { enabled: false })], '/work/a.docx')).toBeNull()
   })
 })

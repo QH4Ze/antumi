@@ -7,15 +7,16 @@ import {
 } from 'lucide-react-native'
 import {
   CONTEXT_COMPACTED, agentDescriptor, agentResultCallIds, browserToolKind, commandExitCode, deliveredResults, diffCounts, formatTokens, isCommandTool, isPlanApproval, isPreviewTool, isSubagent,
-  isTerminalRunTool, parseHandoffMessage, parseQuotes, previewPages, shouldShowTurnPerformance, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutMessageNotes,
-  type AgentKind, type ChatDecision, type ChatTodo, type PreviewFile, type ChatDiff, type ChatImage, type ChatItem, type ChatPermissionMode, type ChatQuestion, type Conversation
+  isTerminalRunTool, parseHandoffMessage, parseQuotes, previewPages, proposalOf, shouldShowTurnPerformance, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutMessageNotes,
+  type RoutineRunNote, type AgentKind, type ChatDecision, type ChatTodo, type PreviewFile, type ChatDiff, type ChatImage, type ChatItem, type ChatPermissionMode, type ChatQuestion, type Conversation
 } from '@antumi/protocol'
-import { readableNotice, turnMetricValues, turnPerformanceText, turnRequestLines, turnText, usageLimitText, workedFor } from '../chat-text'
+import { questionLine, readableNotice, routineNoteText, runLabel, turnMetricValues, turnPerformanceText, turnRequestLines, turnText, usageLimitText, workedFor } from '../chat-text'
 import { parseDiffLines } from '../diff-lines'
 import { dockFolded } from '../dock-fold'
 import { strings, t } from '../i18n'
 import { agentName, isCommandRequest, modeName, relativePath } from '../labels'
-import { canOperate, computerOf, discardImageUri, imageUri, respond, retryTurn, useSession, viewsOnly } from '../session'
+import { canOperate, computerOf, discardImageUri, imageUri, openRoutineConversation, respond, retryTurn, useSession, viewsOnly } from '../session'
+import { runError } from '../routines'
 import { runSummary, toolDetail, toolLabel } from '../tool-labels'
 import { push } from '../navigation'
 import { mono, radius, space, type, useTheme } from '../theme'
@@ -32,7 +33,7 @@ import { messageBlocks } from '../message-quotes'
 import {
   EMPTY_QUESTION_DRAFT,
   allowsFreeText,
-  collectQuestionAnswers,
+  collectQuestionAnswers, shownWith,
   isQuestionAnswered,
   toggleQuestionOption,
   typedAnswer,
@@ -119,7 +120,7 @@ export const UserMessage = memo(function UserMessage({ item, agent }: { item: Ex
   const handoff = parseHandoffMessage(written)
   const said = handoff ? handoff.note || t('handoffNoNote', { agent: agentName(agent) }) : withoutMessageNotes(written)
   const { quotes, body } = parseQuotes(said)
-  const label = handoff ? t('handoff') : item.steer ? t('steer') : null
+  const label = handoff ? t('handoff') : runLabel(written) ?? (item.steer ? t('steer') : null)
   return (
     <View style={styles.userRow}>
       {item.images.length > 0 ? <View style={styles.userImages}>{item.images.map((image) => <ChatImageView key={image.id} image={image} />)}</View> : null}
@@ -223,7 +224,7 @@ function DiffView({ diff }: { diff: ChatDiff }) {
   )
 }
 
-function CodeBox({ text, limit = 4000 }: { text: string; limit?: number }) {
+export function CodeBox({ text, limit = 4000 }: { text: string; limit?: number }) {
   const theme = useTheme()
   return (
     <View style={[styles.output, { backgroundColor: theme.codeBg }]}>
@@ -389,14 +390,17 @@ export function RequestLine({ item }: { item: Approval | Question }) {
   const theme = useTheme()
   const relative = useRelative()
   const open = item.resolution === null
-  const title = relative(item.kind === 'approval' ? item.title : item.questions[0]?.question ?? '')
-  const Icon = open ? Hand : item.resolution === 'denied' || item.resolution === 'cancelled' ? CircleX : CircleCheck
-  const color = open ? theme.waiting : item.resolution === 'denied' || item.resolution === 'cancelled' ? theme.textMuted : theme.success
+  const asked = item.kind === 'question' ? questionLine(item) : null
+  const title = relative(item.kind === 'approval' ? item.title : asked?.text ?? '')
+  // A proposal agreed to that could not be made is answered, yet nothing came of it.
+  const nothing = item.resolution === 'denied' || item.resolution === 'cancelled' || (item.kind === 'question' && proposalOf(item)?.outcome?.kind === 'failed')
+  const Icon = open ? Hand : nothing ? CircleX : CircleCheck
+  const color = open ? theme.waiting : nothing ? theme.textMuted : theme.success
   return (
     <View style={styles.stepRow}>
       <View style={styles.glyph}><Icon size={16} color={color} strokeWidth={1.9} /></View>
-      <Text style={[type.secondary, styles.stepText, { color: open ? theme.text : theme.textMuted }]} numberOfLines={2}>{title}</Text>
-      <Text style={[type.micro, { color }]}>{open ? t('waitingShort') : resolutionText(item.resolution)}</Text>
+      <Text style={[type.secondary, styles.stepText, { color: open ? theme.text : theme.textMuted }]} numberOfLines={asked ? 4 : 2}>{title}</Text>
+      <Text style={[type.micro, { color }]}>{open ? t('waitingShort') : asked?.ended ?? resolutionText(item.resolution)}</Text>
     </View>
   )
 }
@@ -579,7 +583,7 @@ export function QuestionDock({ item, conversation, who }: { item: Question; conv
     const answers = collectQuestionAnswers(item.questions, draft)
     confirmTap()
     setBusy(true)
-    void respond(conversation.id, item.requestId, 'allow', { answers }).finally(() => setBusy(false))
+    void respond(conversation.id, item.requestId, 'allow', { answers, ...shownWith(item) }).finally(() => setBusy(false))
   }
   const open = conversation.chat?.request?.requestId === item.requestId ? conversation.chat.request.open : undefined
   if (folded) return <FoldedDock icon={<StatusGlyph status="waiting" />} label={t('asksYou')} summary={item.questions[0]?.question ?? ''} />
@@ -588,6 +592,8 @@ export function QuestionDock({ item, conversation, who }: { item: Question; conv
       <DockKicker icon={<StatusGlyph status="waiting" />} label={t('asksYou')} open={open} who={who} />
       {item.async ? <Text style={[type.caption, { color: theme.textMuted }]}>{t('asyncQuestion')}</Text> : null}
       <DockBody ref={body} measure={measure}>
+      {/* Never cut short: a proposal is agreed to on what this says (shownWith). */}
+      {item.context ? <Text style={[type.caption, { color: theme.textMuted }]}>{item.context}</Text> : null}
       {item.questions.map((question) => (
         <View key={question.id} style={styles.question} onLayout={(event) => { tops.current[question.id] = event.nativeEvent.layout.y }}>
           <Text style={[type.rowTitle, { color: theme.text }]}>{question.question}</Text>
@@ -642,12 +648,38 @@ export function NoticeLine({ text, tone, more = false }: { text: string; tone: '
   )
 }
 
+// How a routine's run came out, in the home conversation of the agent it ran as: which one, how its
+// result begins, and the way to the run.
+function RoutineRunNotice({ run }: { run: RoutineRunNote }) {
+  const theme = useTheme()
+  const { conversationId } = run
+  const online = useSession((s) => s.status === 'online')
+  const error = run.outcome === 'completed' ? null : runError(run)
+  return (
+    <View style={[styles.card, { borderColor: theme.border }]}>
+      <View style={styles.cardHead}>
+        <Clock size={15} color={theme.textMuted} />
+        <Text style={[type.secondary, styles.flexShrink, { color: theme.text, fontWeight: '600' }]} numberOfLines={1}>{run.title}</Text>
+        <Text style={[type.caption, { color: run.outcome === 'completed' ? theme.text3 : theme.waiting }]}>{routineNoteText(run)}</Text>
+      </View>
+      {error ? <Text selectable style={[type.caption, { color: theme.waiting }]}>{error}</Text> : null}
+      {run.result ? <Text selectable style={[type.secondary, { color: theme.textMuted }]} numberOfLines={6}>{run.result}</Text> : null}
+      {conversationId ? (
+        <Pressable accessibilityRole="button" disabled={!online} hitSlop={space.sm} onPress={() => { tap(); void openRoutineConversation(conversationId) }}>
+          <Text style={[type.secondary, styles.strong, { color: theme.accent, opacity: online ? 1 : 0.45 }]}>{t('openRun')}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
 // A notice of the stage's: the compaction as a divider, a long one folded to its first line, and a
 // way to try a turn again where core offers one.
 export function ChatNotice({ item, conversationId }: { item: Extract<ChatItem, { kind: 'notice' }>; conversationId: string }) {
   const theme = useTheme()
   const [open, setOpen] = useState(false)
   const [retrying, setRetrying] = useState(false)
+  if (item.routineRun) return <RoutineRunNotice run={item.routineRun} />
   if (item.text === CONTEXT_COMPACTED) {
     return (
       <View style={styles.divider}>
@@ -764,6 +796,12 @@ export function ChecklistSteps({ todos }: { todos: readonly ChatTodo[] }) {
 export const AssistantText = memo(function AssistantText({ text }: { text: string }) {
   return <Markdown text={text} />
 })
+
+// The last reply of a run nobody waited on that had nothing to say: core's mark for it reads as that.
+export function NothingToSay() {
+  const theme = useTheme()
+  return <Text style={[type.caption, { color: theme.text3 }]}>{t('nothingToSay')}</Text>
+}
 
 // While the agent works and asks nothing: a pill of three breathing dots, what it is doing and for
 // how long the turn has run (when the core says when it began); still under reduced motion.

@@ -1,3 +1,4 @@
+import { SquadMark } from './TeamBadge'
 import type { HostKey } from '../../../shared/backend-location'
 import { useHostKey } from '../host-scope'
 import { getLanguage, t, tr } from '../i18n'
@@ -14,7 +15,7 @@ import type { SetText } from './ChatMentionField'
 import { projectName } from './ProjectPicker'
 import { baseName } from '../file-tree-rows'
 import { AgentAvatar } from './AgentAvatar'
-import { AgentIcon, ChatIcon, FolderIcon, PuzzleIcon, SquadIcon } from './icons'
+import { AgentIcon, ChatIcon, FolderIcon, PuzzleIcon } from './icons'
 import { FileTypeIcon } from './FileTypeIcon'
 import { isDarkTheme, onThemeChange } from '../appearance'
 import { agentLabel } from '../labels'
@@ -303,7 +304,7 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
     })) : []
     const squadRows = teamsSupported ? teams.filter((entry) => entry.squad.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((entry): MentionEntry => ({
       key: `squad:${entry.squad.id}`, group: 'squads', target: { kind: 'squad', id: entry.squad.id, name: entry.squad.name },
-      name: entry.squad.name, disabled: entry.reason !== null, detail: entry.reason ?? [entry.squad.description, entry.squad.members.map((member) => [member.name, delegationQuotaText(entry.quotas.find((quota) => quota.memberId === member.id)?.quota ?? { state: 'unknown', window: null, stale: false }, display, now)].filter(Boolean).join(' ')).join(' · ')].filter(Boolean).join(' · '), opens: null, icon: <SquadIcon />
+      name: entry.squad.name, disabled: entry.reason !== null, detail: entry.reason ?? [entry.squad.description, entry.squad.members.map((member) => [member.name, delegationQuotaText(entry.quotas.find((quota) => quota.memberId === member.id)?.quota ?? { state: 'unknown', window: null, stale: false }, display, now)].filter(Boolean).join(' ')).join(' · ')].filter(Boolean).join(' · '), opens: null, icon: <SquadMark squad={entry.squad} />
     })) : []
     return { profiles: profileRows, files: fileRows, projects: projectRows, conversations: conversationRows, squads: squadRows }
   }, [profileSections, teams, teamsSupported, query, files, projects, cwd, rootsKey, roots.length, display, now, conversations, conversationId, references, dark, getLanguage()])

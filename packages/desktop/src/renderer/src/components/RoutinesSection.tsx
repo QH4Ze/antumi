@@ -71,6 +71,11 @@ function History({ routine, now }: { routine: Routine; now: number }) {
               <span className="routine-run-when">{scheduleTime(run.dueAt ?? run.createdAt, now)}</span>
               {run.conversationId && conversations[run.conversationId] ? (
                 <button type="button" className="schedule-title routine-run-open" onClick={() => selectConversation(run.conversationId)}>{runOutcomeText(run, now)}</button>
+              ) : run.precheck ? (
+                <details className="routine-run-precheck">
+                  <summary>{runOutcomeText(run, now)}</summary>
+                  <pre>{run.precheck.output || t('RoutinesSection.precheckSaidNothing')}</pre>
+                </details>
               ) : (
                 <span className="routine-run-text">{runOutcomeText(run, now)}</span>
               )}

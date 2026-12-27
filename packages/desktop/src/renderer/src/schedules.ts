@@ -1,5 +1,5 @@
 import { localized, t } from './i18n'
-import { isScheduleOpen, type RequestedTarget, type ScheduledRun, type Task, type UnattendedMode } from '@antumi/protocol'
+import { isScheduleOpen, isWake, type RequestedTarget, type ScheduledRun, type Task, type UnattendedMode } from '@antumi/protocol'
 import type { Notice } from './attention'
 import { perform } from './core-store'
 import { dayAndTime, reasonText } from './labels'
@@ -129,6 +129,7 @@ export function runAction(run: Pick<ScheduledRun, 'target'>): string {
   if (target.kind === 'task') return target.afterDependencies ? t('schedules.executeAfterDependencies') : t('schedules.executeTask')
   if (target.kind === 'routine') return t('schedules.openAConversationWithInstructions')
   if (target.kind === 'resume') return t('schedules.resumeFromInterruptionAfterQuotaResets')
+  if (target.wake) return t('schedules.wakeAgent', { note: target.text })
   const pictures = target.images?.length ? t('ChatComposer.images', { value1: target.images.length }) : ''
   if (target.text) return `${target.resumes ? t('schedules.resumeAndSend') : t('schedules.send')}${target.text}${pictures ? t('schedules.with', { pictures: pictures }) : ''}`
   if (pictures) return `${target.resumes ? t('schedules.resumeAndSend_2646') : t('schedules.send_2647')} ${pictures}`
@@ -148,7 +149,7 @@ export function scheduleNoticesBetween(prev: readonly ScheduledRun[], next: read
     const target = run.target.kind === 'task'
       ? { kind: 'task' as const, id: run.target.taskId }
       : { kind: 'conversation' as const, id: run.target.conversationId }
-    const what = run.target.kind === 'resume' ? t('schedules.couldNotResumeAfterQuotaReset') : t('schedules.scheduleFailedToStart')
+    const what = run.target.kind === 'resume' ? t('schedules.couldNotResumeAfterQuotaReset') : isWake(run) ? t('schedules.wakeFailed') : t('schedules.scheduleFailedToStart')
     return [{ title: run.title, body: labelValue(what, reasonText(run.error ?? '', run.error ?? t('DiscussionView.unknownReason'))), target }]
   })
 }

@@ -2,6 +2,7 @@ import { chatItemKey } from './chat'
 import type { ChatItem, ToolCall } from './chat'
 import { isSubagent } from './chat-text'
 import { previewPages } from './preview'
+import { heldReplies } from './quiet-turn'
 
 // The chat as rows to draw, as the Android chat screen's rowsOf: runs of tool calls become one,
 // each turn opens with the agent's name, a working line closes it while the agent is at it.
@@ -25,9 +26,11 @@ export function chatRows(items: ChatItem[], working: boolean, docked: ChatItem |
   const rows: ChatRow[] = []
   let afterUser = true
   let lastSolo = true
+  const held = heldReplies(items)
   for (const item of items) {
-    // The open request is answered in the dock; the stream keeps it once it is answered.
-    if (item.kind === 'state' || item === docked) continue
+    // The open request is answered in the dock; the stream keeps it once it is answered. A reply that
+    // may yet be only the mark for nothing to say waits until it is known.
+    if (item.kind === 'state' || item === docked || held.has(item)) continue
     if (item.kind === 'user') {
       afterUser = true
       rows.push({ key: chatItemKey(item), kind: 'item', item: item, tools: [], version: `${item.revision}:${item.text.length}` })

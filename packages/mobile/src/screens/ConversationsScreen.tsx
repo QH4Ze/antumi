@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Archive, MessageSquare, Pin, Search, SquarePen, Trash2, X } from 'lucide-react-native'
 import type { Conversation, Discussion } from '@antumi/protocol'
 import { canArchiveConversation, canManageConversation } from '../conversation-actions'
@@ -22,7 +23,7 @@ import { locale, t } from '../i18n'
 import { push } from '../navigation'
 import { useProjectFilter } from '../project-filter'
 import { archiveConversation, canOperate, deleteConversation, computerOf, refresh, searchConversations, setConversationPinned, unarchiveConversation, useSession } from '../session'
-import { radius, space, type, useTheme } from '../theme'
+import { bars, radius, space, type, useTheme } from '../theme'
 import { groupedUnderRoutine } from '../routines'
 
 // Recent conversations shown at a time; scrolling to the bottom shows as many more. Kept short so
@@ -35,6 +36,7 @@ const RUNNING = 3
 // the rest; narrowed by project or a search, each row swiped or long-pressed to archive or delete.
 export function ConversationsScreen() {
   const theme = useTheme()
+  const insets = useSafeAreaInsets()
   const conversations = useSession((s) => s.conversations)
   const discussions = useDiscussions((s) => s.discussions)
   const tasks = useSession((s) => s.tasks)
@@ -181,7 +183,7 @@ export function ConversationsScreen() {
       overlay={<>
         {barShown ? <NeedsYouBar bottom={space.sm} /> : null}
         {archived ? <ActionToast key={archived.id} text={t('archivedConversation', { title: archived.title })} action={t('undo')} onAction={undo} onDone={dismissUndo}
-          bottom={space.sm + (barShown ? NEEDS_YOU_HEIGHT + space.sm : 0)} /> : null}
+          bottom={space.sm + (barShown ? NEEDS_YOU_HEIGHT + space.sm : 0)} below={bars.tab + insets.bottom} /> : null}
       </>}
     >
       {manageable && selected && canManageConversation(selected) ? (

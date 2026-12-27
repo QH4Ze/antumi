@@ -44,7 +44,7 @@ export type PluginRpcMethod = Extract<keyof RpcHandlers, `plugins.${string}` | `
 
 // Whether hello offers a plugin feature; true for every feature that is not one.
 export function pluginFeatureReady(feature: string, plugins: PluginService | undefined, parts: PluginRpcParts | undefined): boolean {
-  return (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages', 'plugin-packs', 'plugin-file-viewers', 'plugin-access', 'plugin-market', 'plugin-dev', 'plugin-version-inspect', 'plugin-state', 'plugin-all-off', 'plugin-runs'].includes(feature) || Boolean(plugins)) &&
+  return (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages', 'plugin-packs', 'plugin-file-viewers', 'plugin-access', 'plugin-market', 'plugin-author-avatars', 'plugin-dev', 'plugin-version-inspect', 'plugin-state', 'plugin-all-off', 'plugin-runs'].includes(feature) || Boolean(plugins)) &&
     (!['plugin-host', 'plugin-settings', 'plugin-events', 'plugin-commands', 'plugin-views', 'plugin-chat-cards'].includes(feature) || Boolean(plugins?.hostReady())) &&
     (feature !== 'plugin-page-events' || Boolean(plugins?.hostReady() && parts?.pages)) &&
     (feature !== 'plugin-badges' || Boolean(plugins?.hostReady() && parts?.badges)) &&
@@ -82,6 +82,7 @@ export function pluginRpcHandlers(plugins: PluginService | undefined, parts: Plu
     'plugins.recommended': () => pluginService().recommended(),
     'plugins.installRecommended': ({ id }) => pluginService().installRecommended(id),
     'plugins.market': ({ refresh }) => pluginService().market(refresh),
+    'plugins.authorAvatar': async ({ author }) => ({ image: await pluginService().authorAvatar(author) }),
     'plugins.installMarket': ({ id, acceptAccess, approval, keptData }) => pluginService().installMarket(id, acceptAccess, approval, keptData),
     'plugins.list': ({ language }, connection) => {
       const listed = pluginService().list()

@@ -15,6 +15,7 @@ describe('naming tool calls as the computer does', () => {
     expect(toolLabel(`mcp__antumi__${SQUAD_TOOL_NAMES.steer}`)).toBe(strings.antumiTools.squadSteer)
     expect(toolLabel(`mcp__antumi__${SQUAD_TOOL_NAMES.roster}`)).toBe(strings.antumiTools.squadRoster)
     expect(toolLabel(`mcp__antumi__${PULL_REQUEST_TOOLS.create}`)).toBe(strings.antumiTools.pullRequestCreate)
+    for (const [tool, words] of [['ask_user', 'askUser'], ['wake_me', 'wakeMe'], ['wake_cancel', 'wakeCancel'], ['conversation_link', 'conversationLink'], ['antumi_propose', 'propose']] as const) expect(toolLabel(`mcp__antumi__${tool}`)).toBe(strings.antumiTools[words])
     expect(toolLabel('mcp__antumi__browser_navigate')).toBe(strings.browserTools.navigate)
   })
 

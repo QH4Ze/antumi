@@ -8,7 +8,7 @@ import { ChatPermissionMode, COMMON_PERMISSION_MODES } from './chat'
 import { handedOutMode, modeWithin, workingMode } from './delegation-policy'
 import { agentBypassMode, defaultStartMode, restorePermissionMode, leastAskingMode } from './unattended-permission'
 
-export const SQUAD_TOOL_NAMES = { roster: 'antumi_squad_roster', dispatch: 'antumi_squad_dispatch', steer: 'antumi_squad_steer', finish: 'antumi_squad_finish' } as const
+export const SQUAD_TOOL_NAMES = { roster: 'antumi_squad_roster', dispatch: 'antumi_squad_dispatch', steer: 'antumi_squad_steer', finish: 'antumi_squad_finish', addMember: 'antumi_squad_add_member' } as const
 
 export const SquadMember = z.object({
   profileId: z.string().uuid().nullable().optional(),
@@ -33,7 +33,19 @@ export type SquadMember = z.infer<typeof SquadMember>
 // process limits instead. A client from before (limit 8) refuses a larger team it reads from core.
 export const MIN_SQUAD_MEMBERS = 2
 
+export const SquadCrest = z.enum(['atom', 'eye', 'ship', 'gear', 'code', 'hive', 'knight', 'eagle', 'castle', 'brush', 'crystal', 'spark', 'compass', 'planet', 'telescope', 'crown', 'phoenix', 'wings'])
+export type SquadCrest = z.infer<typeof SquadCrest>
+
+export const SquadBadge = z.object({
+  // Older clients still render the matching plain icon.
+  crest: SquadCrest.optional(),
+  icon: z.enum(['Rocket', 'ShieldCheck', 'Orbit', 'Zap', 'Mountain', 'Telescope', 'Gem', 'Blocks', 'Compass', 'Bot', 'Feather', 'FlaskConical', 'CodeXml', 'Cpu', 'Layers', 'Coffee', 'Sparkles', 'Globe', 'Fish', 'Waves', 'Anchor', 'Crown', 'Flame', 'Leaf']),
+  color: z.enum(['blue', 'purple', 'teal', 'orange', 'red', 'pink', 'green', 'yellow'])
+})
+export type SquadBadge = z.infer<typeof SquadBadge>
+
 export const SquadFields = z.object({
+  badge: SquadBadge.optional(),
   name: z.string().trim().min(1).max(200),
   description: z.string().trim().max(2000).default(''),
   instructions: z.string().trim().max(10000).default(''),

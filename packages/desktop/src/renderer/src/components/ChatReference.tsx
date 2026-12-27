@@ -1,3 +1,4 @@
+import { SquadMark } from './TeamBadge'
 import type { ChatReferenceTarget } from '@antumi/protocol'
 import { useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from 'react'
 import { isDarkTheme, onThemeChange } from '../appearance'
@@ -22,9 +23,10 @@ import { coreOf } from '../hosts'
 // The icon the mention menu showed for it: an agent's own mark, a file's type.
 export function ReferenceIcon({ target }: { target: ChatReferenceTarget }) {
   const agent = useCore((state) => target.kind === 'agent' ? state.agentProfiles[target.id]?.agent ?? null : null)
+  const squad = useCore((state) => target.kind === 'squad' ? state.squads[target.id] : undefined)
   const dark = useSyncExternalStore(onThemeChange, isDarkTheme, () => false)
   if (target.kind === 'conversation') return <ChatIcon />
-  if (target.kind === 'squad') return <SquadIcon />
+  if (target.kind === 'squad') return squad ? <SquadMark squad={squad} /> : <SquadIcon />
   // A saved agent's face; one no longer saved keeps the plain agent mark.
   if (target.kind === 'agent') return agent ? <AgentAvatar id={target.id} /> : <AgentIcon agent={null} />
   if (target.kind === 'project') return <FolderIcon />

@@ -28,11 +28,17 @@ describe('what a plugin declares only from a certain Antumi on', () => {
   })
 
   it('names the highest one first, so that meeting it meets the others', () => {
-    const all = { ...quota, checkins, memory: { label: 'Mem0' }, settings: [setting({ bindsCredential: true }), token] }
+    const earlier = { ...quota, checkins, memory: { label: 'Mem0' }, settings: [setting({ bindsCredential: true }), token] }
+    const all = { ...earlier, views: [{ id: 'review', slot: 'panel', title: 'Review', render: 'declarative', when: { source: {} } }] }
     expect(PLUGIN_ENGINE_FLOORS.every(({ declared }) => declared(all))).toBe(true)
-    expect(unmetEngineFloor(all, '*')?.id).toBe('memory')
-    expect(unmetEngineFloor(all, '>=0.23.4-beta.3')?.id).toBe('memory')
-    expect(unmetEngineFloor(all, '>=0.23.4-beta.4')).toBeNull()
+    expect(unmetEngineFloor(all, '*')?.id).toBe('panelWhen')
+    expect(unmetEngineFloor(all, '>=0.23.4-beta.4')?.id).toBe('panelWhen')
+    expect(unmetEngineFloor(all, '>=0.23.5-beta.1')).toBeNull()
+    // A panel that says no when is held to nothing.
+    expect(unmetEngineFloor({ views: [{ id: 'review', slot: 'panel', title: 'Review', render: 'declarative' }] }, '*')).toBeNull()
+    expect(unmetEngineFloor(earlier, '*')?.id).toBe('memory')
+    expect(unmetEngineFloor(earlier, '>=0.23.4-beta.3')?.id).toBe('memory')
+    expect(unmetEngineFloor(earlier, '>=0.23.4-beta.4')).toBeNull()
     expect(unmetEngineFloor({ ...quota, checkins }, '*')?.id).toBe('checkins')
   })
 })

@@ -16,7 +16,7 @@ export function appendComposerInsertion(current: MentionedText, insertion: Compo
   return { text: prefix + insertion.text, mentions: [...current.mentions, ...(insertion.references ?? []).map((reference) => ({ ...reference, start: reference.start + prefix.length, end: reference.end + prefix.length }))] }
 }
 const EMPTY: readonly ComposerInsertion[] = []
-const useInsertions = create<Record<string, readonly ComposerInsertion[]>>(() => ({}))
+const useInsertions = create<Record<string, readonly ComposerInsertion[]>>()(() => ({}))
 const keyOf = (id: string | null) => id === null ? 'new-conversation' : `conversation:${id}`
 
 export function insertIntoComposer(id: string | null, insertion: ComposerInsertion): void {

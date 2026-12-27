@@ -26,10 +26,3 @@ export function helpSummary({ agents, teams, coordinating, away }: { agents: num
   if (coordinating) return [t('ProfileEditor.dispatchOnly'), ...(who.length > 0 ? who : [t('ProfileEditor.helpNobody')]), away && t('ProfileEditor.helpAway')].filter(Boolean).join(' · ')
   return who.length > 0 || away ? [...(who.length > 0 ? who : [t('ProfileEditor.helpNobody')]), away && t('ProfileEditor.helpAway')].filter(Boolean).join(' · ') : null
 }
-
-// The line a saved agent's collapsed 更多设置 shows: what was changed in there, or the names of what
-// there is where nothing was, so a folded setting can still be found.
-export function restSummary(rows: readonly { label: string; changed: string | null }[]): string {
-  const changed = rows.flatMap((row) => row.changed ?? [])
-  return (changed.length > 0 ? changed : rows.map((row) => row.label)).join(' · ')
-}

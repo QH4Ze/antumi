@@ -117,11 +117,16 @@ export function UpdateActions({ state, onSkip }: { state: UpdateState; onSkip?: 
   )
 }
 
+export function publishedText(latest: NonNullable<UpdateState['latest']>): string {
+  const at = Date.parse(latest.publishedAt ?? '')
+  return Number.isNaN(at) ? '' : t('AppUpdate.published', { date: new Date(at).toLocaleDateString(getLanguage(), { year: 'numeric', month: 'short', day: 'numeric' }) })
+}
+
 function statusText(state: UpdateState): string {
   if (state.status === 'checking') return t('AppUpdate.checking')
   if (state.status === 'error' && !state.latest && state.error) return t('AppUpdate.checkFailed', { reason: updateErrorText(state.error) })
   if (state.latest && state.latest.version === state.skipped) return t('AppUpdate.skipped', { version: state.latest.version })
-  if (state.latest) return t('AppUpdate.available', { version: state.latest.version })
+  if (state.latest) return [t('AppUpdate.available', { version: state.latest.version }), publishedText(state.latest)].filter(Boolean).join(' · ')
   if (state.status === 'none') return t('AppUpdate.upToDate')
   return ''
 }
@@ -139,7 +144,7 @@ export function UpdateSettings() {
     finally { setSavingAutomatic(false) }
   }
   const state = useUpdate((s) => s.state)
-  if (!state) return <button type="button" className="button" onClick={openReleaseNotes}>{t('Updates.currentRelease')}</button>
+  if (!state) return <div className="update-actions"><button type="button" className="button" onClick={openReleaseNotes}>{t('Updates.currentRelease')}</button></div>
   const skipped = state.latest !== null && state.latest.version === state.skipped
   const checked = state.checkedAt === null ? null : new Date(state.checkedAt).toLocaleString(getLanguage())
   return (

@@ -21,6 +21,8 @@ export const PRODUCTION_CSP = [
   // the custom wallpaper through main's read-only wallpaper protocol; nothing loads from the web.
   `img-src 'self' data: blob: antumi-preview: ${AGENT_PREVIEW_SCHEME}: ${WALLPAPER_SCHEME}:`,
   "font-src 'self' data:",
+  // Replies read aloud, a piece at a time.
+  "media-src 'self' blob:",
   // Copying an attachment fetches its in-memory object URL before writing a PNG to the clipboard.
   'connect-src ws://127.0.0.1:* blob:',
   // The preview frames in the chat: files the agent asked to show, served by main (antumi-preview:),

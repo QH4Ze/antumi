@@ -210,8 +210,10 @@ export class WebhookNotices {
   private notify(kind: WebhookKind, conversation?: Conversation, failure?: WorkFailureNotice): void {
     const turn = kind === 'finished' || kind === 'finishedAsking' ? conversation?.lastTurn : null
     const requestId = conversation?.chat?.request?.requestId
+    const stuck = kind === 'stuck' ? conversation?.chat?.stuckSince : null
     const key = failure ? `failure:${failure.id}` : turn ? `${conversation?.id}:turn:${turn.stageId}:${turn.id}`
-      : `${conversation?.id}:${kind}:${requestId ?? ''}`
+      : stuck != null ? `${conversation?.id}:stuck:${stuck}`
+        : `${conversation?.id}:${kind}:${requestId ?? ''}`
     let title: string | undefined
     let excerpt: string | undefined
     for (const hook of this.hooks.values()) {

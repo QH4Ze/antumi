@@ -62,6 +62,19 @@ describe('listedModel', () => {
     expect(listedModel('gpt', 'openai-chat')).toBeNull()
     expect(listedModel({ id: 'e', name: 'e', context_length: -1, max_output_tokens: 1.5 }, 'openai-chat')).toEqual({ id: 'e', label: null, contextWindow: null, maxOutput: null, efforts: [] })
   })
+
+  it('keeps the conversation models and drops the kinds that are not, whatever their case', () => {
+    expect(listedModel({ id: 'a', type: 'chat' }, 'openai-chat')).toMatchObject({ id: 'a' })
+    // Anthropic's /v1/models says 'model' for each of its conversation models.
+    expect(listedModel({ id: 'b', type: 'model' }, 'anthropic')).toMatchObject({ id: 'b' })
+    expect(listedModel({ id: 'c' }, 'openai-chat')).toMatchObject({ id: 'c' })
+    expect(listedModel({ id: 'd', type: 'embedding' }, 'openai-chat')).toBeNull()
+    expect(listedModel({ id: 'e', type: 'decision' }, 'openai-chat')).toBeNull()
+    // Whitespace and case around the kind mean nothing.
+    expect(listedModel({ id: 'f', type: ' EMBEDDING ' }, 'openai-chat')).toBeNull()
+    expect(listedModel({ id: 'g', type: 'Decision' }, 'anthropic')).toBeNull()
+    expect(listedModel({ id: 'h', type: ' Chat ' }, 'openai-chat')).toMatchObject({ id: 'h' })
+  })
 })
 
 describe('fetchProviderModels', () => {
@@ -90,6 +103,37 @@ describe('fetchProviderModels', () => {
       { id: 'deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', contextWindow: 1000000, maxOutput: 384000, efforts: ['low', 'high', 'max'] },
       { id: 'mimo-v2.6-flash-free', label: 'MiMo-V2.6-Flash Free', contextWindow: 200000, maxOutput: 32000, efforts: [], images: true }
     ])
+  })
+
+  it('leaves the entries that are not conversation models out of a list that names their kind', async () => {
+    const { base } = await serve(() => ({
+      status: 200,
+      body: {
+        object: 'list',
+        data: [
+          { id: 'glm-5.3', type: 'chat' },
+          { id: 'text-embedding-3-small', type: 'embedding' },
+          { id: 'go-router', type: 'decision' },
+          { id: 'claude-haiku-5-5', type: 'model' }
+        ]
+      }
+    }))
+    const found = await fetchProviderModels(openai(base), KEY)
+    expect(found.models.map((model) => model.id)).toEqual(['glm-5.3', 'claude-haiku-5-5'])
+  })
+
+  it('drops non-conversation models across endpoints even when Anthropic labels every entry as model', async () => {
+    const { base } = await serve(({ url }) => ({
+      status: 200,
+      body: url.startsWith('/anthropic')
+        ? { data: [{ id: 'glm-5.3', type: 'model', display_name: 'GLM-5.3' }, { id: 'text-embedding-3-small', type: 'model' }, { id: 'jev-1.14', type: 'model' }] }
+        : { data: [{ id: 'glm-5.3', type: 'chat', limit: { context: 1_000_000, output: 131_072 } }, { id: 'text-embedding-3-small', type: 'embedding' }, { id: 'jev-1.14', type: 'decision' }] }
+    }))
+    const found = await fetchProviderModels({ ...anthropic(base, 'auth_token'), openai: openai(base).openai }, KEY)
+    expect(found.models).toEqual([
+      { id: 'glm-5.3', label: 'GLM-5.3', contextWindow: 1_000_000, maxOutput: 131_072, efforts: [] }
+    ])
+    expect(found.endpoints.map(({ wire, count }) => [wire, count])).toEqual([['anthropic', 1], ['openai-responses', 1]])
   })
 
   it('sends the provider\'s headers under its own auth', async () => {

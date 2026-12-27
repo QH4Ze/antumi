@@ -7,7 +7,7 @@ const access = (value: unknown) => PluginAccess.parse(value)
 describe('plugin access lists', () => {
   it('defaults every list to empty and keeps the scope vocabulary fixed', () => {
     expect(access({})).toEqual({ antumi: [], network: [], files: [], processes: [] })
-    expect(PLUGIN_ACCESS_SCOPES).toEqual(['tasks:read', 'tasks:write', 'conversations:read', 'conversations:content', 'conversations:send', 'workspace:read', 'sources:read', 'agents:read', 'usage:read', 'routines:run', 'model:quick', 'notify', 'conversations:manage', 'tasks:edit', 'tools:refuse'])
+    expect(PLUGIN_ACCESS_SCOPES).toEqual(['tasks:read', 'tasks:write', 'conversations:read', 'conversations:content', 'conversations:send', 'workspace:read', 'sources:read', 'agents:read', 'usage:read', 'routines:run', 'model:quick', 'notify', 'conversations:manage', 'tasks:edit', 'tools:refuse', 'composer:draft', 'pullRequests:read'])
   })
 
   it('accepts reasons with translations and refuses unknown or repeated scopes', () => {

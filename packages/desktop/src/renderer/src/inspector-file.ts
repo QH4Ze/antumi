@@ -38,6 +38,13 @@ function within(file: string, folder: string): boolean {
   return compare(file).startsWith(`${compare(normalized(folder).replace(/\/$/, ''))}/`)
 }
 
+// Whether a path an agent named, itself or under one of the folders, is this file.
+export function sameFile(path: string, file: string, folders: readonly string[]): boolean {
+  const target = normalized(file)
+  const fold = (value: string) => /^[a-z]:\/|^\/\//i.test(target) ? value.toLowerCase() : value
+  return folders.some((folder) => fold(absoluteFile(path, folder)) === fold(target))
+}
+
 // Whether a file an agent named lies in one of the chat's project folders, where git can show its
 // changes; a file elsewhere (a plan under ~/.claude, say) has none to show.
 export function insideProjects(path: string, cwd: string, folders: readonly string[]): boolean {

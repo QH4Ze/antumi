@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEGACY_USAGE_WINDOW_KINDS, QUOTA_STALE_MS, quotaVerdict, tightestWindow, usageLevel, usagePresentable, usageReadable, type AgentUsage, type UsageWindow } from './usage'
+import { LEGACY_USAGE_WINDOW_KINDS, QUOTA_STALE_MS, quotaVerdict, tightestWindow, usageLevel, usagePresentable, usageReadable, windowExhausted, type AgentUsage, type UsageWindow } from './usage'
 
 const window = (usedPercent: number, extra: Partial<UsageWindow> = {}): UsageWindow => ({
   kind: 'weekly',
@@ -43,6 +43,15 @@ describe('tightestWindow', () => {
   })
 })
 
+describe('windowExhausted', () => {
+  it('treats 100% as exhausted unless the service says it is not limited', () => {
+    expect(windowExhausted(window(99))).toBe(false)
+    expect(windowExhausted(window(100))).toBe(true)
+    expect(windowExhausted(window(100, { limited: true }))).toBe(true)
+    expect(windowExhausted(window(100, { limited: false }))).toBe(false)
+  })
+})
+
 describe('quotaVerdict', () => {
   it('knows nothing without a reading or a sign-in', () => {
     expect(quotaVerdict(undefined, NOW)).toEqual({ state: 'unknown', window: null, stale: false })
@@ -55,6 +64,24 @@ describe('quotaVerdict', () => {
     expect(quotaVerdict(usage([window(20), session]), NOW)).toEqual({ state: 'tight', window: session, stale: false })
     expect(quotaVerdict(usage([window(100), session]), NOW).state).toBe('exhausted')
     expect(quotaVerdict(usage([window(79)]), NOW).state).toBe('ok')
+  })
+
+  it('is tight, not exhausted, at 100% when the service still allows requests', () => {
+    expect(quotaVerdict(usage([window(100, { limited: false })]), NOW).state).toBe('tight')
+    expect(quotaVerdict(usage([window(100, { limited: true })]), NOW).state).toBe('exhausted')
+    expect(quotaVerdict(usage([window(100)]), NOW).state).toBe('exhausted')
+  })
+
+  it('keeps a Go quota window to opencode-go models only', () => {
+    const reading = usage([window(100, { model: 'opencode-go/', kind: 'session', windowMinutes: 300 })])
+    expect(quotaVerdict(reading, NOW, 'opencode-go/glm-5.3').state).toBe('exhausted')
+    expect(quotaVerdict(reading, NOW, 'anthropic/claude-sonnet-4').state).toBe('unknown')
+    expect(quotaVerdict(reading, NOW, 'opencode/big-pickle').state).toBe('unknown')
+    expect(quotaVerdict(reading, NOW).state).toBe('unknown')
+    // Past its reset, it has started over for the models it does cap.
+    expect(quotaVerdict(usage([window(100, { model: 'opencode-go/', resetsAt: NOW - 1 })]), NOW, 'opencode-go/glm-5.3').state).toBe('ok')
+    // Caps on single models leave the agent's others open.
+    expect(quotaVerdict(usage([window(100, { model: 'Opus' })]), NOW).state).toBe('ok')
   })
 
   it('skips a window that has reset since it was read', () => {

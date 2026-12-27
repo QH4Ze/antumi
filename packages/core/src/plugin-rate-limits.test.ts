@@ -15,7 +15,7 @@ describe('plugin rate limits', () => {
   })
 
   it('holds the limits the design names', () => {
-    expect(PLUGIN_RATE_LIMITS).toEqual({ message: 30, promptContext: 120, memoryRecall: 600, memoryRemember: 600, beforeTool: 1800, conversation: 10, task: 60, taskEdit: 60, conversationEdit: 60, interrupt: 30, model: 60, notification: 10, routine: 10, refresh: 30, badge: 600, storage: 1200 })
+    expect(PLUGIN_RATE_LIMITS).toEqual({ message: 30, promptContext: 120, memoryRecall: 600, memoryRemember: 600, beforeTool: 1800, conversation: 10, task: 60, taskEdit: 60, conversationEdit: 60, interrupt: 30, model: 60, notification: 10, pullRequestRead: 120, routine: 10, refresh: 30, badge: 600, storage: 1200 })
   })
 
   it('counts each plugin and bucket apart, and answers rate-limited past the limit', () => {

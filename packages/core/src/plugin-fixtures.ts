@@ -111,7 +111,7 @@ export async function systemFixture(root: string, listChanged: (plugins: PluginI
   new TaskStore(database).close()
   const origins = new PluginOrigins(database)
   const system = await startPlugins({
-    home: root, version, credentials, sources, sourceConfig: config, sourceUpdates: { setArrivals: () => {} },
+    home: root, interfaceVersion: version, credentials, sources, sourceConfig: config, sourceUpdates: { setArrivals: () => {} },
     browser: { pluginSession: async () => { throw new Error('unused') } }, tasks: { find: () => null, setCreatedListener: () => {} },
     conversations: { get: () => { throw new Error('unused') }, chatPage: () => { throw new Error('unused') }, setLifecycleListener: () => {} },
     storedConversation: () => null, origins, clients, listChanged

@@ -19,6 +19,8 @@ import { TerminalPanel } from './TerminalPanel'
 import { PortsPanel } from './PortsPanel'
 import { FilesPanel } from './FilesPanel'
 import { GitPanel } from './GitPanel'
+import { DevicePanel } from './DevicePanel'
+import { OnThisComputer } from './ThisComputersRows'
 
 // A panel's name for a label: a plugin's is its view's title.
 function usePanelName(): (panel: UtilityPanelKind) => string {
@@ -138,7 +140,7 @@ export function UtilityPanelDock({ open, maximized, order }: {
                 onRatioChange={setUpperRatio}
               />
             )}
-            {isPluginPanel(panel) ? <PluginViewPanel kind={panel} /> : panel === 'browser' ? <BrowserSidePanel /> : panel === 'terminal' ? <TerminalPanel /> : panel === 'files' ? <FilesPanel /> : panel === 'git' ? <GitPanel /> : <PortsPanel />}
+            {isPluginPanel(panel) ? <PluginViewPanel kind={panel} /> : panel === 'browser' ? <BrowserSidePanel /> : panel === 'terminal' ? <TerminalPanel /> : panel === 'files' ? <FilesPanel /> : panel === 'git' ? <GitPanel /> : panel === 'devices' ? <OnThisComputer><DevicePanel /></OnThisComputer> : <PortsPanel />}
           </Fragment>
         ))}
       </section>

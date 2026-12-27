@@ -68,6 +68,7 @@ export function AppPet() {
   const splitPanes = usePreferences((s) => s.splitPanes)
 
   const settingsOpen = useWindow((s) => s.settingsOpen)
+  const marketOpen = useWindow((s) => s.marketOpen)
   const worktreesOpen = useWindow((s) => s.worktreesOpen)
   const routinesOpen = useWindow((s) => s.routinesOpen)
   const overviewOpen = useWindow((s) => s.overviewOpen)
@@ -149,6 +150,7 @@ export function AppPet() {
         view,
         taskMemberConversationId,
         settingsOpen,
+        marketOpen,
         worktreesOpen,
         routinesOpen,
         overviewOpen,
@@ -164,6 +166,7 @@ export function AppPet() {
       tasks,
       conversations,
       settingsOpen,
+      marketOpen,
       worktreesOpen,
       routinesOpen,
       overviewOpen,

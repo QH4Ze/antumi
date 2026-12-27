@@ -9,7 +9,7 @@ import { t } from './i18n'
 
 // How main stands with a host, as it last told: `interrupted` was up and is being reached for again,
 // `failed` did not start, `off` is one the user does not want connected.
-export type HostLink = { key: HostKey; name: string | null; state: 'off' | 'starting' | 'up' | 'interrupted' | 'failed' }
+export type HostLink = { key: HostKey; name: string | null; state: 'off' | 'starting' | 'up' | 'interrupted' | 'failed'; sameAs?: HostKey }
 
 export const useHostLinks = create<Partial<Record<HostKey, HostLink>>>()(() => ({}))
 

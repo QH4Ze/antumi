@@ -19,6 +19,7 @@ describe('the automation view', () => {
     ['an analysis running', run({ status: 'running' }), 'working'],
     ['an analysis waiting to retry', run({ status: 'retry-wait' }), 'working'],
     ['an analysis waiting on a reply on the issue', run({ status: 'waiting-user', reason: 'tracker-reply' }), 'awaiting'],
+    ["an analysis waiting for its agent's wake-up", run({ status: 'waiting-user', reason: 'agent-wake' }), 'awaiting'],
     ['an analysis holding a reply it cannot attribute', run({ status: 'waiting-user', reason: 'tracker-reply', question: { ...question, unattributed: true } }), 'attention'],
     ['an analysis stopped for its issue', run({ status: 'waiting-user', reason: 'issue-changed' }), 'attention'],
     ['an analysis that failed', run({ status: 'failed' }), 'attention'],

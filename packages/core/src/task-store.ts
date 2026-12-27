@@ -3,9 +3,11 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { z } from 'zod'
 import { databaseSchemaChecks } from './database-schema'
 import { Rejection } from './rejection'
-import { SourceSnapshot, Task, TaskAttempt, TaskChannelSource, TaskImage, TaskLaunchOptions, TaskPlan, TaskSource, TaskStart, type TaskStatus } from '@antumi/protocol'
+import { FIRST_PATROL_PROMPT, PATROL_PROMPT, SECOND_PATROL_PROMPT, SourceSnapshot, Task, TaskAttempt, TaskChannelSource, TaskImage, TaskLaunchOptions, TaskPlan, TaskSource, TaskStart, type TaskStatus } from '@antumi/protocol'
 
 const TASK_AUTO_RUN_MIGRATION = 'ALTER TABLE tasks ADD COLUMN auto_run INTEGER NOT NULL DEFAULT 0;'
+
+const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`
 
 // Append-only: each entry upgrades PRAGMA user_version by one.
 // Backfills whose results are required belong in migrationDataChecks.
@@ -697,6 +699,105 @@ export const MIGRATIONS = [
   `ALTER TABLE discussion_posts ADD COLUMN ref TEXT;
    CREATE UNIQUE INDEX discussion_post_ref ON discussion_posts(discussion_id, ref) WHERE ref IS NOT NULL;
    CREATE INDEX discussion_pending_posts ON discussion_posts(discussion_id, updated_at) WHERE state = 'pending';`,
+  // What the provider session of an agent's home conversation was told of its agent (HomeTold):
+  // the versions, and the handoff its next message still has to name, as JSON.
+  `CREATE TABLE home_agent_told (
+     conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+     provider_session_id TEXT, opened TEXT NOT NULL, told TEXT NOT NULL,
+     lost INTEGER NOT NULL DEFAULT 0, handoff TEXT
+   );`,
+  // The memory entries a conversation's provider session was started with (AgentMemoryNote.opened),
+  // as JSON; empty on notes kept before, whose own entries say.
+  `ALTER TABLE agent_memory_notes ADD COLUMN opened TEXT;`,
+  // When that session's context was last cut (AgentMemoryNote.cutAt); empty, never.
+  `ALTER TABLE agent_memory_notes ADD COLUMN cut_at INTEGER;`,
+  // What was done to an agent's entries in use (MemoryHistoryRecord): changes as JSON. cleared: 1
+  // when it emptied the memory, -1 when it put a cleared one back, by which undoing either is told.
+  // restored: the entry reads as an undo left it, which its own agent does not know by itself.
+  `CREATE TABLE agent_memory_history (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL, at INTEGER NOT NULL,
+     kind TEXT NOT NULL, origin TEXT NOT NULL, source TEXT, changes TEXT NOT NULL,
+     undoes INTEGER, undone_at INTEGER, cleared INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE INDEX agent_memory_history_profile ON agent_memory_history (profile_id, id);
+   ALTER TABLE agent_memories ADD COLUMN restored INTEGER NOT NULL DEFAULT 0;`,
+  // Questions an agent left for the user with ask_user (UserQuestions). run_id: the routine's run it
+  // asked in. told: what follows its end reached the agent, an answer's message or a dismissal's note.
+  `CREATE TABLE user_questions (
+     id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+     stage_id TEXT NOT NULL, run_id TEXT, asked TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open', answers TEXT,
+     asked_at INTEGER NOT NULL, settled_at INTEGER, told INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE INDEX user_questions_conversation ON user_questions (conversation_id, state);`,
+  // The message the user sent in place of an answer, which the agent goes on with; and the runs
+  // waiting to be handed on, looked at as a turn ends.
+  `ALTER TABLE user_questions ADD COLUMN reply_ref TEXT;
+   CREATE INDEX scheduled_runs_handoff ON scheduled_runs (handed_off) WHERE handed_off = 1;`,
+  // The to-dos of a routine's runs the user deleted, by what they were about (todoMatterKey), for its
+  // runs not to write down again; kept for TODO_REMOVED_MS.
+  `CREATE TABLE todo_dismissals (routine_id TEXT NOT NULL, matter TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (routine_id, matter));`,
+  // A patrol still told what the switch first told it goes by the prompt of now; one the user edited stays.
+  `UPDATE routines SET target = json_set(target, '$.text', ${quoted(SECOND_PATROL_PROMPT)})
+     WHERE patrol = 1 AND json_extract(target, '$.text') = ${quoted(FIRST_PATROL_PROMPT)};`,
+  // The command a routine's scheduled runs wait on (Routine.precheck, JSON), and what it came to on a
+  // run skipped for it (ScheduledRun.precheck, JSON).
+  `ALTER TABLE routines ADD COLUMN precheck TEXT;
+   ALTER TABLE scheduled_runs ADD COLUMN precheck TEXT;`,
+  // A run that said there was nothing to say (ScheduledRun.quiet): 1, or 2 where it also left the
+  // user a question and so is told of. And patrols still told either earlier prompt go by the one of now.
+  `ALTER TABLE scheduled_runs ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
+   UPDATE routines SET target = json_set(target, '$.text', ${quoted(PATROL_PROMPT)})
+     WHERE patrol = 1 AND json_extract(target, '$.text') IN (${quoted(FIRST_PATROL_PROMPT)}, ${quoted(SECOND_PATROL_PROMPT)});`,
+  // How routines' runs came out, noted in the home conversations of their agents (HomeRunNotes):
+  // note, a RoutineRunNote as JSON; stage_id and shown_at, where and when its notice went, empty until
+  // there is a stage to show it in; told_ref, the message that told the agent, empty until one has.
+  // And how far a run is with it, as handed_off: 1 to be noted once it is done, 2 seen to.
+  `CREATE TABLE home_run_notes (
+     run_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+     note TEXT NOT NULL, stage_id TEXT, shown_at INTEGER, told_ref TEXT
+   );
+   CREATE INDEX home_run_notes_conversation ON home_run_notes (conversation_id);
+   ALTER TABLE scheduled_runs ADD COLUMN home_noted INTEGER NOT NULL DEFAULT 0;
+   CREATE INDEX scheduled_runs_home_noted ON scheduled_runs (home_noted) WHERE home_noted = 1;`,
+  // What an agent proposed the user make (antumi_propose), kept beside the questions as answered the
+  // same way: proposal, a Proposal as JSON, made as it stands once the user agrees; asked holds its
+  // card. outcome, a ProposalOutcome as JSON, once they dealt with it.
+  `ALTER TABLE user_questions ADD COLUMN proposal TEXT;
+   ALTER TABLE user_questions ADD COLUMN outcome TEXT;`,
+  // A plain conversation's pull request in each of its projects, kept as a task's are (pull_requests),
+  // which an earlier Antumi goes on reading as they were; the view reads both by whose they are.
+  `CREATE TABLE conversation_pull_requests(
+     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+     repo_path TEXT NOT NULL,
+     data TEXT NOT NULL,
+     suppressed TEXT NOT NULL DEFAULT '[]',
+     PRIMARY KEY(conversation_id, repo_path)
+   );
+   CREATE VIEW owned_pull_requests AS
+     SELECT task_id AS owner, repo_path, data, suppressed FROM pull_requests
+     UNION ALL SELECT conversation_id, repo_path, data, suppressed FROM conversation_pull_requests;`,
+  // The pull requests core watches for an owner's agent, apart from the links, which every fetch
+  // writes whole: PullRequestWatchRecord as JSON.
+  `CREATE TABLE pull_request_watches(
+     owner TEXT NOT NULL,
+     repo_path TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     data TEXT NOT NULL,
+     PRIMARY KEY(owner, repo_path)
+   );`,
+  // When this home was first used (MilestoneStore), one row written once.
+  `CREATE TABLE first_use (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL);`,
+  // A team dispatch named its task by the instruction's first line, a Markdown heading's marks and
+  // all, and the task's conversation after it; a conversation could name itself the same way. A
+  // title the user chose stays. Conversations go first, while a task's old title still matches.
+  `UPDATE conversations SET title = trim(ltrim(title, '#'))
+     WHERE title GLOB '#*' AND ltrim(title, '#') GLOB ' *'
+       AND (title_locked = 0 OR title = (SELECT title FROM tasks WHERE tasks.id = conversations.task_id AND tasks.id IN (SELECT task_id FROM squad_calls)));
+   UPDATE tasks SET title = trim(ltrim(title, '#'))
+     WHERE title GLOB '#*' AND ltrim(title, '#') GLOB ' *' AND id IN (SELECT task_id FROM squad_calls);`,
+  // Added two columns for a feature taken out before any release. Its place stays, so that a home
+  // which ran it still runs the next one.
+  `SELECT 1;`,
   `ALTER TABLE conversations ADD COLUMN code_review_key TEXT;
    CREATE TABLE code_review_pins (
      pr_key TEXT PRIMARY KEY,

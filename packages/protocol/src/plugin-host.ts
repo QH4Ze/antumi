@@ -26,8 +26,9 @@ export const PLUGIN_HOST_CALLS = ['page', 'event', 'schedule', 'command', 'view'
 export const MAX_PLUGIN_HOST_IN_FLIGHT = 4
 export const MAX_PLUGIN_HOST_PER_CALL = 64
 // storage-full: a write would take the plugin's data past its limit. not-found: no task,
-// conversation or other record by the id given, or none the plugin may see.
-export const PLUGIN_HOST_ERRORS = ['access-denied', 'unknown-method', 'invalid-params', 'rate-limited', 'storage-full', 'not-found', 'failed'] as const
+// conversation or other record by the id given, or none the plugin may see. agent-unsupported: the
+// agent asked (model.ask) takes no one-off requests, or not on that model provider.
+export const PLUGIN_HOST_ERRORS = ['access-denied', 'unknown-method', 'invalid-params', 'rate-limited', 'storage-full', 'not-found', 'agent-unsupported', 'failed'] as const
 export const PluginHostErrorCode = z.enum(PLUGIN_HOST_ERRORS)
 export type PluginHostErrorCode = z.infer<typeof PluginHostErrorCode>
 export const PluginHostRequest = z.object({ type: z.literal('host'), id: z.string().min(1).max(100), method: z.string().min(1).max(64), params: z.unknown() })

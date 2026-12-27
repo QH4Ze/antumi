@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AutoInvestigationConfig, Conversation, NO_WRITEBACK_OPTIONS, SourceSnapshot, type PullRequestCheck, type PullRequestLink, type PullRequestReview, type SourceDelivery, type SourceReport, type SourceTaskProposal, type SourceTransitions, type SourceWrite, type Task, type WritebackOptions } from '@antumi/protocol'
+import { AutoInvestigationConfig, Conversation, leftOpen, NO_WRITEBACK_OPTIONS, SourceSnapshot, type PullRequestCheck, type PullRequestLink, type PullRequestReview, type SourceDelivery, type SourceReport, type SourceTaskProposal, type SourceTransitions, type SourceWrite, type Task, type WritebackOptions } from '@antumi/protocol'
 import { InvestigationRun } from './source-investigation-store'
 import { OBSERVE_LIMIT_MS, SourceFixService, type FixContext } from './source-fix-service'
 import { SourceFixStore, type Reopen } from './source-fix-store'
@@ -77,12 +77,19 @@ let startFails: Error | null
 // Antumi's latest write of the issue's status.
 let statusWrite: { pending: boolean; key: string; result: string | null } | null
 
+// A question its agent left the user, and an answer to one on its way.
+let asked: Conversation['userQuestion']
+let answering: boolean
+// A wake-up its agent booked still to come, and one it was let go for that was cancelled.
+let waking: boolean
+let calledOff: boolean
+
 const testDependencies = (): ConstructorParameters<typeof SourceFixService>[1] => ({
   candidates: () => candidates,
   allowed: () => allowed,
   taskReport: () => report,
   task: (taskId) => tasks.get(taskId),
-  conversation: (task) => task.conversationId ? Conversation.parse({ id: task.conversationId, title: task.title, titleLocked: true, agent: 'codex', workspacePath: '/wt', projectPaths: ['/wt'], managedWorkspace: false, sessionId: session, createdAt: 1, updatedAt: 1, chat: { turn }, ...(starting ? { starting: true } : {}) }) : null,
+  conversation: (task) => task.conversationId ? Conversation.parse({ id: task.conversationId, title: task.title, titleLocked: true, agent: 'codex', workspacePath: '/wt', projectPaths: ['/wt'], managedWorkspace: false, sessionId: session, createdAt: 1, updatedAt: 1, chat: { turn }, userQuestion: asked, ...(starting ? { starting: true } : {}) }) : null,
   capacity: () => capacity,
   validate: async () => {},
   prepare: async () => { duringPrepare?.(); return { source, snapshot, facts } },
@@ -97,6 +104,9 @@ const testDependencies = (): ConstructorParameters<typeof SourceFixService>[1] =
     tasks.update(task.id, { status: 'running' })
   },
   receipt: (task) => task.conversationId ? receipt : null,
+  answering: () => answering,
+  leftOpen: () => leftOpen({ asks: asked != null, wakes: waking }),
+  wakeCalledOff: () => calledOff,
   revision: async () => revision,
   check: async () => { sequence.push('check'); duringCheck?.(); return checks },
   repair: async (_task, _text, ref) => { sent.push(ref); turn = 'running'; if (report) report = { ...report, updatedAt: report.updatedAt + 1 } },
@@ -152,9 +162,48 @@ beforeEach(() => {
   events = new SourceRunEvents(path.join(dir, 'core.db'))
   clock = 0; unreadable = false; writesSettled = true; dryRun = false; sharedCounts = false; reopened = []; reopening = true; pullLinks = []; tracked = true; accepted = []; acceptFails = false; statusWrite = null; delivering = null; stoppedTurns = []; session = 'session'; onStop = null; resumed = []; resumeFails = false; starting = false; onResume = null
   capacity = true; turn = 'running'; receipt = null; revision = 'commit-1'; checks = []; delivered = 0; started = []; sent = []; sequence = []; duringCheck = null; duringPrepare = null; startFails = null
+  asked = null; answering = false; waking = false; calledOff = false
   service = make()
 })
 afterEach(async () => { await service.close(); events.close(); db.close(); tasks.close(); rmSync(dir, { recursive: true, force: true }) })
+
+it('holds delivery on a question left for the user, its agent let go or not, until the answer arrives', async () => {
+  await open()
+  asked = { requestId: 'ask-user:1', kind: 'question', tool: null, title: '?', decisions: [], open: 1, async: true }
+  for (const running of ['session', null]) {
+    session = running; turn = 'idle'
+    await service.tick()
+    expect(store.get(id)).toMatchObject({ state: 'waiting-user', awaitsAnswer: true })
+  }
+  asked = null; answering = true
+  await service.tick()
+  expect(store.get(id)?.state).toBe('working')
+  expect(delivered).toBe(0)
+  answering = false; session = 'session'
+  await service.tick()
+  expect(delivered).toBe(1)
+})
+
+it("holds delivery for its agent's wake-up, and goes by the work there is once that is over or cancelled", async () => {
+  await open()
+  waking = true
+  for (const running of ['session', null]) {
+    session = running; turn = 'idle'
+    await service.tick()
+    expect(store.get(id)?.state).toBe('working')
+  }
+  expect(delivered).toBe(0)
+  waking = false; calledOff = true
+  await service.tick()
+  expect(delivered).toBe(1)
+})
+
+it('leaves a task to the user whose agent is gone though its wake-up came', async () => {
+  await open()
+  session = null
+  await service.tick()
+  expect(store.get(id)).toMatchObject({ state: 'waiting-user', message: '任务会话已退出，请打开任务继续' })
+})
 
 it('creates one source-linked task atomically, refuses a second, and resumes after a restart', async () => {
   const task = await open()
@@ -1218,6 +1267,8 @@ describe('after the handover', () => {
     expect(tasks.get(task.id)?.status).toBe('running')
     expect(store.get(id)).toMatchObject({ state: 'working', cycle: 1, message: 'PR #1 要求修改的评审已交回 Agent（这个 PR 第 1 次）', notice: { kind: 'handed-back' } })
     expect(service.taskRun(task.id)).toBe(id)
+    // Not for PullRequestWatcher to wake as well.
+    expect([service.followsPulls(task.id), service.followsPulls('another')]).toEqual([true, false])
     await redelivered()
     expect(delivered).toBe(2)
     // The same review, still on the pull request, is not handed back again.

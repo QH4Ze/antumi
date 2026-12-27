@@ -46,9 +46,11 @@ function RecommendedRow({ repo, installed, canManage, blocked, onManage }: { rep
     <li className="settings-skill-repo">
       <div className="settings-project">
         <span className="settings-project-name">{repo.name}</span>
-        <span className="settings-project-path mono" title={repo.url}>{repo.url}</span>
         <span className="muted">{repo.license}</span>
-        {installed ? <><span className="muted">{t('InstalledAgentsSettings.installed')}</span>{canManage && <button type="button" className="button" onClick={() => onManage(installed.id)}>{t('SkillsSettingsSection.configure')}</button>}</> : <button type="button" className="button" disabled={busy || blocked} onClick={() => void install()}>{busy ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>}
+        <span className="skill-repo-actions">
+          {installed ? <><span className="muted">{t('InstalledAgentsSettings.installed')}</span>{canManage && <button type="button" className="button" onClick={() => onManage(installed.id)}>{t('SkillsSettingsSection.configure')}</button>}</> : <button type="button" className="button" disabled={busy || blocked} onClick={() => void install()}>{busy ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>}
+        </span>
+        <span className="settings-project-path mono" title={repo.url}>{repo.url}</span>
       </div>
       <p className="settings-note">{repo.description}</p>
       <div className="settings-skill-chips">
@@ -70,11 +72,13 @@ function SearchRow({ result, installed, canManage, blocked, onManage }: { result
     <li className="settings-skill-repo">
       <div className="settings-project">
         <span className="settings-project-name">{result.source}</span>
-        <span className="settings-project-path mono" title={result.url}>{result.url}</span>
         {result.installs > 0 && <span className="muted">{t('SkillsSettingsSection.installsCount', { value1: result.installs.toLocaleString(getLanguage()) })}</span>}
-        {installed
-          ? <><span className="muted">{t('InstalledAgentsSettings.installed')}</span>{canManage && <button type="button" className="button" onClick={() => onManage(installed.id)}>{t('SkillsSettingsSection.configure')}</button>}</>
-          : <button type="button" className="button" disabled={busy || blocked} onClick={() => void install()}>{busy ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>}
+        <span className="skill-repo-actions">
+          {installed
+            ? <><span className="muted">{t('InstalledAgentsSettings.installed')}</span>{canManage && <button type="button" className="button" onClick={() => onManage(installed.id)}>{t('SkillsSettingsSection.configure')}</button>}</>
+            : <button type="button" className="button" disabled={busy || blocked} onClick={() => void install()}>{busy ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>}
+        </span>
+        <span className="settings-project-path mono" title={result.url}>{result.url}</span>
       </div>
       {result.skills.length > 0 && (
         <div className="settings-skill-chips">

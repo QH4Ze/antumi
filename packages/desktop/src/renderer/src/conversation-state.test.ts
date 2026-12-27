@@ -39,6 +39,11 @@ describe('conversationState', () => {
     expect(label({ lastExit: { code: 1, at: 1 } })).toMatchObject({ label: '异常退出', failed: true, detail: 'Agent 异常退出（code 1），发消息会重新启动它' })
   })
 
+  it('waits for an answer to a question its agent left, with the agent gone', () => {
+    const userQuestion = { requestId: 'ask-user:1', kind: 'question' as const, tool: null, title: '?', decisions: [], open: 1, async: true }
+    expect(label({ sessionId: null, chat: null, userQuestion })).toMatchObject({ label: '等你回答', running: false })
+  })
+
   it('is idle only when there is nothing to do or answer', () => {
     const request = { requestId: 'async:c1', kind: 'question' as const, tool: null, title: '?', decisions: [], open: 1, async: true }
     expect(label({ sessionId: 's', chat: { turn: 'idle' } }).idle).toBe(true)

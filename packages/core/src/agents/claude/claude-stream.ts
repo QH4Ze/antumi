@@ -9,8 +9,8 @@ import { claudeBashRules, claudeChoices, claudeGrants } from '../../approval-cho
 import { describeBrowserTool, showBrowserInput } from '../../browser-tools'
 import { keepImageBlocks, markKeptImages, stripImageBytes } from '../../image-frames'
 import { AntumiRequests } from '../../antumi-requests'
-import { messageText, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatRecord, type ChatStageOptions, type HeldCall, type StageMessage } from '../../chat-driver'
-import { ChatItems, clip, type UsageLimitHit } from '../../chat-items'
+import { messageText, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatRecord, type ChatStageOptions, type HeldCall, type StageMessage, type TurnSignal } from '../../chat-driver'
+import { ChatItems, clip, clipInput, type UsageLimitHit } from '../../chat-items'
 import { ChatQueue } from '../../chat-queue'
 import { StageState } from '../../chat-stage-state'
 import { CLAUDE_TASK_TOOLS, ClaudeTasks } from './claude-tasks'
@@ -84,6 +84,17 @@ export const CLAUDE_MODE_NAMES: Record<string, string> = {
 const CHOSEN: Record<string, string> = { allowed: 'allow', allowedForSession: 'allowForSession', denied: 'deny' }
 
 const Head = z.looseObject({ type: z.string() })
+// The little of a frame turnSignal reads, whatever its type.
+const SignalFrame = z.looseObject({
+  type: z.string(),
+  subtype: z.string().optional(),
+  isReplay: z.boolean().optional(),
+  parent_tool_use_id: z.string().nullish(),
+  event: z.looseObject({ type: z.string() }).optional().catch(undefined)
+})
+// The system frames that are a turn's own. The task_* ones are left out: they tell of background
+// work too, and a subagent the turn waits on sends messages of its own.
+const TURN_SUBTYPES: ReadonlySet<string> = new Set(['init', 'api_retry', 'thinking_tokens', 'task_summary', 'compact_boundary'])
 const SuggestionFrame = z.looseObject({ suggestion: z.string() })
 const Block = z.looseObject({
   type: z.string(),
@@ -205,7 +216,9 @@ const SubagentResult = z.looseObject({
   content: Blocks.optional().catch(undefined),
   totalToolUseCount: z.number().optional(),
   totalTokens: z.number().optional(),
-  totalDurationMs: z.number().optional()
+  totalDurationMs: z.number().optional(),
+  // The id the CLI ran it on, whether the call, the subagent's type or the session picked it.
+  resolvedModel: z.string().optional().catch(undefined)
 })
 const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task'])
 // The hand-back's report is framed and indented by the CLI; the report itself is what shows.
@@ -382,7 +395,7 @@ export function inputText(name: string, input: Record<string, unknown>): string 
   if (['Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'WebFetch', 'WebSearch'].includes(name)) return null
   const browser = browserToolKind(name)
   if (browser && !showBrowserInput(browser)) return null
-  return Object.keys(input).length ? clip(JSON.stringify(input, null, 2), 4000) : null
+  return Object.keys(input).length ? clipInput(name, input) : null
 }
 
 export function inputDiffs(name: string, input: Record<string, unknown>): ChatDiff[] {
@@ -661,6 +674,31 @@ export class ClaudeStream implements ChatDriver {
   // Between turns, subagents the agent left working in the background keep it busy: the CLI will
   // start a turn of its own when they report.
   activeTurnRef(): string | null { return this.turn?.ref ?? null }
+
+  // Only what comes in is told apart: no first-frame timeout is set for Claude, so nothing asks
+  // about what goes out. An api_retry counts, since the CLI is still trying. What only shows the
+  // process or the connection is up does not (keep_alive, the API's pings, config answers), nor
+  // does background work, which goes on while the turn itself is stalled.
+  turnSignal(frame: unknown, dir: 'in' | 'out'): TurnSignal | null {
+    const head = SignalFrame.safeParse(frame)
+    if (dir === 'out' || !head.success) return null
+    const { type, subtype, isReplay, parent_tool_use_id: parent, event } = head.data
+    if (parent && this.inBackground(parent)) return null
+    switch (type) {
+      case 'stream_event':
+        return event?.type === 'ping' ? null : 'turn'
+      case 'user':
+        return isReplay ? null : 'turn'
+      case 'assistant':
+      case 'result':
+      case 'control_request':
+        return 'turn'
+      case 'system':
+        return subtype && TURN_SUBTYPES.has(subtype) ? 'turn' : null
+      default:
+        return null
+    }
+  }
 
   activity(): ChatTurnActivity {
     // A request the user has to answer holds the chat wherever it comes from: a subagent's work
@@ -1233,6 +1271,10 @@ export class ClaudeStream implements ChatDriver {
     if (parsed.data.parent_tool_use_id) {
       const text = parsed.data.message.content.flatMap((block) => (block.type === 'text' && block.text?.trim() ? [block.text.trim()] : [])).at(-1)
       if (text) this.subagentText.set(`t:${parsed.data.parent_tool_use_id}`, text)
+      // Its own messages name its model while it still runs, before the call has a result.
+      const { model } = parsed.data.message
+      const call = this.items.get(`t:${parsed.data.parent_tool_use_id}`)
+      if (model && model !== '<synthetic>' && call?.kind === 'tool' && SUBAGENT_TOOLS.has(call.name) && !call.model) this.items.put({ ...call, model }, at)
       return
     }
     const { id: message, content, usage, model } = parsed.data.message
@@ -1309,6 +1351,7 @@ export class ClaudeStream implements ChatDriver {
       output: earlier?.output ?? null,
       diffs: inputDiffs(name, input),
       ...(earlier?.images?.length ? { images: earlier.images } : {}),
+      ...(earlier?.model ? { model: earlier.model } : {}),
       ...((display ?? earlier?.display) ? { display: display ?? earlier?.display } : {})
     }, at)
   }
@@ -1357,9 +1400,10 @@ export class ClaudeStream implements ChatDriver {
         : { id, kind: 'tool' as const, name: 'tool', title: '', description: null, input: null, status: 'running' as const, output: null, diffs: [], metrics: null }
       // A subagent sent to the background answers at once that it runs, and again when it is done.
       const subagent = SUBAGENT_TOOLS.has(tool.name) ? SubagentResult.safeParse(parsed.data.tool_use_result) : null
+      const model = (subagent?.success ? subagent.data.resolvedModel : undefined) ?? ('model' in tool ? tool.model : undefined)
       const launched = !block.is_error && subagent?.success && (subagent.data.status === 'async_launched' || subagent.data.isAsync === true)
       if (launched) {
-        this.items.put({ ...tool, status: 'running', output: null, background: true }, at)
+        this.items.put({ ...tool, status: 'running', output: null, background: true, ...(model ? { model } : {}) }, at)
         continue
       }
       // A command sent to the background answers at once with where its output goes; it runs on
@@ -1394,6 +1438,7 @@ export class ClaudeStream implements ChatDriver {
         output: output ? clip(output) : null,
         diffs: status === 'done' ? resultDiffs(tool.diffs, parsed.data.tool_use_result) : tool.diffs,
         ...(metrics ? { metrics } : {}),
+        ...(model ? { model } : {}),
         ...(images?.length ? { images } : {}),
         ...('display' in tool && tool.display ? { display: tool.display } : {})
       }, at)

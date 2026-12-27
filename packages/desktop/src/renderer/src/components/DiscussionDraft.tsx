@@ -20,7 +20,7 @@ import { DiscussionFormatCards } from './DiscussionFormatCards'
 import { discussionModeBlocked } from '../discussion-member-mode'
 import { DiscussionMemberCard } from './DiscussionMemberCard'
 import { DiscussionRoundsPicker } from './DiscussionRoundsPicker'
-import { ChevronDownIcon, CloseIcon, EnterIcon } from './icons'
+import { CloseIcon, EnterIcon, GearIcon, LockIcon, SlidersIcon } from './icons'
 import { Popover } from './Popover'
 import { ProjectPicker, projectNames } from './ProjectPicker'
 import { DiscussionRequirements } from './DiscussionRequirements'
@@ -252,7 +252,11 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
 
   // Rows settle their modes in the same commit, so each change applies to the latest list.
   const update = (index: number, next: DiscussionMemberDraft) => { touchMember(next.key); setMembers((current) => current.map((each, at) => (at === index ? next : each))) }
-  const add = () => setMembers([...members, { key: crypto.randomUUID(), agent: installed[members.length % Math.max(installed.length, 1)] ?? 'claude', name: null, role: '' }])
+  const add = () => {
+    const key = crypto.randomUUID()
+    setMembers([...members, { key, agent: installed[members.length % Math.max(installed.length, 1)] ?? 'claude', name: null, role: '' }])
+    setEditing(key)
+  }
   const remove = (index: number) => {
     setEditing(null)
     setMembers(members.filter((_, at) => at !== index))
@@ -360,8 +364,8 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
           onChange={selectPreset}
         />
       )}
-      <button type="button" className="discussion-draft-chip" data-dashed="" disabled={busy} onClick={() => { openDiscussionPresets(); rememberConfigurationHost(host) }}>
-        {t('DiscussionDraft.managePresets')}
+      <button type="button" className="discussion-draft-chip discussion-draft-manage" disabled={busy} onClick={() => { openDiscussionPresets(); rememberConfigurationHost(host) }}>
+        <GearIcon />{t('DiscussionDraft.managePresets')}
       </button>
     </div>
   )
@@ -374,7 +378,7 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
         </div>
       </header>
       <div className="terminal-body">
-        <div className="chat-view chat-draft-view" data-width={width} {...typeface}>
+        <div className="chat-view chat-draft-view discussion-draft-view" data-width={width} {...typeface}>
           <div className="chat-list chat-draft">
             <DraftModeSwitch mode="group" carry={toSingle} disabled={busy} />
             <div className="chat-draft-start discussion-draft-start">
@@ -395,7 +399,7 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
                     disabled={busy}
                     onChange={setChoice}
                   />
-                  <p className="discussion-draft-about">
+                  <p className="discussion-draft-about" role="status">
                     {choice !== 'auto'
                       ? DISCUSSION_FORMATS[format].about
                       : recommended.reason
@@ -408,10 +412,10 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
               )}
               <section className="discussion-draft-section">
                 <h3 className="discussion-draft-section-label">
-                  {t('DiscussionDraft.members')}
+                  {t('DiscussionDraft.discussionMembers')}
                   <span className="discussion-draft-count">{t('DiscussionDraft.memberCount', { count: members.length, max: MAX_DISCUSSION_MEMBERS })}</span>
                 </h3>
-                <ul className="discussion-draft-cards" aria-label={t('DiscussionDraft.members')}>
+                <ul className="discussion-draft-cards" aria-label={t('DiscussionDraft.discussionMembers')}>
                   {members.map((member, index) => (
                     <DiscussionMemberCard
                       key={member.key}
@@ -448,7 +452,10 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
                 {unavailableNames.map((name) => <p key={name} className="discussion-draft-error">{t('DiscussionDraft.profileUnavailableNote', { name })}</p>)}
               </section>
               <section className="discussion-draft-section">
-                <h3 className="discussion-draft-section-label">{t('discussionFlow.label')}</h3>
+                <div className="discussion-draft-section-head">
+                  <h3 className="discussion-draft-section-label">{t('discussionFlow.label')}</h3>
+                  <DiscussionRoundsPicker compact format={format} value={rounds} placement="above" disabled={busy} onChange={setRoundsPicked} />
+                </div>
                 <DiscussionFlowStrip steps={flowSteps(format, members.length, chair, rounds)} members={joining} names={names} />
               </section>
               {imagesLeft > 0 && <p className="chat-draft-hint muted">{t('DiscussionDraft.imagesStayBehind', { count: imagesLeft })}</p>}
@@ -459,25 +466,30 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
               <HostPicker value={host} onChange={(next) => { if (next) void setHost(next) }} label={t('BackendLocation.title')} upOnly placement="above" disabled={busy || attachments.waiting} />
               <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={(paths) => { setProjectsTold(false); setProjectPaths(paths) }} locked={busy} />
               {moved?.projects && projectsTold && <ProjectsHint was={moved.projects} all={projectPaths.length === 0} />}
-              <DiscussionRoundsPicker compact format={format} value={rounds} placement="above" disabled={busy} onChange={setRoundsPicked} />
-              <button type="button" className="chat-picker" aria-pressed={anonymous} data-tooltip={t('DiscussionDraft.useMemberABWithoutRevealingAgentOr')} disabled={busy} onClick={() => setAnonymous(!anonymous)}>
-                {t(anonymous ? 'DiscussionDraft.anonymousOn' : 'DiscussionDraft.anonymousOff')}
-              </button>
-              {requirementsSupported && (
-                <span className="menu-anchor">
-                  <button type="button" className="chat-picker" aria-haspopup="dialog" aria-expanded={requirementsOpen} disabled={busy} onClick={() => setRequirementsOpen(!requirementsOpen)}>
-                    <span className="chat-picker-value">{t('DiscussionDraft.requirementsPill', { state: requirements.trim() === DEFAULT_DISCUSSION_REQUIREMENTS ? t('DiscussionDraft.requirementsDefault') : requirements.trim() ? t('DiscussionDraft.requirementsCustom') : t('DiscussionDraft.requirementsNone') })}</span>
-                    <ChevronDownIcon />
-                  </button>
-                  {requirementsOpen && (
-                    <Popover label={t('DiscussionRequirements.discussionRequirementsOptional')} onClose={closeRequirements}>
-                      <div className="discussion-draft-requirements-panel">
-                        <DiscussionRequirements value={requirements} onChange={setRequirements} disabled={busy} roundtable={format === 'roundtable'} onPreset={pickPreset} />
-                      </div>
-                    </Popover>
-                  )}
-                </span>
-              )}
+              <div className="discussion-draft-options">
+                <label className="switch" data-tooltip={t('DiscussionDraft.useMemberABWithoutRevealingAgentOr')}>
+                  {t('DiscussionDraft.anonymousReview')}
+                  <input type="checkbox" role="switch" checked={anonymous} disabled={busy} onChange={(event) => setAnonymous(event.target.checked)} />
+                  <span className="switch-track" />
+                </label>
+                {requirementsSupported && (
+                  <span className="menu-anchor">
+                    <button type="button" className="chat-picker" aria-haspopup="dialog" aria-expanded={requirementsOpen} disabled={busy} onClick={() => setRequirementsOpen(!requirementsOpen)}>
+                      <SlidersIcon />
+                      <span className="chat-picker-value">{requirements.trim() === DEFAULT_DISCUSSION_REQUIREMENTS
+                        ? t('DiscussionDraft.requirementsLabel')
+                        : t('DiscussionDraft.requirementsPill', { state: requirements.trim() ? t('DiscussionDraft.requirementsCustom') : t('DiscussionDraft.requirementsNone') })}</span>
+                    </button>
+                    {requirementsOpen && (
+                      <Popover label={t('DiscussionRequirements.discussionRequirementsOptional')} align="end" side="above" onClose={closeRequirements}>
+                        <div className="discussion-draft-requirements-panel">
+                          <DiscussionRequirements value={requirements} onChange={setRequirements} disabled={busy} roundtable={format === 'roundtable'} onPreset={pickPreset} />
+                        </div>
+                      </Popover>
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
             <div className="chat-input-card" data-working={busy || undefined} {...attachments.handlers}>
               {attachments.preview}
@@ -491,7 +503,7 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
                 aria-label={t('DiscussionDraft.topic')}
                 aria-invalid={topicTooLong || undefined}
                 aria-describedby={topicTooLong ? 'discussion-draft-topic-limit' : undefined}
-                placeholder={reviewing ? t('DiscussionDraft.whatShouldBeDrafted') : researching ? t('DiscussionDraft.whatShouldBeResearched') : free ? t('DiscussionDraft.whatToSayFirst') : t('DiscussionDraft.whatShouldBeDiscussedDescribeTheQuestionAnd')}
+                placeholder={reviewing ? t('DiscussionDraft.whatShouldBeDrafted') : researching ? t('DiscussionDraft.whatShouldBeResearched') : free ? t('DiscussionDraft.whatToSayFirst') : t('DiscussionDraft.topicHint')}
                 onChange={(event) => setTopic(event.target.value)}
                 onKeyDown={(event) => {
                   if (voice.onKeyDown(event)) return
@@ -517,7 +529,7 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
               <div className="chat-options">
                 {attachments.picker}
                 <span className="chat-dock-spacer" />
-                <span className="discussion-draft-readonly" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')} data-tooltip-side="top-end">{t('DiscussionDraft.membersReadOnly')}</span>
+                <span className="discussion-draft-readonly" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')} data-tooltip-side="top-end"><LockIcon />{t('DiscussionDraft.membersReadOnly')}</span>
                 <VoiceInputButton voice={voice} />
                 <button type="button" className="button primary discussion-draft-start" data-tooltip={startLabel} data-tooltip-side="top-end" disabled={!canStart} onClick={() => void start()}>
                   {busy ? t('DiscussionDraft.starting') : reviewing ? t('DiscussionDraft.startReview') : researching ? t('DiscussionDraft.startResearch') : free ? t('DiscussionDraft.startFreeChat') : t('DiscussionDraft.startDiscussion')}
@@ -526,7 +538,6 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
               </div>
             </div>
           </div>
-          <div className="chat-draft-tail" aria-hidden="true" />
         </div>
       </div>
     </section>

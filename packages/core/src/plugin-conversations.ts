@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  agentDescriptor, agentSupportsReadOnly, cleanableOnceAway, pluginJsonBytes, resolveDefaultPermissionMode,
+  agentDescriptor, agentSupportsReadOnly, cleanableOnceAway, pluginJsonBytes, resolveDefaultPermissionMode, workspaceReadOnlyFor,
   PLUGIN_ITEMS_PAGE_BYTES, PLUGIN_TEXT_LIMIT, PLUGIN_TOOL_EXCERPT,
   type AgentKind, type AgentProfile, type ChatItem, type ChatPermissionMode, type Conversation, type ManagedWorktree, type PluginChatItem,
   type PluginConversation, type PluginConversationState, type PluginManifest, type PluginRefusal, type PluginTurnState, type Terminal
@@ -43,6 +43,7 @@ export function pluginConversation(conversation: Conversation): PluginConversati
     pinned: conversation.pinnedAt != null,
     source: conversation.source ? pluginSource(conversation.source) : null,
     ...(conversation.plugin ? { plugin: conversation.plugin } : {}),
+    readOnly: workspaceReadOnlyFor(conversation),
     createdAt: conversation.createdAt,
     updatedAt: conversation.updatedAt
   }
@@ -133,10 +134,12 @@ export function pluginContextBlocker(conversation: PluginSendTarget): string | n
   return null
 }
 
-// The mode a conversation a plugin opens starts in, which the plugin has no say in: the one the
-// user holds the saved agent to, else that agent's read-only one where it only reads, else the
+// The mode a conversation a plugin opens starts in, which the plugin may only narrow to reading
+// (readOnly): then its agent's read-only one where it has one, over the mode the user holds the
+// saved agent to. Else that held mode, else the read-only one of an agent that only reads, else the
 // user's default for new conversations as the agent offers it.
-export function pluginStartMode(agent: AgentKind, choice: { held: ChatPermissionMode | null; profile: Pick<AgentProfile, 'capability'> | null; globalDefault: ChatPermissionMode | null | undefined; offered: readonly ChatPermissionMode[] }): ChatPermissionMode {
+export function pluginStartMode(agent: AgentKind, choice: { held: ChatPermissionMode | null; profile: Pick<AgentProfile, 'capability'> | null; globalDefault: ChatPermissionMode | null | undefined; offered: readonly ChatPermissionMode[]; readOnly?: boolean }): ChatPermissionMode {
+  if (choice.readOnly && agentSupportsReadOnly(agent)) return agentDescriptor(agent).readOnlyMode
   if (choice.held) return choice.held
   if (choice.profile?.capability === 'readOnly' && agentSupportsReadOnly(agent)) return agentDescriptor(agent).readOnlyMode
   return resolveDefaultPermissionMode(agent, choice.globalDefault, choice.offered).mode
@@ -166,7 +169,7 @@ export async function archiveQuestion(deps: ArchiveQuestionDeps, id: string): Pr
 
 export type PluginConversationDeps = {
   // The service itself: send and create go through the same calls the user's do.
-  chats: Pick<ConversationService, 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'startModesFor' | 'rename' | 'setArchived'>
+  chats: Pick<ConversationService, 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived'>
   // The user's own stop: the running turn, with what it handed out.
   interrupt(id: string): Promise<void>
   archiveQuestion(id: string): Promise<{ reason: string; message: string } | null>
@@ -233,7 +236,7 @@ export function pluginConversationMethods(deps: PluginConversationDeps): PluginH
         }
       })
     },
-    'conversations.create': async ({ projects, agent, profileId, title }, { manifest }) => {
+    'conversations.create': async ({ projects, agent, profileId, title, readOnly = false }, { manifest }) => {
       deps.limits.take(manifest.id, 'conversation')
       if (Boolean(agent) === Boolean(profileId)) return refusal('invalid-params', '给出一个智能体或一个已保存的智能体')
       const profile = profileId ? deps.profiles.saved(profileId) : null
@@ -245,11 +248,19 @@ export function pluginConversationMethods(deps: PluginConversationDeps): PluginH
         requireRecent(projects, deps.recentProjects())
         const held = profile ? await deps.profiles.heldMode(profile) : null
         const offered = await chats.startModesFor(kind, profile?.modelProvider ?? undefined, profile?.model ?? null)
-        const permissionMode = pluginStartMode(kind, { held, profile, globalDefault: deps.settings().defaultPermissionMode, offered })
+        const permissionMode = pluginStartMode(kind, { held, profile, globalDefault: deps.settings().defaultPermissionMode, offered, readOnly })
         // Allowing everything only where that is already the user's word: their default or the agent's.
+        const id = randomUUID()
         const created = await chats.create(kind, projects, permissionMode === 'bypass', {
           permissionMode, model: profile?.model ?? undefined, effort: profile?.effort ?? undefined, modelProvider: profile?.modelProvider ?? undefined,
-          ...(profile ? { profile } : {}), ...(title ? { title } : {}), plugin: manifest.id
+          ...(profile ? { profile } : {}), ...(title ? { title } : {}), plugin: manifest.id,
+          // By its brief, not fenced: the user may switch it as any other, and every agent can be told.
+          ...(readOnly ? { readOnly: true, readOnlyByInstruction: true } : {})
+        }, null, id).catch(async (error: unknown) => {
+          // The plugin never learns its id and the user never opened it. What the plugin is told
+          // stays why it was refused, even where an agent that will not stop keeps it.
+          await chats.discardFailed(id).catch((failure: unknown) => console.error(`[antumi-core] taking back conversation ${id} of plugin ${manifest.id} failed`, failure))
+          throw error
         })
         return { ok: true as const, conversation: pluginConversation(created) }
       })

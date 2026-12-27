@@ -19,7 +19,7 @@ import { fetchAgentProxyStatus, setChatSettings, testAgentProxy, useCore, useHos
 import { filesHere } from '../desktop-bridge'
 import { t } from '../i18n'
 import { agentLabel } from '../labels'
-import { AgentIcon, ProxyIcon, RefreshIcon } from './icons'
+import { AgentIcon, AgentsIcon, ProxyIcon, RefreshIcon } from './icons'
 import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { SettingsEmptyState } from './SettingsEmptyState'
 import { coreOf } from '../hosts'
@@ -100,7 +100,6 @@ function CliPolicyRow({
   agent,
   policy,
   globalReady,
-  envPresent,
   installed,
   saving,
   onChange
@@ -108,22 +107,20 @@ function CliPolicyRow({
   agent: AgentKind
   policy: AgentProxyPolicy
   globalReady: boolean
-  envPresent: boolean
   installed: boolean
   saving: boolean
   onChange: (next: AgentProxyPolicy) => void
 }) {
   const labelId = useId()
   const missingGlobal = policy === 'useProxy' && !globalReady
+  // Following the global setting is what most rows do; the card says what it means once.
   const description = missingGlobal
     ? t('AgentProxy.warningGlobalUnavailableHint')
     : policy === 'noProxy'
       ? t('AgentProxy.hintNoProxy')
       : policy === 'useProxy'
         ? t('AgentProxy.hintUseProxy')
-        : envPresent
-          ? t('AgentProxy.hintFollowEnv')
-          : t('AgentProxy.hintFollowGlobal')
+        : null
 
   return (
     <div className="settings-row proxy-cli-row" data-off={!installed || undefined}>
@@ -134,7 +131,7 @@ function CliPolicyRow({
           {!installed && <span className="agent-row-pill">{t('AgentProxy.notInstalledBadge')}</span>}
           {missingGlobal && <span className="settings-state-pill" data-state="warning">{t('AgentProxy.warningGlobalUnavailable')}</span>}
         </div>
-        <p className="settings-row-description" data-warning={missingGlobal || undefined}>{description}</p>
+        {description && <p className="settings-row-description" data-warning={missingGlobal || undefined}>{description}</p>}
       </div>
       <div className="settings-row-control">
         <Segmented<AgentProxyPolicy>
@@ -527,22 +524,21 @@ export function AgentProxySettings() {
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title={t('AgentProxy.cliTitle')}>
-        <p className="settings-note">{t('AgentProxy.cliDescription')}</p>
+      <SettingsGroup title={t('AgentProxy.cliTitle')} icon={<AgentsIcon />}>
+        <p className="settings-note">{t('AgentProxy.cliDescription')}<br />{status?.env.present ? t('AgentProxy.hintFollowEnv') : t('AgentProxy.hintFollowGlobal')}</p>
         {installed.map((agent) => (
           <CliPolicyRow
             key={agent}
             agent={agent}
             policy={agentProxyPolicy(saved, agent)}
             globalReady={savedGlobalReady}
-            envPresent={status?.env.present ?? false}
             installed
             saving={saving}
             onChange={(next) => void setCliPolicy(agent, next)}
           />
         ))}
         {missing.length > 0 && (
-          <details className="settings-disclosure proxy-missing-clis" open={hasCustomMissingPolicy || undefined}>
+          <details className="settings-disclosure settings-missing-agents" open={hasCustomMissingPolicy || undefined}>
             <summary>{t('AgentProxy.notInstalledGroup', { count: missing.length })}</summary>
             {missing.map((agent) => (
               <CliPolicyRow
@@ -550,7 +546,6 @@ export function AgentProxySettings() {
                 agent={agent}
                 policy={agentProxyPolicy(saved, agent)}
                 globalReady={savedGlobalReady}
-                envPresent={status?.env.present ?? false}
                 installed={false}
                 saving={saving}
                 onChange={(next) => void setCliPolicy(agent, next)}
@@ -560,7 +555,7 @@ export function AgentProxySettings() {
         )}
       </SettingsGroup>
 
-      <details className="settings-disclosure">
+      <details className="settings-card settings-disclosure">
         <summary>{t('AgentProxy.helpSummary')}</summary>
         <p>{t('AgentProxy.helpPriority')}</p>
         <p>{t('AgentProxy.helpScope')}</p>

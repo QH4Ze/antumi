@@ -56,21 +56,64 @@ describe('AgentMemoryStore', () => {
     expect(() => store.update(first.id, { text: 'x' })).toThrow(expect.objectContaining({ reason: 'memory-not-found' }))
   })
 
-  it('keeps which entry a waiting one is to replace, and puts it in that entry\'s place in one step', () => {
+  it('keeps which entry a waiting one is to replace, and leaves that name off once it is in use', () => {
     const kept = entry('用 pnpm')
     const waiting = store.add({ profileId: PROFILE, project: null, text: '用 npm', origin: 'agent', status: 'pending', source: null, replaces: kept.id })
     expect(waiting.replaces).toBe(kept.id)
     expect(store.get(kept.id)).not.toHaveProperty('replaces')
     // A change that says nothing of it leaves it.
     expect(store.update(waiting.id, { text: '用 yarn' }).replaces).toBe(kept.id)
-    const accepted = store.update(waiting.id, { status: 'active', replaces: null }, kept.id)
+    const accepted = store.update(waiting.id, { status: 'active', replaces: null })
     expect(accepted).toMatchObject({ id: waiting.id, status: 'active', text: '用 yarn' })
     expect(accepted).not.toHaveProperty('replaces')
-    expect(store.list(PROFILE).map((each) => each.id)).toEqual([waiting.id])
-    // Neither goes when the change cannot be made.
-    const other = entry('先跑测试')
-    expect(() => store.update('gone', { status: 'active' }, other.id)).toThrow(expect.objectContaining({ reason: 'memory-not-found' }))
-    expect(store.find(other.id)).not.toBeNull()
+  })
+
+  it('keeps all of what is written together, or none of it', () => {
+    const kept = entry('用 pnpm')
+    expect(() => store.transact(() => {
+      store.transact(() => store.remove(kept.id))
+      store.update('gone', { status: 'active' })
+    })).toThrow(expect.objectContaining({ reason: 'memory-not-found' }))
+    expect(store.find(kept.id)).not.toBeNull()
+    store.transact(() => { store.remove(kept.id); entry('先跑测试') })
+    expect(store.list(PROFILE).map((each) => each.text)).toEqual(['先跑测试'])
+  })
+
+  it('puts an entry back where it stood, under its own id while no other has it, and says it was put back', () => {
+    const first = entry('用 pnpm')
+    clock = 2000
+    entry('先跑测试')
+    store.remove(first.id)
+    clock = 3000
+    expect(store.restore(PROFILE, first)).toEqual({ ...first, updatedAt: 3000 })
+    expect(store.list(PROFILE).map((each) => each.text)).toEqual(['用 pnpm', '先跑测试'])
+    expect([...store.restored(PROFILE)]).toEqual([first.id])
+    expect(store.restore(OTHER, first).id).not.toBe(first.id)
+    // Written again by anyone, it is that writer's.
+    store.update(first.id, { text: '用 yarn' })
+    expect(store.restored(PROFILE).size).toBe(0)
+  })
+
+  it('keeps 90 days and 500 records of each agent\'s history, newest first', () => {
+    const add = (profileId = PROFILE) => store.addHistory({ profileId, kind: 'change', origin: 'agent', source: { conversationId: CONVERSATION }, changes: [], undoes: null, cleared: 0 })
+    const others = add(OTHER)
+    const first = add()
+    clock += 90 * 86_400_000
+    const second = add()
+    expect(store.history(PROFILE, 500).map((each) => each.id)).toEqual([second.id, first.id])
+    clock += 1
+    const third = add()
+    expect(store.history(PROFILE, 500)).toEqual([third, second])
+    for (let index = 0; index < 499; index++) add()
+    const all = store.history(PROFILE, 1000)
+    expect(all).toHaveLength(500)
+    expect(all.at(-1)?.id).toBe(third.id)
+    expect(store.history(PROFILE, 2)).toHaveLength(2)
+    // One agent's writes drop no other's.
+    expect(store.history(OTHER, 500)).toEqual([others])
+    expect(store.findHistory(first.id)).toBeNull()
+    store.markUndone(third.id)
+    expect(store.findHistory(third.id)?.undoneAt).toBe(clock)
   })
 
   it('is on, at epoch 0, for an agent nothing was ever set for, and keeps the switch and the epoch apart', () => {
@@ -93,7 +136,7 @@ describe('AgentMemoryStore', () => {
     expect(store.note(CONVERSATION)).toBeNull()
     store.saveNote({ conversationId: CONVERSATION, providerSessionId: null, epoch: 0, builtAt: 1000, note: '<agent_memory>…' })
     store.saveNote({ conversationId: CONVERSATION, providerSessionId: 'session-2', epoch: 1, builtAt: 2000, note: '<agent_memory>new' })
-    expect(store.note(CONVERSATION)).toEqual({ conversationId: CONVERSATION, providerSessionId: 'session-2', epoch: 1, builtAt: 2000, note: '<agent_memory>new', known: null })
+    expect(store.note(CONVERSATION)).toEqual({ conversationId: CONVERSATION, providerSessionId: 'session-2', epoch: 1, builtAt: 2000, note: '<agent_memory>new', known: null, opened: null, cutAt: null })
     // With the entries its session knows, kept beside it.
     const known = [{ id: 'abc', line: '[abc] (通用) 结论先行' }]
     store.saveNote({ conversationId: CONVERSATION, providerSessionId: 'session-2', epoch: 1, builtAt: 3000, note: '<agent_memory>new', known })

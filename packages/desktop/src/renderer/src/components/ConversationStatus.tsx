@@ -28,9 +28,11 @@ export function ConversationStatus({ conversation }: { conversation: Conversatio
   )
 }
 
-// Source investigations keep their provenance inside the same status ring as other chats.
-export function ConversationMark({ conversation }: { conversation: Conversation }) {
-  const { glyph, label, detail } = useStatus(conversation)
+// Source investigations keep their provenance inside the same status ring as other chats. waiting:
+// its agent rests, but only until its pull request's checks are done.
+export function ConversationMark({ conversation, waiting = false }: { conversation: Conversation; waiting?: boolean }) {
+  const { glyph: own, label, detail } = useStatus(conversation)
+  const glyph = own === 'idle' && waiting ? 'waiting' : own
   const { profile, source } = conversation
   const saved = useCore((s) => Boolean(profile && s.agentProfiles[profile.id]))
   const identity = [source ? sourceLabel(source) : null, profile?.name ?? agentLabel(conversation.agent)].filter(Boolean).join(' · ')

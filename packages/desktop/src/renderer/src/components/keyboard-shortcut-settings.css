@@ -6,13 +6,16 @@
 .keyboard-shortcut-search { position: relative; display: flex; align-items: center; flex: 1; min-width: 200px; }
 .keyboard-shortcut-search svg { position: absolute; left: 10px; width: 15px; height: 15px; color: var(--text-muted); pointer-events: none; }
 .keyboard-shortcut-search .input { width: 100%; padding-left: 32px; }
-.keyboard-shortcut-count { margin: 12px 0 0; }
 .keyboard-shortcut-hint { margin: 12px 0 16px; }
 .keyboard-shortcut-error { color: var(--danger); margin: 12px 0; }
-.keyboard-shortcut-settings .settings-row { flex-wrap: wrap; gap: 12px; }
+.settings .keyboard-shortcut-settings .settings-row { flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; }
+.keyboard-shortcut-scope { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-3); }
+.keyboard-shortcut-disable { color: var(--text-3); }
+.keyboard-shortcut-disable svg { width: 16px; height: 16px; }
+.keyboard-shortcut-disable:disabled { visibility: hidden; }
 .keyboard-shortcut-settings .settings-row-text { flex: 1 1 200px; }
 .keyboard-shortcut-controls { flex-wrap: wrap; }
-.keyboard-shortcut-binding { min-width: 110px; padding: 0 14px; font-size: 13px; }
+.keyboard-shortcut-binding { min-width: 110px; padding: 0 14px; font-size: 14px; }
 .keyboard-shortcut-binding[aria-pressed='true'] { outline: 2px solid var(--focus); outline-offset: 2px; border-color: var(--focus); color: var(--accent); }
 .keyboard-shortcut-binding[data-unbound] { color: var(--text-muted); }
 /* Use interface font, normal letter contrast and readable size so ⌘, ⌥, ⇧ and punctuation are crisp instead of mono's tiny glyphs. */
@@ -38,7 +41,7 @@
   background: var(--surface);
   color: var(--text);
   font-family: var(--font);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0.04em;

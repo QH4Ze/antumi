@@ -40,7 +40,7 @@ export async function readNativeCheckinStatus(agent: AgentKind, now: number = Da
       day: null,
       timezone,
       streakDays: null,
-      error: failure?.code ?? 'request-failed',
+      error: failure?.code === 'auth-expired' ? 'auth-expired' : 'request-failed',
       ...(failure?.details ?? {}),
       checkedAt: now
     }

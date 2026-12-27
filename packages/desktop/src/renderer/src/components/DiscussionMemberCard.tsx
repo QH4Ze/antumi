@@ -8,7 +8,7 @@ import { agentLabel } from '../labels'
 import { providerFor } from '../model-provider-choice'
 import { DiscussionMemberFields } from './DiscussionMemberRow'
 import { DiscussionMemberMark } from './DiscussionMemberMark'
-import { TrashIcon } from './icons'
+import { PenLineIcon, TrashIcon } from './icons'
 import { Popover } from './Popover'
 
 const ROLE_LABELS: Readonly<Record<MemberRole, string>> = localized(() => ({
@@ -49,6 +49,9 @@ export function DiscussionMemberCard({ member: picked, index, name, role, lead, 
   const catalog = useAgentCatalog(member.agent, true, provider, effectiveProvider)
   const agentDefault = agentDefaultModelChoice(member.agent, effectiveProvider, agentDefaultModels, catalog)
   const { model } = resolveModel(catalog, resolveEffectiveModelChoice({ model: member.model, effort: member.effort }, agentDefault))
+  const modelLabel = model?.label ?? member.model ?? agentDefault?.model ?? t('ChatPicker.defaultModel')
+  // Only generated names already include the model. Keep the full name for the editor and mentions.
+  const displayName = member.name == null ? agentLabel(member.agent) : name
   const leadLabel = lead && t(lead === 'author' ? 'DiscussionDraft.makeAuthor' : 'DiscussionDraft.makeChair')
   return (
     <li className="discussion-draft-card menu-anchor" data-unavailable={unavailable || undefined}>
@@ -58,17 +61,18 @@ export function DiscussionMemberCard({ member: picked, index, name, role, lead, 
         aria-haspopup="dialog"
         aria-expanded={editing}
         disabled={busy}
-        data-tooltip={picked.role.trim() || undefined}
+        data-tooltip={picked.role.trim() || t('DiscussionDraft.editMember', { name })}
         onClick={editing ? onClose : onEdit}
       >
         <span className="discussion-draft-face"><DiscussionMemberMark member={member} /></span>
         <span className="discussion-draft-card-text">
           <span className="discussion-draft-card-name">
-            <span className="discussion-draft-card-label">{name}</span>
+            <span className="discussion-draft-card-label">{displayName}</span>
             {role && <span className="discussion-draft-badge" data-lead={role === 'chair' || role === 'author' || undefined}>{ROLE_LABELS[role]}</span>}
           </span>
-          <span className="discussion-draft-card-sub">{[model?.label ?? member.model ?? agentDefault?.model ?? agentLabel(member.agent), t('DiscussionDraft.readOnlyShort')].join(' · ')}</span>
+          <span className="discussion-draft-card-sub">{modelLabel}</span>
         </span>
+        <span className="discussion-draft-edit" aria-hidden="true"><PenLineIcon /></span>
       </button>
       {leadLabel && <button type="button" className="discussion-draft-card-lead" disabled={busy} onClick={onLead}>{leadLabel}</button>}
       {editing && (

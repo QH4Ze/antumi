@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import Svg, { Circle, Path } from 'react-native-svg'
 import type { AgentKind } from '@antumi/protocol'
+import type { AgentActivity } from '../agent-activity'
 import { radius, useTheme } from '../theme'
 import { MascotFace, type Face } from './agent-face'
 import { AgentMark } from './agent-mark'
@@ -13,6 +14,10 @@ import { useTurn } from './status-glyph'
 // desktop; an agent called as it is, its mark on a disc.
 
 type RingStatus = 'waiting' | 'running' | 'idle' | null
+
+export function ringOf(activity: AgentActivity | null): RingStatus {
+  return activity?.state === 'awaiting' ? 'waiting' : activity?.state === 'running' ? 'running' : null
+}
 
 export const RingedAvatar = memo(function RingedAvatar({ agent, face = null, size = 40, status = null }: { agent: AgentKind; face?: Face | null; size?: number; status?: RingStatus }) {
   const theme = useTheme()

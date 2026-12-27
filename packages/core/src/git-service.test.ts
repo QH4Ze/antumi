@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, realpathSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, realpathSync, mkdirSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Conversation, Task, type GitTarget } from '@antumi/protocol'
+import * as hiddenExec from './hidden-exec'
 import { GitService } from './git-service'
 import { committedDiff, filesBetween } from './git-repository'
 import { GitFavoriteStore } from './git-favorite-store'
@@ -316,6 +317,94 @@ describe('Git management', () => {
     await expect(service.execute(target, { kind: 'delete', ref: 'refs/heads/antumi/task' })).rejects.toMatchObject({ reason: 'git-protected' })
     git(repo, 'worktree', 'remove', worktree); tasks[0]!.repos[0]!.worktreePath = null
     await expect(service.execute(target, { kind: 'rename', ref: 'refs/heads/antumi/task', name: 'new' })).rejects.toMatchObject({ reason: 'git-protected' })
+  })
+
+  it('avoids redundant git subprocesses during status refreshes with multiple worktree tasks', async () => {
+    for (let index = 0; index < 3; index++) {
+      const worktree = path.join(root, `wt-${index}`)
+      const branch = `antumi/task-${index}`
+      git(repo, 'worktree', 'add', '-q', '-b', branch, worktree)
+      tasks.push(Task.parse({ id: `task-${index}`, title: `task ${index}`, details: '', status: 'running', repos: [{ path: repo, worktreePath: worktree, branch }], dependsOn: [], agent: 'claude', createdAt: 0, updatedAt: 0 }))
+    }
+    // Warm git --version cache.
+    await service.status(target)
+    const spy = vi.spyOn(hiddenExec, 'execFileAsync')
+    try {
+      const status = await service.status(target)
+      expect(status).toMatchObject({ git: true, branch: 'main', head: git(repo, 'rev-parse', 'HEAD'), operation: null, conflicts: [] })
+      expect(status.branches.filter((branch) => branch.protected)).toHaveLength(3)
+      const gitCommands = spy.mock.calls
+        .filter(([file]) => file === 'git')
+        .map(([, args]) => (args ?? []).join(' '))
+      expect(gitCommands.some((cmd) => cmd.includes('rev-parse'))).toBe(false)
+      expect(gitCommands.some((cmd) => cmd.includes('ls-files'))).toBe(false)
+      expect(gitCommands.some((cmd) => cmd.includes('--version'))).toBe(false)
+      expect(gitCommands).toHaveLength(6)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('returns git: false and rejects execute when git is unavailable or refuses repository ownership', async () => {
+    const emptyBin = path.join(root, 'empty-bin')
+    mkdirSync(emptyBin)
+    const beforePath = process.env.PATH
+    process.env.PATH = emptyBin
+    try {
+      expect(await service.status(target)).toMatchObject({ git: false })
+      await expect(service.execute(target, { kind: 'fetch' })).rejects.toMatchObject({ reason: 'repo-not-git' })
+    } finally {
+      if (beforePath === undefined) delete process.env.PATH
+      else process.env.PATH = beforePath
+    }
+
+    const savedOwnerEnv = {
+      GIT_TEST_ASSUME_DIFFERENT_OWNER: process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER,
+      GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM,
+      GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL
+    }
+    // Ignore system/global safe.directory=* (such as GitHub Actions ubuntu-latest /etc/gitconfig).
+    process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1'
+    process.env.GIT_CONFIG_NOSYSTEM = '1'
+    process.env.GIT_CONFIG_GLOBAL = os.devNull
+    try {
+      expect(await service.status(target)).toMatchObject({ git: false })
+      await expect(service.execute(target, { kind: 'fetch' })).rejects.toMatchObject({ reason: 'repo-not-git' })
+      await expect(service.favorite(target, 'refs/heads/main', true)).rejects.toMatchObject({ reason: 'repo-not-git' })
+    } finally {
+      for (const [key, value] of Object.entries(savedOwnerEnv)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  })
+
+  it('reads status accurately from a symlinked subdirectory, during conflicts and in a .bare worktree container', async () => {
+    const nested = path.join(repo, 'nested')
+    mkdirSync(nested)
+    const link = path.join(root, 'repo-link')
+    symlinkSync(nested, link, process.platform === 'win32' ? 'junction' : 'dir')
+    const linkStatus = await service.status({ kind: 'project', project: link })
+    expect(linkStatus).toMatchObject({ git: true, directory: repo, branch: 'main', head: git(repo, 'rev-parse', 'HEAD') })
+
+    // Verify conflict status still calls ls-files and reports unmerged paths.
+    git(repo, 'switch', '-q', '-c', 'topic')
+    commit('file.txt', 'topic\n')
+    git(repo, 'switch', '-q', 'main')
+    commit('file.txt', 'main\n')
+    try { git(repo, 'merge', 'topic') } catch { /* expected conflict */ }
+    expect(await service.status(target)).toMatchObject({ git: true, operation: 'merge', conflicts: ['file.txt'] })
+    git(repo, 'merge', '--abort')
+
+    // .bare container layout: directory holds .bare + a .git pointer to .bare, with worktrees beside it.
+    const container = path.join(root, 'bare-container')
+    mkdirSync(container)
+    git(container, 'clone', '-q', '--bare', remote, path.join(container, '.bare'))
+    writeFileSync(path.join(container, '.git'), 'gitdir: ./.bare\n')
+    const wt = path.join(container, 'main')
+    git(container, 'worktree', 'add', '-q', wt, 'main')
+    const wtStatus = await service.status({ kind: 'project', project: wt })
+    expect(wtStatus).toMatchObject({ git: true, directory: wt, branch: 'main', head: git(wt, 'rev-parse', 'HEAD') })
   })
 
   it('rejects foreign directories, busy or starting agents and task checkouts', async () => {

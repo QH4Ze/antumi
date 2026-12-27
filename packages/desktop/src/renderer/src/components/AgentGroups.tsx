@@ -77,8 +77,8 @@ function GroupNameField({ group, inMenu = false, onSaved, onCancel = () => {} }:
   </span>
 }
 
-function Chip({ pressed, count, onClick, onContextMenu, children }: { pressed: boolean; count: number; onClick(): void; onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void; children: ReactNode }) {
-  return <button type="button" className="agent-group-chip" aria-pressed={pressed} onClick={onClick} onContextMenu={onContextMenu}>
+function Chip({ tone, pressed, count, onClick, onContextMenu, children }: { tone?: number | 'ungrouped'; pressed: boolean; count: number; onClick(): void; onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void; children: ReactNode }) {
+  return <button type="button" className="agent-group-chip" data-tone={tone} aria-pressed={pressed} onClick={onClick} onContextMenu={onContextMenu}>
     <span className="agent-group-chip-name">{children}</span><span className="agent-group-count">{count}</span>
   </button>
 }
@@ -96,14 +96,14 @@ export function AgentGroupBar({ items, everything, filter, onFilter, end }: { it
   return <div className="agent-group-bar">
     <div className="agent-group-chips" role="group" aria-label={t('AgentGroups.groups')}>
       <Chip pressed={filter === ALL_GROUPS} count={items.length} onClick={() => onFilter(ALL_GROUPS)}>{t('AgentGroups.all')}</Chip>
-      {groups.map((group) => renaming === group.id
+      {groups.map((group, index) => renaming === group.id
         ? <GroupNameField key={group.id} group={group} onSaved={() => setRenaming(null)} onCancel={() => setRenaming(null)} />
         : <span key={group.id} className="agent-group-chip-wrap">
-          <Chip pressed={filter === group.id} count={counts.byGroup[group.id] ?? 0} onClick={() => onFilter(group.id)} onContextMenu={(event) => { event.preventDefault(); onFilter(group.id); open(group, menuPoint(event), null) }}>{group.name}</Chip>
+          <Chip tone={index % 5} pressed={filter === group.id} count={counts.byGroup[group.id] ?? 0} onClick={() => onFilter(group.id)} onContextMenu={(event) => { event.preventDefault(); onFilter(group.id); open(group, menuPoint(event), null) }}>{group.name}</Chip>
           {filter === group.id && <button type="button" className="tool-button agent-group-more" aria-label={t('AgentGroups.actions')} data-tooltip={t('AgentGroups.actions')} aria-haspopup="menu" aria-expanded={menu?.group.id === group.id}
             onClick={(event) => { const trigger = event.currentTarget; if (menu) setMenu(null); else open(group, menuBelow(trigger), trigger) }}><MoreIcon /></button>}
         </span>)}
-      {groups.length > 0 && <Chip pressed={filter === UNGROUPED} count={counts.ungrouped} onClick={() => onFilter(UNGROUPED)}>{t('AgentGroups.ungrouped')}</Chip>}
+      {groups.length > 0 && <Chip tone="ungrouped" pressed={filter === UNGROUPED} count={counts.ungrouped} onClick={() => onFilter(UNGROUPED)}>{t('AgentGroups.ungrouped')}</Chip>}
       {creating
         ? <GroupNameField onSaved={(group) => { setCreating(false); onFilter(group.id) }} onCancel={() => setCreating(false)} />
         : <button type="button" className="agent-group-chip agent-group-new" onClick={() => setCreating(true)}><PlusIcon />{t('AgentGroups.newGroup')}</button>}

@@ -32,6 +32,14 @@ export interface Conversation {
   helper: boolean
   parentId: string | null
   delegationOpen: number
+  // Of what it handed out: how many are held up, how many of those ask it rather than the user, and
+  // how many are back for the user to accept.
+  delegationAwaiting: number
+  delegationAsksCaller: number
+  delegationReview: number
+  // The issue it starts from is on its way, or did not come.
+  fetching: boolean
+  fetchFailed: boolean
   contextUsed: number | null
   contextWindow: number | null
   // The provider its agent runs on; null on the agent's own account.
@@ -102,6 +110,7 @@ export function parseConversation(value: JsonValue | undefined): Conversation | 
   const doing = chat === null ? null : recordOrNull(chat['doing'])
   const lastExit = recordOrNull(record['lastExit'])
   const delegation = recordOrNull(record['delegation'])
+  const preparing = recordOrNull(record['preparing'])
   const context = recordOrNull(record['context'])
   const chatOptions = recordOrNull(record['chatOptions'])
   const lastTurn = recordOrNull(record['lastTurn'])
@@ -118,12 +127,18 @@ export function parseConversation(value: JsonValue | undefined): Conversation | 
     turn: turn === 'running' || turn === 'awaiting' ? turn : turn === null ? null : 'idle',
     betweenTurns: chat !== null && flagOf(chat['betweenTurns']),
     doing: doing === null ? null : textOrNull(doing['title']),
-    request: chat === null ? null : requestOf(chat['request']),
+    // A question left with ask_user is there with no agent running, when there is no chat.
+    request: (chat === null ? null : requestOf(chat['request'])) ?? requestOf(record['userQuestion']),
     lastExitCode: lastExit === null ? null : numberOrNull(lastExit['code']),
     archived: numberOrNull(record['archivedAt']) !== null,
     helper: textOrNull(record['helperOf']) !== null,
     parentId: textOrNull(record['parentConversationId']),
     delegationOpen: delegation === null ? 0 : numberOf(delegation['open'], 0),
+    delegationAwaiting: delegation === null ? 0 : numberOf(delegation['awaiting'], 0),
+    delegationAsksCaller: delegation === null ? 0 : numberOf(delegation['asksCaller'], 0),
+    delegationReview: delegation === null ? 0 : numberOf(delegation['review'], 0),
+    fetching: preparing !== null && textOf(preparing['error'], '').length === 0,
+    fetchFailed: preparing !== null && textOf(preparing['error'], '').length > 0,
     contextUsed: context === null ? null : numberOrNull(context['used']),
     contextWindow: context === null ? null : numberOrNull(context['window']),
     modelProvider: textOrNull(record['modelProvider']),
@@ -177,6 +192,11 @@ export function parseCachedConversation(value: JsonValue | undefined): Conversat
     helper: flagOf(record['helper']),
     parentId: textOrNull(record['parentId']),
     delegationOpen: numberOf(record['delegationOpen'], 0),
+    delegationAwaiting: numberOf(record['delegationAwaiting'], 0),
+    delegationAsksCaller: numberOf(record['delegationAsksCaller'], 0),
+    delegationReview: numberOf(record['delegationReview'], 0),
+    fetching: flagOf(record['fetching']),
+    fetchFailed: flagOf(record['fetchFailed']),
     contextUsed: numberOrNull(record['contextUsed']),
     contextWindow: numberOrNull(record['contextWindow']),
     modelProvider: textOrNull(record['modelProvider']),
@@ -209,7 +229,7 @@ export function conversationWaiting(conversation: Conversation): boolean {
 }
 
 export function conversationAsking(conversation: Conversation): boolean {
-  return conversation.sessionId !== null && conversation.turn === 'idle' && conversation.request !== null && conversation.request.async
+  return (conversation.turn === null || (conversation.sessionId !== null && conversation.turn === 'idle')) && conversation.request !== null && conversation.request.async
 }
 
 export function conversationWorking(conversation: Conversation): boolean {

@@ -8,10 +8,12 @@ import { PluginRepositoryLink } from './PluginRepositoryLink'
 
 // The recommended list of a core that has no market yet, as it always was: searchable rows, each
 // installed with one button.
-export function PluginRecommendedDialog({ entries, plugins, busy, onInstall, onClose }: {
+export function PluginRecommendedDialog({ entries, plugins, busy, refusal, onInstall, onClose }: {
   entries: readonly RecommendedPlugin[]
   plugins: readonly PluginInfo[] | null
   busy: boolean
+  // Why the last install failed.
+  refusal: string | null
   onInstall: (entry: RecommendedPlugin) => void
   onClose: () => void
 }) {
@@ -32,6 +34,7 @@ export function PluginRecommendedDialog({ entries, plugins, busy, onInstall, onC
         <input className="input" type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t('PluginSettings.searchRecommended')} aria-label={t('PluginSettings.searchRecommended')} />
         <p className="settings-list-count" role="status">{t('PluginSettings.filteredCount', { count: visible.length, total: entries.length })}</p>
       </div>
+      {refusal && <p className="modal-error" role="alert">{refusal}</p>}
     </header>
     <div className="plugin-market-body plugin-recommended-list">
       {visible.map((entry) => {

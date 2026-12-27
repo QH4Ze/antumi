@@ -17,6 +17,15 @@ const PlatformId = z.string().trim().min(1).max(200)
 
 export const CHANNEL_DEFAULTS = { dailyPerUser: 20, dailyTotal: 200, maxConcurrent: 2, turnTimeoutSec: 300 } as const
 
+// The least and the most each of a channel's limits takes. The form says so too when one is refused,
+// from these rather than numbers of its own.
+export const CHANNEL_LIMITS = {
+  dailyPerUser: { min: 1, max: 500 },
+  dailyTotal: { min: 1, max: 10_000 },
+  maxConcurrent: { min: 1, max: 5 },
+  turnTimeoutSec: { min: 30, max: 1800 }
+} as const
+
 // Its tasks on the platform's cards (docs/CHANNEL-LOOP.md): start, whether the owner may start one
 // there, as the task is set to run in Antumi (false: in Antumi only); review, who may accept it or
 // send it back there (null: accepted in Antumi only). Running it as the owner always takes the owner's click.
@@ -37,6 +46,9 @@ export const MAX_CHANNEL_IMAGES = 4
 export const MAX_CHANNEL_ANSWER_CHARS = 12_000
 // A day: the longest an open conversation's question may be given, short of no limit.
 export const MAX_OPEN_TURN_TIMEOUT_SEC = 86_400
+
+// One of a channel's limits: a whole number from the least it takes to the most.
+const limit = (field: keyof typeof CHANNEL_LIMITS) => z.number().int().min(CHANNEL_LIMITS[field].min).max(CHANNEL_LIMITS[field].max).default(CHANNEL_DEFAULTS[field])
 
 // What the user sets. Who may ask is closed until named: no user, no place.
 export const ChannelFields = z.object({
@@ -71,10 +83,10 @@ export const ChannelFields = z.object({
   // In a thread the bot answered and only the asker has spoken in, the asker goes on without
   // mentioning it. Needs the platform to deliver every group message. Absent: off.
   followUps: z.boolean().optional(),
-  dailyPerUser: z.number().int().min(1).max(500).default(CHANNEL_DEFAULTS.dailyPerUser),
-  dailyTotal: z.number().int().min(1).max(10_000).default(CHANNEL_DEFAULTS.dailyTotal),
-  maxConcurrent: z.number().int().min(1).max(5).default(CHANNEL_DEFAULTS.maxConcurrent),
-  turnTimeoutSec: z.number().int().min(30).max(1800).default(CHANNEL_DEFAULTS.turnTimeoutSec),
+  dailyPerUser: limit('dailyPerUser'),
+  dailyTotal: limit('dailyTotal'),
+  maxConcurrent: limit('maxConcurrent'),
+  turnTimeoutSec: limit('turnTimeoutSec'),
   // Whether the conversations it opens run open (ConversationChannel.open): as its agent's own do,
   // in the agent's mode, rather than locked down. The user's to choose for each connection (some are
   // for themselves alone). Left out, a save keeps what is stored, as a client from before leaves it;

@@ -2,13 +2,15 @@ import { access, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { GitResult, GitStatus } from '@antumi/protocol'
 import { git, gitOrNull } from './git-changes'
-import { conflictFiles, gitOperation, picking, writeGit } from './git-repository'
+import { conflictFiles, existingGitMarkers, gitDir, gitOperation, picking, writeGit } from './git-repository'
 import { Rejection } from './rejection'
 
 // What an update stashes the checkout's changes under, so only its own stash is ever put back.
 const stashLabel = (branch: string) => `antumi-update:${branch}`
 
 async function rebaseOriginFile(dir: string): Promise<string> {
+  const root = await gitDir(dir)
+  if (root) return path.join(root, 'antumi-direct-rebase')
   return path.resolve(dir, (await git(dir, ['rev-parse', '--git-path', 'antumi-direct-rebase'])).trim())
 }
 
@@ -48,11 +50,7 @@ export async function pickCommit(dir: string, command: 'cherry-pick' | 'revert',
 }
 
 export async function rebasing(dir: string): Promise<boolean> {
-  for (const name of ['rebase-merge', 'rebase-apply']) {
-    const file = await gitOrNull(dir, ['rev-parse', '--git-path', name])
-    if (file && await access(path.resolve(dir, file)).then(() => true, () => false)) return true
-  }
-  return false
+  return (await existingGitMarkers(dir, ['rebase-merge', 'rebase-apply'])).size > 0
 }
 
 // "ahead 2, behind 12" from for-each-ref's %(upstream:track,nobracket); a gone upstream counts nothing.

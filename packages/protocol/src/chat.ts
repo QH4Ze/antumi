@@ -1,3 +1,5 @@
+import { PullRequestNote } from './pull-request-note'
+import { RoutineRunNote } from './routine-run-note'
 import { WorkFailureReason } from './work-failure'
 import { AgentProxySettings } from './agent-proxy'
 import { z } from 'zod'
@@ -156,6 +158,10 @@ export const ChatSettings = z.object({
   // (system.hello's worktreesDefault). Ones laid out before a change stay where they are. Nullable
   // so a client can go back to the default through a partial update. Older cores omit it.
   worktreeRoot: z.string().trim().min(1).max(4096).nullable().optional(),
+  // Per-project folders new worktrees are laid out under, by project path, as canonical absolute
+  // paths; a project listed here takes precedence over worktreeRoot. Clients send the whole map;
+  // a project left out goes back to worktreeRoot. Older cores omit it.
+  projectWorktreeRoots: z.record(z.string(), z.string().trim().min(1).max(4096)).optional(),
   // Whether core asks limitreset.net, hourly, about the resets agents' services announce for
   // everyone (AgentUsage.globalResets). Older cores omit it.
   resetAnnouncements: z.boolean().optional(),
@@ -404,7 +410,9 @@ export const ChatItem = z.discriminatedUnion('kind', [
   // steer: sent into a running turn rather than starting one; the agent took it mid-way.
   // plugin: the plugin that sent it (a plugin's id), added as core hands it out; absent for the user's own.
   Base.extend({ kind: z.literal('user'), text: z.string(), images: z.array(ChatImage).default([]), steer: z.boolean().optional(), references: z.array(ChatReference).optional(), delivery: z.enum(['submitted', 'undelivered']).optional(), plugin: z.string().max(120).optional() }),
-  Base.extend({ kind: z.literal('assistant'), text: z.string(), streaming: z.boolean() }),
+  // quiet: the last reply of a turn nobody waited on, which only says there is nothing to say
+  // (quiet-reply.ts): shown as a line saying so. Older cores leave it out.
+  Base.extend({ kind: z.literal('assistant'), text: z.string(), streaming: z.boolean(), quiet: z.boolean().optional() }),
   Base.extend({ kind: z.literal('reasoning'), text: z.string(), streaming: z.boolean() }),
   Base.extend({
     kind: z.literal('tool'),
@@ -436,6 +444,8 @@ export const ChatItem = z.discriminatedUnion('kind', [
     // limit, or background work the user stopped. Older cores leave it out.
     stopReason: z.enum(['timeLimit', 'user']).optional().catch(undefined),
     diffs: z.array(ChatDiff).default([]),
+    // The model a subagent runs on, as its agent reports it. Older cores leave it out.
+    model: z.string().optional(),
     // What a subagent did, once it reports back: its calls, tokens and time. Older cores leave it out.
     metrics: z.object({ tools: z.number(), tokens: z.number(), durationMs: z.number() }).nullable().optional(),
     // Images the call returned (a browser screenshot), from core's attachment store. Older cores leave it out.
@@ -482,7 +492,14 @@ export const ChatItem = z.discriminatedUnion('kind', [
     // Asked in passing (Codex's async questions): the agent works on, and the answer reaches it as
     // a message. Answered with null answers when the user wrote something else instead. Older cores
     // leave it out.
-    async: z.boolean().optional()
+    async: z.boolean().optional(),
+    // Of a question left with ask_user (user-question.ts), which older cores never have: what the
+    // agent was doing and why it asked; and how one with no answer ended, other than by the user
+    // writing something else.
+    context: z.string().optional(),
+    closed: z.enum(['dismissed', 'superseded', 'closed']).optional().catch(undefined),
+    // Of one that is a proposal: what the user would make, and what came of it (proposalOf).
+    proposal: z.unknown().optional()
   }),
   Base.extend({
     kind: z.literal('turn'),
@@ -523,7 +540,13 @@ export const ChatItem = z.discriminatedUnion('kind', [
       // The turn is still running, silent: retrying stops it first.
       stop: z.boolean().optional(),
       sync: z.boolean().optional()
-    }).nullable().optional()
+    }).nullable().optional(),
+    // How a routine's run came out, put into the home conversation of the agent it ran as (feature
+    // routine-home-notes). text says the same, for a client that reads no more of it.
+    routineRun: RoutineRunNote.optional().catch(undefined),
+    // What happened on a pull request core watches for the agent (feature pull-request-watch); text
+    // says the same.
+    pullRequest: PullRequestNote.optional().catch(undefined)
   }),
   // The turn before it (turn:<ref> for limit:<ref>) failed because the account's usage limit was
   // reached. The agent's words come from the stage; what is done about it is core's, kept apart.

@@ -23,6 +23,8 @@ export type Route =
   | { name: 'preview'; id: string; stageId: string; itemId: string; path: string; title: string }
   | { name: 'agents' }
   | { name: 'agent'; id: string }
+  // What a saved agent remembers.
+  | { name: 'memories'; id: string }
   | { name: 'handoff'; id: string }
   // agent: the one a new conversation starts with, picked from the 智能体 tab.
   | { name: 'new'; agent?: AgentKind }
@@ -53,6 +55,7 @@ export type RootParamList = {
   delegations: { id: string }
   preview: { id: string; stageId: string; itemId: string; path: string; title: string }
   agent: { id: string }
+  memories: { id: string }
   handoff: { id: string }
   new: { agent?: AgentKind } | undefined
   quota: { target: string }

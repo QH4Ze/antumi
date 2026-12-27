@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { resolveUiLocale, type InterfaceLanguage, type PluginBrowserSite, type PluginIconImage, type PluginInstallSource, type PluginManifest, type PluginsState } from '@antumi/protocol'
+import { PLUGIN_PLATFORM_NAMES, pluginRunsOn, resolveUiLocale, type InterfaceLanguage, type PluginBrowserSite, type PluginIconImage, type PluginInstallSource, type PluginManifest, type PluginPlatform, type PluginsState } from '@antumi/protocol'
 import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 import type { BrowserService } from './browser-service'
 import { pluginBrowserKey } from './plugin-browser'
@@ -42,13 +42,21 @@ export const LEGACY_MANIFEST = '安装记录与 manifest 不一致，请核验�
 
 // 0.23.2 discarded these fields. This only identifies a possible migration, never grants access.
 export function legacyManifest(saved: PluginManifest, next: PluginManifest): boolean {
-  const { name, description, translations, icon, access, ...earlier } = next
+  const { name, description, translations, icon, access, platforms, ...earlier } = next
   return !!saved.entry && (saved.contributes.sources.length > 0 || saved.contributes.pages.length > 0)
     && isDeepStrictEqual(saved, earlier) && !isDeepStrictEqual(saved, next)
 }
 
+// Whether the package's manifest is the one recorded. An Antumi from before platforms recorded it
+// without them, which only narrows where the plugin runs.
+export function sameManifest(saved: PluginManifest, next: PluginManifest): boolean {
+  if (saved.platforms || !next.platforms) return isDeepStrictEqual(saved, next)
+  const { platforms, ...earlier } = next
+  return isDeepStrictEqual(saved, earlier)
+}
+
 function checkManifest(expected: PluginManifest, actual: PluginManifest): void {
-  if (!isDeepStrictEqual(expected, actual)) throw new Error(legacyManifest(expected, actual) ? LEGACY_MANIFEST : MANIFEST_CHANGED)
+  if (!sameManifest(expected, actual)) throw new Error(legacyManifest(expected, actual) ? LEGACY_MANIFEST : MANIFEST_CHANGED)
 }
 // Refusals a client acts on by their reason, passed through serialize as they are.
 const OWN_REASONS = new Set([ACCESS_WIDENED, PACKAGE_CHANGED, KEPT_DATA, RECORDS_UNREADABLE, ALL_OFF, 'plugin-dev-disabled'])
@@ -73,6 +81,8 @@ export type PluginRegistryOptions = {
   beforeTool?: { reset(id: string): void }
   browser?: Pick<BrowserService, 'pluginSession'>
   data?: Pick<PluginData, 'refresh'>
+  // The system core runs on; undefined for one plugins cannot name.
+  platform: PluginPlatform | undefined
   // Whether a package of this id from `to` may take over from the one installed from `from`.
   sameOrigin(id: string, from: Installed['origin'], to: PluginInstallSource): boolean
   hooks: PluginRegistryHooks
@@ -97,7 +107,7 @@ export class PluginRegistry {
   private pending: Promise<unknown> = Promise.resolve()
   private isClosing = false
 
-  constructor(readonly root: string, private readonly antumiVersion: string, private readonly options: PluginRegistryOptions) {}
+  constructor(readonly root: string, private readonly interfaceVersion: string, private readonly options: PluginRegistryOptions) {}
 
   get plugins(): readonly Installed[] { return this.registry.plugins }
   get unread(): readonly unknown[] { return this.unreadRecords }
@@ -105,6 +115,7 @@ export class PluginRegistry {
   get locale(): InterfaceLanguage | undefined { return this.lastLanguage }
   get allOff(): boolean { return this.registry.allOff ?? false }
   get closing(): boolean { return this.isClosing }
+  get platform(): PluginPlatform | undefined { return this.options.platform }
 
   find(id: string): Installed | undefined {
     return this.registry.plugins.find((entry) => entry.manifest.id === id)
@@ -218,7 +229,7 @@ export class PluginRegistry {
       try {
         const directory = this.directoryOf(record)
         if (!this.isOn(record)) {
-          const read = await readPluginPackage(directory, this.antumiVersion)
+          const read = await readPluginPackage(directory, this.interfaceVersion)
           if (!record.dev) checkManifest(record.manifest, read.manifest)
           this.keepIcon(record.manifest.id, read.icon)
           continue
@@ -325,15 +336,23 @@ export class PluginRegistry {
   // deferred: build the providers without starting the plugin (see deferredProviders).
   async prepare(directory: string, deferred = false, expected?: PluginManifest): Promise<Loaded> {
     this.requireOn()
-    const { manifest, icon } = await readPluginPackage(directory, this.antumiVersion)
+    const { manifest, icon } = await readPluginPackage(directory, this.interfaceVersion)
     // A handshake can already run code and pass environment credentials.
     if (expected) checkManifest(expected, manifest)
+    this.checkPlatform(manifest)
     this.checkOwners(manifest)
     const read = { manifest, ...(icon ? { icon } : {}) }
     if (!manifest.entry) return { ...read, providers: [], handshaken: false }
     const process = new PluginProcess(manifest, packagePath(directory, manifest.entry.main), undefined, undefined, { slots: this.slots, runs: this.runs, secrets: () => Object.values(this.options.settings?.secrets(manifest.id) ?? {}) })
     process.onAnnounced = () => this.options.lifecycle?.learned?.(manifest.id)
     return deferred ? { ...read, process, providers: process.deferredProviders(), handshaken: false } : { ...read, process, providers: await process.providers(), handshaken: true }
+  }
+
+  // Refuses a plugin not made for the system core runs on, before any of it runs.
+  checkPlatform({ platforms }: Pick<PluginManifest, 'platforms'>): void {
+    const { platform } = this.options
+    if (!platforms || !platform || pluginRunsOn(platforms, platform)) return
+    throw new Error(`这个插件只支持 ${platforms.map((each) => PLUGIN_PLATFORM_NAMES[each]).join('、')}，而 Antumi 后台运行在 ${PLUGIN_PLATFORM_NAMES[platform]} 上，不能使用`)
   }
 
   checkOwners(manifest: PluginManifest): void {

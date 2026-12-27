@@ -1,5 +1,9 @@
 import { teamToolsOverCore } from './mcp-team-tools'
 import { agentToolsOverCore, askCallerToolOverCore } from './mcp-agent-tools'
+import { askUserToolOverCore } from './mcp-ask-user-tool'
+import { proposeToolOverCore } from './mcp-propose-tool'
+import { conversationLinkToolOverCore } from './mcp-conversation-link-tool'
+import { wakeToolsOverCore } from './mcp-wake-tools'
 import { workToolsOverCore } from './mcp-work-tools'
 import { taskCallToolsOverCore } from './mcp-task-call-tools'
 import { bookmarkToolsOverCore } from './mcp-bookmark-tools'
@@ -11,6 +15,7 @@ import { todoToolsOverCore } from './mcp-todo-tools'
 import { conversationMemory, memoryToolsOverCore } from './mcp-memory-tools'
 import { sourceToolsOverCore } from './mcp-source-tools'
 import { pullRequestToolsOverCore } from './mcp-pull-request-tools'
+import { deviceToolsOverCore } from './mcp-device-tools'
 import { managementToolsOverCore } from './mcp-management-tools'
 import { askOwnsProcess, processGate } from './mcp-process-gate'
 import { compactSchema } from './mcp-schema'
@@ -18,7 +23,7 @@ import readline from 'node:readline'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { AgentKind, workspaceReadOnlyFor, agentDescriptor, connectRpc, MANAGEMENT_TOOL_GROUPS, managementToolsOff, type AntumiToolGroup, coreUrl, canDelegate, imageMarker, isPreviewImage, PREVIEW_EXTENSIONS, PREVIEW_FILES_MAX, PREVIEW_LAYOUTS, previewLayout, PreviewInput, SHOW_PREVIEW_TOOL, type ChatImage, type Conversation, type PreviewLayout, type RpcConnection } from '@antumi/protocol'
+import { AgentKind, workspaceReadOnlyFor, agentDescriptor, connectRpc, MANAGEMENT_TOOL_GROUPS, managementToolsOff, proposableKinds, type AntumiToolGroup, coreUrl, canDelegate, imageMarker, isPreviewImage, PREVIEW_EXTENSIONS, PREVIEW_FILES_MAX, PREVIEW_LAYOUTS, previewLayout, PreviewInput, SHOW_PREVIEW_TOOL, type ChatImage, type Conversation, type PreviewLayout, type RpcConnection } from '@antumi/protocol'
 import { readCoreEndpoint, antumiPaths } from '@antumi/protocol/node'
 import { AttachmentStore } from './attachment-store'
 import { BROWSER_ARGUMENTS, BROWSER_TOOL_SPECS, browserToolsOverCore, type BrowserTools, type ToolOutcome } from './mcp-browser-tools'
@@ -108,6 +113,14 @@ export type McpTools = {
   tasks?: ReturnType<typeof taskCallToolsOverCore>
   // A delegated member's question to its caller, there for a member on a core that takes them.
   askCaller?: ReturnType<typeof askCallerToolOverCore>
+  // Questions left for the user, there for a conversation of the user's own (mayAskUser).
+  askUser?: ReturnType<typeof askUserToolOverCore>
+  // What the user may be asked to make, there likewise for the kinds its own tools are off for.
+  propose?: ReturnType<typeof proposeToolOverCore>
+  // Wake-ups for the conversation itself (mayWake).
+  wake?: ReturnType<typeof wakeToolsOverCore>
+  // The link to the conversation itself.
+  conversationLink?: ReturnType<typeof conversationLinkToolOverCore>
   squad?: SquadTools
   management?: Awaited<ReturnType<typeof managementToolsOverCore>>
   // The agent's own in-place step checklist, for agents whose headless wire omits a native one.
@@ -120,6 +133,8 @@ export type McpTools = {
   pullRequests?: ReturnType<typeof pullRequestToolsOverCore>
   // The issue summary, there when the conversation came from an issue that can be written back to.
   source?: ReturnType<typeof sourceToolsOverCore>
+  // This computer's phone emulators, there where the user turned both them and their tools on.
+  devices?: ReturnType<typeof deviceToolsOverCore>
   // Before each call: why no tool may be called at all, or null (see processGate).
   gate?: () => Promise<string | null>
 }
@@ -178,7 +193,7 @@ const describe = (error: unknown) => (error instanceof Error ? error.message : S
 // arguments are the model's to fix, so they come back as a tool error it can read.
 type ToolEntry = { spec: object & { name: string }; run(args: Record<string, unknown>): Promise<McpResult> }
 
-function toolTable({ preview, previewDirectory, browser, bookmarks, images, videos, terminal, history, squad, agents, work, tasks, askCaller, teams, management, stepProgress, todo, memory, pullRequests, source, planOnly }: McpTools): ToolEntry[] {
+function toolTable({ preview, previewDirectory, browser, bookmarks, images, videos, terminal, history, squad, agents, work, tasks, askCaller, askUser, propose, wake, conversationLink, teams, management, stepProgress, todo, memory, pullRequests, source, devices, planOnly }: McpTools): ToolEntry[] {
   const entries: ToolEntry[] = [
     {
       // The directory goes in the description: not every host shows a server's instructions.
@@ -226,6 +241,7 @@ function toolTable({ preview, previewDirectory, browser, bookmarks, images, vide
     }
   }
   if (bookmarks) entries.push(...bookmarks)
+  if (devices) entries.push(...devices.filter((entry) => !planOnly || entry.spec.annotations.readOnlyHint))
   if (images && !planOnly) entries.push(...images)
   if (videos && !planOnly) entries.push(...videos)
   if (terminal) {
@@ -260,6 +276,10 @@ function toolTable({ preview, previewDirectory, browser, bookmarks, images, vide
   if (tasks) entries.push(...tasks)
   // Asking changes nothing: a read-only member asks too.
   if (askCaller) entries.push(...askCaller)
+  if (askUser) entries.push(...askUser)
+  if (propose) entries.push(...propose)
+  if (wake) entries.push(...wake)
+  if (conversationLink) entries.push(...conversationLink)
   if (teams) entries.push(...teams)
   if (management) entries.push(...management.filter((entry) => !planOnly || entry.spec.annotations.readOnlyHint))
   if (stepProgress) entries.push(...stepProgress)
@@ -427,12 +447,16 @@ export async function serveMcp(home: string | undefined, conversationId?: string
     // A task from a chat platform has no issue, but its summary goes back to the thread it came from.
     const chat = view?.supported !== true && view?.reportable === true
     const writeback = (view?.supported === true && (view.comments || rpc.features.includes('source-auto-fix'))) || chat || (!!conversation.autoInvestigationId && rpc.features.includes('source-auto-fix'))
-    return { ...conversationToolLimits(conversation), discussion: Boolean(conversation.discussionId), agent: conversation.agent, run, features: rpc.features, writeback, audience: chat ? 'chat' as const : 'issue' as const, hubTasks: !!conversation.autoInvestigationId && !conversation.taskId && rpc.features.includes('source-hub-tasks'), delegate: rpc.features.includes('agent-profiles') && canDelegate(conversation, Boolean(run)), asks: rpc.features.includes('agent-call-questions') && (Boolean(conversation.agentCallId) || (Boolean(conversation.taskId) && rpc.features.includes('task-calls') && await rpc.call('taskCalls.ofConversation', { id: conversationId }).then((call) => call !== null, () => false))), memory: conversation.discussionId ? null : await conversationMemory(rpc, conversationId) }
+    return { ...conversationToolLimits(conversation), discussion: Boolean(conversation.discussionId), agent: conversation.agent, run, features: rpc.features, writeback, audience: chat ? 'chat' as const : 'issue' as const, hubTasks: !!conversation.autoInvestigationId && !conversation.taskId && rpc.features.includes('source-hub-tasks'), delegate: rpc.features.includes('agent-profiles') && canDelegate(conversation, Boolean(run)), asks: rpc.features.includes('agent-call-questions') && (Boolean(conversation.agentCallId) || (Boolean(conversation.taskId) && rpc.features.includes('task-calls') && await rpc.call('taskCalls.ofConversation', { id: conversationId }).then((call) => call !== null, () => false))), asksUser: rpc.features.includes('ask-user') && (await rpc.call('conversations.mayAskUser', { id: conversationId })).allowed, wakes: rpc.features.includes('agent-wake') && (await rpc.call('conversations.mayWake', { id: conversationId })).allowed, memory: conversation.discussionId ? null : await conversationMemory(rpc, conversationId) }
   }) : null
   const attachments = new AttachmentStore(antumiPaths(home).attachments)
   const previewDirectory = conversationId && scope?.features.includes('scoped-agent-previews')
     ? await withCore((rpc) => rpc.call('previews.directory', { conversationId }))
     : null
+  // Asked only where the tools are on: asking is what starts core's device process.
+  const emulators = conversationId && !off.includes('devices') && scope?.features.includes('devices')
+    ? await withCore((rpc) => rpc.call('devices.status', {})).then((status) => status.enabled, () => false)
+    : false
   // Managing Antumi goes by kind (saved agents, teams, routines…); with every kind off, core is not even asked.
   const managementOff = managementToolsOff(off)
   const manages = MANAGEMENT_TOOL_GROUPS.some((group) => !off.includes(group))
@@ -441,11 +465,16 @@ export async function serveMcp(home: string | undefined, conversationId?: string
     ...(conversationId ? { gate: processGate(() => withCore((rpc) => askOwnsProcess(rpc, conversationId, process.pid))) } : {}),
     ...(conversationId && manages ? { management: (await managementToolsOverCore(withCore, conversationId, planOnly)).filter((entry) => !managementOff.has(entry.spec.name)) } : {}),
     ...(conversationId && scope?.run ? { squad: squadToolsOverCore(withCore, conversationId, scope.run, scope.features) } : {}),
-    ...(conversationId && scope?.delegate && scope.features.includes('squad-calls') ? { teams: teamToolsOverCore(withCore, conversationId, scope.features) } : {}),
+    ...(conversationId && scope?.delegate && scope.features.includes('squad-calls') && !off.includes('squadCalls') ? { teams: teamToolsOverCore(withCore, conversationId, scope.features) } : {}),
     ...(conversationId && scope?.delegate ? { agents: agentToolsOverCore(withCore, conversationId, scope.features, fast) } : {}),
     ...(conversationId && scope?.delegate && scope.features.includes('agent-work-tools') ? { work: workToolsOverCore(withCore, conversationId) } : {}),
-    ...(conversationId && scope?.delegate && scope.features.includes('task-calls') ? { tasks: taskCallToolsOverCore(withCore, conversationId, scope.features) } : {}),
+    ...(conversationId && scope?.delegate && scope.features.includes('task-calls') && !off.includes('taskCalls') ? { tasks: taskCallToolsOverCore(withCore, conversationId, scope.features) } : {}),
     ...(conversationId && scope?.asks ? { askCaller: askCallerToolOverCore(withCore, conversationId) } : {}),
+    ...(conversationId && scope?.asksUser ? { askUser: askUserToolOverCore(withCore, conversationId) } : {}),
+    ...(conversationId && scope?.features.includes('proposals') ? { propose: proposeToolOverCore(withCore, conversationId, proposableKinds(scope.asksUser, off)) } : {}),
+    ...(conversationId && scope?.wakes && !off.includes('wakes') ? { wake: wakeToolsOverCore(withCore, conversationId) } : {}),
+    // A group chat's member speaks in a conversation the user never opens.
+    ...(conversationId && !scope?.discussion && !off.includes('conversationLink') ? { conversationLink: conversationLinkToolOverCore(withCore, conversationId) } : {}),
     initialized,
     ...(listed ? { listed } : {}),
     ...(conversationId && previewDirectory
@@ -454,13 +483,14 @@ export async function serveMcp(home: string | undefined, conversationId?: string
     ...(conversationId ? {
       // Bookmarks are addresses for the browser, so they go with it.
       ...(off.includes('browser') ? {} : { browser: browserToolsOverCore(withCore, conversationId, attachments), bookmarks: bookmarkToolsOverCore(withCore) }),
+      ...(emulators ? { devices: deviceToolsOverCore(withCore, conversationId) } : {}),
       ...(drawsWithWorkbuddy(scope) ? { images: imageToolsOverCore(withCore, conversationId, attachments) } : {}),
       ...(filmsWithWorkbuddy(scope) ? { videos: videoToolsOverCore(withCore, conversationId) } : {}),
       ...(off.includes('terminal') ? {} : { terminal: terminalToolsOverCore(withCore, conversationId) }),
       ...(needsStepChecklist(scope) ? { stepProgress: stepProgressTools() } : {}),
       ...(todos && scope?.todos !== false ? { todo: todoToolsOverCore(withCore, conversationId) } : {}),
       ...(scope?.memory ? { memory: memoryToolsOverCore(withCore, conversationId) } : {}),
-      ...(scope?.features.includes('pull-requests') && !off.includes('pullRequests') ? { pullRequests: pullRequestToolsOverCore(withCore, conversationId) } : {}),
+      ...(scope?.features.includes('pull-requests') && !off.includes('pullRequests') ? { pullRequests: pullRequestToolsOverCore(withCore, conversationId, scope.wakes && scope.features.includes('pull-request-watch')) } : {}),
       ...(scope?.writeback ? { source: sourceToolsOverCore(withCore, conversationId, { tasks: scope.hubTasks, audience: scope.audience }) } : {})
     } : {}),
     ...(history ? { history: historyToolsOverCore(withCore, conversationId ?? null) } : {})

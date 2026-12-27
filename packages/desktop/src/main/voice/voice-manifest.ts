@@ -175,3 +175,70 @@ export function modelDownloadPlans(source: VoiceDownloadSource): ModelDownloadPl
     ? [modelScope, hfMirror, githubArchive, huggingFace]
     : [githubArchive, huggingFace, modelScope, hfMirror]
 }
+
+// Reading aloud: the same runtime, built with speech synthesis, and Kokoro 82M v1.1-zh (Apache 2.0).
+const SPEECH_RUNTIME_DARWIN: VerifiedArchive = {
+  id: 'sherpa-onnx-tts-darwin-universal2',
+  filename: `sherpa-onnx-v${SHERPA_ONNX_VERSION}-osx-universal2-shared.tar.bz2`,
+  bytes: 46_933_788,
+  sha256: '563e084981190996f3f5620000b1c62447182ff01ff39dea1158df9dc4fd229c',
+  githubUrl: `https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-v${SHERPA_ONNX_VERSION}-osx-universal2-shared.tar.bz2`
+}
+
+export const SPEECH_RUNTIMES: Record<VoiceRuntimePlatformKey, VerifiedArchive> = {
+  'win32-x64': {
+    id: 'sherpa-onnx-tts-win32-x64',
+    filename: `sherpa-onnx-v${SHERPA_ONNX_VERSION}-win-x64-shared-MT-Release.tar.bz2`,
+    bytes: 32_180_449,
+    sha256: '1d2414ac8921f718ba3188782f80475f525a3d82eeb59cef75ceb9360fbf8182',
+    githubUrl: `https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-v${SHERPA_ONNX_VERSION}-win-x64-shared-MT-Release.tar.bz2`
+  },
+  'darwin-arm64': SPEECH_RUNTIME_DARWIN,
+  'darwin-x64': SPEECH_RUNTIME_DARWIN,
+  'linux-x64': {
+    id: 'sherpa-onnx-tts-linux-x64',
+    filename: `sherpa-onnx-v${SHERPA_ONNX_VERSION}-linux-x64-shared.tar.bz2`,
+    bytes: 29_936_514,
+    sha256: '615b1bf0140bf09051c15fde6579e48543696352ebd477217d2e69b49d9aec13',
+    githubUrl: `https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-v${SHERPA_ONNX_VERSION}-linux-x64-shared.tar.bz2`
+  }
+}
+
+export const KOKORO_ARCHIVE: VerifiedArchive = {
+  id: 'kokoro-int8-multi-lang-v1_1',
+  filename: 'kokoro-int8-multi-lang-v1_1.tar.bz2',
+  bytes: 147_052_523,
+  sha256: '259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c',
+  githubUrl: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2'
+}
+
+// Qwen3-TTS 0.6B (Apache 2.0) on speech.cpp (MIT). A graphics card makes it: on a processor alone it
+// says a sentence slower than it is heard, so the builds are the ones with Metal and Vulkan.
+const SPEECH_CPP_VERSION = '0.20.1'
+const speechCpp = (build: string, bytes: number, sha256: string): VerifiedArchive => ({
+  id: `speech-cpp-${build}`,
+  filename: `speech-${SPEECH_CPP_VERSION}-${build}.zip`,
+  bytes,
+  sha256,
+  githubUrl: `https://github.com/nyosegawa/speech.cpp/releases/download/v${SPEECH_CPP_VERSION}/speech-${SPEECH_CPP_VERSION}-${build}.zip`
+})
+
+export const QWEN_RUNTIMES: Record<VoiceRuntimePlatformKey, VerifiedArchive | null> = {
+  'win32-x64': speechCpp('windows-x64-vulkan', 21_354_414, 'a90f76ba7594bdb220557a745602df0082bc1742bcba5fee61fd108233b4ffc9'),
+  'darwin-arm64': speechCpp('macos-arm64-metal', 7_117_107, 'bb232656cb29c705590288d855c7182725324fa5dbc2852a921f301adfa4e690'),
+  'darwin-x64': null,
+  'linux-x64': speechCpp('linux-x64-vulkan', 33_843_355, 'b1a2efefd7887ccd2f1891a4e0e92a69b626ed6094a7d7bae32d3d86cf59002a')
+}
+
+export const QWEN_MODEL = {
+  filename: 'Qwen3-TTS-12Hz-0.6B-CustomVoice-Q6_K.gguf',
+  bytes: 994_183_424,
+  sha256: '417a2e42aaa992cc1d3eb8aad48fe5bafa78af0c3eaeccc0d8c068a20d4045c5'
+}
+
+export function qwenModelUrls(source: VoiceDownloadSource): { label: string; url: string }[] {
+  const file = `sakasegawa/Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF/resolve/main/${QWEN_MODEL.filename}`
+  const mirror = { label: 'HF-Mirror', url: `https://hf-mirror.com/${file}` }
+  const official = { label: 'Hugging Face', url: `https://huggingface.co/${file}` }
+  return source === 'mirror' ? [mirror, official] : [official, mirror]
+}

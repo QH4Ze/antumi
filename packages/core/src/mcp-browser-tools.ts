@@ -276,7 +276,7 @@ function navigationText(result: BrowserNavigation, host: string): ToolOutcome {
     case 'awaiting-host':
       return { text: `等待用户确认：已在对话里请用户允许访问 ${host}。先停下来告诉用户，等他们同意后再调用一次 browser_navigate。` }
     case 'denied':
-      return { text: `用户拒绝了访问 ${host}。`, isError: true }
+      return { text: `没有获准访问 ${host}：用户拒绝了，或者这次运行没人看着、它不在用户始终允许的网站里。不要换别的办法打开它；需要的话，在总结里请用户到「设置 → 浏览器」把它加进「始终允许的网站」。`, isError: true }
   }
 }
 

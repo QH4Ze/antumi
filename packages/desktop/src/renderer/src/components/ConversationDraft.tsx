@@ -31,6 +31,9 @@ import { useVoiceInput } from '../voice/use-voice-input'
 import { VoiceErrorNotice, VoiceInputButton, VoicePreviewBar } from './VoiceInputButton'
 import { usePromptEnhance } from '../prompt-enhance'
 import { PromptEnhanceButton, PromptEnhanceNotice } from './PromptEnhanceButton'
+import { usePluginDraft } from '../plugin-draft'
+import { PluginAddMenuItems, PluginButtons } from './PluginButtons'
+import { PluginDraftNotice } from './PluginDraftNotice'
 import { messageReferences, writeMentionedText } from '../chat-mentions'
 import { defaultStartMode, effortLabel, effortOption, globalPermissionModeLabel, modeDescription, modeIcon, modeLabel, modeOptions, modeTone, serviceTierOptions, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatPicker, modelMeta } from './ChatPicker'
@@ -60,6 +63,9 @@ import { inShort, useHostPlace } from '../host-place'
 import { ChangedHint, leftNote, ProjectsHint } from './ChangedHint'
 import { HostPicker } from './HostPicker'
 import { hostsReady } from '../host-ready'
+import { festivalOn } from '../festivals'
+import { OccasionOrnament } from './OccasionOrnament'
+import { StarPrompt } from './StarPrompt'
 
 type DraftPicks = Record<string, { model?: string; effort?: string; serviceTier?: string }>
 type DraftCatalog = ChatCatalog | null | 'failed' | 'retrying' | 'unsupported'
@@ -208,6 +214,7 @@ export function ConversationDraft() {
   // The title greets by the time of day until the user picks an agent, then names it.
   const [agentPicked, setAgentPicked] = useState(false)
   const [hour] = useState(() => new Date().getHours())
+  const [festival] = useState(() => festivalOn(new Date(), getLanguage()))
   const [agent, setAgent] = useState<AgentKind | null>(() => draftProfile?.agent ?? initial?.agent ?? carry?.agent ?? defaultAgent(host, coreOf(host).getState().tasks, coreOf(host).getState().conversations))
   const profile = draftProfile?.agent === agent ? draftProfile : null
   // Asked for again while the page is open (another project's ＋), it takes the new ones.
@@ -444,6 +451,7 @@ export function ConversationDraft() {
   const mentionMenu = useChatMentionMenu({ value, setText, setValue, roots: projectPaths, cwd: projectPaths[0] ?? null, agent, draft: { profileId: profile?.id, permissionMode: mode ?? undefined, ...startOptions(host) } })
   const voice = useVoiceInput({ input: mentionMenu.inputProps.input, setText, disabled: busy })
   const enhance = usePromptEnhance({ value, setValue, input: mentionMenu.inputProps.input, agent, modelProvider: providerId, disabled: busy || voice.active })
+  const pluginDraft = usePluginDraft({ composer: null, value, setValue, input: mentionMenu.inputProps.input, agent, modelProvider: providerId, disabled: busy || voice.active })
   const discoveredCommands = useAgentCommands(agent ? {
     agent, projectPaths, ...(profile ? { profileId: profile.id } : {}),
     ...(providerId ? { modelProvider: providerId } : {}),
@@ -781,7 +789,7 @@ export function ConversationDraft() {
                   <h2 className="chat-draft-title">{profile.name}</h2>
                   {profile.description && <p className="chat-draft-profile-description muted">{profile.description}</p>}
                 </div>
-              ) : <h2 className="chat-draft-title">{issue ? t('ConversationDraft.chooseInvestigationAgent') : agent && agentPicked ? t('ConversationDraft.askAgent', { agent: agentLabel(agent) }) : t('ConversationDraft.greeting', { part: hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening' })}</h2>}
+              ) : <h2 className="chat-draft-title">{issue ? t('ConversationDraft.chooseInvestigationAgent') : agent && agentPicked ? t('ConversationDraft.askAgent', { agent: agentLabel(agent) }) : festival ? t('ConversationDraft.festivalGreeting', { festival }) : t('ConversationDraft.greeting', { part: hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening' })}</h2>}
               {!profile && agentChoices.length > 1 && <DraftAgentCards cards={agentCards()} agent={agent} disabled={busy} onPick={pickAgent} />}
               {(issue || from) && (
                 <p className="chat-draft-hint muted">
@@ -831,6 +839,7 @@ export function ConversationDraft() {
                 />
               )}
               {moved?.rules === 'picked' && told.rules && rulesEnabled && <ChangedHint now={t('HostChoice.defaultRules')} was={t('HostChoice.theseRules')} />}
+              {!issue && !helpDraft && <OccasionOrnament festival={festival} />}
             </div>
             <div
               className="chat-input-card"
@@ -866,8 +875,11 @@ export function ConversationDraft() {
               <VoicePreviewBar voice={voice} />
               <VoiceErrorNotice voice={voice} />
               <PromptEnhanceNotice enhance={enhance} />
+              <PluginDraftNotice draft={pluginDraft} />
               <div className="chat-options">
-                {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={busy} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} />}
+                {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={busy} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined}
+                  more={agent ? (close) => <PluginAddMenuItems composer={null} onClose={close} /> : undefined} />}
+                {agent && <PluginButtons place="composer" composer={null} side="top" />}
                 {route}
                 {routeNow && moved?.route && <ChangedHint now={routeNow} was={moved.route.was} />}
                 {agent && optionsSupported && catalogResult === null && !provider && <ModelsUnavailableNote agent={agent} />}
@@ -894,6 +906,7 @@ export function ConversationDraft() {
                   />
                 )}
                 {agent && mode && moved?.mode && told.mode && mode !== moved.mode && !catalogLoading && <ChangedHint now={modeLabel(agent, mode)} was={modeLabel(moved.route?.agent ?? agent, moved.mode)} />}
+                {agent && <PluginButtons place="composerActions" composer={null} side="top-end" />}
                 <PromptEnhanceButton enhance={enhance} />
                 <VoiceInputButton voice={voice} />
                 <button
@@ -946,6 +959,7 @@ export function ConversationDraft() {
                 {permissionNote.text}
               </p>
             )}
+            {!issue && !helpDraft && !waitingForPermission && !waitingForBackend && !catalogFailed && !catalogIsSlow && <StarPrompt />}
           </div>
           <div className="chat-draft-tail" aria-hidden="true" />
         </div>

@@ -23,9 +23,23 @@ export const UsageWindow = z.object({
   kindFromLength: z.literal(true).optional(),
   // What the service calls it, shown in place of its kind or length (a plugin's quota).
   label: z.string().optional(),
-  recentRate: z.object({ percentPerHour: z.number().nonnegative(), measuredAt: z.number() }).optional()
+  recentRate: z.object({ percentPerHour: z.number().nonnegative(), measuredAt: z.number() }).optional(),
+  // The service reports 100% reached while still allowing requests (e.g. OpenCode's Use balance).
+  limited: z.boolean().optional()
 })
 export type UsageWindow = z.infer<typeof UsageWindow>
+
+// What a model is called in quota text: providers store ids like `opencode-go/`, with no model
+// after the slash, so a trailing slash is not part of the name.
+export function usageModelLabel(model: string): string {
+  return model.replace(/\/+$/, '')
+}
+
+// A window at 100% is only exhausted when the service says requests are limited; a service that
+// keeps allowing them at 100% (limited: false) is tight but not used up.
+export function windowExhausted(window: Pick<UsageWindow, 'usedPercent' | 'limited'>): boolean {
+  return window.usedPercent >= 100 && window.limited !== false
+}
 
 // ok: fresh numbers · signed-out: no local credentials for this agent
 // error: the last refresh failed; `windows` keeps the previous numbers, now stale
@@ -132,7 +146,8 @@ export const ProviderPlanUsage = z.object({
     toppedUp: z.string().optional(),
     granted: z.string().optional()
   }).optional(),
-  // Stable code the UI can localize: 'auth-expired' is the key being refused.
+  // Stable code the UI can localize: 'auth-expired' is the key being refused, 'no-subscription'
+  // the key holding no active plan.
   error: z.string().nullable(),
   updatedAt: z.number(),
   // How long the numbers stand, where they are read less often than usual; else QUOTA_STALE_MS.
@@ -188,6 +203,12 @@ export function tightestWindow(windows: readonly UsageWindow[]): UsageWindow | n
   )
 }
 
+// The one model every window of a reading caps, null where any is shared or they cap different ones.
+export function onlyCap(windows: readonly UsageWindow[]): string | null {
+  const model = windows[0]?.model
+  return model && windows.every((window) => window.model === model) ? model : null
+}
+
 // ok: room to run · tight: close to a cap · exhausted: a cap is reached, the agent would stall
 // unknown: nothing to judge by (signed out, no reading yet)
 export type QuotaState = 'ok' | 'tight' | 'exhausted' | 'unknown'
@@ -199,25 +220,31 @@ export type QuotaVerdict = { state: QuotaState; window: UsageWindow | null; stal
 export const QUOTA_STALE_MS = 30 * 60_000
 
 // `model` is any text naming the model to run (its id, label, description): a model-specific
-// window counts when that text names it, as 'Opus' names "Opus 5.5". Without one, only the
-// windows every model shares count.
+// cap counts when that text names it, as 'Opus' names "Opus 5.5". Without one, only the caps
+// every model shares count.
+export function capCounts(cap: UsageWindow['model'], model?: string | null): boolean {
+  return cap === null || (model?.toLowerCase().includes(cap.toLowerCase()) ?? false)
+}
+
+// `model`: as capCounts takes it.
 export function quotaVerdict(usage: QuotaReading | null | undefined, now: number, model?: string | null): QuotaVerdict {
   if (!usage || usage.status === 'signed-out') {
     return { state: 'unknown', window: null, stale: false }
   }
-  const named = model?.toLowerCase() ?? null
   const windows = usage.windows.filter(
     (window) =>
-      (window.model === null || (named !== null && named.includes(window.model.toLowerCase()))) &&
+      capCounts(window.model, model) &&
       // A window past its reset has started over; its percentage is from before.
       (window.resetsAt === null || window.resetsAt > now)
   )
   const stale = usage.status === 'error' || now - usage.updatedAt > (usage.staleAfterMs ?? QUOTA_STALE_MS)
   const window = tightestWindow(windows)
   if (!window) {
-    return { state: usage.windows.length > 0 ? 'ok' : 'unknown', window: null, stale }
+    // A cap on one provider's models ('opencode-go/') tells nothing of the agent's other providers.
+    const told = usage.windows.some((each) => !each.model?.endsWith('/') || capCounts(each.model, model))
+    return { state: told ? 'ok' : 'unknown', window: null, stale }
   }
-  if (window.usedPercent >= 100) {
+  if (windowExhausted(window)) {
     return { state: 'exhausted', window, stale }
   }
   return { state: usageLevel(window.usedPercent) === 'critical' ? 'tight' : 'ok', window, stale }

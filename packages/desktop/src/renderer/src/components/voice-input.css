@@ -264,6 +264,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* In a setting's description, which is a paragraph: spans, laid out as the blocks are. */
+.read-aloud-progress { margin-top: 8px; }
+.read-aloud-progress .voice-progress-track,
+.read-aloud-progress .voice-progress-fill { display: block; }
+
 .voice-progress-track {
   height: 4px;
   border-radius: 999px;

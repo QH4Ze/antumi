@@ -1,9 +1,10 @@
 import { createElement } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { AGENT_KINDS, agentDescriptor, createRpcClient, Routine, rpcSchemas, AgentProfile, Squad, type ChatCatalog, type RpcConnection } from '@antumi/protocol'
 import { routineCopySeed } from '../configuration-copy'
 import { useWindow } from '../window-store'
+import { routineDraft } from '../routine-draft'
 import { ROUTINE_TEMPLATES } from '../routine-templates'
 import { filterPickerOptions } from './ChatPicker'
 import { RoutineEditor } from './RoutineEditor'
@@ -244,4 +245,85 @@ it('searches the runner picker over saved agents and bare agents', () => {
   expect(picker.search).toEqual({ label: '搜索智能体', empty: '没有匹配的智能体' })
   const options = picker.options as readonly { value: string; label: string }[]
   expect(filterPickerOptions(options, '后端').map((option) => option.label)).toContain('后端开发')
+})
+
+const precheckedCopy = (precheck: Routine['precheck'], fields: Record<string, unknown> = {}) => {
+  const source = Routine.parse({ ...cronRoutine, schedule: { kind: 'daily', time: '08:30' }, target: { ...cronRoutine.target, ...fields }, precheck })
+  return routineCopySeed(source, [source])
+}
+const submitButton = () => node((props) => props.className === 'button primary modal-submit')
+
+it('shows the precheck a routine has, unfolded, and saves it as it was', () => {
+  connect(['routine-precheck'])
+  render(precheckedCopy({ command: 'gh run list', timeoutSeconds: 120 }))
+  expect(node((props) => props.className === 'routine-editor-precheck').open).toBe(true)
+  expect(field('命令').value).toBe('gh run list')
+  expect(node((props) => props.className === 'input routine-editor-precheck-time').value).toBe(120)
+  expect(createdParams().precheck).toEqual({ command: 'gh run list', timeoutSeconds: 120 })
+})
+
+it('leaves the usual timeout to core, and says null for no precheck, so that one cleared goes', () => {
+  connect(['routine-precheck'])
+  render(precheckedCopy({ command: 'gh run list' }))
+  expect(createdParams().precheck).toEqual({ command: 'gh run list' })
+  connect(['routine-precheck'])
+  const markup = render(precheckedCopy(null))
+  expect(node((props) => props.className === 'routine-editor-precheck').open).toBeUndefined()
+  expect(markup).toContain('未设置，每次到点都运行')
+  expect(createdParams().precheck).toBeNull()
+})
+
+it('does not save a precheck with no project to run in', () => {
+  connect(['routine-precheck'])
+  expect(render(precheckedCopy({ command: 'gh run list' }, { projectPaths: [] }))).toContain('选一个项目，或清空命令')
+  expect(submitButton().disabled).toBe(true)
+})
+
+it('offers no precheck, and sends none, to a core from before it', () => {
+  expect(render(precheckedCopy({ command: 'gh run list' }))).not.toContain('预检')
+  expect(createdParams()).not.toHaveProperty('precheck')
+})
+
+describe('noting its results in the agent\'s home', () => {
+  const home = { id: id(8), title: developer.name, titleLocked: true, agent: 'codex' as const, workspacePath: '/w', projectPaths: [], managedWorkspace: true, sessionId: null, createdAt: 0, updatedAt: 0 }
+  const target = { kind: 'profile' as const, profileId: developer.id, into: 'new' as const, projectPaths: [], text: '看一圈' }
+  const open = (routine: Routine | null, draft: Partial<ReturnType<typeof routineDraft>> = {}, features = ['routine-profiles', 'agent-home', 'routine-home-notes']) => {
+    connect(features)
+    captured.nodes = []
+    const moved = routine ? null : { draft: { ...routineDraft(TEST_HOST, null, null, 'codex'), profileId: developer.id, text: '看一圈', ...draft }, projects: null, runner: { was: '', changed: false }, handoff: null, mode: null }
+    return renderToStaticMarkup(createElement(RoutineEditor, { routine, seed: null, moved, onClose: vi.fn() }))
+  }
+  const has = (homeConversationId: string | null) => testCore.setState({ agentProfiles: { [developer.id]: { ...developer, homeConversationId } }, conversations: homeConversationId ? { [homeConversationId]: home } : {} })
+  const saves = () => {
+    const { onClick } = submitButton()
+    if (typeof onClick !== 'function') throw new Error('no click handler')
+    onClick()
+    return Reflect.get(Object(sent.at(-1)?.params), 'target')
+  }
+
+  it('is on for a new routine where the agent has a home, and off where it has none', () => {
+    has(home.id)
+    expect(open(null)).toContain('把结果抄送到它的常驻会话')
+    expect(saves()).toMatchObject({ noteHome: true })
+    has(null)
+    open(null)
+    expect(saves()).toMatchObject({ noteHome: false })
+  })
+
+  it('shows a saved routine as it is', () => {
+    has(home.id)
+    const saved = (noteHome?: boolean) => Routine.parse({ ...cronRoutine, schedule: { kind: 'daily', time: '08:30' }, target: { ...target, ...(noteHome ? { noteHome } : {}) } })
+    open(saved())
+    expect(saves()).toMatchObject({ noteHome: false })
+    open(saved(true))
+    expect(saves()).toMatchObject({ noteHome: true })
+  })
+
+  it('is not offered for runs that go into the home, nor by a core from before it', () => {
+    has(home.id)
+    expect(open(null, { into: 'home' })).not.toContain('抄送')
+    expect(saves()).not.toHaveProperty('noteHome')
+    expect(open(null, {}, ['routine-profiles', 'agent-home'])).not.toContain('抄送')
+    expect(saves()).not.toHaveProperty('noteHome')
+  })
 })

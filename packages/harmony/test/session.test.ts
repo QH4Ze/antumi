@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentCall, AgentProfile, AgentUsage, AgentWork, ChatItem, Conversation, Environment, MobileAccounts, ModelProvider, RoutineSummary, RpcParams, ScheduledRun, Task, TaskCall, TodoGroup } from '@antumi/protocol'
+import { AgentMemory } from '@antumi/protocol'
 import type { RpcHandlers } from '../../core/src/rpc-server'
 import { Rejection } from '../../core/src/rejection'
 import { Session, failureText, readCache, type SessionStore } from '../entry/src/main/ets/session/session'
@@ -341,6 +342,8 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     expect(answered).toEqual([{ id: ID, requestId: 'req-1', decision: 'allow' }])
     expect(await phone.respond(ID, 'q-1', 'allow', null, null, new Map([['which', ['b']]]))).toBe(true)
     expect(answered[1]).toEqual({ id: ID, requestId: 'q-1', decision: 'allow', answers: { which: ['b'] } })
+    expect(await phone.respond(ID, 'ask-user:proposal:1', 'allow', null, null, new Map([['q1', ['创建']]]), true)).toBe(true)
+    expect(answered[2]).toEqual({ id: ID, requestId: 'ask-user:proposal:1', decision: 'allow', answers: { q1: ['创建'] }, shownInFull: true })
   })
 
   it('starts a stopped conversation before sending, and says so when the computer refuses', async () => {
@@ -1276,6 +1279,54 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     expect(asked).toEqual([])
   })
 
+  it.each(['operate', 'view'] as const)('counts and lists what waits in an agent\'s memory for a phone that may %s, which settles it only where it operates', async (access) => {
+    await computer.close()
+    const AGENT = '11111111-1111-4111-8111-111111111111'
+    const OTHER = '22222222-2222-4222-8222-222222222222'
+    const entry = AgentMemory.parse({ id: 'm1', profileId: AGENT, project: null, text: '用中文回复', origin: 'agent', status: 'pending', source: null, createdAt: 1, updatedAt: 1 })
+    let memories = [entry, { ...entry, id: 'm2', text: '先跑测试' }]
+    const asked: string[] = []
+    computer = await startComputer({
+      'conversations.list': () => [held], 'tasks.list': () => [], 'usage.list': () => [],
+      'agentMemories.pending': () => ({ counts: { [AGENT]: memories.filter((each) => each.status === 'pending').length, [OTHER]: 1 } }),
+      'agentMemories.list': () => ({ memories, enabled: true }),
+      'agentMemories.accept': ({ id }) => {
+        asked.push(`accept ${id}`)
+        memories = memories.map((each) => each.id === id ? { ...each, status: 'active' as const } : each)
+        return memories.find((each) => each.id === id)!
+      },
+      'agentMemories.remove': ({ id }) => {
+        asked.push(`remove ${id}`)
+        memories = memories.filter((each) => each.id !== id)
+        return { ok: true as const }
+      }
+    }, null, ['mobile-agent-memories'])
+    const phone = session()
+    const pairing = await computer.mobile.beginPairing()
+    const pairingDone = phone.pair(pairing.uri, () => {})
+    await until(() => computer.mobile.status().pairing?.request ?? undefined)
+    computer.mobile.confirmPairing(pairing.id, access)
+    expect(await pairingDone).toBeNull()
+    await until(() => (phone.memoryPending !== null ? true : undefined))
+    expect([phone.memoriesWaiting(AGENT), phone.memoriesWaiting(OTHER)]).toEqual([2, 1])
+    phone.showMemories(AGENT)
+    await until(() => (phone.memoriesOf(AGENT) !== null ? true : undefined))
+    expect(phone.memoriesOf(AGENT)!.memories.map((each) => each.pending)).toEqual([true, true])
+    if (access === 'view') {
+      // Core refuses it, whatever the page offers.
+      expect([await phone.acceptMemory(AGENT, 'm1'), await phone.removeMemory(AGENT, 'm2'), asked.length]).toEqual([false, false, 0])
+      return
+    }
+    expect(await phone.acceptMemory(AGENT, 'm1')).toBe(true)
+    expect(await phone.removeMemory(AGENT, 'm2')).toBe(true)
+    expect(phone.memoriesOf(AGENT)!.memories.map((each) => `${each.id}:${each.pending}`)).toEqual(['m1:false'])
+    // A change made elsewhere: the count from the notice, the list on screen read again.
+    memories = []
+    computer.server.broadcast('agentMemories.changed', { profileId: AGENT, pending: 0 })
+    await until(() => (phone.memoriesOf(AGENT)!.memories.length === 0 ? true : undefined))
+    expect([phone.memoriesWaiting(AGENT), phone.memoriesWaiting(OTHER)]).toEqual([0, 1])
+  })
+
   it('asks a computer too old for saved agents and routines nothing about them', async () => {
     await computer.close()
     const asked: string[] = []
@@ -1285,7 +1336,8 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     }
     computer = await startComputer({
       'conversations.list': () => [held], 'tasks.list': () => [], 'usage.list': () => [], 'system.environment': () => ENVIRONMENT,
-      'agentProfiles.list': ask('agentProfiles.list'), 'mobile.routines': ask('mobile.routines'), 'mobile.chatDefaults': ask('mobile.chatDefaults')
+      'agentProfiles.list': ask('agentProfiles.list'), 'mobile.routines': ask('mobile.routines'), 'mobile.chatDefaults': ask('mobile.chatDefaults'),
+      'agentMemories.pending': ask('agentMemories.pending')
     })
     const phone = session()
     await paired(phone)

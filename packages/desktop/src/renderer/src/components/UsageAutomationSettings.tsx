@@ -8,6 +8,7 @@ import { agentLabel } from '../labels'
 import { useHostPlace } from '../host-place'
 import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { BoltIcon } from './icons'
+import { ChatPicker } from './ChatPicker'
 
 function PolicyForm({ account, policy, saved }: { account: AgentAccount; policy?: UsageAutomationState['policies'][number]; saved(state: UsageAutomationState): void }) {
   const perform = usePerform()
@@ -68,9 +69,8 @@ export function UsageAutomationSettings({ embedded = false }: { embedded?: boole
   if (!eligible.length) return <div className="settings-loading"><p>{t('SettingsPage.automationNoAccounts')}</p>{accountsSupported && <button type="button" className="button" onClick={() => setSettingsOpen(true, 'accounts')}>{t('AgentAccounts.manage')}</button>}</div>
   return <SettingsGroup title={embedded ? undefined : t('UsageAnalytics.automation')} icon={<BoltIcon />}>
     {problem && <div className="settings-loading" role="status"><span>{t('SettingsPage.automationLoadFailed')}</span><button type="button" className="button" onClick={() => setReload((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></div>}
-    <SettingsRow label={t('UsageAnalytics.account')} control={(id) => <select className="input" aria-labelledby={id} value={account ? `${account.agent}/${account.id}` : ''} onChange={(event) => setSelected(event.target.value)}>
-      {eligible.map((entry) => <option key={`${entry.agent}/${entry.id}`} value={`${entry.agent}/${entry.id}`}>{agentLabel(entry.agent)} · {accountName(entry, at)}</option>)}
-    </select>} />
+    <SettingsRow label={t('UsageAnalytics.account')} control={() => <ChatPicker label={t('UsageAnalytics.account')} size="large" placement="below" placeholder="" value={account ? `${account.agent}/${account.id}` : ''} onChange={setSelected}
+      options={eligible.map((entry) => ({ value: `${entry.agent}/${entry.id}`, label: `${agentLabel(entry.agent)} · ${accountName(entry, at)}` }))} />} />
     {account && <PolicyForm key={`${account.agent}/${account.id}`} account={account} policy={state.policies.find((policy) => policy.agent === account.agent && policy.account === account.id)} saved={setState} />}
     {state.recent.length > 0 && <details className="usage-automation-history"><summary>{t('UsageAnalytics.recentActions')}</summary>{state.recent.map((entry) => <p key={entry.id}>
       <span>{agentLabel(entry.agent)} · {accounts?.accounts.find((account) => account.agent === entry.agent && account.id === entry.account)?.email || entry.account} · {t(`UsageAnalytics.action.${entry.kind}`)}</span>

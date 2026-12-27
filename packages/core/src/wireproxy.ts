@@ -5,6 +5,7 @@ import { get } from 'node:http'
 import { createServer } from 'node:net'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { tarEntry } from './tar-archive'
 
 // wireproxy (github.com/windtf/wireproxy, ISC): a WireGuard client in userspace, with no network
 // interface and no administrator rights. Fetched the first time the relay is set up, at a pinned
@@ -34,22 +35,6 @@ async function download(url: string): Promise<Uint8Array> {
   const response = await fetch(url, { signal: AbortSignal.timeout(180_000) })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return new Uint8Array(await response.arrayBuffer())
-}
-
-// One file out of a tar archive: 512-byte headers, each followed by its file padded to 512.
-export function tarEntry(archive: Uint8Array, wanted: string): Uint8Array | null {
-  const text = (start: number, length: number) => Buffer.from(archive.subarray(start, start + length)).toString('utf8').replace(/\0.*$/s, '')
-  let offset = 0
-  while (offset + 512 <= archive.length) {
-    const name = text(offset, 100)
-    if (!name) return null
-    const prefix = text(offset + 345, 155)
-    const size = parseInt(text(offset + 124, 12).trim() || '0', 8)
-    const full = (prefix ? `${prefix}/${name}` : name).replace(/^\.\//, '')
-    if (full === wanted) return archive.slice(offset + 512, offset + 512 + size)
-    offset += 512 + Math.ceil(size / 512) * 512
-  }
-  return null
 }
 
 // The program's path, fetched and checked if it is not there yet.

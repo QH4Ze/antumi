@@ -36,7 +36,7 @@ const ROWS: Record<string, { own: Record<string, string>; chosen: string[] }> = 
   },
   webhooks: { own: {}, chosen: ['Webhook'] },
   general: {
-    own: { language: 'Interface language', '[login item]': 'Launch Antumi at login', '[close behavior]': 'When closing the window', pauseBackgroundAnimations: 'Pause background animations' },
+    own: { language: 'Interface language', '[login item]': 'Launch Antumi at login', '[close behavior]': 'When closing the window', pauseBackgroundAnimations: 'Background animations' },
     chosen: ['Attachments and images', 'Automatic clearing']
   },
   conversation: {

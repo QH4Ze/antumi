@@ -16,10 +16,11 @@ import { hostName } from './host-identity'
 import { EMPTY_BASELINE, type SmallModelStore } from './small-model-store'
 import { GitService } from './git-service'
 import type { GitFavoriteStore } from './git-favorite-store'
-import { codexSpritesheetFile, mobileAccounts, workspaceReadOnlyFor, isCodexPetResource, PET_PNG_READ, SourceDeliveryInfo, channelPlatform, DEFAULT_INSTANCE, taskCallOpen, type ChannelInput, type AgentProfileDeletionBlocker, type Conversation, agentDescriptor, agentSupportsReadOnly, canBindWechatAgent, isHome, checkExecutorProfile, isLocked, latestStartedAgent, CORE_FEATURES, PROTOCOL_VERSION, RPC_MAX_FRAME_BYTES, type ChatPermissionMode, type PullRequestLink, type RpcParsedParams } from '@antumi/protocol'
+import { holdsPullRequests, browserHostOf, codexSpritesheetFile, mobileAccounts, workspaceReadOnlyFor, isCodexPetResource, PET_PNG_READ, SourceDeliveryInfo, channelPlatform, DEFAULT_INSTANCE, taskCallOpen, type ChannelInput, type AgentProfileDeletionBlocker, type Conversation, agentDescriptor, agentSupportsReadOnly, canBindWechatAgent, isHome, checkExecutorProfile, isLocked, latestStartedAgent, CORE_FEATURES, PROTOCOL_VERSION, RPC_MAX_FRAME_BYTES, type ChatPermissionMode, type PullRequestLink, type RpcParsedParams } from '@antumi/protocol'
 import packageJson from '../package.json' with { type: 'json' }
 import type { AgentRunStore } from './agent-run-store'
 import type { ChatTurnStore } from './chat-turn-store'
+import type { MilestoneStore } from './milestone-store'
 import type { AttachmentStore } from './attachment-store'
 import type { AttachmentUploads } from './attachment-uploads'
 import type { BrowserService } from './browser-service'
@@ -56,6 +57,7 @@ import type { BrowserSiteStore } from './browser-sites'
 import type { ChatAnswer } from './chat-driver'
 import type { WechatRemoteService } from './wechat-remote'
 import type { MobileService } from './mobile-service'
+import type { DeviceService } from './devices/device-service'
 import type { WebAccessService } from './web-access-service'
 import type { ChannelService } from './channel-service'
 import type { ChatCommandStore } from './chat-commands'
@@ -113,6 +115,8 @@ import { GitLabClient } from './gitlab-client'
 import { CnbClient } from './cnb-client'
 import { eligibilityFor, hostsRead, linkFor, linksFor } from './pull-request-readers'
 import { AgentPullRequests } from './agent-pull-requests'
+import { pullRequestChat } from './pull-request-chat'
+import { PullRequestWatcher } from './pull-request-watcher'
 import { parsePullRequestDraft, pullRequestPrompt } from './pull-request-draft'
 import { PullRequestService } from './pull-request-service'
 import type { PullRequestStore } from './pull-request-store'
@@ -174,7 +178,7 @@ export function createRpcHandlers(
   bookmarks?: BookmarkStore,
   browserHistory?: BrowserHistoryStore,
   sourceUpdates?: SourceUpdates,
-  pullRequestStore?: { store: PullRequestStore; changed: (taskId: string, links: PullRequestLink[]) => void; ready?: (service: PullRequestService) => void },
+  pullRequestStore?: { store: PullRequestStore; changed: (taskId: string, links: PullRequestLink[]) => void; ready?: (service: PullRequestService, watcher: PullRequestWatcher) => void; followed?: (conversationId: string, taskId: string | null) => boolean },
   browserSites?: BrowserSiteStore,
   mobile?: MobileService,
   channels?: ChannelService,
@@ -195,6 +199,8 @@ export function createRpcHandlers(
   web?: WebAccessService,
   autostart = new BackendAutostartService(),
   hostId?: string,
+  devices?: DeviceService,
+  milestones?: MilestoneStore,
   codeReviewDeps?: { store: CodeReviewStore; ready?: (service: CodeReviewService) => void }
 ): RpcHandlers {
   const savingChannels = new Set<ChannelInput>()
@@ -264,11 +270,15 @@ export function createRpcHandlers(
     if (!web) throw new Rejection('web-unavailable')
     return web
   }
+  const deviceService = (): DeviceService => {
+    if (!devices) throw new Rejection('devices-unavailable')
+    return devices
+  }
   const wechatService = (): WechatRemoteService => {
     if (!wechat) throw new Rejection('wechat-unavailable')
     return wechat
   }
-  const hello = () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: packageJson.version, home: { path: homedir(), windows: process.platform === 'win32' }, worktreesDefault: worktrees.defaultRoot(), maxFrameBytes: RPC_MAX_FRAME_BYTES, hostId, hostName: hostName(), features: CORE_FEATURES.filter((feature) => (feature !== 'agent-proxy' || Boolean(agentProxy)) && (!['web-access', 'web-scan-sign-in'].includes(feature) || Boolean(web)) && (!['agent-profiles', 'agent-delegation-fast', 'mobile-agent-calls', 'agent-groups', 'agent-profile-deletion', 'agent-profile-active-deletion', 'agent-permissions', 'routine-profiles', 'agent-home', 'task-profiles', 'agent-work', 'source-profiles', 'agent-call-questions', 'agent-work-tools', 'agent-coordinator', 'agent-mobile', 'caller-permission-mode', 'read-only-by-instruction', 'agent-avatar', 'agent-profile-draft', 'agent-profile-markdown-url', 'agent-profile-markdown-folder'].includes(feature) || Boolean(profiles)) && (!['agent-memory', 'agent-memory-review'].includes(feature) || Boolean(memories)) && (feature !== 'project-star' || Boolean(projectStar)) && (feature !== 'bookmarks' || Boolean(bookmarks)) && (feature !== 'browser-history' || Boolean(browserHistory)) && (feature !== 'browser-sites' || Boolean(browserSites)) && (!['pets', 'pets-ecosystem', 'pets-community-thumbnails'].includes(feature) || Boolean(pets)) && (!['squads', 'source-squads', 'squad-permission-mode', 'squad-member-modes', 'squad-member-mode-switch', 'squad-member-model-switch'].includes(feature) || Boolean(squads)) && (!['squad-calls', 'squad-call-projects'].includes(feature) || Boolean(squadCalls)) && (feature !== 'task-calls' || Boolean(taskCalls && profiles)) && pluginFeatureReady(feature, plugins, pluginParts) && (!['skills-library', 'skills-search', 'skills-activation', 'skills-import-folder', 'skills-learned'].includes(feature) || Boolean(skills)) && (feature !== 'mcp-servers' || Boolean(mcpServers)) && (feature !== 'small-model-stats' || Boolean(smallModels)) && (!['model-providers', 'model-provider-models', 'model-provider-gemini', 'new-api-quota-refresh', 'cc-switch-import'].includes(feature) || Boolean(modelProviders)) && (feature !== 'agent-accounts' || Boolean(accounts)) && (!['pull-requests', 'pull-requests-gitlab', 'pull-requests-cnb'].includes(feature) || Boolean(pullRequests)) && (feature !== 'code-review' || Boolean(codeReviews)) && (!['mobile', 'mobile-project-folders', 'mobile-draft-completions'].includes(feature) || Boolean(mobile)) && (feature !== 'mobile-push-harmony' || Boolean(mobile?.pushesToHarmony())) && (feature !== 'webhook-notices' || Boolean(webhooks)) && (feature !== 'wechat-remote' || Boolean(wechat)) && (feature !== 'wechat-agents' || Boolean(wechat && profiles)) && (!['channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools'].includes(feature) || Boolean(channels)) && (feature !== 'channel-task-profile' || Boolean(channels && profiles)) && (feature !== 'attachment-sweep' || Boolean(attachments.sweeper)) && (feature !== 'discussion-presets' || Boolean(discussionPresets)) && (feature !== 'coding-rules' || Boolean(codingRules)) && (feature !== 'config-transfer' || Boolean(configTransfer)) && (!['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'].includes(feature) || Boolean(writeback))) })
+  const hello = () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: packageJson.version, home: { path: homedir(), windows: process.platform === 'win32' }, worktreesDefault: worktrees.defaultRoot(), maxFrameBytes: RPC_MAX_FRAME_BYTES, hostId, hostName: hostName(), features: CORE_FEATURES.filter((feature) => (feature !== 'agent-proxy' || Boolean(agentProxy)) && (!['web-access', 'web-scan-sign-in'].includes(feature) || Boolean(web)) && (feature !== 'code-review' || Boolean(codeReviews)) && (feature !== 'devices' || Boolean(devices)) && (feature !== 'milestones' || Boolean(milestones)) && (feature !== 'annual-review' || Boolean(analytics)) && (!['agent-profiles', 'agent-delegation-fast', 'mobile-agent-calls', 'agent-groups', 'agent-profile-deletion', 'agent-profile-active-deletion', 'agent-permissions', 'routine-profiles', 'agent-home', 'task-profiles', 'agent-work', 'source-profiles', 'agent-call-questions', 'agent-work-tools', 'agent-coordinator', 'agent-mobile', 'caller-permission-mode', 'read-only-by-instruction', 'agent-avatar', 'agent-profile-draft', 'agent-profile-markdown-url', 'agent-profile-markdown-folder'].includes(feature) || Boolean(profiles)) && (!['agent-memory', 'agent-memory-review', 'agent-memory-history', 'agent-memory-pending'].includes(feature) || Boolean(memories)) && (feature !== 'project-star' || Boolean(projectStar)) && (feature !== 'bookmarks' || Boolean(bookmarks)) && (feature !== 'browser-history' || Boolean(browserHistory)) && (feature !== 'browser-sites' || Boolean(browserSites)) && (!['pets', 'pets-ecosystem', 'pets-community-thumbnails'].includes(feature) || Boolean(pets)) && (!['squads', 'source-squads', 'squad-permission-mode', 'squad-crests', 'squad-member-modes', 'squad-member-mode-switch', 'squad-member-model-switch'].includes(feature) || Boolean(squads)) && (!['squad-calls', 'squad-call-projects'].includes(feature) || Boolean(squadCalls)) && (feature !== 'task-calls' || Boolean(taskCalls && profiles)) && pluginFeatureReady(feature, plugins, pluginParts) && (!['skills-library', 'skills-search', 'skills-activation', 'skills-import-folder', 'skills-learned'].includes(feature) || Boolean(skills)) && (feature !== 'mcp-servers' || Boolean(mcpServers)) && (feature !== 'small-model-stats' || Boolean(smallModels)) && (!['model-providers', 'model-provider-models', 'model-provider-gemini', 'new-api-quota-refresh', 'cc-switch-import'].includes(feature) || Boolean(modelProviders)) && (feature !== 'agent-accounts' || Boolean(accounts)) && (!['pull-requests', 'pull-requests-gitlab', 'pull-requests-cnb', 'pull-request-conversations', 'pull-request-watch'].includes(feature) || Boolean(pullRequests)) && (!['mobile', 'mobile-project-folders', 'mobile-draft-completions'].includes(feature) || Boolean(mobile)) && (feature !== 'mobile-push-harmony' || Boolean(mobile?.pushesToHarmony())) && (feature !== 'webhook-notices' || Boolean(webhooks)) && (feature !== 'wechat-remote' || Boolean(wechat)) && (feature !== 'wechat-agents' || Boolean(wechat && profiles)) && (!['channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools'].includes(feature) || Boolean(channels)) && (feature !== 'channel-task-profile' || Boolean(channels && profiles)) && (feature !== 'attachment-sweep' || Boolean(attachments.sweeper)) && (feature !== 'discussion-presets' || Boolean(discussionPresets)) && (feature !== 'coding-rules' || Boolean(codingRules)) && (feature !== 'config-transfer' || Boolean(configTransfer)) && (!['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'].includes(feature) || Boolean(writeback))) })
   const presetService = (): DiscussionPresetService => {
     if (!discussionPresets) throw new Rejection('discussion-presets-unavailable')
     return discussionPresets
@@ -333,15 +343,34 @@ export function createRpcHandlers(
     gitlab: new GitLabClient(sources),
     cnb: new CnbClient(sources),
     changed: pullRequestStore.changed,
+    conversation: (id) => conversations.find(id),
     chat: {
       turnOver: (id) => conversations.turnOver(id),
       resumeChat: (taskId) => service.resumeChat(taskId).then(() => {}),
+      ready: (id) => conversations.continue(id).then(() => {}),
       send: (id, text, ref) => ref ? sendSourceRunMessage(conversations, id, text, ref) : conversations.send(id, text),
       putText: (id, text) => attachments.store.putText(id, Buffer.from(text, 'utf8'))
     },
     accepting: { enabled: () => chatSettings.current().pullRequestAutoAccept ?? false, accept: (taskId) => { service.move(taskId, 'done') } }
   }) : undefined
-  if (pullRequests) pullRequestStore?.ready?.(pullRequests)
+  const pullRequestWatcher = pullRequests && pullRequestStore ? new PullRequestWatcher(pullRequestStore.store, {
+    owner: (id) => pullRequests.owner(id),
+    fresh: (link, force) => pullRequests.fresh(link, force),
+    accounts: (link) => pullRequests.accounts(link),
+    failedChecks: (link, ids) => pullRequests.failedChecks(link, ids),
+    pushesTo: (link, dir) => pullRequests.pushesTo(link, dir),
+    same: (link) => pullRequests.same(link),
+    changed: (owner) => pullRequests.watchChanged(owner),
+    push: (target, branch) => git.execute(target, { kind: 'push', remote: 'origin', name: branch, from: branch }).then(() => {})
+  }, pullRequestChat({ conversations, tasks: service, attachments: attachments.store, followed: pullRequestStore.followed ?? (() => false) })) : undefined
+  if (pullRequests && pullRequestWatcher) {
+    pullRequests.onSeen((link) => pullRequestWatcher.seen(link))
+    pullRequestStore?.ready?.(pullRequests, pullRequestWatcher)
+  }
+  const requireWatcher = (): PullRequestWatcher => {
+    if (!pullRequestWatcher) throw new Rejection('pull-requests-unavailable')
+    return pullRequestWatcher
+  }
   const codeReviews = codeReviewDeps ? new CodeReviewService(codeReviewDeps.store, github, projects, conversations, {
     defaultAgent: () => latestStartedAgent(service.list(), conversations.list()) ?? 'codex',
     profiles
@@ -357,7 +386,7 @@ export function createRpcHandlers(
   }
   // An agent's own pull requests, asked about in the chat where the agent asks nothing for MCP tools.
   const agentPullRequests = pullRequests ? new AgentPullRequests(
-    (id) => { const conversation = conversations.get(id); return { agent: conversation.agent, taskId: conversation.taskId ?? null, readOnly: conversation.workspaceReadOnly ?? false } },
+    (id) => { const conversation = conversations.get(id); return { agent: conversation.agent, id: conversation.taskId ?? (holdsPullRequests(conversation) ? conversation.id : null), readOnly: conversation.workspaceReadOnly ?? false } },
     pullRequests,
     (id, title, detail) => conversations.askPullRequest(id, title, detail)
   ) : undefined
@@ -471,6 +500,7 @@ export function createRpcHandlers(
   const userSent = async <T>(id: string, act: () => Promise<T>): Promise<T> => {
     const result = await userActed(id, act)
     sources.automatic?.takeover(id)
+    pullRequestWatcher?.userSpoke(id)
     return result
   }
   const taskChatReadyForPhone = (id: string): void => {
@@ -518,7 +548,7 @@ export function createRpcHandlers(
         profiles?.guardUser(id, true)
         squads?.guardUser(id, true)
         // Its agent started before the account was signed in as another: a task's comes back through its task.
-        if (taskId && !steer && !squadRunId && await conversations.leaveChangedSignIn(id)) await service.resumeChat(taskId, undefined, true)
+        if (taskId && !steer && !squadRunId && await conversations.leaveStaleLaunch(id)) await service.resumeChat(taskId, undefined, true)
         const messageRef = ref ?? randomUUID()
         repair = sources.automatic?.beforeUserReply(id, text, messageRef, !queue && !steer)
         try {
@@ -549,12 +579,18 @@ export function createRpcHandlers(
     if (settle && !(agentCallId && parentConversationId)) await conversations.settled(id)
     return OK
   }
-  const respondAsUser = async (id: string, requestId: string, answer: ChatAnswer) => {
+  const answeredAsUser = async <T>(id: string, requestId: string, answer: () => Promise<T>): Promise<T> => {
     notChannel(id)
     squads?.guardUser(id)
     conversations.userAnswers(id, requestId)
-    await conversations.respond(id, requestId, answer)
+    const answered = await answer()
+    schedules.userSeen(id)
     sources.automatic?.answered(id)
+    pullRequestWatcher?.userSpoke(id)
+    return answered
+  }
+  const respondAsUser = async (id: string, requestId: string, answer: ChatAnswer) => {
+    await answeredAsUser(id, requestId, () => conversations.respond(id, requestId, answer))
     return OK
   }
   const continueAsUser = (id: string, allowBypass?: boolean, skipProjectSetup?: boolean, beforeStart?: () => void) => {
@@ -652,6 +688,8 @@ export function createRpcHandlers(
     conversations.get(id)
     return todos
   }
+  // The routine whose runs' to-dos an agent in this conversation may read and tick.
+  const todoRoutine = (id: string) => conversations.get(id).routineId ?? routines.todoRun(id)?.routineId ?? null
   const createFromSourceDraft = async (id: string, draftId: string, task: RpcParsedParams<'tasks.create'>) => {
     const automatic = sources.automatic
     const run = automatic?.pending(id)
@@ -735,13 +773,27 @@ export function createRpcHandlers(
     'pullRequests.list': ({ taskId }, connection) => linksFor(connection, requirePullRequests().list(taskId)),
     'pullRequests.listAll': (_, connection) => linksFor(connection, requirePullRequests().listAll()),
     'pullRequests.refresh': async ({ taskId, repoPath }, connection) => linksFor(connection, await requirePullRequests().refresh(taskId, repoPath, true)),
+    'pullRequests.add': ({ taskId, url }, connection) => requirePullRequests().add(taskId, url, hostsRead(connection)),
+    'pullRequests.discover': async ({ id }) => { await requirePullRequests().discover(id); return OK },
     'pullRequests.unlink': ({ taskId, repoPath }) => { requirePullRequests().unlink(taskId, repoPath); return OK },
     'pullRequests.watch': ({ taskId, open }, connection) => { requirePullRequests().watch(taskId, open, connection); return OK },
     'pullRequests.merge': async ({ taskId, repoPath, method, expectedHeadSha }, connection) => linkFor(connection, await requirePullRequests().merge(taskId, repoPath, method, expectedHeadSha)),
+    'pullRequests.setWatch': async ({ taskId, repoPath, on, autoPush }, connection) => linkFor(connection, await requireWatcher().set(taskId, repoPath, on, { autoPush })),
+    'pullRequests.agentWatch': ({ conversationId, repoPath, on }) => {
+      const links = requirePullRequests().list(conversationId).filter((link) => !repoPath || link.repoPath === repoPath)
+      const [link] = links
+      if (!link) throw new Rejection('pull-request-not-found', '这条会话没有 PR。')
+      if (links.length > 1) throw new Rejection('invalid-params', `有多个项目的 PR，用 repoPath 说明是哪个：${links.map((each) => each.repoPath).join('、')}`)
+      return requireWatcher().set(conversationId, link.repoPath, on, { byAgent: true })
+    },
     'pullRequests.agentCreate': ({ conversationId, ...fields }) => requireAgentPullRequests().run(conversationId, fields),
     'pullRequests.handoff': ({ taskId, repoPath, kind, ids }) => {
-      const { conversationId } = service.get(taskId)
-      const run = () => requirePullRequests().handoff(taskId, repoPath, kind, ids)
+      const { conversationId } = requirePullRequests().owner(taskId)
+      const run = async () => {
+        const task = await requirePullRequests().handoff(taskId, repoPath, kind, ids)
+        pullRequestWatcher?.handedOver(taskId, repoPath, ids)
+        return task
+      }
       return conversationId ? userSent(conversationId, run) : run()
     },
     'codeReview.list': (params) => requireCodeReviews().list(params),
@@ -781,7 +833,8 @@ export function createRpcHandlers(
         conversations: conversations.list(),
         handedOut: (conversationId) => ({
           calls: profileService().calls(conversationId), teams: squadCalls?.list(conversationId) ?? [], tasks: taskCalls?.list(conversationId) ?? []
-        })
+        }),
+        asks: (conversationId) => conversations.userAsks(conversationId)
       })
     },
     'agentProfiles.finishedCalls': ({ id }) => ({ count: profileService().finishedCalls(id) }),
@@ -792,6 +845,10 @@ export function createRpcHandlers(
     'agentMemories.accept': ({ id }) => memoryService().accept(id),
     'agentMemories.clear': ({ profileId }) => { memoryService().clear(profileId); return OK },
     'agentMemories.configure': ({ profileId, ...settings }) => { memoryService().configure(profileId, settings); return OK },
+    'agentMemories.pending': () => ({ counts: memoryService().pendingCounts() }),
+    'agentMemories.history': ({ profileId, limit }) => ({ records: memoryService().history(profileId, limit) }),
+    'agentMemories.clearHistory': ({ profileId }) => { memoryService().clearHistory(profileId); return OK },
+    'agentMemories.undo': ({ id }) => memoryService().undo(id),
     'agentMemories.scope': ({ conversationId }) => memoryService().of(conversationId),
     'agentMemories.remember': ({ conversationId, ...input }) => memoryService().remember(conversationId, input),
     'agentMemories.forget': ({ conversationId, id }) => ({ ...OK, text: memoryService().forget(conversationId, id).text }),
@@ -814,7 +871,7 @@ export function createRpcHandlers(
     'agentCalls.resumeCheck': ({ id, callId }) => profileService().resumeCheck(id, callId),
     'agentCalls.resume': ({ id, callId, note }) => profileService().resume(id, callId, note),
     'agentCalls.redirect': ({ id, callId, note }) => profileService().redirect(id, callId, note),
-    'agentCalls.steer': async ({ id, callId, text }) => { await profileService().steer(id, callId, text); return OK },
+    'agentCalls.steer': async ({ id, callId, text, by }) => { const followUp = await profileService().steer(id, callId, text, by); return { ...OK, ...(followUp ? { followUp } : {}) } },
     // One answer tool for both: a task call's question is answered as a member's is.
     'agentCalls.reply': ({ id, callId, questionId, answer, by }, connection) => {
       // A phone answers as the user, never as the caller's agent.
@@ -823,12 +880,20 @@ export function createRpcHandlers(
         ? taskCalls.reply(id, callId, answer, by ?? 'user', questionId)
         : profileService().reply(id, callId, answer, by ?? 'user', questionId)
     },
+    'conversations.askUser': ({ id, ...asked }) => conversations.askUser(id, asked),
+    'conversations.propose': ({ id, proposal }) => conversations.propose(id, proposal),
+    'conversations.acceptProposal': ({ id, requestId, edited }) => answeredAsUser(id, requestId, async () => conversations.acceptProposal(id, requestId, edited)),
+    'conversations.mayAskUser': ({ id }) => ({ allowed: conversations.mayAskUser(id) }),
+    'conversations.wakeMe': ({ id, ...input }) => conversations.wakeMe(id, input),
+    'conversations.cancelWake': ({ id, wakeId }) => conversations.cancelWake(id, wakeId),
+    'conversations.mayWake': ({ id }) => ({ allowed: conversations.mayWake(id) }),
     'conversations.askCaller': ({ id, text, options }) => !conversations.get(id).agentCallId && taskCalls?.ofConversation(id)
       ? taskCalls.ask(id, text, options)
       : profileService().ask(id, text, options),
     'squadCalls.targets': ({ id }) => teamCalls().targets(id),
     'squadCalls.dispatch': ({ id, squadId, instruction, ref, images, permissionMode, projects }) => teamCalls().dispatch(id, squadId, instruction, ref, images, permissionMode, projects),
     'squadCalls.list': ({ id, read }) => teamCalls().list(id, read),
+    'squadCalls.message': ({ id, callId, text }) => teamCalls().message(id, callId, text),
     'squadCalls.cancel': ({ id, callId }) => teamCalls().cancel(id, callId),
     'taskCalls.dispatch': ({ id, ...input }) => handedOutTasks().dispatch(id, input),
     'taskCalls.list': ({ id, read }, connection) => {
@@ -851,6 +916,7 @@ export function createRpcHandlers(
     'squads.activeRuns': () => squadService().activeRuns(),
     'squads.finishedWorks': ({ id }) => squadService().finishedWorks(id),
     'squads.runs': ({ id }) => squadService().runs(id),
+    'squads.addMember': ({ id, fromMemberId, name, role }) => squadService().addMember(id, fromMemberId, name, role),
     'squads.start': ({ id, squadId, plan, planFirst, permissionMode, allowBypass }) => squadService().start(id, allowBypass, { permissionMode, recall: true }, squadId, plan, planFirst),
     'squads.control': ({ id, action }) => squadService().control(id, action),
     'squads.grantBypass': ({ id }) => squadService().grantBypass(id),
@@ -979,6 +1045,17 @@ export function createRpcHandlers(
     },
     'web.revoke': ({ deviceId }, connection) => webService().revoke(deviceId, connection),
     'web.provideFiles': ({ path }) => webService().provideFiles(path),
+    'devices.status': () => deviceService().status(),
+    'devices.setEnabled': ({ enabled }) => deviceService().setEnabled(enabled),
+    'devices.setSettings': (change) => deviceService().setSettings(change),
+    'devices.refresh': () => deviceService().refresh(),
+    'devices.download': ({ platform }) => deviceService().download(platform),
+    'devices.open': ({ id }) => deviceService().open(id),
+    'devices.shutdown': ({ id }) => deviceService().shutdown(id),
+    'devices.act': ({ conversationId, id, action }) => {
+      if (conversations.get(conversationId).archivedAt != null) throw new Rejection('conversation-archived', '对话已归档')
+      return deviceService().act(conversationId, id, action)
+    },
     'mobile.status': () => mobileService().status(),
     'mobile.setEnabled': ({ enabled }) => mobileService().setEnabled(enabled),
     'mobile.setPort': ({ port }) => mobileService().setPort(port),
@@ -1272,11 +1349,17 @@ export function createRpcHandlers(
     },
     'todos.routineOpen': ({ id }) => {
       const store = todosOf(id)
-      const { routineId } = conversations.get(id)
-      if (!routineId) return []
-      return store.openInRoutine(id, routineId, (other) => { try { return conversations.get(other).routineId ?? null } catch { return null } })
+      const routineId = todoRoutine(id)
+      return routineId ? store.openInRoutine(id, routineId) : []
     },
     'todos.add': ({ id, ...group }) => todosOf(id).add(id, group),
+    'todos.agentAdd': ({ id, ...group }) => {
+      const store = todosOf(id)
+      const run = routines.todoRun(id)
+      return run ? store.addInRun(id, group, run) : { groups: store.add(id, group), refused: [] }
+    },
+    'todos.agentCheck': ({ id, groupId, itemId, done }) => todosOf(id).checkByAgent(id, groupId, itemId, done, todoRoutine(id), routines.todoRun(id) !== null),
+    'todos.handOver': ({ id, groupId, itemId }) => todosOf(id).handOver(id, groupId, itemId),
     'todos.check': ({ id, groupId, itemId, done }) => todosOf(id).check(id, groupId, itemId, done),
     'todos.checkMany': ({ items, done }) => {
       if (!todos) throw new Rejection('todos-unavailable')
@@ -1428,7 +1511,17 @@ export function createRpcHandlers(
       sources.automatic?.takeover(id, 'user-stopped')
       return stopped
     },
-    'conversations.delete': async ({ id }) => { if (service.taskForInvestigation(id)) throw new Rejection('task-conversation', '请从关联任务管理这条会话'); profiles?.guardUser(id, true); await profiles?.cancelForParent(id); squads?.guardUser(id, true); await conversations.delete(id); return OK },
+    'conversations.delete': async ({ id }) => {
+      const task = service.taskForInvestigation(id)
+      if (task && !task.sourceInvestigationOnly) throw new Rejection('task-conversation', '请从关联任务管理这条会话')
+      profiles?.guardUser(id, true)
+      await profiles?.cancelForParent(id)
+      squads?.guardUser(id, true)
+      await conversations.delete(id)
+      // A task that only stands for this investigation on the board has nothing left to show.
+      if (task) await service.delete(task.id)
+      return OK
+    },
     'conversations.retireImpact': ({ ids }) => {
       const delegates = conversations.delegatesOf(ids)
       const callers = [...ids, ...delegates]
@@ -1578,6 +1671,12 @@ export function createRpcHandlers(
     },
     'bookmarks.import': ({ bookmarks: imported }) => bookmarkStore().import(imported),
     'browser.sites': () => siteStore().list(),
+    'browser.allowSite': ({ host }) => {
+      const named = browserHostOf(host)
+      if (!named) throw new Rejection('browser-site-invalid')
+      siteStore().allow(named)
+      return siteStore().list()
+    },
     'browser.forgetSite': ({ host }) => {
       siteStore().forget(host)
       return OK
@@ -1690,6 +1789,8 @@ export function createRpcHandlers(
     'usage.list': ({ windowKinds }, connection) => readableUsage(connection.usageKinds, windowKinds, usage.list()),
     'usage.refresh': async ({ windowKinds }, connection) => readableUsage(connection.usageKinds, windowKinds, await usage.requestRefresh()),
     'usage.history': (filter) => { if (!analytics) throw new Rejection('usage-unavailable'); return analytics.history(filter) },
+    'usage.annual': (params) => { if (!analytics) throw new Rejection('usage-unavailable'); return analytics.annual(params) },
+    'usage.annualWords': (params) => { if (!analytics) throw new Rejection('usage-unavailable'); return analytics.annualWords(params) },
     'usage.scan': async () => { if (!analytics) throw new Rejection('usage-unavailable'); await analytics.scan(); return analytics.status() },
     'usage.forecasts': () => analytics?.forecasts(usage.list()) ?? [],
     'usage.automation': () => automation?.state() ?? { policies: [], recent: [] },
@@ -1704,6 +1805,7 @@ export function createRpcHandlers(
       const since = dashboardSince(options)
       return summarizeDashboard(runs.endedSince(since), turns.endedSince(since), options, includeSmallModels ? smallModels?.statsSince(since) : undefined)
     },
+    'milestones.get': () => { if (!milestones) throw new Rejection('milestones-unavailable'); return milestones.read() },
     'schedules.list': () => schedules.list(),
     'schedules.create': ({ target, notBefore }) => schedules.create(target, notBefore),
     'schedules.update': ({ id, notBefore, text }) => schedules.update(id, { notBefore, text }),

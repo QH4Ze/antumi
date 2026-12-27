@@ -125,6 +125,12 @@ describe('AppUpdater', () => {
     })
   })
 
+  it('says when the newer version was published', async () => {
+    const { instance } = updater([release('v2026.12.0', { published_at: '2026-12-28T03:00:00Z' })], new Uint8Array(4))
+    await instance.check()
+    expect(instance.current().latest).toMatchObject({ version: '2026.12.0', publishedAt: '2026-12-28T03:00:00Z' })
+  })
+
   it('removes installers a newer download replaced, and nothing else in the folder', async () => {
     const bytes = new Uint8Array([1, 2, 3, 4])
     const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`

@@ -32,5 +32,5 @@
 .browser-network-detail { min-height: 0; overflow: auto; }
 .browser-network-detail h3 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; }
 .browser-network-detail h3:first-child { margin-top: 0; }
-.browser-network-detail pre, .browser-console-output { margin: 0; padding: 12px; border-radius: var(--radius); background: var(--fill); font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.browser-network-detail pre, .browser-console-output { margin: 0; padding: 12px; border-radius: var(--radius); background: var(--fill); font-family: var(--mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .browser-console-output { min-height: 0; overflow: auto; }

@@ -13,7 +13,7 @@ import { within } from './delegation-scope'
 import { gitTopLevel } from './workspace'
 import { deleteProvenWorktreeBranch, proveWorktreeBranch, sameWorktreePath } from './worktree-branch-clean'
 import type { CleanedWorktree } from './conversation-store'
-import { worktreeRoots, type WorktreeRoots, type WorktreeRootsInput } from './worktree-roots'
+import { SHORT_ID, worktreeRoots, type WorktreeRoots, type WorktreeRootsInput } from './worktree-roots'
 
 
 // Sizes are counted again once this old: a worktree grows as its task builds and installs.
@@ -79,7 +79,6 @@ async function entries(dir: string): Promise<string[]> {
 // <root>/<task>/.planning/<project>; a task folder that is itself a worktree is the older layout.
 // In a strict root, a folder the user picked that may hold more, only folders named by a short id
 // are Antumi's: a worktree of the user's own there is never listed, nor ever cleaned.
-const SHORT_ID = /^[0-9a-f]{8}$/i
 async function folders(root: string, strict: boolean): Promise<Folder[]> {
   const found: Folder[] = []
   for (const shortId of await entries(root)) {

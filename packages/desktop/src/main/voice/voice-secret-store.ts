@@ -1,7 +1,6 @@
 import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { VoiceApiPreset } from '../../shared/voice'
 
 export type SecretCipher = {
   isEncryptionAvailable(): boolean
@@ -16,13 +15,13 @@ const StoredSecret = z.object({
 
 const SecretFile = z.object({
   version: z.literal(1),
-  keys: z.partialRecord(VoiceApiPreset, StoredSecret)
+  keys: z.record(z.string(), StoredSecret)
 })
 type SecretFile = z.infer<typeof SecretFile>
 
 const EMPTY: SecretFile = { version: 1, keys: {} }
 
-// Keeps STT API keys in main (0600 on disk, encrypted via Electron safeStorage when available)
+// Keeps voice services' API keys, by service, in main (0600 on disk, encrypted via Electron safeStorage when available)
 // so credentials never enter localStorage or renderer memory.
 export class VoiceSecretStore {
   private chain: Promise<unknown> = Promise.resolve()
@@ -40,11 +39,11 @@ export class VoiceSecretStore {
     }
   }
 
-  async hasKey(preset: VoiceApiPreset): Promise<boolean> {
+  async hasKey(preset: string): Promise<boolean> {
     return (await this.getKey(preset)) !== null
   }
 
-  async getKey(preset: VoiceApiPreset): Promise<string | null> {
+  async getKey(preset: string): Promise<string | null> {
     const data = await this.read()
     const entry = data.keys[preset]
     if (!entry) return null
@@ -58,7 +57,7 @@ export class VoiceSecretStore {
     }
   }
 
-  async setKey(preset: VoiceApiPreset, apiKey: string): Promise<void> {
+  async setKey(preset: string, apiKey: string): Promise<void> {
     await this.serially(async () => {
       const data = await this.read()
       const trimmed = apiKey.trim()
@@ -76,7 +75,7 @@ export class VoiceSecretStore {
     })
   }
 
-  async clearKey(preset: VoiceApiPreset): Promise<void> {
+  async clearKey(preset: string): Promise<void> {
     await this.setKey(preset, '')
   }
 

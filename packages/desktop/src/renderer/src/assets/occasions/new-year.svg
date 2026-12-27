@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 76" width="132" height="76" fill="none">
+<defs>
+<radialGradient id="occasion-new-year-sn" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#eaf1f8"/><stop offset="1" stop-color="#b9cbdd"/></radialGradient>
+<linearGradient id="occasion-new-year-kn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ec8a5f"/><stop offset="1" stop-color="#c2542d"/></linearGradient>
+<linearGradient id="occasion-new-year-pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#f1e8d9"/></linearGradient>
+<linearGradient id="occasion-new-year-gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d3e0ec"/></linearGradient>
+</defs>
+<path d="M4 76c3-6 11-8 18-7 7-6 20-7 28-3 9-4 22-4 29 0 9-4 22-3 29 2 8-1 17 2 20 8Z" fill="url(#occasion-new-year-gd)"/>
+<g transform="rotate(5 98 50)">
+<path d="M80 71l5-5h27l5 5Z" fill="#a8431f"/>
+<rect x="80" y="31" width="37" height="38" rx="5" fill="url(#occasion-new-year-pg)" stroke="#dccfb9" stroke-width=".8"/>
+<path d="M80 36a5 5 0 0 1 5-5h27a5 5 0 0 1 5 5v6H80Z" fill="url(#occasion-new-year-kn)"/>
+<path d="M89 28v6M108 28v6" stroke="#8b8172" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M98.500 44.500c1 6.500 3 8.700 9 9.800-6 1.100-8 3.300-9 9.800-1-6.500-3-8.700-9-9.800 6-1.100 8-3.300 9-9.800Z" fill="#e0754c"/><path d="M109 44.500c.4 2.300 1.100 3.100 3.200 3.500-2.100.4-2.800 1.200-3.200 3.500-.4-2.300-1.100-3.100-3.200-3.500 2.100-.4 2.800-1.200 3.200-3.500Z" fill="#edb04c"/>
+</g>
+<path class="occasion-wave" d="M57 50c6-1 9-5 12-10M66 44l5 0M67 43l-1-5" stroke="#8a6245" stroke-width="2" stroke-linecap="round"/>
+<path d="M24 52c-5-1-8-4-10-8M16 47l-5 1" stroke="#8a6245" stroke-width="2" stroke-linecap="round"/>
+<ellipse cx="41" cy="57" rx="19" ry="16" fill="url(#occasion-new-year-sn)"/>
+<circle cx="41" cy="31" r="13.500" fill="url(#occasion-new-year-sn)"/>
+<path d="M29 40c7 5 17 5 24 0l1.500 4.500c-8 5-19 5-27 0Z" fill="url(#occasion-new-year-kn)"/>
+<path d="M48 44l7 1 1.500 12-7 1Z" fill="url(#occasion-new-year-kn)"/><path d="M50 54.500l6.300-.8" stroke="#ffd9c4" stroke-width="1.400"/>
+<path d="M28 27c0-9 6-14 13-14s13 5 13 14Z" fill="url(#occasion-new-year-kn)"/>
+<rect x="26" y="24" width="30" height="6" rx="3" fill="#fbe9dd"/><path d="M31 25.500v3M36 25.500v3M41 25.500v3M46 25.500v3M51 25.500v3" stroke="#e6c4ae" stroke-width="1"/>
+<circle cx="41" cy="11.500" r="4.300" fill="#fbe9dd"/>
+<circle cx="37" cy="34" r="1.600" fill="#2b2a2a"/><circle cx="46.500" cy="34" r="1.600" fill="#2b2a2a"/>
+<path d="M41.500 35.500l8 2-8 1.300Z" fill="#f0912f"/>
+<circle cx="33.500" cy="37" r="1.900" fill="#f3a48d" opacity=".55"/>
+<circle cx="40" cy="54" r="1.500" fill="#4a4644"/><circle cx="40" cy="61" r="1.500" fill="#4a4644"/>
+</svg>

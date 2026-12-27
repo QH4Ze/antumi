@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Bot, ChevronLeft, MessageCircle } from 'lucide-react-native'
+import { Bot, ChevronLeft, MessageCircle, NotebookText } from 'lucide-react-native'
 import type { AgentWork, Conversation } from '@antumi/protocol'
-import { activityText, agentActivity } from '../agent-activity'
+import { agentActivity, homeText } from '../agent-activity'
 import { handedOutKey, handedOutTarget, workEmpty, workHandedOutText, workRunText, workSections, type WorkActive, type WorkEntry } from '../agent-work'
 import { conversationStatus, type ConversationStatus } from '../conversation-rows'
 import { MoreRow, ROW_STATUS_INSET } from '../components/conversation-row'
 import { useModelLabel } from '../components/pickers'
 import { LineMeasure } from '../components/line-measure'
 import { profileFace } from '../components/agent-face'
-import { RingedAvatar } from '../components/ringed-avatar'
+import { RingedAvatar, ringOf } from '../components/ringed-avatar'
 import { RoutineRow } from '../components/routine-row'
 import { StatusGlyph } from '../components/status-glyph'
 import { TaskGlyph } from '../components/task-glyph'
-import { Button, EmptyState, IconButton, ListGroup, Muted, RowDivider, Screen, Tag, tap } from '../components/ui'
+import { Button, EmptyState, IconButton, ListGroup, ListRow, Muted, RowDivider, Screen, Tag, tap } from '../components/ui'
 import { homeOf } from '../handed-out'
 import { ago, strings, t } from '../i18n'
 import { agentName, globalPermissionModeName } from '../labels'
 import { pop, push } from '../navigation'
-import { agentWork, canOperate, openAgentCall, openAgentHome, refresh, useSession } from '../session'
+import { runError } from '../routines'
+import { agentWork, canOperate, memoriesSupported, openAgentCall, openAgentHome, refresh, useSession } from '../session'
 import { bars, space, type, useTheme } from '../theme'
 
 // Finished tasks shown before the rest fold behind a row.
@@ -37,6 +38,8 @@ export function AgentScreen({ id }: { id: string }) {
   // Those that run as it; a computer too old to say which they are lists none here.
   const routines = useMemo(() => allRoutines?.filter((routine) => routine.profileId === id) ?? [], [allRoutines, id])
   const online = useSession((s) => s.status === 'online')
+  const remembers = useSession((s) => memoriesSupported(s.welcome))
+  const unconfirmed = useSession((s) => s.memoryPending?.[id] ?? 0)
   const members = useSession((s) => handedOutKey(s.conversations))
   const [work, setWork] = useState<AgentWork | null | undefined>(undefined)
   const [doneOpen, setDoneOpen] = useState(false)
@@ -49,8 +52,7 @@ export function AgentScreen({ id }: { id: string }) {
     const timer = setTimeout(() => void load(), 300)
     return () => clearTimeout(timer)
   }, [online, load, tasks, members])
-  const list = useMemo(() => Object.values(conversations), [conversations])
-  const activity = useMemo(() => agentActivity(id, list), [id, list])
+  const activity = useMemo(() => profile ? agentActivity(profile, { conversations, tasks, routines: allRoutines }) : null, [profile, conversations, tasks, allRoutines])
   const modelLabel = useModelLabel(profile?.agent, profile?.modelProvider, profile?.model)
   const bar = <View style={styles.bar}><IconButton icon={ChevronLeft} label={t('back')} onPress={() => pop()} /></View>
   if (!profile) return <Screen title={t('agents')} bar={bar}><EmptyState icon={Bot} title={t('noSavedAgents')} /></Screen>
@@ -72,7 +74,7 @@ export function AgentScreen({ id }: { id: string }) {
   return (
     <Screen title={profile.name} bar={bar} onRefresh={online ? async () => { await refresh(); await load() } : undefined}>
       <View style={styles.head}>
-        <RingedAvatar agent={profile.agent} face={profileFace(profile)} size={72} status={activity?.status ?? null} />
+        <RingedAvatar agent={profile.agent} face={profileFace(profile)} size={72} status={ringOf(activity)} />
         <Text style={[type.detailTitle, styles.centre, { color: theme.text }]} numberOfLines={2}>{profile.name}</Text>
         {profile.description.trim() ? <Description text={profile.description.trim()} /> : null}
         <View style={styles.chips}>
@@ -84,6 +86,12 @@ export function AgentScreen({ id }: { id: string }) {
           : canOperate() && online ? <Button label={t('sendMessage')} icon={MessageCircle} kind="primary" wide onPress={() => void openAgentHome(profile.id)} style={styles.message} />
           : <View style={styles.message}><Muted center>{t('agentHomeMissing')}</Muted></View>}
       </View>
+      {remembers ? (
+        <ListGroup>
+          <ListRow icon={NotebookText} title={t('memories')} onPress={() => push({ name: 'memories', id })}
+            trailing={unconfirmed > 0 ? <Text style={[type.meta, { color: theme.waiting }]}>{t('memoriesWaiting', { count: unconfirmed })}</Text> : undefined} />
+        </ListGroup>
+      ) : null}
       {onHands > 0 ? (
         <ListGroup title={t('onHands')} count={onHands}>
           {homeActive && home ? <HomeRow key="home" home={home} /> : null}
@@ -148,7 +156,7 @@ function HomeRow({ home }: { home: Conversation }) {
   const status = conversationStatus(home)
   const waiting = status === 'waiting'
   // Its sentence is the one the agent list shows: what it asks, or what it is at.
-  const line = activityText({ status: waiting ? 'waiting' : 'running', lead: home, count: 1, at: home.updatedAt })
+  const line = homeText(home)
   return (
     <WorkRow glyph={<StatusGlyph status={status} />} title={t('agentHome')} line={line} tone={waiting ? 'waiting' : 'running'}
       at={home.updatedAt} onPress={() => push({ name: 'chat', id: home.id })} />
@@ -190,10 +198,16 @@ function EntryRow({ entry }: { entry: WorkEntry }) {
       const run = entry.item
       const chat = run.conversationId && conversations[run.conversationId] ? run.conversationId : null
       const settled = run.outcome === 'completed' ? 'done' : run.outcome === 'failed' || run.status === 'failed' ? 'failed' : 'idle'
-      return <WorkRow glyph={glyphOf(entry.active, settled)} title={run.title} line={workRunText(run)} tone={tone} at={run.at}
+      return <WorkRow glyph={glyphOf(entry.active, settled)} title={run.title} line={runLine(run)} tone={tone} at={run.at}
         onPress={chat ? () => push({ name: 'chat', id: chat }) : undefined} />
     }
   }
+}
+
+// How it went, then why where that needs saying, else how its result begins.
+function runLine(run: AgentWork['runs'][number]): string {
+  const why = run.outcome !== 'completed' ? runError({ error: run.error ?? null }) : null
+  return [workRunText(run), why ?? (run.quiet ? null : run.result?.trim().split('\n')[0])].filter(Boolean).join(' · ')
 }
 
 function WorkRow({ glyph, title, line, tone, at, onPress }: { glyph: ReactNode; title: string; line: string; tone: Tone; at: number; onPress?: () => void }) {

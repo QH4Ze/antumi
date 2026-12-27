@@ -128,6 +128,8 @@ export const MobileWebPushSubscription = z.object({
   p256dh: z.string().regex(/^[A-Za-z0-9_-]{80,100}$/),
   auth: z.string().regex(/^[A-Za-z0-9_-]{16,32}$/),
   failurePayloadVersion: z.number().int().optional().catch(undefined),
+  // A phone app from before this shows an alert it does not know as a finished turn.
+  stuckAlerts: z.literal(true).optional().catch(undefined),
   // Echoed in task review notices so a tap is bound to this pairing.
   quotaPairedAt: z.number().int().nonnegative().optional(),
   taskReviewPairedAt: z.number().int().nonnegative().optional().catch(undefined)

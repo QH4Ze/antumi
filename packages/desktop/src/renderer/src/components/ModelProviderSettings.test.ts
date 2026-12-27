@@ -1,13 +1,13 @@
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { createRpcClient, MODEL_PROVIDER_PRESETS, type ModelProvider, type ModelProviderProbe, type RpcConnection } from '@antumi/protocol'
+import { createRpcClient, MODEL_PROVIDER_PRESETS, type ModelProvider, type ModelProviderProbe, type ProviderModel, type RpcConnection } from '@antumi/protocol'
 import { refreshModelProviderQuota } from '../core-store'
 import { useWindow } from '../window-store'
 import { useProviderProbes } from '../provider-probes'
 import { setLocale } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { canRefreshProviderQuota, draftOf, draftOfPreset, inputOf, ModelProviderSettings, ProviderForm, providerStatus } from './ModelProviderSettings'
+import { canRefreshProviderQuota, draftOf, draftOfPreset, inputOf, ModelListing, ModelProviderSettings, ProviderForm, providerStatus, takeAllShown, type Listing } from './ModelProviderSettings'
 import { TEST_HOST, testCore, renderToStaticMarkup } from '../test-host'
 
 vi.hoisted(() => {
@@ -188,7 +188,7 @@ describe('ProviderForm layout', () => {
     const html = form(draftOfPreset('volcengine-agent-plan'))
     expect(count(html, '要用 Agent Plan 专属的 API Key')).toBe(1)
     expect(count(html, 'ark-code-latest 实际用哪个模型')).toBe(1)
-    expect(html).not.toContain('默认模型：')
+    expect(html).not.toContain('>默认模型：')
     const order = ['provider-plan-chosen', '>名称<', '>API Key<', '去控制台获取', '要用 Agent Plan 专属', '>模型<', '>适用 Agent<', '>高级<', 'provider-form-actions']
     const at = order.map((text) => html.indexOf(text))
     expect(at.every((index) => index >= 0)).toBe(true)
@@ -443,5 +443,41 @@ describe('ModelProviderSettings rows', () => {
     expect(html).toContain('agent-install-card provider-start-card')
     expect(html).toContain('从 CC Switch 导入')
     expect(html).not.toContain('agent-item')
+  })
+})
+
+describe('ModelListing take all', () => {
+  const model = (id: string, extra: Partial<ProviderModel> = {}): ProviderModel => ({ id, label: null, contextWindow: null, maxOutput: null, efforts: [], ...extra })
+  const listing = (models: ProviderModel[], picked: string[] = []): Listing => ({ result: { models, endpoints: [] }, picked: new Set(picked), filter: '' })
+  const render = (value: Listing) => renderToStaticMarkup(createElement(ModelListing, { listing: value, current: value.result.models.map((each) => each.id).filter((id) => value.picked.has(id)), onChange() {}, onTake() {} }))
+
+  it('offers one click to fill every listed model, with what the endpoint reported of each', () => {
+    const models = [model('glm-5', { label: 'GLM 5', contextWindow: 200_000, efforts: ['low', 'high'] }), model('deepseek-v4')]
+    const partly = listing(models, ['glm-5'])
+    const html = render(partly)
+    expect(html).toContain('<button type="button" class="button">填入全部 2 个模型</button>')
+    expect(html).toContain('使用勾选的 1 个模型')
+    expect([...takeAllShown(partly).picked]).toEqual(['glm-5', 'deepseek-v4'])
+    setLocale('en')
+    expect(render(partly)).toContain('Use all 2 models')
+    // Once every listed model is already checked, the ordinary button fills them and no second one shows.
+    expect(render(listing(models, ['glm-5', 'deepseek-v4']))).not.toContain('Use all 2 models')
+  })
+
+  it('refuses to fill more models than a provider may hold', () => {
+    const models = Array.from({ length: 101 }, (_, index) => model(`m-${index}`))
+    const html = render(listing(models))
+    expect(html).toContain('<button type="button" class="button" disabled="" title="一个模型服务商最多 100 个模型。">填入全部 101 个模型</button>')
+    expect(html).toContain('使用勾选的 0 个模型')
+  })
+
+  it('fills only what the search leaves showing, keeping what was checked before', () => {
+    const models = [...Array.from({ length: 101 }, (_, index) => model(`m-${index}`)), model('glm-5'), model('glm-5-air')]
+    const found = { ...listing(models, ['m-0']), filter: ' GLM ' }
+    expect(render(found)).toContain('<button type="button" class="button">填入搜到的 2 个模型</button>')
+    expect([...takeAllShown(found).picked]).toEqual(['m-0', 'glm-5', 'glm-5-air'])
+    // Nothing found, or all of it checked: there is nothing to fill.
+    expect(render({ ...found, filter: 'none' })).not.toContain('填入')
+    expect(render({ ...takeAllShown(found) })).not.toContain('填入')
   })
 })

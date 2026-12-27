@@ -3,7 +3,7 @@ import { z } from 'zod'
 export const MAX_WEBHOOKS = 5
 export const WebhookPlatform = z.enum(['dingtalk', 'feishu', 'lark', 'wecom', 'slack'])
 export type WebhookPlatform = z.infer<typeof WebhookPlatform>
-export const WebhookKind = z.enum(['waiting', 'finishedAsking', 'finished', 'workFailed', 'crashed'])
+export const WebhookKind = z.enum(['waiting', 'finishedAsking', 'finished', 'workFailed', 'crashed', 'stuck'])
 export type WebhookKind = z.infer<typeof WebhookKind>
 export const WebhookContent = z.enum(['minimal', 'title', 'excerpt'])
 export type WebhookContent = z.infer<typeof WebhookContent>

@@ -922,6 +922,7 @@ describe('squad execution', () => {
       await releaseLeader()
       const developer = current().works.find((each) => each.id === work.id)!
       expect(chats.get(developer.conversationId!).chatOptions?.permissionMode).toBe('bypass')
+      expect(chats.get(developer.conversationId!)).toMatchObject({ title: 'Do this part and report validation', titleLocked: false })
     })
 
     it('keeps a developer\'s own mode over the one an older client names, which the others take', async () => {
@@ -986,6 +987,19 @@ describe('squad execution', () => {
       await squads.setMemberMode(current().works.find((each) => each.id === work.id)!.conversationId!, 'acceptEdits')
       expect((await squads.setPermissionMode(current().id, 'acceptEdits')).memberModes).toEqual({ [id(2)]: 'acceptEdits', [id(3)]: 'acceptEdits' })
       expect((await squads.setPermissionMode(current().id, 'ask')).memberModes).toEqual({ [id(2)]: 'acceptEdits', [id(3)]: 'ask' })
+    })
+
+    it('gives a member the leader adds the mode its template works in now, the user\'s switch by hand included', async () => {
+      await squads.update(squad.id, developers({ permissionMode: 'acceptEdits' }))
+      const run = await start()
+      const work = await dispatch(id(2))
+      await releaseLeader()
+      await squads.setMemberMode(current().works.find((each) => each.id === work.id)!.conversationId!, 'ask')
+      const added = await squads.addMember(leaderId(), id(2), 'Build 2')
+      expect(current().memberModes?.[added.id]).toBe('ask')
+      // Kept from a later grant as the template's is.
+      const granted = await squads.grantBypass(run.id)
+      expect(granted.memberModes).toMatchObject({ [id(2)]: 'ask', [added.id]: 'ask' })
     })
 
     it('saves only a mode the developer\'s agent offers', async () => {
@@ -1482,6 +1496,25 @@ describe('squad execution', () => {
     const brief = JSON.stringify(userFrames(workSession(current().works.find((work) => work.id === web.id)!)))
     expect(brief).toContain('你只能修改这些目录里的文件：src/web')
     expect(brief).toContain('正同时在这个工作区改文件的成员：Build（src/api）')
+  })
+
+  it('lets the leader add members to this run for parallel work, without changing the saved team', async () => {
+    await start()
+    const added = await squads.addMember(leaderId(), id(2), 'Build 2', 'second implement')
+    expect(added).toMatchObject({ name: 'Build 2', agent: 'claude', capability: 'develop', role: 'second implement' })
+    expect(added.id).not.toBe(id(2))
+    expect(current().squad.members.map((member) => member.name)).toContain('Build 2')
+    expect(store.get(squad.id).members.map((member) => member.name)).not.toContain('Build 2')
+    const api = await squads.dispatch(leaderId(), id(2), 'Build the API', 'develop', undefined, ['src/api'])
+    const web = await squads.dispatch(leaderId(), added.id, 'Build the page', 'develop', undefined, ['src/web'])
+    await releaseLeader()
+    await waitFor(() => current().works.filter((work) => work.state === 'running').length === 2)
+    expect(current().works.find((work) => work.id === api.id)?.state).toBe('running')
+    expect(current().works.find((work) => work.id === web.id)?.state).toBe('running')
+    expect(current().memberModes?.[added.id]).toBe('ask')
+    await expect(squads.addMember(leaderId(), id(2), 'Build 2')).rejects.toMatchObject({ reason: 'squad-member-duplicate' })
+    await expect(squads.addMember(leaderId(), id(1), 'Lead 2')).rejects.toMatchObject({ reason: 'squad-member-invalid' })
+    await expect(squads.addMember(current().works[0]!.conversationId!, id(2), 'Build 3')).rejects.toMatchObject({ reason: 'squad-not-leader' })
   })
 
   it('queues a developer whose directories overlap one at work, or that claims none', async () => {
@@ -2321,7 +2354,7 @@ describe('squad execution', () => {
     if (typeof frame !== 'object' || frame === null) throw new Error('missing turn request')
     daemon.emit(sessionId, { id: Reflect.get(frame, 'id'), result: { turn: { id: 'codex-turn', status: 'inProgress' } } })
     if (background) {
-      daemon.emit(sessionId, { method: 'item/started', params: { threadId: 'codex-thread', turnId: 'codex-turn', item: { type: 'commandExecution', id: 'preview', command: 'pnpm dev', status: 'inProgress' } } })
+      daemon.emit(sessionId, { method: 'item/started', params: { threadId: 'codex-thread', turnId: 'codex-turn', item: { type: 'commandExecution', id: 'build', command: 'pnpm build', status: 'inProgress' } } })
     }
     daemon.emit(sessionId, { method: 'item/completed', params: { threadId: 'codex-thread', turnId: 'codex-turn', item: { type: 'agentMessage', id: 'codex-result', text: 'Codex implemented and tested the change', phase: 'final_answer' } } })
     await squads.reconcile()
@@ -2330,16 +2363,22 @@ describe('squad execution', () => {
     const memberId = current().works[0]!.conversationId!
     if (background) {
       expect(chats.get(memberId).chat?.turn).toBe('running')
-      expect(chats.chatPage(memberId).items).toContainEqual(expect.objectContaining({ id: 't:preview', status: 'running', background: true }))
+      expect(chats.chatPage(memberId).items).toContainEqual(expect.objectContaining({ id: 't:build', status: 'running', background: true }))
+      await squads.reconcile()
+      expect(current().works[0]).toMatchObject({ state: 'running', delivered: false })
+      // Its end begins a turn of the member's own, and that one is the work's result.
+      daemon.emit(sessionId, { method: 'item/completed', params: { threadId: 'codex-thread', turnId: 'codex-turn', item: { type: 'commandExecution', id: 'build', command: 'pnpm build', status: 'completed', exitCode: 0, aggregatedOutput: 'built' } } })
+      const resumed = () => daemon.written(sessionId).find((entry) => JSON.stringify(entry).includes('"id":"antumi-resume-1"'))
+      await waitFor(() => resumed() !== undefined)
+      await squads.reconcile()
+      expect(current().works[0]).toMatchObject({ state: 'running', delivered: false })
+      daemon.emit(sessionId, { id: 'antumi-resume-1', result: { turn: { id: 'codex-turn-2', status: 'inProgress' } } })
+      daemon.emit(sessionId, { method: 'item/completed', params: { threadId: 'codex-thread', turnId: 'codex-turn-2', item: { type: 'agentMessage', id: 'codex-built', text: 'The build passed', phase: 'final_answer' } } })
+      daemon.emit(sessionId, { method: 'turn/completed', params: { threadId: 'codex-thread', turn: { id: 'codex-turn-2', status: 'completed', error: null } } })
     }
     await waitFor(() => current().works[0]?.delivered === true)
-    const result = background
-      ? '（成员会话结束时，已停止后台工作：pnpm dev）\n\nCodex implemented and tested the change'
-      : 'Codex implemented and tested the change'
+    const result = background ? 'The build passed' : 'Codex implemented and tested the change'
     expect(current().works[0]).toMatchObject({ state: 'completed', result })
-    if (background) {
-      expect(chats.chatPage(memberId).items).toContainEqual(expect.objectContaining({ id: 't:preview', status: 'interrupted', background: true }))
-    }
     expect(chats.get(memberId)).toMatchObject({ agent: 'codex', sessionId: null })
     expect(chats.get(leaderId()).agent).toBe('claude')
     expect(chats.messages(leaderId()).filter((message) => message.role === 'user' && message.text.includes(JSON.stringify(result)))).toHaveLength(1)

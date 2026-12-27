@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PLUGIN_INTERFACE_VERSION } from '@antumi/protocol'
 import { assetStem, copyPlugin, extractPlugin, githubPluginPackages, packagePath, readManifest, stagePlugin } from './plugin-package'
 import { packFixture, pluginFixture, pluginZip } from './plugin-fixtures'
 
@@ -82,7 +83,17 @@ describe('plugin packages', () => {
     await writeFile(path.join(root, 'manifest.json'), JSON.stringify({ ...manifest, contributes: { pages: [...manifest.contributes.pages, ...manifest.contributes.pages] } }))
     await expect(readManifest(root, '0.19.6')).rejects.toThrow('重复')
     await writeFile(path.join(root, 'manifest.json'), JSON.stringify({ ...manifest, engines: { antumi: '>=9.0.0' }, contributes: { future: true } }))
-    await expect(readManifest(root, '0.19.6')).rejects.toThrow('插件版本无效或不兼容当前 Antumi')
+    await expect(readManifest(root, '0.19.6')).rejects.toThrow('它要求的插件接口版本是 >=9.0.0，当前是 0.19.6')
+  })
+
+  it('takes the ranges published plugins carry at the interface version, whatever the app is numbered', async () => {
+    const manifest = await pluginFixture(root)
+    const read = async (antumi: string) => {
+      await writeFile(path.join(root, 'manifest.json'), JSON.stringify({ ...manifest, engines: { antumi } }))
+      return readManifest(root, PLUGIN_INTERFACE_VERSION)
+    }
+    for (const range of ['>=0.15.11 <1.0.0', '>=0.23.4-beta.4 <1.0.0', '>=0.23.5-beta.1 <1.0.0', '>=0.24.0']) await expect(read(range)).resolves.toMatchObject({ id: manifest.id })
+    await expect(read('>=2026.12.0')).rejects.toThrow('插件接口版本')
   })
 
   it('lists every ZIP on the latest release and refuses a release with none', async () => {

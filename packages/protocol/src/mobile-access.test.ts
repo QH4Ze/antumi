@@ -44,6 +44,14 @@ describe('the phone allowlist', () => {
     expect(CORE_FEATURES).toContain('mobile-discussions')
   })
 
+  it('lets phones read what an agent remembers, and an operating one accept and delete entries, and nothing else of it', () => {
+    const memory = Object.keys(rpcSchemas).filter((method): method is RpcMethod => isRpcMethod(method) && method.startsWith('agentMemories.'))
+    expect(memory.filter((method) => mobileMayCall(method, 'view')).sort()).toEqual(['agentMemories.list', 'agentMemories.pending'])
+    expect(memory.filter((method) => mobileMayCall(method, 'operate')).sort()).toEqual(['agentMemories.accept', 'agentMemories.list', 'agentMemories.pending', 'agentMemories.remove'])
+    expect(MOBILE_NOTIFICATIONS.has('agentMemories.changed')).toBe(true)
+    expect(CORE_FEATURES).toContain('mobile-agent-memories')
+  })
+
   it('lets phones read routine summaries and history with view access', () => {
     expect(mobileMayCall('mobile.routines', 'view')).toBe(true)
     expect(mobileMayCall('routines.runs', 'view')).toBe(true)

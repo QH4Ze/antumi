@@ -350,6 +350,25 @@ describe('MobileService', () => {
     expect(store.settings().subscriptions).toEqual({})
   })
 
+  it('tells of a stuck turn only to phones that know the alert', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setEnabled(true)
+    await vi.waitFor(() => expect(service.status().state).toBe('running'))
+    await service.beginPairing()
+    const current = pushReceiver('https://push.example/current')
+    const older = pushReceiver('https://push.example/older')
+    for (const [id, subscription] of [['older', older.subscription], ['current', { ...current.subscription, stuckAlerts: true as const }]] as const) {
+      store.add({ id, name: id, platform: 'android', publicKey: id, access: 'view', pairedAt: 1 })
+      service.setPush(phone(id), subscription)
+    }
+    service.conversationChanged(conversation({ turn: 'running' }), () => false)
+    service.conversationChanged(conversation({ turn: 'running', stuckSince: 100 }), () => false)
+    await vi.waitFor(() => expect(pushes).toHaveLength(1))
+    expect(current.read(pushes[0]!.body)).toMatchObject({ alert: 'stuck' })
+    service.conversationChanged(conversation({ turn: 'awaiting', request: { requestId: 'r1', kind: 'question', tool: null, title: 'Which?', decisions: [], open: 1 } }), () => false)
+    await vi.waitFor(() => expect(pushes).toHaveLength(3))
+  })
+
   it('sends offline review only to opted-in paired receivers and deduplicates each delivery', async () => {
     await service.start('ws://127.0.0.1:1/?token=t')
     await service.setEnabled(true)

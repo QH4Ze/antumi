@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { Session } from '../session/session';
-import { AgentCall, delegationOrder, delegationStarting, delegationSummary, delegationWaitText } from '../model/handed-out';
+import { AgentCall, FollowUp, delegationOrder, delegationStarting, delegationSummary, delegationWaitText } from '../model/handed-out';
 import { delegationStateName } from '../model/agent-work';
 import { AgentProfile } from '../model/agents';
 import { say } from '../model/words';
@@ -144,6 +144,14 @@ struct DelegationsPage {
             this.State(call)
           }
           .width('100%')
+          if (call.followUps.length > 0) {
+            Text(`${say('follow_up', call.followUps.length)} · ${call.followUps[call.followUps.length - 1].text}`)
+              .fontSize(Type.meta.size)
+              .lineHeight(Type.meta.line)
+              .fontColor(this.colors.textMuted)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
           Text(delegationSummary(call))
             .fontSize(Type.rowSub.size)
             .lineHeight(Type.rowSub.line)
@@ -219,6 +227,20 @@ struct DelegationsPage {
         }
         .alignItems(HorizontalAlign.Start)
         .width('100%')
+        ForEach(this.details()!.followUps, (asked: FollowUp, index: number) => {
+          Column({ space: Space.sm }) {
+            Text(asked.byUser ? say('follow_up_by_you', index + 1) : say('follow_up', index + 1))
+              .fontSize(Type.meta.size)
+              .fontColor(this.colors.textMuted)
+            Text(asked.text)
+              .fontSize(Type.rowSub.size + 1)
+              .lineHeight(Type.rowTitle.line)
+              .fontColor(this.colors.text)
+              .copyOption(CopyOptions.LocalDevice)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .width('100%')
+        }, (asked: FollowUp, index: number) => `${index}:${asked.text.length}`)
         if (this.details()!.error !== null) {
           Text(this.details()!.error)
             .fontSize(Type.rowSub.size + 1)

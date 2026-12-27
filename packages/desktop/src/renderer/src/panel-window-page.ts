@@ -72,6 +72,7 @@ function apply(host: HostKey, command: PanelCommand): void {
       selectedId: command.selectedId,
       selectedDiscussionId: command.selectedDiscussionId,
       settingsOpen: command.settingsOpen,
+      marketOpen: command.marketOpen,
       overviewOpen: command.overviewOpen,
       inboxOpen: command.inboxOpen,
       worktreesOpen: command.worktreesOpen,

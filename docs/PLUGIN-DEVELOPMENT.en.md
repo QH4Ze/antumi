@@ -61,6 +61,7 @@ Start with `manifest.json` (all fields: [Manifest](PLUGINS.md#manifest)):
 | `version` | The same as `version` in `package.json` |
 | `name`, `description` | Required for the market. The templates write them in Chinese, with English in `translations.en`; always give the English |
 | `engines.antumi` | The range you have really tried. If you use a newer ability, start from the version that has it |
+| `platforms` | Only when it does not run everywhere: some of `windows`, `macos` and `linux`, such as `["windows"]`, see [supported systems](PLUGINS.md#只支持部分系统) |
 | `access` | The truth about which Antumi data, sites, files and programs it uses, see [access list](PLUGINS.md#访问清单). List only what you need: users see every item when they install |
 
 Then change the package name in `package.json`, which names the ZIP. The templates' `LICENSE` is MIT: fill in the year and your name, or use another license and change `license` in `package.json` to match.

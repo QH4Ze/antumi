@@ -18,7 +18,7 @@ const execute = promisify(execFile)
 
 const CATALOG_TIMEOUT_MS = 60_000
 
-async function output(command: string, args: string[], cwd?: string, timeout = 10_000, maxBuffer = 1024 * 1024, env: Record<string, string> = {}): Promise<string> {
+export async function opencodeOutput(command: string, args: string[], cwd?: string, timeout = 10_000, maxBuffer = 1024 * 1024, env: Record<string, string> = {}): Promise<string> {
   await refreshActiveAgentProxy()
   const launch = launchFile(command, args, buildActiveAgentChildEnv('opencode', { OPENCODE_DISABLE_AUTOUPDATE: '1', ...env }))
   const pending = execute(launch.file, launch.args, { cwd, env: launch.env, timeout, maxBuffer, windowsHide: true })
@@ -33,8 +33,8 @@ export function opencodeCompatible(version: string | null): boolean {
   return major >= 2
 }
 
-async function opencodeVersion(command: string): Promise<string | null> {
-  return parseVersion(await output(command, ['--version']).catch(() => ''))
+export async function opencodeVersion(command: string): Promise<string | null> {
+  return parseVersion(await opencodeOutput(command, ['--version']).catch(() => ''))
 }
 
 // It signs in to no account of its own: any provider it has a key for will do, so whether it
@@ -82,7 +82,7 @@ export async function opencodeCatalog(cwd: string, _account?: unknown, isolatedH
   const command = await requireOpenCode()
   const env = opencodeHistoryEnv(isolatedHistory ? await prepareIsolatedHistoryHome(cwd, 'opencode') : undefined)
   // Use a private server so discovery does not start a shared service.
-  const printed = await output(command, ['api', '--standalone', 'GET', '/api/model', '--param', `location[directory]=${cwd}`], cwd, 30_000, undefined, env).catch(() => '')
+  const printed = await opencodeOutput(command, ['api', '--standalone', 'GET', '/api/model', '--param', `location[directory]=${cwd}`], cwd, 30_000, undefined, env).catch(() => '')
   const catalog = parseOpenCodeModels(printed)
   // The standalone snapshot can arrive before every provider finishes loading, so mark it live
   // without claiming completeness.
@@ -111,7 +111,7 @@ const ApiError = z.looseObject({ message: z.string() })
 // null where it printed none; a refusal throws with its message.
 export async function opencodeApi(method: 'GET' | 'POST' | 'DELETE', path: string, cwd: string, body?: unknown, env?: Record<string, string>): Promise<unknown> {
   const args = ['api', '--standalone', method, path, ...(body === undefined ? [] : ['--data', JSON.stringify(body)])]
-  const printed = await output(await requireOpenCode(), args, cwd, 60_000, 64 * 1024 * 1024, env).catch((error: unknown) => {
+  const printed = await opencodeOutput(await requireOpenCode(), args, cwd, 60_000, 64 * 1024 * 1024, env).catch((error: unknown) => {
     const stdout = error instanceof Error && 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
     let refused: string | undefined
     try { refused = ApiError.safeParse(JSON.parse(stdout)).data?.message } catch { refused = undefined }

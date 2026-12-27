@@ -1,4 +1,5 @@
-import type { ChatItem, ToolCall, TurnEnd, UsageLimit } from './chat'
+import type { ChatItem, Question, RunNote, ToolCall, TurnEnd, UsageLimit } from './chat'
+import { scheduledRunIn } from './message-notes'
 import { resourceKey, say, sayIfKnown } from './words'
 
 // The chat's words, as the Android app puts them (packages/mobile/src/chat-text.ts and
@@ -15,6 +16,7 @@ const TOOL_NAMES: Record<string, string> = {
 
 // Antumi's own tools, by the name after its MCP server.
 const ANTUMI_TOOLS: Record<string, string> = {
+  ask_user: 'ask_user', wake_me: 'wake_me', wake_cancel: 'wake_cancel', conversation_link: 'conversation_link', antumi_propose: 'propose',
   show_preview: 'preview', browser_bookmarks: 'find_bookmarks', user_todo_list: 'list_todos', user_todo_add: 'add_todo', user_todo_check: 'check_todo',
   history_list: 'view_records', history_read: 'read_records', terminal_run: 'run_in_terminal', terminal_read: 'read_terminal', terminal_stop: 'stop_terminal',
   browser_navigate: 'browser_navigate', browser_snapshot: 'browser_snapshot', browser_screenshot: 'browser_screenshot', browser_click: 'browser_click',
@@ -196,6 +198,51 @@ export function resolutionText(resolution: string | null): string {
   if (resolution === 'allowedForSession') return say('resolution_allowed_for_session')
   if (resolution === 'denied') return say('resolution_denied')
   return resolution === 'answered' ? say('resolution_answered') : say('resolution_cancelled')
+}
+
+// Who sent a message the user did not: a wake-up the agent booked itself, or a scheduled run; ''
+// for the user's own.
+export function runLabel(text: string): string {
+  const run = scheduledRunIn(text)
+  if (run === null) return ''
+  if (run.wake) return say('agent_wake')
+  return run.routine !== null ? say('routine_run_of', run.routine) : say('scheduled_run')
+}
+
+export interface QuestionLine {
+  text: string
+  // How it ended, beside the text; '' where the text says it.
+  ended: string
+}
+
+// What a question or a proposal asks, and how it ended: a proposal's line says it in one.
+export function questionLine(question: Question): QuestionLine {
+  const open = question.resolution === null
+  const proposal = question.proposal
+  if (proposal === null) {
+    let ended = resolutionText(question.resolution)
+    if (!open && question.resolution !== 'answered') {
+      if (question.closed === 'dismissed') ended = say('question_dismissed')
+      else if (question.closed === 'superseded') ended = say('question_replaced')
+      else if (question.closed === 'closed') ended = say('question_not_needed')
+      else if (question.async) ended = say('answered_otherwise')
+    }
+    return { text: question.questions.length > 0 ? question.questions[0].question : '', ended: ended }
+  }
+  if (open) return { text: say('proposal_waiting', proposal.name), ended: resolutionText(null) }
+  if (proposal.outcome === 'created') return { text: say('proposal_created', proposal.detail), ended: '' }
+  if (proposal.outcome === 'failed') return { text: say('proposal_failed', proposal.name, proposal.detail), ended: '' }
+  if (proposal.outcome === 'said') return { text: say('proposal_said', proposal.name, proposal.detail), ended: '' }
+  if (question.closed === 'dismissed') return { text: say('proposal_declined', proposal.name), ended: '' }
+  return { text: question.closed === 'superseded' ? say('proposal_replaced', proposal.name) : say('proposal_closed', proposal.name), ended: '' }
+}
+
+// How a routine's run came out and when, as its notice in the agent's home conversation says it.
+export function runNoteText(note: RunNote, now: number): string {
+  const time = clock(note.at, now)
+  if (note.outcome === 'completed') return say('run_note_completed', time)
+  if (note.outcome === 'failed') return say('run_note_failed', time)
+  return note.outcome === 'interrupted' ? say('run_note_interrupted', time) : say('run_note_not_started', time)
 }
 
 const PLAN_TOOLS = ['ExitPlanMode', 'plan', 'cursor/create_plan']

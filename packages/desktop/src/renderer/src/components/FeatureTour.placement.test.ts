@@ -253,22 +253,10 @@ afterEach(async () => {
 })
 
 describe('FeatureTour on the page', () => {
-  it('comes before the setup check to whoever is new, and the check waits for it', async () => {
+  it('does not start by itself, for whoever is new or not', async () => {
     page.show('overview', { left: 12, top: 300, width: 160, height: 28 })
     await ready()
     expect(usePreferences.getState().setup.status).toBe('active')
-    expect(useFeatureTour.getState().step).toBe(0)
-    await frames(1)
-    await act(async () => { endFeatureTour(TEST_HOST) })
-    // Still to be done: its card is what shows once the tour is over.
-    expect(usePreferences.getState().setup.status).toBe('active')
-  })
-
-  it('does not come to whoever has been here before', async () => {
-    page.show('overview', { left: 12, top: 300, width: 160, height: 28 })
-    usePreferences.setState({ ...DEFAULT_PREFERENCES, guideSeen: true })
-    await ready()
-    expect(usePreferences.getState().setup.status).toBe('dismissed')
     expect(useFeatureTour.getState().step).toBeNull()
   })
 
@@ -286,7 +274,6 @@ describe('FeatureTour on the page', () => {
     expect(card().style.getPropertyValue('--tour-arrow')).toBe('70px')
     expect(target.getAttribute('data-tour-ring')).toBe('')
     expect(document.activeElement).toBe(card())
-    expect(usePreferences.getState().featureTourSeen).toBe(true)
   })
 
   it('follows the target when the page scrolls', async () => {

@@ -137,6 +137,20 @@ describe('the conversation list of two computers', () => {
     expect(titles()).toEqual(['Box pinned', 'Here pinned', 'Box archived', 'Here archived'])
   })
 
+  it('keeps the groups in their own order by hand, each computer\'s rows after another\'s', () => {
+    const november = new Date(2026, 10, 5).getTime()
+    const december = new Date(2026, 11, 5).getTime()
+    act(() => {
+      coreOf(HERE).setState({ conversations: byId(chat(1, 'Here November', { updatedAt: november })) })
+      coreOf(BOX).setState({ conversations: byId(chat(3, 'Box pinned', { pinnedAt: 1 }), chat(4, 'Box December', { updatedAt: december }), chat(6, 'Box November', { updatedAt: november + 1 })) })
+      setPreference('conversationSort', 'manual')
+    })
+    draw()
+    expect(titles()).toEqual(['Box pinned', 'Here November', 'Box December', 'Box November'])
+    act(() => setPreference('conversationGroup', 'month'))
+    expect(titles()).toEqual(['Box pinned', 'Box December', 'Here November', 'Box November'])
+  })
+
   it('keeps the rows of a computer out of reach, dimmed, until it is back', () => {
     draw()
     act(() => outOfReach(BOX))

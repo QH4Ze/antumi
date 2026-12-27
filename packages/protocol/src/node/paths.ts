@@ -39,6 +39,8 @@ export type AntumiPaths = {
   browserHostFile: string
   // Agent Skills Antumi installed: their repositories, the lock that pins them, and the bundles
   // built from them for agents.
+  // The phone emulators' settings and the components fetched for them (docs/DEVICES.md).
+  devices: string
   skills: string
   // The user's MCP servers; their secrets are in credentials.
   mcpServers: string
@@ -70,6 +72,7 @@ export function antumiPaths(home: string = antumiHome()): AntumiPaths {
     sessions: path.join(home, 'sessions'),
     browser: path.join(home, 'browser'),
     browserHostFile: path.join(home, 'browser', 'host.json'),
+    devices: path.join(home, 'devices'),
     skills: path.join(home, 'skills'),
     mcpServers: path.join(home, 'mcp-servers.json'),
     modelProviders: path.join(home, 'model-providers.json'),

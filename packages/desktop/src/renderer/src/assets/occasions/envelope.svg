@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 78" width="112" height="78" fill="none">
+<defs>
+<linearGradient id="fa" x1="0" y1="0" x2=".25" y2="1"><stop offset="0" stop-color="#f3e8d3"/><stop offset="1" stop-color="#e2d2b4"/></linearGradient>
+<linearGradient id="fl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#efe2ca"/><stop offset="1" stop-color="#e3d3b6"/></linearGradient>
+<linearGradient id="fr" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#e9dabf"/><stop offset="1" stop-color="#dccaa9"/></linearGradient>
+<linearGradient id="fb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1e5ce"/><stop offset="1" stop-color="#e9dbc0"/></linearGradient>
+<linearGradient id="ft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4ead7"/><stop offset=".75" stop-color="#f8f0e1"/><stop offset="1" stop-color="#fdf8ee"/></linearGradient>
+<radialGradient id="wx" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#d4553a"/><stop offset=".5" stop-color="#ad3320"/><stop offset="1" stop-color="#7c1d12"/></radialGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.600" stdDeviation="1.500" flood-color="#5b4423" flood-opacity=".42"/></filter>
+<filter id="dr" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="2.600" flood-color="#3a2a12" flood-opacity=".3"/></filter>
+<filter id="gr" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .42  0 0 0 0 .32  0 0 0 0 .18  0 0 0 .55 -.2"/></filter>
+<clipPath id="cp"><rect x="11" y="10" width="90" height="62" rx="1.600"/></clipPath>
+</defs>
+<g transform="rotate(-4 56 41)">
+<g filter="url(#dr)"><rect x="11" y="10" width="90" height="62" rx="1.600" fill="url(#fa)"/></g>
+<g clip-path="url(#cp)">
+<path d="M11 10L54 44 11 72Z" fill="url(#fl)"/><path d="M101 10L58 44l43 28Z" fill="url(#fr)"/>
+<path d="M9 74L51 41.500c3-2.200 7-2.200 10 0L103 74Z" fill="url(#fb)" filter="url(#sh)"/>
+<path d="M12 71.500L51.200 42c2.900-2 6.700-2 9.600 0L100 71.500" stroke="#fffaf0" stroke-opacity=".7" stroke-width=".6"/>
+<path d="M9 8h94L62 47.500c-3.500 3.200-8.500 3.200-12 0Z" fill="url(#ft)" filter="url(#sh)"/>
+<path d="M11.500 11.200L50.400 47.200c3.300 3 7.900 3 11.200 0L100.500 11.200" stroke="#fff" stroke-opacity=".85" stroke-width=".7"/>
+<rect x="11" y="10" width="90" height="62" filter="url(#gr)" opacity=".3"/>
+<path d="M11 10.400h90" stroke="#fff" stroke-opacity=".8" stroke-width=".8"/>
+</g>
+<!-- wax: uneven rim, pressed well, raised mark -->
+<g filter="url(#sh)"><path d="M56 35.200c3.200-.7 5.700.6 7.700 2.500 2.300 1.500 3.200 4 2.700 6.500.4 3-1 5.200-3.200 6.700-1.900 2.100-4.500 2.500-7 2-2.900.6-5.300-.5-7-2.400-2.500-1.400-3.700-3.800-3.200-6.500-.5-2.700.8-5 3-6.400 1.900-1.900 4.300-2.900 7-2.400Z" fill="url(#wx)"/></g>
+<path d="M48.500 40c1.700-2.300 4.200-3.500 7-3.400" stroke="#f0967c" stroke-opacity=".8" stroke-width="1" stroke-linecap="round"/>
+<circle cx="56" cy="44" r="6" fill="#98291a"/><path d="M50.300 45.800a6 6 0 0 1 9.700-6.200" stroke="#661409" stroke-width=".9" stroke-linecap="round"/><path d="M61.700 42.200a6 6 0 0 1-9.700 6.200" stroke="#d9654b" stroke-width=".7" stroke-linecap="round"/>
+<path d="M53 47.200L56 40.500l3 6.700M54.100 45h3.800" stroke="#6b160b" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" transform="translate(.35 .45)"/>
+<path d="M53 47.200L56 40.500l3 6.700M54.100 45h3.800" stroke="#e2775c" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

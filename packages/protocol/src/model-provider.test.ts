@@ -49,6 +49,21 @@ describe('model provider presets', () => {
     }
   })
 
+  it('reaches OpenCode Go through its own gateway, Hermes among the agents it names', () => {
+    const preset = MODEL_PROVIDER_PRESETS['opencode-go']
+    expect(preset.anthropic).toMatchObject({ baseUrl: 'https://opencode.ai/inference/go/anthropic', auth: 'auth_token' })
+    expect(preset.openai).toMatchObject({ chatUrl: 'https://opencode.ai/inference/go/openai/v1', responsesUrl: 'https://opencode.ai/inference/go/openai/v1' })
+    expect(preset.agents).toContain('hermes')
+    expect(preset.defaultModel).toBe('glm-5.3')
+    // DeepSeek models are refused until the workspace allows the Global region.
+    expect(preset.smallModel).toBe('glm-5.3-flash')
+    expect(preset.keyUrl).toBe('https://opencode.ai/console')
+    expect(preset.consoleUrl).toBe('https://opencode.ai/console/go')
+    expect(preset.docsUrl).toBe('https://opencode.ai/docs/go/')
+    expect(preset.verified).toBeNull()
+    expect(preset.notes.length).toBeGreaterThan(0)
+  })
+
   it('reads a provider of a preset it does not know as a custom one, keeping its endpoints', () => {
     const read = ModelProvider.parse({ ...provider(), preset: 'some-later-plan' })
     expect(read).toMatchObject({ preset: 'custom', anthropic: provider().anthropic, openai: provider().openai })

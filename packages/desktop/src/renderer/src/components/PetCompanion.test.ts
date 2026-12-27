@@ -341,6 +341,7 @@ describe('pet companion CSS and visible conversation guards', () => {
     tasks: {},
     conversations: { c1: conv('c1'), c2: conv('c2'), m1: conv('m1') },
     settingsOpen: false,
+    marketOpen: false,
     worktreesOpen: false,
     routinesOpen: false,
     overviewOpen: false,
@@ -392,7 +393,7 @@ describe('pet companion CSS and visible conversation guards', () => {
   it('limits draft hiding to conversations after switching to task chat', () => {
     expect(visible({ ...base, conversationDraft: true }, ['c1', 'c2'])).toEqual([])
     expect(visible({ ...taskState, conversationDraft: true })).toEqual(['c1'])
-    for (const pane of ['settingsOpen', 'worktreesOpen', 'routinesOpen', 'overviewOpen', 'inboxOpen'] as const) {
+    for (const pane of ['settingsOpen', 'marketOpen', 'worktreesOpen', 'routinesOpen', 'overviewOpen', 'inboxOpen'] as const) {
       expect(visible({ ...taskState, conversationDraft: true, [pane]: true })).toEqual([])
     }
   })

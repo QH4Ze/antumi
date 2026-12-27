@@ -13,6 +13,7 @@ const Release = z.object({
   html_url: z.string().url(),
   draft: z.boolean(),
   prerelease: z.boolean(),
+  published_at: z.string().nullish(),
   assets: z.array(Asset)
 })
 export type Release = z.infer<typeof Release>
@@ -290,7 +291,7 @@ export class AppUpdater {
     this.set({
       status: asset && this.hasDownload(asset) ? 'ready' : 'available',
       canInstall,
-      latest: { version: versionOf(release), notes: (release.body ?? '').slice(0, NOTES_LIMIT), page: release.html_url, download: asset?.browser_download_url ?? null }
+      latest: { version: versionOf(release), notes: (release.body ?? '').slice(0, NOTES_LIMIT), page: release.html_url, ...(release.published_at ? { publishedAt: release.published_at } : {}), download: asset?.browser_download_url ?? null }
     })
   }
 

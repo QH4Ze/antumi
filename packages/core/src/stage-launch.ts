@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { chmod, lstat, mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, open, readdir, readFile, rm } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { Rejection } from './rejection'
@@ -45,15 +46,42 @@ export function parseWhoami(printed: string): { name: string; sid: string } | nu
   return match?.[1] && match[2] ? { name: match[1], sid: match[2] } : null
 }
 
-// Whether icacls lists the folder as reachable by that account alone. Each grant is a line naming a
-// principal, by name or (unresolved) by SID, then its rights in parentheses; the first line starts
-// with the path. A summary line ends the listing.
-export function onlyGrantedTo(printed: string, dir: string, account: { name: string; sid: string }): boolean {
-  const principals = printed.split(/\r?\n/)
-    .map((line) => (line.toLowerCase().startsWith(dir.toLowerCase()) ? line.slice(dir.length) : line).trim())
-    .filter((line) => /:\(/.test(line))
-    .map((line) => line.slice(0, line.indexOf(':(')).toLowerCase())
-  return principals.length > 0 && principals.every((principal) => principal === account.name.toLowerCase() || principal === account.sid.toLowerCase())
+// SDDL writes some accounts by two letters instead of their SID: SYSTEM and the built-in Administrator
+// are the ones Antumi may run as.
+function sddlNames(sid: string): string[] {
+  const alias = sid === 'S-1-5-18' ? 'SY' : /^S-1-5-21-[\d-]+-500$/i.test(sid) ? 'LA' : null
+  return alias ? [sid, alias] : [sid]
+}
+
+// Whether an `icacls /save` file lists the folder as protected for that SID alone. Each ACE names
+// its type, flags and rights, then its principal by SID; the file is UTF-16LE, so a user name or
+// path outside the Windows console code page does not come through mangled.
+export function onlyGrantedTo(saved: string, sid: string): boolean {
+  const sddl = saved.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).find((line) => /^D:/i.test(line))
+  const match = sddl ? /^D:([A-Z]*)((?:\([^()]*\))+)$/i.exec(sddl) : null
+  if (!match || !(match[1] ?? '').toUpperCase().includes('P')) return false
+  const aces = [...(match[2] ?? '').matchAll(/\(([^()]*)\)/g)].map((ace) => (ace[1] ?? '').split(';'))
+  const names = sddlNames(sid).map((name) => name.toLowerCase())
+  return aces.length > 0 && aces.every(([type, flags, rights, , , principal]) => {
+    const flag = flags?.toUpperCase() ?? ''
+    return type?.toUpperCase() === 'A'
+      && flag.includes('OI') && flag.includes('CI') && !flag.includes('ID')
+      && (rights?.toUpperCase() === 'FA' || rights?.toLowerCase() === '0x1f01ff')
+      && names.includes(principal?.toLowerCase() ?? '')
+  })
+}
+
+// `icacls` prints in the console code page, which Node decodes as UTF-8; saving the ACL writes
+// UTF-16LE instead, worth the scratch file for paths and accounts outside that code page.
+async function savedAcl(dir: string, run: CommandRunner): Promise<string> {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), 'antumi-acl-'))
+  try {
+    const saved = path.join(scratch, 'acl')
+    await run('icacls', [dir, '/save', saved])
+    return await readFile(saved, 'utf16le')
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
 }
 
 // Inheritance off, then full control for the user alone, granted to what the folder will hold.
@@ -62,7 +90,7 @@ async function protectWindowsDir(dir: string, run: CommandRunner): Promise<void>
   if (!account) throw new Rejection('launch-dir-unprotected', '读不到当前 Windows 用户，没法把启动文件限定为只有本人可读')
   try {
     await run('icacls', [dir, '/inheritance:r', '/grant:r', `*${account.sid}:(OI)(CI)F`])
-    if (onlyGrantedTo(await run('icacls', [dir]), dir, account)) return
+    if (onlyGrantedTo(await savedAcl(dir, run), account.sid)) return
   } catch {
     // Reported below: the folder is not known to be the user's alone.
   }

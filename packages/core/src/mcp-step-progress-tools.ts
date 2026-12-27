@@ -21,7 +21,6 @@ export function stepProgressTools() {
   return [{
     spec: {
       name: STEP_PROGRESS_TOOL,
-      title: '更新当前步骤进度清单',
       description:
         '在会话里展示并原地更新你当前多步骤任务的进度，也固定在输入框上方。每次传完整的 steps（按执行顺序），替换上一版：' +
         '开始时传全部步骤、第一步标 in_progress；每推进一步再传一次；全部完成时都标 completed。一两步的简单任务不用。' +

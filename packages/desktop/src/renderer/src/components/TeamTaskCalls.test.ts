@@ -1,7 +1,8 @@
+import { orbitPattern } from './OrbitTracks'
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { SquadCall, TaskCall } from '@antumi/protocol'
+import { SquadCall, SquadRun, TaskCall } from '@antumi/protocol'
 import { useWindow } from '../window-store'
 import { renderToStaticMarkup, testCore } from '../test-host'
 import { useTeamCalls } from '../team-calls'
@@ -102,6 +103,79 @@ beforeEach(() => {
 })
 
 describe('TeamCallCard and TaskCallCard state styling and focus', () => {
+  it('weights the four tracks by call ID and keeps the pattern on pause', () => {
+    const counts = { planet: 0, infinity: 0, stars: 0, helix: 0 }
+    for (let i = 0; i < 100; i++) {
+      const prefix = Math.floor((i + .5) / 100 * 2 ** 32).toString(16).padStart(8, '0')
+      const id = prefix + parentId.slice(8)
+      const pattern = orbitPattern(id)
+      if (!counts[pattern]) {
+        for (const state of ['running', 'paused'] as const) {
+          const html = renderToStaticMarkup(createElement(TeamCallCard, { call: teamCall({ id, state }) }))
+          expect(html).toContain(`data-pattern="${pattern}"`)
+          expect(html).not.toContain('NaN')
+        }
+      }
+      counts[pattern]++
+    }
+    expect(counts).toEqual({ planet: 35, infinity: 30, stars: 25, helix: 10 })
+  })
+
+  it('shows the dispatched badge and flags only members still waiting on the user', () => {
+    const call = teamCall({ waiting: [{ memberId: devId, conversationId: parentId }] })
+    call.squad.badge = { icon: 'Rocket', color: 'teal' }
+    const card = renderToStaticMarkup(createElement(TeamCallCard, { call }))
+    expect(card).toContain('var(--project-teal)')
+    expect(card).toContain('team-orbit')
+    expect(card.match(/data-waiting="true"/g)).toHaveLength(1)
+    expect(card).toContain('team-call-waiting')
+    const detail = renderToStaticMarkup(createElement(TeamCallCard, { call, detail: true }))
+    expect(detail).toContain('var(--project-teal)')
+    expect(detail).toContain('team-call-waiting')
+    const ended = renderToStaticMarkup(createElement(TeamCallCard, { call: { ...call, state: 'review' } }))
+    expect(ended).not.toContain('team-call-waiting')
+    expect(ended).not.toContain('data-waiting')
+  })
+
+  it('routes signals by the matching run and stops when paused or closed', () => {
+    const call = teamCall({ runId: parentId })
+    const render = (state: SquadCall['state']) => renderToStaticMarkup(createElement(TeamCallCard, { call: { ...call, state } }))
+    expect(render('running')).not.toContain('orbit-signal')
+    const work = { id: devId, memberId: devId, conversationId: null, instruction: 'Test', capability: 'develop', state: 'completed', delivered: true, result: 'OK', error: null, createdAt: 1, updatedAt: 2 }
+    const run = SquadRun.parse({ id: parentId, taskId: call.taskId, squad: call.squad, leaderConversationId: leaderId, state: 'running', permissionMode: 'ask', allowBypass: false, summary: null, createdAt: 0, updatedAt: 2, works: [work] })
+    testCore.setState({ squadRuns: { [run.id]: run } })
+    expect(render('running')).toContain('class="orbit-route" data-state="completed"')
+    testCore.setState({ squadRuns: { [run.id]: { ...run, works: [...run.works, { ...run.works[0]!, id: leaderId, state: 'running' }] } } })
+    expect(render('running')).toContain('class="orbit-route" data-state="running"')
+    expect(render('paused')).not.toContain('data-moving')
+    expect(render('review')).not.toContain('team-orbit')
+  })
+
+  it.each([5, 6, 7, 8])('shows every worker around the leader for %i people', (count) => {
+    const call = teamCall()
+    for (let i = 2; i < count; i++) call.squad.members.push({ ...call.squad.members[1]!, id: crypto.randomUUID(), name: 'Member ' + i })
+    const html = renderToStaticMarkup(createElement(TeamCallCard, { call }))
+    expect(html.match(/class="orbit-node"/g)).toHaveLength(count - 1)
+    expect(html).toContain('data-radial')
+    expect(html).not.toContain('orbit-more')
+    expect(html).toContain('打开团队任务')
+    expect(html).toContain('取消委派')
+  })
+
+  it('keeps a waiting member in the visible orbit even at the end of a large roster', () => {
+    const call = teamCall()
+    const extra = Array.from({ length: 10 }, (_, i) => ({ ...call.squad.members[1]!, id: crypto.randomUUID(), name: 'Member ' + i }))
+    call.squad.members.push(...extra)
+    call.waiting = [{ memberId: extra[9]!.id, conversationId: parentId }]
+    const html = renderToStaticMarkup(createElement(TeamCallCard, { call }))
+    expect(html.match(/class="orbit-node"/g)).toHaveLength(4)
+    expect(html).toContain('class="orbit-name">Member 9</span>')
+    expect(html.match(/class="orbit-star"/g)).toHaveLength(7)
+    expect(html).toContain('>+7</button>')
+    expect(html).toContain('aria-label="全部成员"')
+    expect(html).toContain('取消委派')
+  })
+
   it('marks active team call cards with data-active and uses chat-delegation-heading', () => {
     for (const state of ['starting', 'running'] as const) {
       const html = renderToStaticMarkup(createElement(TeamCallCard, { call: teamCall({ state }) }))

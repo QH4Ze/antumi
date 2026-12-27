@@ -26,7 +26,7 @@ const show = (plugins: PluginInfo[], features = ['plugin-commands']) => {
 }
 
 beforeEach(() => {
-  usePluginCommandRuns.setState({ running: {}, notice: null })
+  usePluginCommandRuns.setState({ running: {}, byInput: {}, notice: null })
   useHostPreferences.of(TEST_HOST).setState({ hiddenPluginButtons: [] })
 })
 
@@ -41,6 +41,12 @@ describe('PluginButtons', () => {
     const html = show([plugin('a', ['sync'])])
     expect(html).toContain('aria-label="sync（A）"')
     expect(html).not.toContain('aria-haspopup')
+  })
+
+  it('says once the name a plugin shares with its command', () => {
+    const html = show([{ ...plugin('a', ['sync']), name: 'sync' }])
+    expect(html).toContain('aria-label="sync" ')
+    expect(html).toContain('data-tooltip="sync"')
   })
 
   it('has a menu for a narrow window from two buttons on, and always once they do not fit', () => {

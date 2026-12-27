@@ -10,7 +10,6 @@ import { LoginFlows } from './source-login-flow'
 import { SourceConfigStore } from './source-config'
 import { SourceService } from './source-service'
 import { PluginService, type PluginServiceOptions } from './plugin-service'
-import app from '../../../package.json' with { type: 'json' }
 import { packFixture, pluginFixture, pluginZip } from './plugin-fixtures'
 import { PluginProcess } from './plugin-process'
 import { extractPlugin } from './plugin-package'
@@ -21,7 +20,7 @@ import { PluginChatCommands } from './plugin-chat-commands'
 import { PluginMcpServers } from './plugin-mcp-servers'
 import { TaskStore } from './task-store'
 import { createHash } from 'node:crypto'
-import { PetManifest, PLUGIN_MARKET_INDEX_URL, PLUGIN_MARKET_STATS_URL, PluginAccess } from '@antumi/protocol'
+import { PetManifest, PLUGIN_INTERFACE_VERSION, PLUGIN_MARKET_INDEX_URL, PLUGIN_MARKET_STATS_URL, PluginAccess } from '@antumi/protocol'
 import clayManifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
 import { PetLibrary } from './pet-library'
 import { PluginPets } from './plugin-pets'
@@ -172,7 +171,7 @@ describe('plugin installation and activation', () => {
     const fetch = vi.fn(() => { throw new Error('No startup downloads') })
     vi.stubGlobal('fetch', fetch)
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     expect((await plugins.recommended()).map((entry) => ({ repository: entry.repository, tagPrefix: entry.tagPrefix }))).toEqual(
       ['github', 'jira', 'linear', 'zentao', 'meegle', 'tapd', 'gitlab', 'cnb'].map((slug) => ({ repository: 'flyhero/antumi-plugins', tagPrefix: `${slug}-v` }))
@@ -206,7 +205,7 @@ describe('plugin installation and activation', () => {
     const beforeCredentials = await readFile(path.join(root, 'credentials.json'), 'utf8')
     const fetch = await release('antumi.github', 'github', '1.0.1')
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     expect(plugins.list()[0]).toMatchObject({ id: 'antumi.github', enabled: true, problem: null, origin: { kind: 'bundled' } })
     expect(fetch).not.toHaveBeenCalled()
@@ -295,7 +294,7 @@ describe('plugin installation and activation', () => {
     await writeFile(path.join(root, 'plugins/active.json'), pointer)
     const fetch = await release('antumi.jira', 'jira')
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     expect(plugins.list()).toEqual([])
     expect(fetch).not.toHaveBeenCalled()
@@ -304,12 +303,12 @@ describe('plugin installation and activation', () => {
     expect(sources.list().find((entry) => entry.provider === 'jira')?.instances).toHaveLength(2)
     await plugins.setEnabled('antumi.jira', false)
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     expect(plugins.list()[0]?.enabled).toBe(false)
     await plugins.uninstall('antumi.jira')
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     expect(plugins.list()).toEqual([])
     expect(fetch).toHaveBeenCalledTimes(2)
@@ -330,14 +329,14 @@ describe('plugin installation and activation', () => {
     const beforeCredentials = await readFile(path.join(root, 'credentials.json'), 'utf8')
     await release(id, source)
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     const next = await plugins.update(id)
     expect(next).toMatchObject({ enabled: false, version: '1.0.0', versions: ['1.0.0'], origin: { kind: 'github', repository: 'flyhero/antumi-plugins', tagPrefix: `${source}-v` } })
     expect(await readFile(path.join(root, 'sources.json'), 'utf8')).toBe(beforeConfig)
     expect(await readFile(path.join(root, 'credentials.json'), 'utf8')).toBe(beforeCredentials)
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     expect(plugins.list()[0]?.origin).toEqual(next.origin)
   })
@@ -349,7 +348,7 @@ describe('plugin installation and activation', () => {
     const pointer = JSON.stringify(saved)
     await writeFile(path.join(root, 'plugins/active.json'), pointer)
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
     await expect(plugins.update(id)).rejects.toThrow('还没有可安装')
@@ -363,7 +362,7 @@ describe('plugin installation and activation', () => {
     const origin = { kind: 'github', repository: 'someone/antumi-plugin-github', tagPrefix: 'custom-v' }
     await writeFile(path.join(root, 'plugins/active.json'), JSON.stringify({ version: 1, plugins: [{ manifest, enabled: false, versions: ['1.0.0'], origin }], owners: { github: id } }))
     await plugins.close()
-    plugins = createService(app.version)
+    plugins = createService(PLUGIN_INTERFACE_VERSION)
     await plugins.load()
     const fetch = vi.fn(async () => new Response('', { status: 404 }))
     vi.stubGlobal('fetch', fetch)
@@ -984,7 +983,7 @@ describe('plugin installation and activation', () => {
   }
   type MarketRelease = Awaited<ReturnType<typeof marketRelease>>
   // The index and the ZIPs it names; anything else (the GitHub API above all) fails the test.
-  const serveMarket = (entries: MarketRelease['entry'][], releases: MarketRelease[], flagged: unknown[] = [], other: (input: string) => Response | undefined = () => undefined) => {
+  const serveMarket = (entries: (MarketRelease['entry'] & { platforms?: string[] })[], releases: MarketRelease[], flagged: unknown[] = [], other: (input: string) => Response | undefined = () => undefined) => {
     const fetch = vi.fn(async (input: string) => {
       if (input === PLUGIN_MARKET_INDEX_URL) return new Response(JSON.stringify({ version: 1, plugins: entries, flagged }))
       if (input === PLUGIN_MARKET_STATS_URL) return new Response('', { status: 404 })
@@ -1096,6 +1095,70 @@ describe('plugin installation and activation', () => {
     await plugins.market(true)
     expect(changed).toHaveBeenCalled()
     expect(plugins.list()[0]).toMatchObject({ version: '1.0.0', enabled: true, problem: null, flagged: { reason: '会泄露令牌', reasonEn: 'Leaks the token' } })
+  })
+
+  const onSystem = async (platform: NodeJS.Platform) => {
+    await plugins.close()
+    plugins = createService('0.15.11', { platform })
+    await plugins.load()
+  }
+
+  it('refuses a plugin made for other systems before downloading it, or any of it running', async () => {
+    const one = await marketRelease('1.0.0')
+    const fetch = serveMarket([{ ...one.entry, platforms: ['windows'] }], [one])
+    await onSystem('darwin')
+    expect(await plugins.market()).toMatchObject({ platform: 'macos' })
+    await expect(plugins.installMarket('antumi.github')).rejects.toThrow('只支持 Windows，而 Antumi 后台运行在 macOS 上')
+    expect(fetch.mock.calls.map(([input]) => input)).not.toContain(one.url)
+
+    // From elsewhere the manifest says it.
+    const from = path.join(root, 'windows-only')
+    await pluginFixture(from, { extra: { platforms: ['windows', 'linux'] } })
+    const call = vi.spyOn(PluginProcess.prototype, 'call')
+    await expect(plugins.install({ kind: 'local', path: from })).rejects.toThrow('只支持 Windows、Linux')
+    await expect(plugins.inspect({ kind: 'local', path: from })).rejects.toThrow('只支持 Windows、Linux')
+    expect(call).not.toHaveBeenCalled()
+    expect(plugins.list()).toEqual([])
+    expect(await leftovers()).toEqual([])
+    await onSystem('linux')
+    expect(await plugins.install({ kind: 'local', path: from })).toMatchObject({ enabled: true, problem: null })
+  })
+
+  it('stops an installed plugin on a system it is not made for, which can still be turned off and removed', async () => {
+    const from = path.join(root, 'windows-only')
+    await pluginFixture(from, { extra: { platforms: ['windows'] } })
+    await onSystem('win32')
+    await plugins.install({ kind: 'local', path: from })
+    const call = vi.spyOn(PluginProcess.prototype, 'call')
+    await onSystem('darwin')
+    expect(plugins.list()[0]).toMatchObject({ problem: expect.stringContaining('只支持 Windows') })
+    expect(sources.list()).toEqual([])
+    expect(call).not.toHaveBeenCalled()
+    await plugins.setEnabled('demo.source', false)
+    await expect(plugins.setEnabled('demo.source', true)).rejects.toThrow('只支持 Windows')
+    expect(plugins.list()[0]).toMatchObject({ enabled: false })
+    await plugins.uninstall('demo.source')
+    expect(plugins.list()).toEqual([])
+  })
+
+  it('takes a record an Antumi from before platforms saved as unchanged, and no other difference', async () => {
+    const from = path.join(root, 'windows-only')
+    await pluginFixture(from, { extra: { platforms: ['windows'] } })
+    await onSystem('win32')
+    await plugins.install({ kind: 'local', path: from })
+    const saved = JSON.parse(await readFile(pointerFile(), 'utf8'))
+    delete saved.plugins[0].manifest.platforms
+    await writeFile(pointerFile(), JSON.stringify(saved))
+    await onSystem('win32')
+    expect(plugins.list()[0]).toMatchObject({ enabled: true, problem: null })
+    expect(plugins.list()[0]?.manifestRecovery).toBeUndefined()
+    await onSystem('darwin')
+    expect(plugins.list()[0]).toMatchObject({ problem: expect.stringContaining('只支持 Windows') })
+
+    saved.plugins[0].manifest.platforms = ['windows', 'macos']
+    await writeFile(pointerFile(), JSON.stringify(saved))
+    await onSystem('win32')
+    expect(plugins.list()[0]?.problem).toContain('发生改变')
   })
 
   it('updates a market plugin from the index alone, asking first for added access, and ignores releases it does not list', async () => {

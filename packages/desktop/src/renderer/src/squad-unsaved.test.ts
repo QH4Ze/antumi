@@ -47,7 +47,10 @@ const goElsewhere = async () => { act(() => root?.unmount()); root = null; await
 
 beforeEach(async () => {
   setLocale('en')
-  box = fakeCore({ 'squads.update': (params) => ({ ...team, ...(typeof params === 'object' ? params : {}) }) }, ['agent-profiles', 'squads'])
+  box = fakeCore({
+    'squads.create': (params) => ({ ...team, ...(typeof params === 'object' ? params : {}), id: uuid(4) }),
+    'squads.update': (params) => ({ ...team, ...(typeof params === 'object' ? params : {}) })
+  }, ['agent-profiles', 'squads'])
   connected(HERE, { rpc: fakeCore({}, ['agent-profiles', 'squads']).rpc })
   back()
   useWindow.setState(useWindow.getInitialState(), true)
@@ -65,21 +68,19 @@ afterEach(async () => {
 })
 
 it('asks before what was typed in a team is dropped with its computer away, and goes back to it as it was', async () => {
-  await click('Edit')
   type('Night team')
   await away()
-  await click('Back to “Core team”')
+  await click('Back to team list')
   expect(asked()?.message).toBe('Night team has changes that aren’t saved yet, because box can’t be reached. Discard them?')
   await answer(false)
   expect(typed()).toBe('Night team')
-  await click('Back to “Core team”')
+  await click('Back to team list')
   await answer(true)
   expect(nameField()).toBeUndefined()
   expect(asked()).toBeNull()
 })
 
 it('asks too when another page was gone to, and saves what it went back to once the computer is there', async () => {
-  await click('Edit')
   type('Night team')
   await away()
   await goElsewhere()
@@ -91,6 +92,33 @@ it('asks too when another page was gone to, and saves what it went back to once 
   await act(async () => back())
   expect(typed()).toBe('Night team')
   await vi.waitFor(() => expect(box.methods()).toContain('squads.update'), 2000)
+})
+
+it('saves a chosen badge with the team and keeps both fields distinct when shuffled', async () => {
+  await click('Feather')
+  await click('Teal')
+  expect(button('Feather').getAttribute('aria-pressed')).toBe('true')
+  expect(button('Teal').getAttribute('aria-pressed')).toBe('true')
+  await vi.waitFor(() => expect(box.methods()).toContain('squads.update'), 2000)
+  await click('Random badge')
+  expect(button('Feather').getAttribute('aria-pressed')).toBe('false')
+  expect(button('Teal').getAttribute('aria-pressed')).toBe('false')
+})
+
+it('creates explicitly and opens the saved team for automatic updates', async () => {
+  act(() => selectSquad(null, true))
+  await settled()
+  type('Fresh team')
+  const form = elements(page, (each) => each.nodeName === 'FORM')[0]!
+  expect(button('Create team').getAttribute('form')).toBe(form.getAttribute('id'))
+  expect(box.methods()).not.toContain('squads.create')
+  await act(async () => handler(form, 'onSubmit')({ preventDefault() {} }))
+  await settled()
+  expect(useWindow.getState().selectedSquadId).toBe(uuid(4))
+  expect(typed()).toBe('Fresh team')
+  type('Fresh team updated')
+  await vi.waitFor(() => expect(box.methods()).toContain('squads.update'), 2000)
+  expect(box.methods().filter((method) => method === 'squads.create')).toHaveLength(1)
 })
 
 it('asks for a new team as well, and not where nothing was typed', async () => {
@@ -111,16 +139,14 @@ it('asks for a new team as well, and not where nothing was typed', async () => {
 })
 
 it('saves without asking while the computer answers', async () => {
-  await click('Edit')
   type('Night team')
-  await click('Back to “Core team”')
+  await click('Back to team list')
   expect(asked()).toBeNull()
   expect(box.methods()).toContain('squads.update')
 })
 
 it('reports a localized error when a name is cleared during autosave and restores saved status when typed back', async () => {
   const statusText = () => elements(page, (each) => each.getAttribute('class') === 'squad-save-status')[0]?.textContent
-  await click('Edit')
   expect(statusText()).toBe('Saved automatically')
 
   vi.useFakeTimers()
@@ -152,7 +178,6 @@ const status = () => elements(page, (each) => each.getAttribute('class') === 'sq
 const pause = () => act(async () => { await vi.advanceTimersByTimeAsync(700) })
 
 it('says a team is saved once its saved name is back, with its computer away as well', async () => {
-  await click('Edit')
   vi.useFakeTimers()
   try {
     type('   ')
@@ -183,7 +208,6 @@ it('sends the old name again when the save of a new one was lost on the way', as
   }
   connected(BOX, { rpc: { ...box.rpc, call }, squads: byId(team) })
   await settled()
-  await click('Edit')
   vi.useFakeTimers()
   try {
     type('Night team')

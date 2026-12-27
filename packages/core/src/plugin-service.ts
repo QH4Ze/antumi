@@ -1,5 +1,5 @@
 import { rcompare } from 'semver'
-import { type PluginMemoryAnswer, type PluginBeforeToolAnswer, type PluginToolCall, type PluginApproval, type PluginView, type PluginViewTarget, type PluginMentionAnswer, type PluginTool, type PluginToolArgs, type PluginToolResult, type PluginMentionRequest, type PluginPromptContextAnswer, type PluginQuotaReading, type PluginCheckinClaim, type PluginCheckinInspection, type PluginCheckinReceipt, type PluginCommandArgs, type PluginCommandResult, type PluginSettingsChange, type PluginSettingsState, type InterfaceLanguage, type PluginEvent, type PluginInfo, type PluginInspection, type PluginManifest, type PluginMarket, type PluginPageFiles, type PluginRunLog, type PluginInstallSource, type PluginKeptDataChoice, pluginContributions, type PluginStyleFiles, type PluginSwitched, type PluginsState, type RecommendedPlugin } from '@antumi/protocol'
+import { type PluginMemoryAnswer, type PluginBeforeToolAnswer, type PluginToolCall, type PluginApproval, type PluginView, type PluginViewTarget, type PluginMentionAnswer, type PluginTool, type PluginToolArgs, type PluginToolResult, type PluginMentionRequest, type PluginPromptContextAnswer, type PluginQuotaReading, type PluginCheckinClaim, type PluginCheckinInspection, type PluginCheckinReceipt, type PluginCommandArgs, type PluginCommandResult, type PluginSettingsChange, type PluginSettingsState, type InterfaceLanguage, type PluginEvent, type PluginInfo, type PluginInspection, type PluginManifest, type PluginMarket, type PluginPageFiles, type PluginRunLog, type PluginInstallSource, type PluginKeptDataChoice, pluginContributions, pluginPlatform, type PluginStyleFiles, type PluginSwitched, type PluginsState, type RecommendedPlugin } from '@antumi/protocol'
 import type { BrowserService } from './browser-service'
 import { PluginCalls, type PluginBeforeToolTarget, type PluginMemoryAsk, type PluginMemoryTarget, type PluginPromptContextTarget } from './plugin-calls'
 import type { PluginQuotaTarget } from './plugin-quotas'
@@ -34,7 +34,8 @@ export type { PluginBeforeToolTarget, PluginMemoryAsk, PluginMemoryTarget, Plugi
 // memory: the same of the memory store (PluginMemory).
 // beforeTool: the same of who is asked before agents act (PluginBeforeTool).
 // sweepAfterMs: how long after load the leftovers of a crash or a busy file are swept.
-export type PluginServiceOptions = { watch?: DevWatch; debounceMs?: number; sweepAfterMs?: number; host?: PluginHost; data?: PluginData; settings?: PluginSettingsStore; events?: PluginLifecycle; targets?: (manifest: PluginManifest, target: PluginViewTarget) => string | null; promptContext?: Pausable; memory?: Pausable; beforeTool?: Pausable }
+// platform: the system plugins are held to, this one unless a test says another.
+export type PluginServiceOptions = { watch?: DevWatch; debounceMs?: number; sweepAfterMs?: number; platform?: NodeJS.Platform; host?: PluginHost; data?: PluginData; settings?: PluginSettingsStore; events?: PluginLifecycle; targets?: (manifest: PluginManifest, target: PluginViewTarget) => string | null; promptContext?: Pausable; memory?: Pausable; beforeTool?: Pausable }
 type Pausable = { paused(id: string): { error: string; at: number } | null; reset(id: string): void }
 
 // The plugins as callers see them: one entry point over the registry (installed records, processes,
@@ -56,7 +57,7 @@ export class PluginService {
 
   constructor(
     root: string,
-    antumiVersion: string,
+    interfaceVersion: string,
     sources: SourceService,
     config: SourceConfigStore,
     builtins: readonly SourceProvider[],
@@ -70,8 +71,8 @@ export class PluginService {
     this.promptContext = options.promptContext
     this.memory = options.memory
     this.beforeTool = options.beforeTool
-    this.registry = new PluginRegistry(root, antumiVersion, {
-      sources, config, builtins, settings: options.settings, lifecycle: options.events, promptContext: options.promptContext, memory: options.memory, beforeTool: options.beforeTool, browser, data: options.data,
+    this.registry = new PluginRegistry(root, interfaceVersion, {
+      sources, config, builtins, settings: options.settings, lifecycle: options.events, promptContext: options.promptContext, memory: options.memory, beforeTool: options.beforeTool, browser, data: options.data, platform: pluginPlatform(options.platform ?? process.platform),
       sameOrigin: (id, from, to) => this.installer.sameOrigin(id, from, to),
       hooks: {
         apply: (record) => this.contributions.apply(record),
@@ -82,10 +83,10 @@ export class PluginService {
         }
       }
     })
-    this.dev = new PluginDevMode(this.registry, { antumiVersion, info: (id) => this.info(id), foreignData: (id, origin, choice) => this.installer.foreignData(id, origin, choice), data: options.data, watch: options.watch, debounceMs: options.debounceMs })
+    this.dev = new PluginDevMode(this.registry, { interfaceVersion, info: (id) => this.info(id), foreignData: (id, origin, choice) => this.installer.foreignData(id, origin, choice), data: options.data, watch: options.watch, debounceMs: options.debounceMs })
     this.contributions = new PluginContributions(this.registry, () => this.announce())
     this.installer = new PluginInstaller(this.registry, {
-      root, antumiVersion, requireDevMode: () => this.dev.requireOn(),
+      root, interfaceVersion, requireDevMode: () => this.dev.requireOn(),
       listing: { list: () => this.list(), info: (id) => this.info(id), changed: (plugins) => this.changed(plugins) },
       lifecycle: options.events, settings: options.settings, data: options.data, sweepAfterMs: options.sweepAfterMs
     })
@@ -265,6 +266,10 @@ export class PluginService {
 
   market(refresh = false): Promise<PluginMarket> {
     return this.installer.market(refresh)
+  }
+
+  authorAvatar(author: string): Promise<string | null> {
+    return this.installer.authorAvatar(author)
   }
 
   recommended(): Promise<RecommendedPlugin[]> {

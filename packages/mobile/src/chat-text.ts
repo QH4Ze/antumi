@@ -1,5 +1,5 @@
-import { antigravityProviderError, cursorProviderError, formatTokens, formatTps, formatTtfb, hasRequestPerformanceDetails, turnPerformance, turnPerformanceVisibility, type ChatItem, type TurnMetricsCapability } from '@antumi/protocol'
-import { locale, t } from './i18n'
+import { antigravityProviderError, cursorProviderError, formatTokens, formatTps, formatTtfb, hasRequestPerformanceDetails, proposalName, proposalOf, scheduledRunIn, turnPerformance, turnPerformanceVisibility, type ChatItem, type RoutineRunNote, type TurnMetricsCapability } from '@antumi/protocol'
+import { fill, locale, strings, t } from './i18n'
 
 // How the chat's own lines read (desktop ConversationChat, chat-notices and ChatUsageLimit), in this
 // app's words.
@@ -104,4 +104,33 @@ export function usageLimitText(item: UsageLimit, now = Date.now()): string {
   if (item.status === 'waiting' && item.autoContinue && item.continueAt !== null) return t('usageLimitAutoAt', { time: clock(item.continueAt, now) })
   if (item.resetsAt !== null && item.resetsAt <= now) return t('usageLimitRestored')
   return item.resetsAt === null ? t('usageLimitExhausted') : t('usageLimitResets', { time: clock(item.resetsAt, now) })
+}
+
+// Who sent a message the user did not: a wake-up the agent booked itself, or a scheduled run.
+export function runLabel(text: string): string | null {
+  const run = scheduledRunIn(text)
+  if (!run) return null
+  return run.wake ? t('agentWake') : run.routine ? t('routineRunOf', { title: run.routine }) : t('scheduledRun')
+}
+
+// What a question or a proposal asks, and how it ended: a proposal's line says it in one.
+export function questionLine(item: Extract<ChatItem, { kind: 'question' }>): { text: string; ended: string | null } {
+  const open = item.resolution === null
+  const proposal = proposalOf(item)
+  if (!proposal) {
+    const ended = open ? null : item.resolution === 'answered' ? t('answered') : item.closed ? strings.questionClosed[item.closed] : item.async ? t('answeredOtherwise') : t('cancelled')
+    return { text: item.questions[0]?.question ?? '', ended }
+  }
+  const name = proposalName(proposal)
+  const { outcome } = proposal
+  if (open) return { text: t('proposalWaiting', { name }), ended: null }
+  if (outcome?.kind === 'created') return { text: t('proposalCreated', { name: outcome.name }), ended: '' }
+  if (outcome?.kind === 'failed') return { text: t('proposalFailed', { name, reason: outcome.reason }), ended: '' }
+  if (outcome?.kind === 'said') return { text: t('proposalSaid', { name, text: outcome.text }), ended: '' }
+  return { text: fill(strings.proposalClosed[item.closed ?? 'closed'], { name }), ended: '' }
+}
+
+// How a routine's run came out and when, as its notice in the agent's home conversation says it.
+export function routineNoteText(run: RoutineRunNote, now = Date.now()): string {
+  return fill(strings.routineNote[run.outcome], { time: clock(run.at, now) })
 }

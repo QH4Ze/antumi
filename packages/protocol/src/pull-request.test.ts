@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PullRequestLink, checkAcceptOnMerge, mergeMethodsFor, pullRequestNoun, supportsDraftPullRequest } from './pull-request'
+import { PullRequestLink, checkAcceptOnMerge, mergeMethodsFor, pullRequestNoun, pullRequestPageHost, supportsDraftPullRequest } from './pull-request'
 import type { Task, TaskStatus } from './task'
 
 const repo = (path: string, reference = false): Task['repos'][number] => ({ path, worktreePath: null, branch: null, startRef: null, start: null, ...(reference ? { reference } : {}) })
@@ -64,5 +64,26 @@ describe('pull requests on GitLab', () => {
     expect(pullRequestNoun('gitlab')).toBe('MR')
     expect(pullRequestNoun('github')).toBe('PR')
     expect(pullRequestNoun(undefined)).toBe('PR')
+  })
+})
+
+describe('pullRequestPageHost', () => {
+  it.each([
+    ['https://github.com/o/r/pull/12', 'github'],
+    ['https://github.com/o/r/pull/12/files?w=1#diff', 'github'],
+    ['https://git.example.com/o/r/pull/12/', 'github'],
+    ['https://gitlab.com/group/sub/app/-/merge_requests/7', 'gitlab'],
+    ['https://git.example.com:8443/gitlab/team/app/-/merge_requests/7#note_1', 'gitlab'],
+    ['https://cnb.cool/team/sub/app/-/pulls/3', 'cnb'],
+    ['https://github.com/o/r/issues/12', null],
+    ['https://github.com/o/r/pull/new', null],
+    ['https://github.com/o/r/pulls', null],
+    ['https://gitlab.com/o/r/-/issues/7', null],
+    ['https://gitlab.com/o/r/-/merge_requests', null],
+    ['https://cnb.cool/o/r/-/issues/3', null],
+    ['https://jira.example.com/browse/A-1?next=/o/r/pull/1', null],
+    ['', null]
+  ])('%s: %s', (url, host) => {
+    expect(pullRequestPageHost(url)).toBe(host)
   })
 })

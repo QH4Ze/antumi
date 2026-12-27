@@ -373,6 +373,30 @@ describe('core connection startup', () => {
     expect(usePluginBadges.of(TEST_HOST).getState().index['task:t1']).toEqual([badge])
   })
 
+  it('counts the memory entries that wait once, then goes by what core says of each agent', async () => {
+    const asked: string[] = []
+    let answer = () => {}
+    const rpc = core((method, reply) => {
+      asked.push(method)
+      if (method === 'agentMemories.pending') answer = () => reply({ counts: { a: 2, b: 1, c: 4 } })
+      else reply([])
+    }, ['agent-memory-pending'])
+    vi.mocked(connectRpc).mockResolvedValue(rpc)
+    startHostConnection(TEST_HOST)
+    await vi.advanceTimersByTimeAsync(0)
+    // Said while the count was on its way: newer than what it holds.
+    notify(rpc, 'agentMemories.changed', { profileId: 'a', pending: 0 })
+    notify(rpc, 'agentMemories.changed', { profileId: 'b', pending: 3 })
+    answer()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(testCore.getState().agentMemoryPending).toEqual({ b: 3, c: 4 })
+    notify(rpc, 'agentMemories.changed', { profileId: 'c', pending: 0 })
+    // As a core that counts none says it.
+    notify(rpc, 'agentMemories.changed', { profileId: 'b' })
+    expect(testCore.getState().agentMemoryPending).toEqual({ b: 3 })
+    expect(asked.filter((method) => method.startsWith('agentMemories.'))).toEqual(['agentMemories.pending'])
+  })
+
   it('takes the plugin quotas core holds, and a change over an older listing', async () => {
     const quota = (id: string) => ({ plugin: 'demo', id, usage: { status: 'ok', windows: [], plan: null, error: null, updatedAt: 1 } })
     let finish = () => {}

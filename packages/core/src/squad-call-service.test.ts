@@ -300,6 +300,21 @@ describe('a chat invoking a team', () => {
     await waitFor(() => !calls.ownerWaits(parentId))
     await waitFor(() => JSON.stringify(told.at(-1)?.waiting) === '[]')
   })
+  it('names a member the leader added when it waits on the user', async () => {
+    const call = await dispatch()
+    await waitFor(() => store.get(call.id).state === 'running')
+    const leader = chats.get(squads.runs(call.taskId)[0]!.leaderConversationId!)
+    const added = await squads.addMember(leader.id, squad.members[1]!.id, 'Developer 2')
+    await squads.dispatch(leader.id, added.id, 'Implement the feature', 'develop')
+    daemon.emit(leader.sessionId!, { type: 'result', subtype: 'success', is_error: false, result: 'delegated', terminal_reason: 'completed', duration_ms: 5 })
+    await waitFor(() => squads.runs(call.taskId)[0]?.works[0]?.state === 'running')
+    const developer = chats.get(squads.runs(call.taskId)[0]!.works[0]!.conversationId!)
+    daemon.emit(developer.sessionId!, { type: 'control_request', request_id: 'ask-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 'toolu_ask-1' } })
+    await waitFor(() => calls.ownerWaits(parentId))
+    expect(teamCallsWaitingOnUser(calls.list(parentId)).map(({ conversationId, member }) => [conversationId, member.name])).toEqual([[developer.id, 'Developer 2']])
+    // The team as it was called is what a new run starts from.
+    expect(store.get(call.id).squad.members.map((member) => member.name)).not.toContain('Developer 2')
+  })
 
   it('propagates newly authorized bypass mode from the calling conversation to a running team, its leader included', async () => {
     const parent = await chats.create('claude', [repo], true, { permissionMode: 'acceptEdits' })
@@ -462,6 +477,88 @@ describe('a chat invoking a team', () => {
     calls.list(parentId, true)
     await calls.reconcile()
     expect(calls.deliverySource().pending(parentId)).toEqual([])
+  })
+  // Its leader hands the version in and ends its turn; the caller has read it.
+  const handBack = async (call: SquadCall, summary: string, version: number) => {
+    const leader = squads.runs(call.taskId)[0]!.leaderConversationId!
+    await squads.finish(leader, summary)
+    daemon.emit(chats.get(leader).sessionId!, { type: 'result', subtype: 'success', is_error: false, result: 'done', terminal_reason: 'completed', duration_ms: 5 })
+    await waitFor(() => store.get(call.id).state === 'review' && store.get(call.id).version === version)
+    return leader
+  }
+  const said = (id: string) => chats.messages(id).filter((message) => message.role === 'user').map((message) => message.text)
+  it('has the same leader go on with a follow-up after a hand-back, and hands the next version back', async () => {
+    const call = await dispatch()
+    await waitFor(() => store.get(call.id).state === 'running')
+    const run = squads.runs(call.taskId)[0]!
+    const leader = await handBack(call, 'First delivery', 1)
+    await expect(calls.message(parentId, call.id, 'Add tests')).rejects.toMatchObject({ reason: 'squad-call-message-undelivered' })
+    calls.list(parentId, true)
+    const states = told.length
+    expect(await calls.message(parentId, call.id, 'Add tests')).toMatchObject({ id: call.id, taskId: call.taskId, state: 'running' })
+    expect(told.slice(states).some((entry) => entry.state === 'awaiting')).toBe(false)
+    expect(squads.runs(call.taskId)).toHaveLength(1)
+    expect(squads.runs(call.taskId)[0]).toMatchObject({ id: run.id, state: 'running', summary: null, leaderConversationId: leader })
+    expect(tasks.list()).toHaveLength(1)
+    expect(taskService.get(call.taskId).status).toBe('running')
+    expect(said(leader).at(-1)).toContain('Add tests')
+    await handBack(call, 'Second delivery', 2)
+    expect(calls.deliverySource().pending(parentId)).toMatchObject([{ version: 2, body: { result: expect.stringContaining('Second delivery') } }])
+  })
+  it('takes a follow-up on a team whose work the user has accepted', async () => {
+    const call = await dispatch()
+    await waitFor(() => store.get(call.id).state === 'running')
+    const leader = await handBack(call, 'First delivery', 1)
+    calls.list(parentId, true)
+    await squads.complete(call.taskId)
+    await calls.reconcile()
+    expect(store.get(call.id).completed).toBe(true)
+    expect(calls.recentlyDone(parentId).map((entry) => entry.id)).toEqual([call.id])
+    await calls.message(parentId, call.id, 'One more thing')
+    expect(taskService.get(call.taskId).status).toBe('running')
+    expect(store.get(call.id)).toMatchObject({ state: 'running' })
+    expect(store.get(call.id).completed).toBeUndefined()
+    expect(calls.recentlyDone(parentId)).toEqual([])
+    expect(said(leader).at(-1)).toContain('One more thing')
+  })
+  it('queues a follow-up behind the leader\'s turn, which is not handed in before the leader has read it', async () => {
+    const call = await dispatch()
+    await waitFor(() => store.get(call.id).state === 'running')
+    const leader = squads.runs(call.taskId)[0]!.leaderConversationId!
+    const before = said(leader).length
+    await calls.message(parentId, call.id, 'Mind the dark theme')
+    expect(said(leader)).toHaveLength(before)
+    await expect(squads.finish(leader, 'Too early')).rejects.toMatchObject({ reason: 'squad-message-waiting' })
+    daemon.emit(chats.get(leader).sessionId!, { type: 'result', subtype: 'success', is_error: false, result: 'done', terminal_reason: 'completed', duration_ms: 5 })
+    await waitFor(() => said(leader).length > before)
+    expect(said(leader).at(-1)).toContain('Mind the dark theme')
+    await handBack(call, 'With the theme', 1)
+    expect(store.get(call.id).result).toContain('With the theme')
+  })
+  it('goes on no wider than the caller is now, and not for a caller that may not call the team', async () => {
+    const call = await dispatch()
+    await waitFor(() => store.get(call.id).state === 'running')
+    await handBack(call, 'First delivery', 1)
+    calls.list(parentId, true)
+    const stranger = await chats.create('claude', [repo], false, { permissionMode: 'auto' })
+    await expect(calls.message(stranger.id, call.id, 'Mine now')).rejects.toMatchObject({ reason: 'squad-call-forbidden' })
+    exhausted = true
+    await expect(calls.message(parentId, call.id, 'Go on')).rejects.toMatchObject({ reason: 'agent-quota-exhausted' })
+    exhausted = false
+    await chats.setOption(parentId, 'permissionMode', 'plan')
+    await expect(calls.message(parentId, call.id, 'Go on')).rejects.toMatchObject({ reason: 'squad-call-forbidden' })
+    expect(store.get(call.id).state).toBe('review')
+    await chats.setOption(parentId, 'permissionMode', 'ask')
+    await calls.message(parentId, call.id, 'Go on')
+    expect(squads.runs(call.taskId)[0]).toMatchObject({ state: 'running', permissionMode: 'ask' })
+    expect(store.get(call.id).permissionMode).toBe('ask')
+  })
+  it('refuses a follow-up on a team that was cancelled or has not started', async () => {
+    chats.setCapacity({ maxConcurrentAgents: 1 }, () => calls.tick())
+    const call = await dispatch()
+    await expect(calls.message(parentId, call.id, 'More')).rejects.toMatchObject({ reason: 'squad-call-message-not-started' })
+    await calls.cancel(parentId, call.id)
+    await expect(calls.message(parentId, call.id, 'More')).rejects.toMatchObject({ reason: 'squad-call-message-cancelled' })
   })
   it('still reports cancellation when the user cancels a team task', async () => {
     const call = await dispatch()

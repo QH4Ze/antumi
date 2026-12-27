@@ -13,6 +13,7 @@ import { formatBadgeLabel } from './PetDetailModal'
 import { CommunityPetThumb } from './PetThumbnail'
 import { RefreshIcon, SearchIcon } from './icons'
 import { useHostKey } from '../core-store'
+import { ChatPicker } from './ChatPicker'
 
 const KINDS: Array<{ value: string; label: () => string }> = [
   { value: '', label: () => t('Pet.communityKindAll') },
@@ -179,30 +180,12 @@ export function PetCommunityBrowser({
           />
         </label>
 
-        <select
-          className="pet-community-select"
-          value={sort}
-          aria-label={t('Pet.communitySortPopular')}
-          onChange={(event) => setSort(SORTS.find((item) => item.value === event.target.value)?.value ?? 'popular')}
-        >
-          {SORTS.map((item) => (
-            <option key={item.value} value={item.value}>{item.label()}</option>
-          ))}
-        </select>
+        <ChatPicker label={t('Pet.communitySortPopular')} value={sort} placeholder="" size="large" placement="below"
+          options={SORTS.map((item) => ({ value: item.value, label: item.label() }))}
+          onChange={(value) => setSort(SORTS.find((item) => item.value === value)?.value ?? 'popular')} />
 
-        <select
-          className="pet-community-select"
-          value={vibe}
-          aria-label={t('Pet.communityVibeAll')}
-          onChange={(event) => setVibe(event.target.value)}
-        >
-          <option value="">{t('Pet.communityVibeAll')}</option>
-          {vibeOptions.map((item) => (
-            <option key={item} value={item}>
-              {facets?.vibes[item] ? `${item} (${facets.vibes[item]})` : item}
-            </option>
-          ))}
-        </select>
+        <ChatPicker label={t('Pet.communityVibeAll')} value={vibe} placeholder="" size="large" placement="below" onChange={setVibe}
+          options={[{ value: '', label: t('Pet.communityVibeAll') }, ...vibeOptions.map((item) => ({ value: item, label: facets?.vibes[item] ? `${item} (${facets.vibes[item]})` : item }))]} />
 
         <button
           type="button"

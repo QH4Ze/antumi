@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { agentDescriptor, QUOTA_STALE_MS, usageAccount, usageLevel, quotaTarget, type NewApiQuota, type ModelProvider, type AgentUsage, type QuotaAlert } from '@antumi/protocol'
+import { agentDescriptor, QUOTA_STALE_MS, usageAccount, usageLevel, quotaTarget, windowExhausted, type NewApiQuota, type ModelProvider, type AgentUsage, type QuotaAlert } from '@antumi/protocol'
 
 type Reading = 'normal' | 'low' | 'exhausted'
 type Sample = Omit<QuotaAlert, 'id' | 'level'>
@@ -52,7 +52,7 @@ export class QuotaAlerts {
     const subject = [agentDescriptor(usage.agent).label, account].join(' · ')
     for (const window of usage.windows) {
       if (window.resetsAt !== null && window.resetsAt <= now) continue
-      const reading = window.usedPercent >= 100 ? 'exhausted' : usageLevel(window.usedPercent) === 'critical' ? 'low' : 'normal'
+      const reading = windowExhausted(window) ? 'exhausted' : usageLevel(window.usedPercent) === 'critical' ? 'low' : 'normal'
       this.observe({ target, subject, window: window.kind, model: window.model, resetsAt: window.resetsAt }, reading, usage.updatedAt)
     }
   }

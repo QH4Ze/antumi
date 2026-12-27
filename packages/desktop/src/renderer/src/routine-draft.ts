@@ -1,4 +1,4 @@
-import { agentDescriptor, AgentKind, checkRoutineProfile, takesWork, type ChatImage, type UnattendedMode, type Routine, type RoutineAgent, type RoutineConversationMode, type RoutineFields, type RoutineSchedule } from '@antumi/protocol'
+import { agentDescriptor, AgentKind, checkRoutineProfile, PRECHECK_TIMEOUT_SECONDS, takesWork, type ChatImage, type UnattendedMode, type Routine, type RoutineAgent, type RoutineConversationMode, type RoutineFields, type RoutineSchedule } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
 import { counterpart, moveChatImages, moveProjects, routeThere } from './host-change'
 import { useHostPreferences } from './host-preferences'
@@ -30,6 +30,8 @@ export type RoutineDraft = {
   profileId: string | null
   readOnly: boolean
   into: 'new' | 'home'
+  // Whether its runs are noted in the agent's home; null, not touched on a new routine: where there is one.
+  noteHome: boolean | null
   agent: RoutineAgent
   projectPaths: readonly string[]
   modelProvider: string | null
@@ -46,6 +48,9 @@ export type RoutineDraft = {
   handoffTarget: string | null
   handoffAutoStart: boolean
   handoffInstruction: string
+  // Empty for none; the timeout in seconds, NaN while its box is empty.
+  precheckCommand: string
+  precheckTimeout: number
 }
 
 // The form as it opens. A new routine starts on this host's default provider. A saved one, or a copy
@@ -66,6 +71,7 @@ export function routineDraft(host: HostKey, baseline: Routine | RoutineFields | 
     profileId: saved?.profileId ?? null,
     readOnly: saved?.readOnly === true,
     into: saved?.into ?? 'new',
+    noteHome: baseline === null ? null : saved?.noteHome === true,
     agent,
     projectPaths: target?.projectPaths ?? [],
     modelProvider: baseline === null && agent !== 'auto' ? useHostPreferences.of(host).getState().defaultProviders[agent] ?? null : bare?.modelProvider ?? null,
@@ -80,7 +86,9 @@ export function routineDraft(host: HostKey, baseline: Routine | RoutineFields | 
     handoffOn: handoff != null,
     handoffTarget: handoffValueOf(handoff),
     handoffAutoStart: handoff?.kind !== 'squad' && handoff?.autoStart !== false,
-    handoffInstruction: handoff?.instruction ?? ''
+    handoffInstruction: handoff?.instruction ?? '',
+    precheckCommand: baseline?.precheck?.command ?? '',
+    precheckTimeout: baseline?.precheck?.timeoutSeconds ?? PRECHECK_TIMEOUT_SECONDS
   }
 }
 

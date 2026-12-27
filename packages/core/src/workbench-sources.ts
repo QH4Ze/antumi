@@ -19,6 +19,8 @@ export type WorkbenchSource = {
   directory: string
   // What its setup scripts are given and Antumi's are not.
   variables: RegExp
+  // Whether it keeps anything there: an uninstalled app may leave its folder behind.
+  present(): Promise<boolean>
   read(): Promise<FoundWorkbench>
 }
 type Where = { env?: NodeJS.ProcessEnv; home?: string; platform?: NodeJS.Platform }
@@ -26,6 +28,7 @@ type Where = { env?: NodeJS.ProcessEnv; home?: string; platform?: NodeJS.Platfor
 const MAX_FILE_BYTES = 64 * 1024 * 1024
 
 const isFile = async (file: string) => (await stat(file).catch(() => null))?.isFile() ?? false
+const anyFile = async (files: readonly string[]) => (await Promise.all(files.map(isFile))).includes(true)
 async function readText(file: string): Promise<string | null> {
   const info = await stat(file).catch(() => null)
   return info?.isFile() && info.size <= MAX_FILE_BYTES ? readFile(file, 'utf8').catch(() => null) : null
@@ -80,14 +83,17 @@ function orca({ env = process.env, home = os.homedir(), platform = process.platf
     if (!await isFile(file)) return []
     return z.object({ repos: z.unknown().optional() }).parse(parseJson(await readText(file) ?? '')).repos ?? []
   }
+  // Before it had profiles it kept the one file at the top.
+  const folders = async (): Promise<string[]> => {
+    const profiles = (await readdir(path.join(directory, 'profiles'), { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isDirectory())
+    return profiles.length > 0 ? profiles.map((entry) => path.join(directory, 'profiles', entry.name)) : [directory]
+  }
   return {
     id: 'orca', name: 'Orca', directory, variables: /\b(?:ORCA|CONDUCTOR)_[A-Z_]+/g,
+    present: async () => anyFile((await folders()).flatMap((folder) => [path.join(folder, 'profile-state.db'), path.join(folder, 'orca-data.json')])),
     async read() {
-      const profiles = await readdir(path.join(directory, 'profiles'), { withFileTypes: true }).catch(() => [])
-      const folders = profiles.filter((entry) => entry.isDirectory()).map((entry) => path.join(directory, 'profiles', entry.name))
       const found: FoundWorkbench = { projects: [], remote: 0, unread: [] }
-      // Before it had profiles it kept the one file at the top.
-      for (const folder of folders.length > 0 ? folders : [directory]) {
+      for (const folder of await folders()) {
         try {
           for (const raw of z.array(z.unknown()).parse(await repos(folder))) {
             const repo = OrcaRepo.safeParse(raw).data
@@ -114,12 +120,14 @@ const T3Project = z.object({
 
 function t3code({ env = process.env, home = os.homedir() }: Where): WorkbenchSource {
   const directory = path.join(env.T3CODE_HOME || path.join(home, '.t3'), 'userdata')
+  // The first is the current database; the other is what it was copied from.
+  const databases = [path.join(directory, 'statev2.sqlite'), path.join(directory, 'state.sqlite')]
   return {
     id: 't3code', name: 'T3 Code', directory, variables: /\bT3CODE_[A-Z_]+/g,
+    present: () => anyFile(databases),
     async read() {
       const found: FoundWorkbench = { projects: [], remote: 0, unread: [] }
-      // The first is the current database; the other is what it was copied from.
-      for (const database of [path.join(directory, 'statev2.sqlite'), path.join(directory, 'state.sqlite')]) {
+      for (const database of databases) {
         if (!await isFile(database)) continue
         try {
           const rows = await readDatabase(database, (db) => db.prepare('SELECT * FROM projection_projects').all())

@@ -57,6 +57,9 @@ describe('automatic source investigations', () => {
   let saved: Map<string, SourceReport>
   let questionStore: SourceQuestionStore
   let askOptions: WritebackOptions
+  // Runs whose agent booked a wake-up still to come, and those let go for one that was cancelled.
+  let waking: Set<string>
+  let calledOff: Set<string>
   let posted: string[]
   let postState: SourceWrite['state']
   let writes: Map<string, SourceWrite>
@@ -76,6 +79,7 @@ describe('automatic source investigations', () => {
       hubSquad: () => team,
       getConversation: (id) => conversations.get(id) ?? null,
       pendingDelivery: (id) => pendingDelivery.has(id),
+      leftOpen: (id) => waking.has(id) ? 'wake' : null, wakeCalledOff: (id) => calledOff.has(id),
       idle: (id) => idle.has(id), receipt: (id) => receipts.get(id) ?? null,
       launch: async (run) => {
         launched.push(run)
@@ -169,6 +173,8 @@ describe('automatic source investigations', () => {
     snapshots = new Map([['demo/default', { provider: 'demo', instance: 'default', binding: 'demo-account', scope: 'mine', issues: [issue('D-1')], handled: new Set(), healthy: true, refreshedAt: clock }]])
     profiles = new Map()
     pendingDelivery = new Set()
+    waking = new Set()
+    calledOff = new Set()
     conversations = new Map(); idle = new Set(); receipts = new Map(); capacity = true; availability = null; validation = null; launched = []; retried = []; recoveredImages = []
     reports = new Map()
     onSnapshot = null
@@ -291,7 +297,7 @@ describe('automatic source investigations', () => {
   it('records every issue as it is while the baseline is taken, filter or not', async () => {
     await service.save('demo', 'default', { ...enabled, filter: { types: ['Story'] } })
     expect(store.seen('demo-account', 'D-1')).toBe(true)
-    await discover('D-1')
+    await discover('D-1', 'D-2')
     expect(store.runs()).toHaveLength(0)
   })
 
@@ -746,6 +752,74 @@ describe('automatic source investigations', () => {
     service.takeover(first.id)
     expect(store.run(first.id)?.status).toBe('handed-over')
     expect(service.owns(first.id)).toBe(false)
+  })
+
+  it('waits on a question left for the user with its agent let go, and goes on while the answer is on its way', async () => {
+    await service.save('demo', 'default', enabled)
+    await discover('D-1', 'D-2')
+    const id = launched[0]!.id
+    await begin(id)
+    const userQuestion = { requestId: 'ask-user:1', kind: 'question' as const, tool: null, title: '?', decisions: [], open: 1, async: true }
+    edit(id, { sessionId: null, chat: null, userQuestion })
+    await service.tick()
+    expect(store.run(id)).toMatchObject({ status: 'waiting-user', reason: 'user-input' })
+    pendingDelivery.add(id)
+    edit(id, { sessionId: null, chat: null, userQuestion: null })
+    service.answered(id)
+    await service.tick()
+    expect(store.run(id)?.status).toBe('running')
+  })
+
+  it('is not held up by a proposal, which waits on the user alone', async () => {
+    await service.save('demo', 'default', enabled)
+    await discover('D-1', 'D-2')
+    const id = launched[0]!.id
+    await begin(id)
+    const request = { requestId: 'ask-user:proposal:1', kind: 'question' as const, tool: null, title: '?', decisions: [], open: 1, async: true }
+    edit(id, { chat: { turn: 'idle', request }, userQuestion: request })
+    await service.tick()
+    expect(store.run(id)).not.toMatchObject({ status: 'waiting-user', reason: 'user-input' })
+  })
+
+  it("is not done while its agent's wake-up is to come, holds up no other issue meanwhile, and ends with the turn it begins", async () => {
+    await service.save('demo', 'default', enabled)
+    await discover('D-1', 'D-2', 'D-3')
+    const id = launched[0]!.id
+    await begin(id)
+    waking.add(id); idle.add(id)
+    edit(id, { chat: { turn: 'idle' } })
+    await service.tick()
+    expect(store.run(id)).toMatchObject({ status: 'waiting-user', reason: 'agent-wake' })
+    // Its own rules still answer what the wake-up's turn asks.
+    expect(service.unattended(id)).not.toBeNull()
+    expect(launched).toHaveLength(2)
+    edit(id, { sessionId: null, chat: null })
+    await service.tick()
+    expect(store.run(id)).toMatchObject({ status: 'waiting-user', reason: 'agent-wake' })
+    waking.delete(id); idle.delete(id)
+    edit(id, { sessionId: 'again', chat: { turn: 'running' } })
+    await service.tick()
+    expect(store.run(id)).toMatchObject({ status: 'running', reason: null })
+    idle.add(id)
+    edit(id, { chat: { turn: 'idle' } })
+    await service.tick()
+    expect(store.run(id)?.status).toBe('completed')
+  })
+
+  it('ends as it stands when the wake-up its agent was let go for is cancelled, and fails when the agent was lost', async () => {
+    await service.save('demo', 'default', enabled)
+    await discover('D-1', 'D-2', 'D-3')
+    for (const [index, cancelled, status] of [[0, true, 'completed'], [1, false, 'failed']] as const) {
+      const id = launched[index]!.id
+      await begin(id)
+      waking.add(id)
+      edit(id, { sessionId: null, chat: null })
+      await service.tick()
+      waking.delete(id)
+      if (cancelled) calledOff.add(id)
+      await service.tick()
+      expect(store.run(id)?.status).toBe(status)
+    }
   })
 
   it('goes on after an approval, so the coordinator can still propose a task', async () => {

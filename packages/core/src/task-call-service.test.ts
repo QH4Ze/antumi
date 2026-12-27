@@ -119,6 +119,7 @@ describe('a conversation handing a task out', () => {
     complete(session, '改好了，测试通过')
     await waitFor(() => store.get(call.id).state === 'review')
     expect(taskService.get(call.taskId).status).toBe('review')
+    expect(calls.summary(call.parentId)).toEqual({ open: 0, awaiting: 0, asksCaller: 0, review: 1 })
     const back = store.get(call.id)
     expect(back.result).toContain('改好了，测试通过')
     expect(back.result).toContain('1 个提交')

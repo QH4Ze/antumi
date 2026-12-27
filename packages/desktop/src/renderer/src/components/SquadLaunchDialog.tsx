@@ -1,3 +1,4 @@
+import { SquadMark } from './TeamBadge'
 import { SupportActions } from './ContactAuthor'
 import { t, tr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
@@ -14,7 +15,7 @@ import { useAgentBackend } from './ChatOptionsBar'
 import { useEditsInPlace } from './TaskLaunch'
 import { ChatPicker } from './ChatPicker'
 import { NamedTitle } from './HostPicker'
-import { CloseIcon, SquadIcon } from './icons'
+import { CloseIcon } from './icons'
 import { coreOf, hostOf } from '../hosts'
 import { rememberConfigurationHost } from '../front-host'
 
@@ -107,7 +108,7 @@ export function SquadLaunchDialog({ task, onSingle }: { task: Task; onSingle(): 
       <fieldset className="task-launch-fields" disabled={starting}>
         <div className="task-launch-field"><span>{t('NewTaskDialog.developmentSquad')}</span>
           <ChatPicker label={t('NewTaskDialog.developmentSquad')} value={squadId} placeholder={t('SquadLaunchDialog.chooseSquad')} size="field" placement="below" onChange={(value) => { setSquadId(value); setPicked(null) }}
-            options={available.map((each) => ({ value: each.id, label: each.name, description: each.description || t('SquadLaunchDialog.members', { value1: each.members.length - 1 }), icon: <SquadIcon /> }))} />
+            options={available.map((each) => ({ value: each.id, label: each.name, description: each.description || t('SquadLaunchDialog.members', { value1: each.members.length - 1 }), icon: <SquadMark squad={each} /> }))} />
         </div>
         {/* Each developer's own, set in the team's settings. */}
         {memberModes ? squad && developers.length > 0 && <div className="task-launch-field"><span>{t('SquadLaunchDialog.developmentPermissions')}</span>

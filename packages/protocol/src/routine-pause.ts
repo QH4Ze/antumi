@@ -1,4 +1,5 @@
 import type { Routine } from './routine'
+import { isPrecheckSkip, PRECHECK_UNAVAILABLE } from './routine-precheck'
 import type { ScheduledRun } from './schedule'
 
 // A routine whose runs keep failing stops itself rather than failing at every occurrence until the
@@ -38,4 +39,24 @@ export function failedRunsInARow(runs: readonly Run[], since: number | null): nu
 // and the user who starts it sees each failure.
 export function pausesForFailures(routine: Pick<Routine, 'enabled' | 'schedule'>, runs: readonly Run[], since: number | null): boolean {
   return routine.enabled && routine.schedule.kind !== 'manual' && failedRunsInARow(runs, since) >= ROUTINE_FAILURES_TO_PAUSE
+}
+
+// A precheck that cannot even be run skips every run without a word: after this many in a row the
+// routine is paused too, and says so.
+export const PRECHECKS_UNAVAILABLE_TO_PAUSE = 10
+export const ROUTINE_PAUSED_BY_PRECHECK = 'routine-precheck'
+// The latest skips for a precheck kept in a routine's history; counting to a pause takes that many.
+export const KEPT_PRECHECK_SKIPS = 10
+
+// A precheck that ran, whatever it said, ends the row, and so does a run; one let pass for another
+// reason says nothing of it.
+export function pausesForPrecheck(routine: Pick<Routine, 'enabled'>, runs: readonly Run[], since: number | null): boolean {
+  let unavailable = 0
+  for (const run of runs) {
+    if (since !== null && run.createdAt < since) break
+    if (run.status === 'cancelled' && !isPrecheckSkip(run)) continue
+    if (run.error !== PRECHECK_UNAVAILABLE) break
+    unavailable++
+  }
+  return routine.enabled && unavailable >= PRECHECKS_UNAVAILABLE_TO_PAUSE
 }

@@ -67,10 +67,14 @@ const CheckRuns = z.object({
 const CombinedStatus = z.object({
   statuses: z.array(z.object({ id: z.number(), context: z.string(), state: z.string(), target_url: z.string().nullable(), updated_at: z.string() }))
 })
-const Review = z.object({ id: z.number(), user: z.object({ login: z.string(), avatar_url: z.string().nullable().optional() }).nullable(), state: z.string(), body: z.string().nullable(), submitted_at: z.string().nullable(), author_association: z.string().max(50).optional().catch(undefined) })
+// type is Bot for an app's account.
+const User = z.object({ login: z.string(), avatar_url: z.string().nullable().optional(), type: z.string().optional().catch(undefined) })
+const botOf = (user: z.infer<typeof User> | null) => user?.type === 'Bot' ? { bot: true } : {}
+const Review = z.object({ id: z.number(), user: User.nullable(), state: z.string(), body: z.string().nullable(), submitted_at: z.string().nullable(), author_association: z.string().max(50).optional().catch(undefined) })
 const ReviewComment = z.object({
   id: z.number(),
-  user: z.object({ login: z.string(), avatar_url: z.string().nullable().optional() }).nullable(),
+  user: User.nullable(),
+  author_association: z.string().max(50).optional().catch(undefined),
   path: z.string(),
   line: z.number().nullable().optional(),
   original_line: z.number().nullable().optional(),
@@ -83,7 +87,8 @@ const ReviewComment = z.object({
   in_reply_to_id: z.number().nullable().optional().catch(undefined),
   commit_id: z.string().nullable().optional().catch(undefined)
 })
-const IssueComment = z.object({ id: z.number(), user: z.object({ login: z.string(), avatar_url: z.string().nullable().optional() }).nullable(), body: z.string().nullable(), html_url: z.string(), created_at: z.string() })
+const IssueComment = z.object({ id: z.number(), user: User.nullable(), body: z.string().nullable(), html_url: z.string(), created_at: z.string(), author_association: z.string().max(50).optional().catch(undefined) })
+const standingOf = (item: { author_association?: string | undefined }) => item.author_association ? { association: item.author_association } : {}
 const Viewer = z.object({ login: z.string().min(1), avatar_url: z.string().nullable().optional(), name: z.string().nullable().optional() })
 const DetailedPull = Pull.extend({
   body: z.string().nullable().optional(),
@@ -176,6 +181,7 @@ export function pullOf(data: z.infer<typeof Pull>): HostPull {
     headSha: data.head.sha,
     headRef: data.head.ref,
     headOwner: data.head.repo?.owner.login ?? null,
+    ...(data.head.repo ? {} : { fork: true }),
     base: data.base.ref,
     mergeable: data.mergeable === true ? 'mergeable' : data.mergeable === false ? 'conflicting' : 'unknown',
     mergedAt: at(data.merged_at),
@@ -251,6 +257,7 @@ export class GitHubClient implements PullRequestHost {
   private readonly chosen = new Map<string, { credential: Credential; defaultBranch: string; at: number }>()
   private readonly choosing = new Map<string, Promise<{ credential: Credential; defaultBranch: string }>>()
   private readonly limitedUntil = new Map<string, number>()
+  private readonly logins = new Map<string, string>()
   private readonly searchLimitedUntil = new Map<string, number>()
   private readonly viewerCache = new Map<string, { actor: CodeReviewActor; at: number }>()
 
@@ -268,6 +275,19 @@ export class GitHubClient implements PullRequestHost {
   // The account a repo goes by, once chosen; null before.
   accountFor(repo: PullRequestRepo): string | null {
     return this.chosen.get(repoKey(repo))?.credential.login ?? null
+  }
+
+  // A credential that names no account is asked whose it is, once; one that no longer works has
+  // written nothing lately either.
+  async accounts(): Promise<string[]> {
+    const names = await Promise.allSettled((await this.resolve()).map(async (credential) => {
+      const login = credential.login ?? this.logins.get(credential.token) ?? User.parse(await this.json(credential, 'GET', '/user')).login
+      this.logins.set(credential.token, login)
+      return login
+    }))
+    const known = names.flatMap((name) => name.status === 'fulfilled' ? [name.value] : [])
+    if (known.length === 0) throw new HostError('auth-failed', 'GitHub 没有说出这个凭据是谁的。')
+    return known
   }
 
   async defaultBranch(repo: PullRequestRepo): Promise<string> {
@@ -306,7 +326,7 @@ export class GitHubClient implements PullRequestHost {
     const data = z.array(Review).parse(await this.call(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls/${number}/reviews?per_page=${PAGE}`))
     return data.flatMap((review) => {
       const state = review.state === 'APPROVED' ? 'approved' : review.state === 'CHANGES_REQUESTED' ? 'changes_requested' : review.state === 'COMMENTED' ? 'commented' : null
-      return state ? [{ id: `review:${review.id}`, author: review.user?.login ?? '', state, body: review.body ?? '', submittedAt: at(review.submitted_at) ?? 0, ...(review.author_association ? { association: review.author_association } : {}) }] : []
+      return state ? [{ id: `review:${review.id}`, author: review.user?.login ?? '', state, body: review.body ?? '', submittedAt: at(review.submitted_at) ?? 0, ...standingOf(review), ...botOf(review.user) }] : []
     })
   }
 
@@ -320,8 +340,8 @@ export class GitHubClient implements PullRequestHost {
     ])
     return [
       ...onDiff.map((comment) => ({ id: `diff:${comment.id}`, author: comment.user?.login ?? '', path: comment.path, line: comment.line ?? null, body: comment.body, url: comment.html_url, resolved: null, createdAt: at(comment.created_at) ?? 0,
-        ...(comment.pull_request_review_id ? { reviewId: `review:${comment.pull_request_review_id}` } : {}) })),
-      ...onIssue.map((comment) => ({ id: `issue:${comment.id}`, author: comment.user?.login ?? '', path: null, line: null, body: comment.body ?? '', url: comment.html_url, resolved: null, createdAt: at(comment.created_at) ?? 0 }))
+        ...(comment.pull_request_review_id ? { reviewId: `review:${comment.pull_request_review_id}` } : {}), ...standingOf(comment), ...botOf(comment.user) })),
+      ...onIssue.map((comment) => ({ id: `issue:${comment.id}`, author: comment.user?.login ?? '', path: null, line: null, body: comment.body ?? '', url: comment.html_url, resolved: null, createdAt: at(comment.created_at) ?? 0, ...standingOf(comment), ...botOf(comment.user) }))
     ]
   }
 

@@ -21,7 +21,8 @@ export function pullRequestProblem(error: unknown): PullRequestProblem {
 
 // A pull request as the host has it, reduced to what core keeps. headOwner is null when the fork
 // it came from is gone. pipeline: GitLab's head pipeline, whose jobs are its checks, null when it
-// has none; GitHub reads checks off the head commit and leaves it out.
+// has none; GitHub reads checks off the head commit and leaves it out. fork: its branch is in
+// another repository, where the host says so outright; else headOwner tells.
 export type HostPull = {
   number: number
   url: string
@@ -31,6 +32,7 @@ export type HostPull = {
   headSha: string
   headRef: string
   headOwner: string | null
+  fork?: boolean
   base: string
   mergeable: 'mergeable' | 'conflicting' | 'unknown'
   mergedAt: number | null
@@ -40,11 +42,17 @@ export type HostPull = {
 
 export type CreatePullFields = { title: string; body: string; head: string; base: string; draft: boolean }
 
+// Whose reviews and comments go to an agent on their own: people the repo trusts, by the standing
+// the host gives them. Anyone can review a public repo's pull request.
+export const REPO_MEMBERS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
+
 export interface PullRequestHost {
   // Whether any credential for the repo's host is at hand, without asking it; the `auth` blocker.
   available(repo?: PullRequestRepo): Promise<boolean>
   // The account a repo goes by, once chosen; null before.
   accountFor(repo: PullRequestRepo): string | null
+  // The names of the user's own accounts there: what those write is the user's.
+  accounts(repo: PullRequestRepo): Promise<string[]>
   defaultBranch(repo: PullRequestRepo): Promise<string>
   pull(repo: PullRequestRepo, number: number): Promise<HostPull>
   // Every pull request whose head is the branch in this repo (not a fork's), open or not, newest first.

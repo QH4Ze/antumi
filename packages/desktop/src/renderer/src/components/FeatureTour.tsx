@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import {
   endFeatureTour,
   featureTourTargetFound,
-  markFeatureTourSeen,
   nextFeatureTour,
   passFeatureTourStep,
   previousFeatureTour,
@@ -65,8 +64,6 @@ export function FeatureTour() {
       const targets = findTourTargets(target)
       if (targets.length > 0) {
         featureTourTargetFound()
-        // Seen once a step has shown: one that found nothing stays a tour still to be given.
-        markFeatureTourSeen()
         setSpot({ step, targets, rect: tourRectOf(targets) })
         return
       }

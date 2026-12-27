@@ -5,7 +5,7 @@ import { CountBadge } from './CountBadge'
 import { DashboardIcon } from './icons'
 
 export function OverviewEntry() {
-  const open = useWindow((s) => s.overviewOpen)
+  const open = useWindow((s) => s.overviewOpen && !s.marketOpen)
   const count = useOverview().counts.mine
   return (
     <button type="button" className="inbox-entry overview-entry" aria-current={open} data-tour-target="overview"
@@ -13,7 +13,7 @@ export function OverviewEntry() {
       aria-label={t('OverviewEntry.overview', { value1: count ? t('OverviewEntry.itemsNeedYourResponse', { count: count }) : '' })} onClick={openOverview}>
       <DashboardIcon />
       <span className="sidebar-navigation-label">{t('OverviewEntry.overview_1276')}</span>
-      <CountBadge count={count} />
+      <CountBadge count={count} data-waiting />
     </button>
   )
 }

@@ -12,6 +12,7 @@ declare module 'react' {
     '--chat-font-custom'?: string
     '--chat-font-cjk'?: string
     '--tick-reach'?: number
+    '--device-ratio'?: number
     '--git-depth'?: number
     '--git-branch-width'?: string
     '--git-detail-width'?: string

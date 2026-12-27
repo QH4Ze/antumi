@@ -5,6 +5,7 @@ import { prerelease, rcompare, satisfies, valid, validRange } from 'semver'
 import { createHash } from 'node:crypto'
 import { PLUGIN_ENGINE_FLOORS, PLUGIN_MARKET_INDEX_URL, PLUGIN_MARKET_STATS_URL, PluginManifest, unmetEngineFloor, type PluginEngineFloor, type PluginIconImage, type PluginInstallSource } from '@antumi/protocol'
 import { z } from 'zod'
+import { IMAGE_MIME, inspectImage } from './image-file'
 import { networkFailure } from './network-failure'
 import { pluginEnvironment } from './plugin-process'
 import { packageEntry, packagePath } from './plugin-package-path'
@@ -14,9 +15,9 @@ import { readIconFile } from './plugin-icon-file'
 export { packagePath }
 
 const FLOOR_NAMES: Record<PluginEngineFloor['id'], string> = {
-  memory: '充当记忆库（memory）', bindsCredential: '的设置用了 bindsCredential', requiredUnless: '的设置用了 requiredUnless', checkins: '带签到'
+  panelWhen: '的面板用了 when', memory: '充当记忆库（memory）', bindsCredential: '的设置用了 bindsCredential', requiredUnless: '的设置用了 requiredUnless', checkins: '带签到'
 }
-const floorProblem = ({ id, since }: PluginEngineFloor) => `这个插件${FLOOR_NAMES[id]}，但没有限定最低的 Antumi 版本（engines.antumi 要以 >=${since} 或更高开头），请安装兼容的版本`
+const floorProblem = ({ id, since }: PluginEngineFloor) => `这个插件${FLOOR_NAMES[id]}，但没有限定最低的插件接口版本（engines.antumi 要以 >=${since} 或更高开头），请安装兼容的版本`
 // Every problem a plugin can have for that reason: only another package of it helps.
 export const ENGINE_FLOOR_PROBLEMS: ReadonlySet<string> = new Set(PLUGIN_ENGINE_FLOORS.map(floorProblem))
 const MAX_BYTES = 32 * 1024 * 1024
@@ -28,21 +29,21 @@ function allowedFile(name: string): boolean {
   return /\.(?:m?js|cjs|json|md|txt|map|html|css|svg|png|jpe?g|webp|gif|py|sh|ts|ya?ml|toml|csv|xml)$/i.test(name) || /^(?:LICENSE|NOTICE)$/i.test(path.basename(name))
 }
 
-export async function readManifest(root: string, antumiVersion: string): Promise<PluginManifest> {
-  return (await readPluginPackage(root, antumiVersion)).manifest
+export async function readManifest(root: string, interfaceVersion: string): Promise<PluginManifest> {
+  return (await readPluginPackage(root, interfaceVersion)).manifest
 }
 
 // The manifest checked against the package's files, with the logo its icon names as clients draw it.
 export type PluginPackage = { manifest: PluginManifest; icon?: PluginIconImage }
 
-export async function readPluginPackage(root: string, antumiVersion: string): Promise<PluginPackage> {
+export async function readPluginPackage(root: string, interfaceVersion: string): Promise<PluginPackage> {
   const file = path.join(root, 'manifest.json')
   const info = await lstat(file)
   if (!info.isFile() || info.size > 128 * 1024) throw new Error('插件 manifest 无效或过大')
   const raw: unknown = JSON.parse(await readFile(file, 'utf8'))
   const engines = z.object({ engines: z.object({ antumi: z.string() }) }).parse(raw).engines
-  // Beta hosts share the contract with stable releases.
-  if (!validRange(engines.antumi) || !satisfies(antumiVersion, engines.antumi, { includePrerelease: true })) throw new Error('插件版本无效或不兼容当前 Antumi')
+  if (!validRange(engines.antumi)) throw new Error('插件版本无效或不兼容当前 Antumi')
+  if (!satisfies(interfaceVersion, engines.antumi, { includePrerelease: true })) throw new Error(`插件不兼容当前 Antumi：它要求的插件接口版本是 ${engines.antumi}，当前是 ${interfaceVersion}`)
   // Said in words: a package an older Antumi took without one of these is met here after an update.
   const floor = unmetEngineFloor(z.object({ contributes: z.unknown() }).parse(raw).contributes, engines.antumi)
   if (floor) throw new Error(floorProblem(floor))
@@ -406,4 +407,21 @@ export async function fetchMarketIndex(etag: string | null): Promise<{ unchanged
 export async function fetchMarketStats(): Promise<unknown> {
   const response = await request(PLUGIN_MARKET_STATS_URL, { redirect: 'error', headers: { Accept: 'application/json' } }, 5_000)
   return JSON.parse((await read(PLUGIN_MARKET_STATS_URL, response, MAX_INDEX_BYTES)).toString('utf8'))
+}
+
+const MAX_AVATAR_BYTES = 64 * 1024
+const MAX_AVATAR_SIDE = 512
+// A GitHub account's picture as a data URL. github.com answers with a redirect to its picture host,
+// the only place followed, and once; what counts as a picture is decided from the bytes.
+export async function fetchAuthorAvatar(owner: string): Promise<string> {
+  const page = `https://github.com/${encodeURIComponent(owner)}.png?size=64`
+  const answer = await request(page, { redirect: 'manual' }, 10_000)
+  await answer.body?.cancel()
+  const location = answer.headers.get('location')
+  const target = location && answer.status >= 300 && answer.status < 400 ? new URL(location, page) : null
+  if (target?.origin !== 'https://avatars.githubusercontent.com') throw new Error(`获取作者头像失败：HTTP ${answer.status}`)
+  const response = await request(target.href, { redirect: 'error' }, 10_000)
+  const image = inspectImage(await read(target.href, response, MAX_AVATAR_BYTES))
+  if (image.width > MAX_AVATAR_SIDE || image.height > MAX_AVATAR_SIDE) throw new Error('作者头像尺寸过大')
+  return `data:${IMAGE_MIME[image.format]};base64,${Buffer.from(image.bytes).toString('base64')}`
 }

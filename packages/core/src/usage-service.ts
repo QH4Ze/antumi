@@ -98,7 +98,7 @@ export class UsageService {
   // The user asked to refresh: the usage, and whatever else rides it.
   requestRefresh(): Promise<AgentUsage[]> {
     for (const listener of this.manualRefreshListeners) listener()
-    return this.refresh()
+    return this.refresh(true)
   }
 
   onManualRefresh(listener: () => void): void {
@@ -117,7 +117,8 @@ export class UsageService {
   }
 
   // A call within MIN_REFRESH_MS of the previous one answers with the numbers already held.
-  refresh(): Promise<AgentUsage[]> {
+  // manual: the user asked for it, so sources may bypass a signed-out cooldown.
+  refresh(manual = false): Promise<AgentUsage[]> {
     if (this.stopped) return Promise.resolve(this.list())
     if (this.inFlight) {
       return this.inFlight
@@ -130,7 +131,7 @@ export class UsageService {
     // An account no longer kept is no longer shown, and a read already under way for it is dropped.
     const kept = new Set(accounts.map((account) => keyOf(account.agent, account.id)))
     for (const key of new Set([...this.usage.keys(), ...this.tokens.keys(), ...this.identities.keys()])) if (!kept.has(key)) this.dropSlot(key)
-    this.inFlight = Promise.all(accounts.map((account) => this.track(this.refreshAccount(account))))
+    this.inFlight = Promise.all(accounts.map((account) => this.track(this.refreshAccount(account, manual))))
       .then(() => this.list())
       .finally(() => {
         this.inFlight = null
@@ -162,7 +163,7 @@ export class UsageService {
       throw error
     } finally {
       await this.inFlight
-      if (this.sources[agent]) await this.track(this.refreshAccount(target))
+      if (this.sources[agent]) await this.track(this.refreshAccount(target, true))
     }
   }
 
@@ -170,7 +171,7 @@ export class UsageService {
   async readAccount(agent: AgentKind, id: string): Promise<void> {
     if (this.stopped) return
     const account = this.polled().find((each) => each.agent === agent && each.id === id)
-    if (account) await this.track(this.refreshAccount(account))
+    if (account) await this.track(this.refreshAccount(account, true))
   }
 
   // An account removed: its numbers go, and a read still under way for it reports nothing.
@@ -228,7 +229,7 @@ export class UsageService {
     return work
   }
 
-  private async refreshAccount(account: UsageAccount): Promise<void> {
+  private async refreshAccount(account: UsageAccount, manual = false): Promise<void> {
     if (this.stopped) return
     const key = keyOf(account.agent, account.id)
     // Taken before anything waits: whatever answer comes back later belongs to this read alone.
@@ -250,7 +251,11 @@ export class UsageService {
     // A newer read wins over this one; the slot going away takes its data and token with it.
     if (!mine()) return
     if (!present()) { this.dropSlot(key); return }
-    const context = snapshot && snapshot.signedIn !== null ? { ...account, signedIn: snapshot.signedIn } : account
+    const context = {
+      ...account,
+      ...(snapshot && snapshot.signedIn !== null ? { signedIn: snapshot.signedIn } : {}),
+      ...(manual ? { manual: true } : {})
+    }
     const next = this.decorate({ ...(await this.read(context)), globalResets: this.globals.get(account.agent) ?? null })
     if (!mine()) return
     if (!present()) { this.dropSlot(key); return }
@@ -303,12 +308,17 @@ export class UsageService {
     this.tokens.delete(key)
   }
 
-  private async read(context: UsageAccount): Promise<AgentUsage> {
+  private async read(context: UsageAccount & { manual?: boolean }): Promise<AgentUsage> {
     const { agent, id: account, home } = context
     try {
       const source = this.sources[agent]
       if (!source) throw new Error(`no usage source for ${agent}`)
-      const reading = await source(home, { id: account, site: context.site ?? null, signedIn: context.signedIn ?? null })
+      const reading = await source(home, {
+        id: account,
+        site: context.site ?? null,
+        signedIn: context.signedIn ?? null,
+        ...(context.manual ? { manual: true } : {})
+      })
       return reading.signedIn
         ? {
             agent,

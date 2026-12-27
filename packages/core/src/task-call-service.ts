@@ -91,9 +91,15 @@ export class TaskCallService {
     return conversation.taskId ? this.store.forTask(conversation.taskId)?.parentId ?? null : null
   }
   openCount(id: string): number { return this.store.list(id).filter(taskCallOpen).length }
-  summary(id: string): { open: number; awaiting: number } {
-    const open = this.store.list(id).filter(taskCallOpen)
-    return { open: open.length, awaiting: open.filter((call) => call.state === 'awaiting').length }
+  // review: those back for the user to accept (taskCallsToReview).
+  summary(id: string): { open: number; awaiting: number; asksCaller: number; review: number } {
+    const calls = this.store.list(id)
+    const open = calls.filter(taskCallOpen)
+    return {
+      open: open.length, awaiting: open.filter((call) => call.state === 'awaiting').length,
+      asksCaller: open.filter((call) => call.state === 'awaiting' && openQuestion(call)).length,
+      review: calls.filter((call) => call.state === 'review' && this.tasks.find(call.taskId)?.status === 'review').length
+    }
   }
   // Whether a task the conversation handed out waits on the user: an approval or a tool question.
   ownerWaits(id: string): boolean {

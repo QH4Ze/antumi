@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { AgentWork, Conversation } from '@antumi/protocol'
+import { conversationWorking, openRequestOf, type AgentWork, type Conversation, type Routine } from '@antumi/protocol'
+import type { AgentWaiting } from './agent-status'
 import { useCore } from './core-store'
 import { t } from './i18n'
 
@@ -22,6 +23,9 @@ export function useAgentWork(profileId: string | null, shown: boolean): AgentWor
   // Its open threads on chat platforms are conversations: asked again as one of them comes, goes,
   // or starts or stops working or waiting.
   const threads = useCore((s) => (shown ? openThreadsKey(s.conversations) : ''))
+  // So are a question left or answered and a run of its routines started or ended.
+  const asks = useCore((s) => (shown && profileId ? asksKey(s.conversations, profileId) : ''))
+  const runs = useCore((s) => (shown && profileId ? runsKey(s.routines, profileId) : ''))
   // What its conversations handed out moves on without a task changing: a question, a member's turn.
   const [handedOut, setHandedOut] = useState(0)
   useEffect(() => {
@@ -41,33 +45,59 @@ export function useAgentWork(profileId: string | null, shown: boolean): AgentWor
       current = false
       clearTimeout(timer)
     }
-  }, [rpc, supported, profileId, shown, tasks, threads, handedOut])
+  }, [rpc, supported, profileId, shown, tasks, threads, asks, runs, handedOut])
   return work && work.profileId === profileId ? work.work : null
 }
 
 // What of the conversations would change an agent's open threads, as one string to compare.
 export function openThreadsKey(conversations: Record<string, Conversation>): string {
   return Object.values(conversations).filter((conversation) => conversation.channel?.open)
-    .map((conversation) => [conversation.id, conversation.chat?.turn ?? '', conversation.chat?.request ? 1 : 0, conversation.archivedAt ?? ''].join(':')).sort().join(',')
+    .map((conversation) => [conversation.id, conversation.chat?.turn ?? '', openRequestOf(conversation) ? 1 : 0, conversation.archivedAt ?? ''].join(':')).sort().join(',')
 }
 
-// Whether its work section has anything to list: its routines' runs are listed with its routines,
-// its threads on chat platforms with its connections.
-export function hasWork(work: AgentWork): boolean {
-  return work.tasks.length + work.calls.length + (work.handedOut?.length ?? 0) > 0
+// What its conversations have left for the user, as one string to compare.
+export function asksKey(conversations: Readonly<Record<string, Conversation>>, profileId: string): string {
+  return Object.values(conversations).flatMap((conversation) => conversation.profile?.id === profileId && conversation.userQuestion && conversation.archivedAt == null
+    ? [`${conversation.id}:${conversation.userQuestion.requestId}:${conversation.userQuestion.open}`] : []).sort().join(',')
 }
 
-// What the section says of itself: how much is under way (running, or queued to start) and how
-// much waits on the user (to approve, answer or accept), each counted once. All it handed out is
-// listed only until it ends; what waits on its own answer is still its to do.
-export function workCounts(work: AgentWork): { underWay: number; waiting: number } {
-  let underWay = 0
-  let waiting = 0
-  const count = (waits: boolean) => { if (waits) waiting += 1; else underWay += 1 }
-  for (const task of work.tasks) if (task.status === 'pending' || task.status === 'running' || task.status === 'review') count(task.status === 'review' || task.awaitingInput)
-  for (const call of work.calls) count(call.state === 'awaiting')
-  for (const item of work.handedOut ?? []) count(item.waits === 'owner' || item.waits === 'review')
-  return { underWay, waiting }
+// How the latest runs of the routines that run it stand, as one string to compare.
+function runsKey(routines: readonly Routine[], profileId: string): string {
+  return routines.flatMap(({ target, lastRun }) => target.kind === 'profile' && target.profileId === profileId && lastRun ? [`${lastRun.id}:${lastRun.status}:${lastRun.outcome ?? ''}:${lastRun.finishedAt ?? ''}`] : []).join(',')
+}
+
+type HandedOut = NonNullable<AgentWork['handedOut']>[number]
+type Finished = { kind: 'task'; at: number; task: AgentWork['tasks'][number] } | { kind: 'run'; at: number; run: WorkRun }
+// What core lists of its work, put with what this window knows of its conversations, each thing in
+// one place only: what waits on the user (as its status counts it), what is under way, and what ended.
+export type WorkListed = {
+  waiting: AgentWaiting[]; heldOut: HandedOut[]
+  tasks: AgentWork['tasks']; calls: AgentWork['calls']; handedOut: HandedOut[]; conversations: Conversation[]
+  finished: Finished[]
+}
+
+export function workListed(work: AgentWork, waiting: readonly AgentWaiting[], working: readonly Conversation[]): WorkListed {
+  const handedOut = work.handedOut ?? []
+  const heldOut = handedOut.filter((item) => item.waits === 'owner' || item.waits === 'review')
+  const named = new Set(heldOut.map((item) => `${item.waits === 'review' ? 'review' : 'handed'}:${item.parentId}`))
+  const held = new Set(waiting.map((each) => each.key))
+  const tasks = work.tasks.filter((task) => task.status !== 'done' && !held.has(`task:${task.id}`))
+  const calls = work.calls.filter((call) => !held.has(call.conversationId))
+  const listed = new Set([...work.tasks.map((task) => task.id), ...calls.map((call) => call.conversationId)])
+  const parents = new Set(handedOut.map((item) => item.parentId))
+  const ended = (run: WorkRun) => run.status === 'failed' || (run.status === 'started' && run.outcome !== null && run.outcome !== 'awaiting')
+  return {
+    // Each thing handed out goes by its own name, where core has it, rather than its conversation's.
+    waiting: waiting.filter((each) => !named.has(each.key)), heldOut, tasks, calls,
+    handedOut: handedOut.filter((item) => !heldOut.includes(item)),
+    // One whose turn is over and only waits for what it handed out is told of by that.
+    conversations: working.filter((conversation) => !listed.has(conversation.id) && !(conversation.taskId && listed.has(conversation.taskId))
+      && (conversationWorking({ ...conversation, delegation: undefined }) || Boolean(conversation.starting) || !parents.has(conversation.id))),
+    finished: [
+      ...work.tasks.flatMap((task): Finished[] => task.status === 'done' ? [{ kind: 'task', at: task.updatedAt, task }] : []),
+      ...work.runs.flatMap((run): Finished[] => ended(run) ? [{ kind: 'run', at: run.at, run }] : [])
+    ].sort((a, b) => b.at - a.at)
+  }
 }
 
 // Where something it handed out stands, in a word: on the user (to approve, answer or accept), on

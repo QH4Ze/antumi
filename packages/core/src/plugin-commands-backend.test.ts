@@ -6,7 +6,7 @@ import { PluginCommandArgs, PluginManifest, resolveUiLocale, type PluginInfo, ty
 import { pluginRpcHandlers } from './plugin-rpc-handlers'
 import { backendService, pluginFixture } from './plugin-fixtures'
 
-const ACCESS = { antumi: [{ scope: 'tasks:read' }] }
+const ACCESS = { antumi: [{ scope: 'tasks:read' }, { scope: 'composer:draft' }] }
 const COMMANDS = [{ id: 'open-it', title: 'Open it' }, { id: 'slow', title: 'Slow' }]
 
 describe('running a plugin command through a real plugin process', () => {
@@ -42,6 +42,16 @@ describe('running a plugin command through a real plugin process', () => {
     await backend.plugins.command(info.id, 'open-it', args, 'en')
     const [call] = await log(info.id)
     expect(call?.params.args).toEqual({ params: { job: 'test', retries: 2, tags: ['a'] }, target: { kind: 'conversation', id: 'c1' } })
+  })
+
+  it('gives what is not sent yet only to a command that reads it, and takes a rewriting only from that', async () => {
+    const info = await install('acme.draft', { commandResult: { draft: 'better', notice: 'done' } }, { commands: [{ id: 'open-it', title: 'Open it' }, { id: 'rewrite', title: 'Rewrite', draft: true }] })
+    const draft = { text: 'fix it', agents: [{ agent: 'claude' as const }] }
+    const target = { kind: 'conversation' as const, id: 'c1' }
+    expect(await backend.plugins.command(info.id, 'rewrite', { target, draft }, 'en')).toEqual({ draft: 'better', notice: 'done' })
+    expect(await backend.plugins.command(info.id, 'rewrite', { target }, 'en')).toEqual({ notice: 'done' })
+    expect(await backend.plugins.command(info.id, 'open-it', { target, draft }, 'en')).toEqual({ notice: 'done' })
+    expect((await log(info.id)).map((call) => call.params.args)).toEqual([{ target, draft }, { target }, { target }])
   })
 
   it('gives calls with no client the language a client last used, across a restart', async () => {

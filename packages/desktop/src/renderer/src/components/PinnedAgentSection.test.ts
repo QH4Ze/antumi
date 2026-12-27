@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { AgentProfile, Conversation, Task } from '@antumi/protocol'
+import { AgentProfile, Conversation, ScheduledRun, Task } from '@antumi/protocol'
 import { conversationItem, type ListItem } from '../conversation-list-items'
 import { useWindow } from '../window-store'
 import { usePreferences } from '../preferences'
@@ -86,11 +86,22 @@ it('rings the agent by all it has going, waiting first, and marks what is unread
   // A task given to it that waits for a reply, though its last chat is idle.
   testCore.setState({ tasks: { t1: Task.parse({ id: 't1', title: '修登录', details: '', status: 'running', repos: [], dependsOn: [], agent: 'claude', profileId: id, awaitingInput: true, createdAt: 0, updatedAt: 0 }) } })
   expect(render()).toContain('data-glyph="awaiting"')
-  expect(render()).toContain('aria-label="在等你"')
+  expect(render()).toContain('aria-label="等你回答 · 修登录"')
   expect(render()).toContain('等你回答 · 修登录')
   testCore.setState({ unseen: { [idle.id]: true } })
   expect(render()).toContain('pinned-agent-unread')
-  expect(render()).toContain('aria-label="在等你 · 有未读"')
+  expect(render()).toContain('aria-label="等你回答 · 修登录 · 有未读"')
+})
+
+it('says what is booked where nothing is going on, with no ring for it', () => {
+  const idle = { ...conversation, chat: { turn: 'idle' as const } }
+  testCore.setState({ conversations: { [idle.id]: idle }, schedules: [ScheduledRun.parse({
+    id: '44444444-4444-4444-8444-444444444444', target: { kind: 'conversation', conversationId: idle.id, text: '看 CI', wake: true }, title: 't', agent: 'claude', notBefore: 60_000 * 65, resetsAt: null,
+    status: 'waiting', conversationId: idle.id, attempts: 0, error: null, createdAt: 1, settledAt: null
+  })] })
+  expect(render()).toMatch(/data-state="scheduled"[^>]*>\d\d:05 叫醒</)
+  expect(render()).toContain('data-glyph="idle"')
+  expect(render()).not.toContain('agent-status-ring')
 })
 
 it('shows nothing without a pinned agent', () => {

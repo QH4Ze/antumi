@@ -20,8 +20,6 @@ import { ProjectGroups, ProjectRow, useProjectHeads } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
 import { ChangedFiles, CommitList, fetchTaskChanges, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
 import { TodoPanel } from './TodoPanel'
-import { PullRequestPanel } from './PullRequestPanel'
-import { pullRequestsHost, usePullRequests } from '../pull-requests'
 import { useConversationTodos, useTodosShown } from '../conversation-todos'
 import { projectName } from './ProjectPicker'
 import { WireLogView } from './WireLogView'
@@ -105,9 +103,8 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   const codingRulesEnabled = useCodingRulesEnabled() && Boolean(parent)
   const ruleSnapshots = useConversationRuleSnapshots(codingRulesEnabled ? conversationId : null)
   const rulesSummary = summarizeConversationRules(ruleSnapshots, Boolean(parent?.codingRulesDisabled))
-  const pullRequests = usePullRequests(task.id)
   const sourceUpdates = useSourceUpdateSummary(task.source ? { kind: 'task', id: task.id } : null)
-  const tabs = withHelperTab([...(calls?.length ? ['delegation' as const] : []),...(squadRuns.length ? ['squad' as const] : []),...(worktree ? GIT_TABS : []), ...(pullRequests.length > 0 ? ['pullRequest' as const] : []), ...(sourceUpdates ? ['source' as const] : []), ...(plans.length > 0 ? ['plan' as const] : []), ...(todosShown ? ['todos' as const] : []), ...(codingRulesEnabled && rulesSummary.visible ? ['rules' as const] : []), ...(wire && task.conversationId ? ['wire' as const] : [])], helperSupported, helper)
+  const tabs = withHelperTab([...(calls?.length ? ['delegation' as const] : []),...(squadRuns.length ? ['squad' as const] : []),...(worktree ? GIT_TABS : []), ...(sourceUpdates ? ['source' as const] : []), ...(plans.length > 0 ? ['plan' as const] : []), ...(todosShown ? ['todos' as const] : []), ...(codingRulesEnabled && rulesSummary.visible ? ['rules' as const] : []), ...(wire && task.conversationId ? ['wire' as const] : [])], helperSupported, helper)
   const tab = tabs.includes(wanted) ? wanted : (tabs[0] ?? 'changes')
   const [refreshCount, setRefreshCount] = useState(0)
   const [gitMaximized, setGitMaximized] = useState(false)
@@ -133,7 +130,6 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   return (
     <InspectorPanel
       label={t('TaskInspector.taskInspector')}
-      pullRequestsOnGitLab={pullRequestsHost(pullRequests) === 'gitlab'}
       maximized={tab === 'branch' && gitMaximized}
       ratio={widthRatio}
       onRatioChange={onWidthRatioChange}
@@ -167,8 +163,6 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
           <WireLogView conversationId={task.conversationId} />
         ) : tab === 'source' ? (
           <SourceUpdatesPanel key={task.id} target={{ kind: 'task', id: task.id }} inspector />
-        ) : tab === 'pullRequest' ? (
-          <PullRequestPanel task={task} />
         ) : tab === 'plan' ? (
           <ChatPlanView conversationId={task.conversationId ?? null} plans={plans} selected={selectedPlan} onSelect={showTaskPlan} note={planNote} />
         ) : tab === 'branch' ? (

@@ -1,5 +1,5 @@
 import type {
-  AgentAccounts, AgentCliStatus, AgentGroup, AgentKind, AgentProfile, AgentUsage, AutoInvestigationRun, Bookmark, BrowserStatus, ChatSettings, CodingRule, ComputerAwakeStatus, Conversation, ConversationRuleSnapshots, Discussion, DiscussionPreset, Environment, LoginNotice, LoginPrompt, McpServer, ModelProvider, PluginInfo, PluginNotification, PluginsState, PullRequestLink, QuotaAlert, Routine, RpcConnection, RpcResult, SavedChatCommand, ScheduledRun, SkillRepo, SourceDescriptor, SourceInbox, SourceProblem, SourceUpdateSummary, SourceWriteback, Squad, SquadRun, Task, Terminal, TerminalCommand, WorkFailureNotice
+  AgentAccounts, AgentCliStatus, AgentGroup, AgentKind, AgentProfile, AgentUsage, AutoInvestigationRun, Bookmark, BrowserStatus, ChatSettings, CodingRule, ComputerAwakeStatus, DevicesStatus, Conversation, ConversationRuleSnapshots, Discussion, DiscussionPreset, Environment, LoginNotice, LoginPrompt, McpServer, ModelProvider, PluginInfo, PluginNotification, PluginsState, PullRequestLink, QuotaAlert, Routine, RpcConnection, RpcResult, SavedChatCommand, ScheduledRun, SkillRepo, SourceDescriptor, SourceInbox, SourceProblem, SourceUpdateSummary, SourceWriteback, Squad, SquadRun, Task, Terminal, TerminalCommand, WorkFailureNotice
 } from '@antumi/protocol'
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import type { AttentionSummaryMode } from './attention-summaries'
@@ -53,6 +53,9 @@ export type CoreState = {
   // What each saved agent remembers, as core last listed it: asked for by whatever shows it (see
   // watchAgentMemories), so an agent nothing has shown yet has no entry here.
   agentMemories: Record<string, AgentMemoryList>
+  // How many entries wait for the user in each agent's memory, for those with any; empty on a core
+  // that does not count them.
+  agentMemoryPending: Record<string, number>
   // Why core's latest listing of an agent's memory failed, for where it is shown to say and to ask
   // again; gone once one is asked for.
   agentMemoryProblems: Record<string, string>
@@ -68,6 +71,8 @@ export type CoreState = {
   // The hosted browser as core last reported it; null until core says, or on a core without one.
   browser: BrowserStatus | null
   awake: ComputerAwakeStatus | null
+  // This computer's phone emulators (devices.ts); only the local host's is filled.
+  devices: DevicesStatus | null
   // How chats run, as core keeps them; null until core says, or on a core without them.
   chatSettings: ChatSettings | null
   chatSettingsStatus: 'loading' | 'ready' | 'failed' | 'unsupported'
@@ -145,6 +150,7 @@ export const createHostStore = (): HostStore => create<CoreState>()(() => ({
   agentProfilesUnavailable: false,
   agentGroups: [],
   agentMemories: {},
+  agentMemoryPending: {},
   agentMemoryProblems: {},
   squads: {},
   squadRuns: {},
@@ -155,6 +161,7 @@ export const createHostStore = (): HostStore => create<CoreState>()(() => ({
   gitRevision: 0,
   browser: null,
   awake: null,
+  devices: null,
   chatSettings: null,
   chatSettingsStatus: 'loading',
   agentCli: {},

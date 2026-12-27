@@ -14,7 +14,7 @@ npm run check
 
 首次安装生成的 package-lock.json 一起提交，CI 用 `npm ci`。
 
-发布前将 engines.antumi 改为实际验证过的宿主版本范围。
+发布前将 engines.antumi 改为实际验证过的插件接口版本范围（不是 Antumi 自己的版本号）。
 
 构建生成 dist/plugin/manifest.json、dist/plugin/main.mjs 和 dist 下带版本号的 ZIP，ZIP 根目录直接包含前两个文件。可在 Antumi「设置 → 插件」安装 dist/plugin 目录或 ZIP；GitHub Release 的 ZIP 也可以按 owner/repository 安装。CI 只验证并上传构建产物，不自动创建 Release。
 

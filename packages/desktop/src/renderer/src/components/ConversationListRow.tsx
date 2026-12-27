@@ -15,6 +15,7 @@ import { HostScope, useHostKey } from '../host-scope'
 import { getLanguage, t } from '../i18n'
 import { agentLabel, STATUS_LABEL } from '../labels'
 import { usePreferences, type Preferences } from '../preferences'
+import type { PullRequestLine } from '../pull-requests'
 import type { ProjectDragSource } from '../sidebar-order'
 import { saveTaskText } from '../unsaved-edits'
 import { selectDiscussion } from '../window-store'
@@ -157,12 +158,19 @@ function OriginLabel({ label }: { label: string | null }) {
   return <><span className="conversation-row-origin" title={label}>{label}</span>{' · '}</>
 }
 
-function ConversationMeta({ conversation, heading = 'none', origin = null }: { conversation: Conversation; heading?: GroupBy; origin?: string | null }) {
+// How its pull request stands, in place of an idle agent's standing; what waits on the user goes first.
+function standing(conversation: Conversation, pull: PullRequestLine | undefined): string {
+  const { idle, label } = conversationState(conversation)
+  if (!idle || !pull) return label
+  return pull.state === 'merged' ? t('PullRequest.row.merged', { name: pull.name }) : t('PullRequest.row.waiting', { name: pull.name, done: pull.done, total: pull.total })
+}
+
+function ConversationMeta({ conversation, pull, heading = 'none', origin = null }: { conversation: Conversation; pull?: PullRequestLine; heading?: GroupBy; origin?: string | null }) {
   const host = useHostKey()
   useHostPreferences((p) => p.projectNames)
   const agent = agentLabel(conversation.agent)
   const activity = conversationActivity(conversation, conversation.agent)
-  const state = activity?.detail ?? conversationState(conversation).label
+  const state = activity?.detail ?? standing(conversation, pull)
   const paths = conversation.projectGroupPath ? [conversation.projectGroupPath, ...conversation.projectPaths.slice(1)] : conversation.projectPaths
   const projects = metaProjects(host, paths, heading === 'project')
   const marked = usePreferences((state) => state.projectIconStyle !== 'folder')
@@ -186,9 +194,10 @@ function ConversationMeta({ conversation, heading = 'none', origin = null }: { c
 
 // A task's row carries the board's icon, as the sidebar's 任务 entry has it, in the same status ring
 // as a conversation's mark; the task's own status is the pill in the meta line.
-function TaskMark({ task, conversation, team }: { task: Task; conversation: Conversation; team?: TeamStatus }) {
+function TaskMark({ task, conversation, team, waiting = false }: { task: Task; conversation: Conversation; team?: TeamStatus; waiting?: boolean }) {
   const unseen = useCore((s) => Boolean(s.unseen[conversation.id]))
-  const glyph = team ? team.glyph === 'idle' && unseen ? 'unseen' : team.glyph : conversationGlyph(conversation, unseen)
+  const own = team ? team.glyph === 'idle' && unseen ? 'unseen' : team.glyph : conversationGlyph(conversation, unseen)
+  const glyph = own === 'idle' && waiting ? 'waiting' : own
   const state = conversationState(conversation)
   const label = glyph === 'unseen' ? t('ConversationStatus.newActivity') : state.label
   const status = (detail: string) => team ? team.label : `${STATUS_LABEL[task.status]} · ${detail}`
@@ -201,12 +210,12 @@ function TaskMark({ task, conversation, team }: { task: Task; conversation: Conv
 }
 
 // As a conversation's, with the task's status between the projects and how its chat stands.
-function TaskMeta({ task, conversation, team, heading = 'none', origin = null }: { task: Task; conversation: Conversation; team?: TeamStatus; heading?: GroupBy; origin?: string | null }) {
+function TaskMeta({ task, conversation, team, pull, heading = 'none', origin = null }: { task: Task; conversation: Conversation; team?: TeamStatus; pull?: PullRequestLine; heading?: GroupBy; origin?: string | null }) {
   const host = useHostKey()
   useHostPreferences((p) => p.projectNames)
   const agent = agentLabel(conversation.agent)
   const activity = conversationActivity(conversation, conversation.agent)
-  const state = activity?.detail ?? conversationState(conversation).label
+  const state = activity?.detail ?? standing(conversation, pull)
   const projects = metaProjects(host, task.repos.map((repo) => repo.path), heading === 'project')
   return (
     <>
@@ -244,9 +253,9 @@ function DiscussionMeta({ discussion, heading = 'none' }: { discussion: Discussi
 export const ConversationListRow = memo(function ConversationListRow(props: RowProps) {
   const { item } = props
   return <HostScope host={props.host}>
-    {item.kind === 'conversation' ? <ConversationRow {...props} conversation={item.conversation} />
+    {item.kind === 'conversation' ? <ConversationRow {...props} conversation={item.conversation} pull={item.pull} />
       : item.kind === 'discussion' ? <DiscussionRow {...props} discussion={item.discussion} />
-      : <TaskRow {...props} task={item.task} conversation={item.conversation} team={item.team} />}
+      : <TaskRow {...props} task={item.task} conversation={item.conversation} team={item.team} pull={item.pull} />}
   </HostScope>
 }, (a, b) => {
   const { item, family, ...rest } = a
@@ -262,8 +271,8 @@ function sameFamily(a: RowProps['family'], b: RowProps['family']): boolean {
   })
 }
 
-function ConversationRow({ conversation, host, heading, mark, interrupted, now, current, renaming, menuOpen, pane, origin, relation, family, expanded, underAgent, orderScope, project, query, hit, actions }: RowProps & { conversation: Conversation }) {
-  const meta = <span className="task-row-meta" data-source={Boolean(conversation.source || conversation.channel) || undefined}><Mark mark={mark} interrupted={interrupted} /><ConversationMeta conversation={conversation} heading={heading} origin={origin} /></span>
+function ConversationRow({ conversation, pull, host, heading, mark, interrupted, now, current, renaming, menuOpen, pane, origin, relation, family, expanded, underAgent, orderScope, project, query, hit, actions }: RowProps & { conversation: Conversation; pull?: PullRequestLine }) {
+  const meta = <span className="task-row-meta" data-source={Boolean(conversation.source || conversation.channel) || undefined}><Mark mark={mark} interrupted={interrupted} /><ConversationMeta conversation={conversation} pull={pull} heading={heading} origin={origin} /></span>
   // A row that stands for itself carries its own project (null when it has none, as in 无项目); one
   // listed under a pinned agent belongs to that agent, and a task's or a group chat's chat has its
   // project where the task or chat stands.
@@ -271,7 +280,7 @@ function ConversationRow({ conversation, host, heading, mark, interrupted, now, 
     ? { host, id: conversation.id, title: conversation.title, project, ...(orderScope ? { scope: orderScope } : {}) }
     : undefined
   if (renaming) return <div className="task-row conversation-row" data-renaming>
-    <ConversationMark conversation={conversation} />
+    <ConversationMark conversation={conversation} waiting={pull?.state === 'waiting'} />
     <span className="conversation-row-title">
       {!underAgent && <ConversationIdentity profile={conversation.profile} />}
       <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={(title) => void renameConversation(conversation.id, title)} onDone={actions.endRename} />
@@ -293,7 +302,7 @@ function ConversationRow({ conversation, host, heading, mark, interrupted, now, 
     }}
     onContextMenu={(event) => actions.menu(conversation.id, event)}
   >
-    <ConversationMark conversation={conversation} />
+    <ConversationMark conversation={conversation} waiting={pull?.state === 'waiting'} />
     <span className="conversation-row-title">
       {!underAgent && <ConversationIdentity profile={conversation.profile} />}
       <span className="task-row-title">{conversation.title}</span><SourceCommentBadge target={{ kind: 'conversation', id: conversation.id }} />
@@ -344,10 +353,10 @@ function DiscussionRow({ discussion, host, heading, mark, interrupted, now, curr
 
 // A task's row opens the task on its chat, where the task's own header and toolbar are; it is not
 // dragged into a split, as its chat cannot stand beside a conversation.
-function TaskRow({ task, conversation, team, host, heading, mark, interrupted, now, current, renaming, menuOpen, origin, relation, family, expanded, orderScope, query, hit, actions }: RowProps & { task: Task; conversation: Conversation; team?: TeamStatus }) {
-  const meta = <span className="task-row-meta"><Mark mark={mark} interrupted={interrupted} /><TaskMeta team={team} task={task} conversation={conversation} heading={heading} origin={origin} /></span>
+function TaskRow({ task, conversation, team, pull, host, heading, mark, interrupted, now, current, renaming, menuOpen, origin, relation, family, expanded, orderScope, query, hit, actions }: RowProps & { task: Task; conversation: Conversation; team?: TeamStatus; pull?: PullRequestLine }) {
+  const meta = <span className="task-row-meta"><Mark mark={mark} interrupted={interrupted} /><TaskMeta team={team} pull={pull} task={task} conversation={conversation} heading={heading} origin={origin} /></span>
   if (renaming) return <div className="task-row conversation-row" data-renaming>
-    <TaskMark team={team} task={task} conversation={conversation} />
+    <TaskMark team={team} task={task} conversation={conversation} waiting={pull?.state === 'waiting'} />
     <span className="conversation-row-title">
       <TitleEditor title={task.title} label={t('NewTaskDialog.taskTitle')} onSave={(title) => saveTaskText(host, task.id, 'title', title)} onDone={actions.endRename} />
     </span>
@@ -368,7 +377,7 @@ function TaskRow({ task, conversation, team, host, heading, mark, interrupted, n
     }}
     onContextMenu={(event) => actions.menu(task.id, event)}
   >
-    <TaskMark team={team} task={task} conversation={conversation} />
+    <TaskMark team={team} task={task} conversation={conversation} waiting={pull?.state === 'waiting'} />
     <span className="conversation-row-title">
       <span className="task-row-title">{task.title}</span><SourceCommentBadge target={{ kind: 'task', id: task.id }} />
       <PluginBadges kind="task" id={task.id} />

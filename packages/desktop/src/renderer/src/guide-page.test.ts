@@ -31,7 +31,7 @@ describe('guidePage', () => {
     expect(guideSettingsSection('antumi:settings/model-providers')).toBe('model-providers')
     expect(guideSettingsSection('https://example.com')).toBeNull()
     const known = new Set(['agents', 'about', 'model-providers', 'accounts', 'plugins', 'mobile', 'permissions', 'conversation', 'keyboard-shortcuts', 'backend-location', 'skills', 'session-import', 'usage',
-      'appearance', 'general', 'notifications', 'pet', 'run', 'antumi-tools', 'conversation-isolation', 'projects', 'voice', 'knowledge', 'browser', 'web-access'])
+      'appearance', 'general', 'notifications', 'pet', 'run', 'antumi-tools', 'conversation-isolation', 'projects', 'voice', 'read-aloud', 'knowledge', 'browser', 'web-access'])
     for (const locale of ['zh-CN', 'en'] as const) {
       const sections = [...guideFor(locale).body.matchAll(/\]\((antumi:[^)]+)\)/g)].map((match) => guideSettingsSection(match[1] ?? ''))
       expect(sections.length).toBeGreaterThan(0)

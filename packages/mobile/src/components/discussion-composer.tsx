@@ -12,7 +12,7 @@ import { radius, space, type, useTheme } from '../theme'
 import { AttachmentStrip, useAttachmentPicker } from './attachment-picker'
 import { composerBox } from './composer-box'
 import { MemberMark } from './discussion-members'
-import { Chip, confirmTap, tap, useKeyboardCovers } from './ui'
+import { Chip, ScreenFooter, confirmTap, tap, useKeyboardCovers } from './ui'
 
 // Speaking in a group chat, in the chat composer's shape: words and pictures, @ to have members
 // answer now, and what else the user can do with the discussion as it stands.
@@ -89,7 +89,7 @@ export function DiscussionComposer({ discussion, ready, docked, ref }: { discuss
     </Pressable>
   )
   return (
-    <View style={[composerBox.composerWrap, { paddingBottom: keyboardOpen ? space.sm : Math.max(insets.bottom, space.sm) }]}>
+    <ScreenFooter style={[composerBox.composerWrap, { paddingBottom: keyboardOpen ? space.sm : Math.max(insets.bottom, space.sm) }]}>
       {query && choices.length > 0 ? (
         <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled style={[styles.menu, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           {choices.map((choice) => {
@@ -135,7 +135,7 @@ export function DiscussionComposer({ discussion, ready, docked, ref }: { discuss
         )}
       </View>
       {picker.sheet}
-    </View>
+    </ScreenFooter>
   )
 }
 

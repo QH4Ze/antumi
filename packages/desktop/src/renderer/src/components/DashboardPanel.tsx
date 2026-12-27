@@ -1,7 +1,9 @@
 import { getLanguage, localized, t, tr } from '../i18n'
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { AGENT_KINDS, TASK_STATUSES, type AgentKind } from '@antumi/protocol'
+import { annualSeason } from '../annual-review'
 import { useCore, useHostKey } from '../core-store'
+import { dayKey } from '../day-key'
 import { DASHBOARD_RANGES, type DashboardRange } from '../dashboard-model'
 import { STATUS_LABEL } from '../labels'
 import { percent } from '../stat-format'
@@ -22,6 +24,7 @@ import { StatusIcon } from './StatusIcon'
 
 // Loaded when first drawn: it brings the Markdown renderer, which a page of figures need not.
 const PluginOverviewCards = lazy(() => import('./PluginOverviewCards').then((module) => ({ default: module.PluginOverviewCards })))
+const AnnualReviewDialog = lazy(() => import('./AnnualReviewDialog').then((module) => ({ default: module.AnnualReviewDialog })))
 const UsageShareDialog = lazy(() => import('./UsageShareDialog').then((module) => ({ default: module.UsageShareDialog })))
 
 const SOURCE_OPTIONS = localized(() => [
@@ -101,6 +104,8 @@ export function DashboardPanel() {
   const updateDrill = useCallback((next: UsageDrill) => setDrill((current) => (sameDrill(current, next) ? current : next)), [])
   const { usageSupported, snapshot, statsError, loading, scanning, refresh } = useDashboardReport(range, drill)
   const [sharing, setSharing] = useState(false)
+  const annual = useCore((state) => state.rpc?.features.includes('annual-review')) ? annualSeason(dayKey(new Date())) : null
+  const [reviewing, setReviewing] = useState<number | null>(null)
   const spent = snapshot?.usage ?? null
   const shareable = snapshot !== null && usageCardKinds(snapshot).length > 0
   const days = snapshot ? snapshot.stats.days.slice(-snapshot.range) : []
@@ -111,6 +116,7 @@ export function DashboardPanel() {
     <div className="dashboard-stats">
       <div className="dashboard-toolbar">
         <p className="muted">{snapshot && t('DashboardPanel.updated', { value1: reportTime(snapshot.at) })}</p>
+        {annual !== null && <button type="button" className="button" onClick={() => setReviewing(annual)}>{t('AnnualReview.heading', { year: String(annual) })}</button>}
         <DrillChip drill={drill} onClear={() => updateDrill({ source: drill.source, agent: drill.agent })} />
         {usageSupported && (
           <>
@@ -180,6 +186,7 @@ export function DashboardPanel() {
         </div>
       )}
       <Suspense fallback={null}><PluginOverviewCards /></Suspense>
+      {reviewing !== null && <Suspense fallback={null}><AnnualReviewDialog year={reviewing} onClose={() => setReviewing(null)} /></Suspense>}
       {sharing && snapshot && shareable && <Suspense fallback={null}><UsageShareDialog snapshot={snapshot} onClose={() => setSharing(false)} /></Suspense>}
     </div>
   )

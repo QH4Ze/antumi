@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { stripTypeScriptTypes } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -22,12 +23,22 @@ function git(...args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8' }).trim()
 }
 
+// The files of the tag's protocol package that hold the constants its migrations name (the patrol
+// prompts); they import nothing themselves.
+function importedConstants(tag: string, text: string, source: string): string {
+  const imported = text.match(/^import \{([^}]*)\} from '@antumi\/protocol'/m)?.[1]?.split(',').map((name) => name.trim()) ?? []
+  const names = imported.filter((name) => /^[A-Z][A-Z\d_]+$/.test(name) && new RegExp(`\\b${name}\\b`).test(source))
+  const files = new Set(names.flatMap((name) => git('grep', '-l', '--full-name', `export const ${name} =`, `refs/tags/${tag}`, '--', ':/packages/protocol/src').split('\n')))
+  return [...files].map((file) => git('show', file).replace(/^export /gm, '')).join('\n')
+}
+
 function releasedMigrations(tag: string): string[] {
   const text = git('show', `refs/tags/${tag}:${taskStoreFile}`)
   // Read the tag's SQL and its local constants without loading the released core or its dependencies.
   const match = text.match(/^(const [\s\S]*?)^export (const MIGRATIONS = \[[\s\S]*?^\])/m)
   assert.ok(match, `${tag} has no migrations list`)
-  const result: unknown = runInNewContext(`${match[1]}${match[2]}\nMIGRATIONS`, {}, { timeout: 1000 })
+  const source = `${match[1]}${match[2]}`
+  const result: unknown = runInNewContext(stripTypeScriptTypes(`${importedConstants(tag, text, source)}\n${source}\nMIGRATIONS`), {}, { timeout: 1000 })
   assert.ok(Array.isArray(result) && result.every((sql) => typeof sql === 'string'), `${tag} has an invalid migrations list`)
   return [...result]
 }

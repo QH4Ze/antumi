@@ -87,6 +87,7 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
   private readonly chosen = new Map<string, Choice>()
   private readonly choosing = new Map<string, Promise<Choice>>()
   private readonly limitedUntil = new Map<string, number>()
+  private readonly names = new Map<string, string>()
   private readonly readingReviews = new Map<string, Promise<z.infer<typeof Review>[]>>()
 
   constructor(private readonly sources: Sources, dependencies: Dependencies = {}) {
@@ -129,6 +130,13 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
   }
 
   accountFor(_repo: PullRequestRepo): string | null { return null }
+
+  async accounts(repo: PullRequestRepo): Promise<string[]> {
+    const { credential } = await this.choose(repo)
+    const name = this.names.get(credential.token) ?? z.object({ username: z.string().min(1) }).parse(await this.request(credential, 'GET', '/user')).username
+    this.names.set(credential.token, name)
+    return [name]
+  }
 
   async defaultBranch(repo: PullRequestRepo): Promise<string> { return (await this.choose(repo)).branch }
 

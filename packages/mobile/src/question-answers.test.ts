@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EMPTY_QUESTION_DRAFT,
   allowsFreeText,
-  collectQuestionAnswers,
+  collectQuestionAnswers, shownWith,
   isQuestionAnswered,
   toggleQuestionOption,
   typedAnswer,
@@ -63,4 +63,10 @@ describe('question answers on mobile', () => {
     expect(isQuestionAnswered(draft, fixed)).toBe(false)
     expect(collectQuestionAnswers([fixed], draft)).toEqual({})
   })
+})
+
+it('says a proposal was shown in full only where its context was, and nothing of a question', () => {
+  expect(shownWith({ requestId: 'ask-user:proposal:1', context: '全部内容' })).toEqual({ shownInFull: true })
+  expect(shownWith({ requestId: 'ask-user:proposal:1' })).toEqual({})
+  expect(shownWith({ requestId: 'ask-user:1', context: '在准备发布' })).toEqual({})
 })

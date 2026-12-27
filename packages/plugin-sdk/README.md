@@ -20,7 +20,7 @@ runSourcePlugin({ manifest, sources: [source] })
 - `normalizeKey(key)`：可选，校验并规范化事项编号；默认原样返回。
 - `envCredential(env)`：可选，从 manifest 白名单中的环境变量读取凭据；默认返回 `null`。
 - `login(session, settings, signal)`：使用 `session.prompt()` 顺序提问（`text` / `secret` / `select`），用 `session.notify()` 显示进度。成功返回经过平台验证的 `{ credential, account }`。
-- `list(settings, credential, signal)`：返回最多 200 个 `SourceIssue`，在平台侧完成分页、筛选和状态映射。
+- `list(settings, credential, signal)`：返回最多 200 个 `SourceIssue`，在平台侧完成分页、筛选和状态映射。列表和详情可返回负责人显示名数组 `assigneeNames` 和提交人显示名 `reporterName`。无人负责时返回空数组，信息未知时省略字段。两者仅用于展示，不参与回写判定。
 - `fetch(settings, credential, key, signal)`：返回事项字段和最多 50,000 字符的 `markdown` 原文快照。SDK 0.1.1 起可附带 `images: [{ name, bytes: Uint8Array }]`（20 张、单张 10 MiB、合计 50 MiB），需要支持来源图片的宿主。SDK 负责 base64 编解码约定，宿主附件仓库验证实际图片。
 - `comments(settings, credential, key, signal, options)`：可选，manifest 里声明 `commentSync: 1` 的来源实现，增量返回评论。SDK 0.1.4 起每条评论可带 `images: [{ id, name }]`，列出评论里的图片（最多 20 张），只给编号不给内容。
 - `image(settings, credential, key, id, signal)`：可选（SDK 0.1.4 起），返回评论里某张图片的 `{ name, bytes }`。宿主把评论发给 Agent 时才按 `images` 里的编号来取，同步评论时不下载图片；评论列出了图片就必须实现它。
@@ -112,6 +112,50 @@ runPlugin({
 - **`PluginError`**：给用户看的错误。`new PluginError('webhook 返回了 404，请检查地址')`，可选第二个参数是 `SourceFailure` 的代码（默认 `request-failed`）。它是 `SourceError` 的子类，来源方法里和各种处理函数里都照 `SourceError` 的方式把消息原样送到用户面前，`SourceError` 继续可用。消息会被用户看到，所以绝不能包含密钥或第三方的原始响应；处理函数里捕获底层错误后，抛一个自己写的 `PluginError` 比直接抛出去更稳妥。
 
 **和旧 Antumi 的兼容。** SDK 在握手里告诉 Antumi 它会处理 `event`、`schedule`、`command`，Antumi 只向声明了的插件发这些调用，旧 SDK（0.9.0 及以前）因此在新 Antumi 上不受影响。反过来在不支持这些功能的 Antumi 上：事件、定时和命令根本不会被叫起；`settings`、`secrets` 是空对象，`locale` 是 `zh-CN`；读 `dataDir` 抛出 `request-failed` 错误，提示升级 Antumi；`host.call` 和 `host.storage` 抛出 `code` 为 `unsupported` 的 `PluginHostError`。需要这些功能的插件应把 `engines.antumi` 设为带它们的 Antumi 版本，这样旧版本直接装不上。
+
+## 0.23.0：只读的会话
+
+`conversations.create` 多了 `readOnly: true`：新开的会话只读，智能体有只读模式就用它，并且都会被告知不改文件。插件读到的会话多一个 `readOnly`，说它现在是不是只读。
+
+```ts
+const created = await host.call('conversations.create', { projects: [repo], agent: 'claude', readOnly: true })
+```
+
+- 旧 Antumi 会忽略 `readOnly`：`engines.antumi` 从 `>=0.24.0` 写起，或者检查返回的 `conversation.readOnly`。完整说明见 Antumi 的 docs/PLUGINS.md「只读的会话」。
+
+同一版还加了读取 PR：`pullRequests.get`、`pullRequests.checks`、`pullRequests.reviews`、`pullRequests.comments`，参数都是 PR 页面的 `{ url }`，要范围 `pullRequests:read`。Antumi 用用户已有的登录去 GitHub、GitLab 或 CNB 读，插件拿不到令牌；四个合计每小时最多 120 次。旧 Antumi 不认识这个范围，会拒绝安装，`engines.antumi` 从 `>=0.24.0` 写起。完整说明见 docs/PLUGINS.md「读取 PR」。
+
+同一版里，manifest 的面板多了可选的 `when`：用户打开符合条件的任务或会话时，面板自己出现，例如 `"when": { "source": { "providers": ["github"], "pullRequest": true } }` 只在 GitHub 的 PR 旁显示。用了它，`engines.antumi` 要从 `>=0.24.0` 写起。完整说明见 docs/PLUGINS.md「让面板自己出现」。
+
+## 0.23.0：支持的系统
+
+manifest 可以写 `platforms`，值是 `windows`、`macos`、`linux` 里的一个或几个，表示插件只能在这些系统上用；不写就是都支持。原有的不变，旧插件不用改。
+
+```json
+"platforms": ["windows"]
+```
+
+- 看的是 Antumi 后台运行的系统。不符时市场里标明并且不能安装，已经装着的不加载。
+- 更早的 SDK 打包时会去掉这一项，所以要先升级 SDK 再构建。
+- 不用提高 `engines.antumi`：旧 Antumi 忽略它，照样能装上，插件自己仍要在不支持的系统上给出清楚的报错。
+
+## 0.22.0：改写还没发出的消息
+
+manifest 的命令可以写 `draft: true`（要范围 `composer:draft`）：从输入框的按钮运行时，处理函数的 `args.draft` 是用户还没发出的文字，返回 `{ draft }` 就把它换掉，由用户看过再发。原有的不变，旧插件不用改。
+
+```ts
+commands: {
+  async polish(args, { host }) {
+    if (!args?.draft) return { notice: '请从输入框的按钮运行' }
+    const { text } = await host.call('model.ask', { prompt: rewrite(args.draft.text), maxTokens: 8192, ...args.draft.agents[0] })
+    return { draft: text }
+  }
+}
+```
+
+- `model.ask` 多了 `modelProvider`（和 `agent` 一起写）和 `maxTokens`；指定的智能体不支持一次性提问时，`PluginHostError` 的 `code` 是 `agent-unsupported`。
+- 多导出类型 `PluginCommandArgs` 和 `PluginDraft`。
+- `engines.antumi` 从 `>=0.23.4-beta.4` 写起。完整说明见 Antumi 的 docs/PLUGINS.md「改写还没发出的消息」。
 
 ## 0.21.0：记忆库
 
@@ -296,6 +340,8 @@ if (!archived.ok) return { notice: archived.message }
 ## 0.16.0：按钮
 
 manifest 的 `contributes.menus` 多了 `titlebar` 和 `composer`，把命令放成标题栏和输入框的按钮；命令多了可选的 `icon`，写法同页面的图标。`commands` 的处理函数不变：从输入框按钮运行时 `args.target` 是那个会话，从标题栏按钮运行时没有目标。旧 Antumi 忽略这些。
+
+后来加的 `composerActions`（输入框工具栏右侧）和 `composerHeader`（输入框上方）不用升级 SDK，目标同 `composer`，见 Antumi 的 docs/PLUGINS.md。
 
 ## 0.16.0：`host.has`
 

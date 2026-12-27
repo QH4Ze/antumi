@@ -6,6 +6,7 @@ import { t } from '../i18n'
 import { saveAgentGroup } from './AgentGroups'
 import { coreOf } from '../hosts'
 import { useHostPlace } from '../host-place'
+import { ChatPicker } from './ChatPicker'
 
 export type BatchImportResult = { count: number; groupId: string | null }
 
@@ -133,14 +134,15 @@ export function AgentMarkdownBatch({ source, onBack, onFinished, onClose }: {
       </div>}
     </div>
     <footer className="modal-footer agent-batch-footer">
-      {groupsSupported && <label className="agent-batch-group">
+      {groupsSupported && <div className="agent-batch-group">
         <span className="muted">{t('AgentMarkdown.batchGroup')}</span>
-        <select className="input" value={group} disabled={importing} onChange={(event) => setGroup(event.target.value)}>
-          {source.groupName && <option value={NEW_GROUP}>{t('AgentMarkdown.batchNewGroup', { name: source.groupName })}</option>}
-          <option value={NO_GROUP}>{t('AgentMarkdown.batchNoGroup')}</option>
-          {groups.map((each) => <option key={each.id} value={each.id}>{each.name}</option>)}
-        </select>
-      </label>}
+        <ChatPicker label={t('AgentMarkdown.batchGroup')} value={group} placeholder="" size="large" disabled={importing} onChange={setGroup}
+          options={[
+            ...(source.groupName ? [{ value: NEW_GROUP, label: t('AgentMarkdown.batchNewGroup', { name: source.groupName }) }] : []),
+            { value: NO_GROUP, label: t('AgentMarkdown.batchNoGroup') },
+            ...groups.map((each) => ({ value: each.id, label: each.name }))
+          ]} />
+      </div>}
       <button type="button" className="button ghost" disabled={importing} onClick={finish}>{t(saved.size > 0 ? 'AgentMarkdown.batchDone' : 'ChatCommandSettings.cancel')}</button>
       <button type="button" className="button primary" disabled={picked.length === 0 || importing} onClick={() => void run()}>
         {progress ? t('AgentMarkdown.batchImporting', { done: progress.done, total: progress.total }) : t('AgentMarkdown.batchImport', { count: picked.length })}

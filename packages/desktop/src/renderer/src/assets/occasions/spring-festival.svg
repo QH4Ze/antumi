@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 76" width="132" height="76" fill="none">
+<defs>
+<radialGradient id="occasion-spring-festival-ln" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#ff8a5c"/><stop offset=".45" stop-color="#e2402b"/><stop offset="1" stop-color="#a81c14"/></radialGradient>
+<linearGradient id="occasion-spring-festival-gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe09a"/><stop offset="1" stop-color="#d99a35"/></linearGradient>
+<linearGradient id="occasion-spring-festival-rp" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#e84a35"/><stop offset="1" stop-color="#b92418"/></linearGradient>
+<radialGradient id="occasion-spring-festival-or" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#ffc46b"/><stop offset=".6" stop-color="#f3902a"/><stop offset="1" stop-color="#c96512"/></radialGradient>
+<radialGradient id="occasion-spring-festival-gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffb066" stop-opacity=".42"/><stop offset="1" stop-color="#ffb066" stop-opacity="0"/></radialGradient>
+</defs>
+<circle cx="40" cy="35" r="33" fill="url(#occasion-spring-festival-gl)"/>
+<path d="M14 75.500h22M25 75V9c0-4 3-6 7-6h8" stroke="#7a4a2c" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>
+<g class="occasion-sway"><path d="M40 3v9" stroke="#c98a2e" stroke-width="1.400"/>
+<ellipse cx="40" cy="32" rx="20" ry="16.500" fill="url(#occasion-spring-festival-ln)"/>
+<path d="M40 15.500v33M32 17c-6 8-6 22 0 30M48 17c6 8 6 22 0 30" stroke="#ffb48c" stroke-opacity=".45" stroke-width="1"/>
+<rect x="32" y="12" width="16" height="5" rx="2" fill="url(#occasion-spring-festival-gd)"/><rect x="32" y="46.500" width="16" height="5" rx="2" fill="url(#occasion-spring-festival-gd)"/>
+<path d="M36 52v12M40 52v15M44 52v12" stroke="#d8342a" stroke-width="1.800" stroke-linecap="round"/></g>
+<g transform="rotate(9 100 52)"><rect x="86" y="30" width="29" height="43" rx="3" fill="#a81f15"/></g>
+<g transform="rotate(-6 88 54)"><rect x="73" y="33" width="29" height="42" rx="3" fill="url(#occasion-spring-festival-rp)"/><path d="M73 36a3 3 0 0 1 3-3h23a3 3 0 0 1 3 3v6c-8 6-21 6-29 0Z" fill="#f0644a"/><circle cx="87.500" cy="47" r="5.600" fill="url(#occasion-spring-festival-gd)"/><rect x="85.300" y="44.800" width="4.400" height="4.400" fill="#b92418"/></g>
+<circle cx="112" cy="68" r="8" fill="url(#occasion-spring-festival-or)"/><path d="M112 60.500c1-3 4-4.500 7-4-1 3-4 4.500-7 4Z" fill="#5d9a45"/><circle cx="61" cy="69" r="7" fill="url(#occasion-spring-festival-or)"/><path d="M61 62.500c-1-3-4-4-6.500-3.500 1 2.500 3.500 4 6.500 3.500Z" fill="#5d9a45"/>
+</svg>

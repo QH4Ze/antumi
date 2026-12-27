@@ -107,7 +107,7 @@ export function rememberSquadMode(host: HostKey | null, squadId: string, mode: C
 export function showSquadRun(taskId: string): void {
   const state = useWindow.getState()
   if (state.section !== 'tasks' || state.selectedId !== taskId || state.view !== 'chat') return
-  const toolOpen = state.browserPanelOpen || state.terminalPanelOpen || state.portsPanelOpen || state.filesPanelOpen || state.gitPanelOpen || state.utilityPanelOrder.some(isPluginPanel)
+  const toolOpen = state.browserPanelOpen || state.terminalPanelOpen || state.portsPanelOpen || state.filesPanelOpen || state.gitPanelOpen || state.devicesPanelOpen || state.utilityPanelOrder.some(isPluginPanel)
   useWindow.setState({ taskInspectorTab: 'squad', ...(toolOpen ? {} : { inspectorOpen: true }) })
 }
 

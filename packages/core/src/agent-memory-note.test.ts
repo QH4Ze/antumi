@@ -17,6 +17,7 @@ import { ConversationService } from './conversation-service'
 import { ConversationStore } from './conversation-store'
 import { fakeChatDaemon } from './fake-chat-agent'
 import { ProjectRegistry } from './project-registry'
+import { LEFT_COMMANDS_NOTE } from './agents/codex/codex-left-commands'
 import { TaskStore } from './task-store'
 
 const CHANNEL = { channelId: randomUUID(), platform: 'slack', asker: 'U1', place: 'C1' } as const
@@ -159,6 +160,8 @@ describe('the notes an agent starts with', () => {
 
   it.each(['claude', 'codex'] as const)('gives %s a saved agent\'s notes in its own conversation, a delegation to it and a squad member that names it', async (agent) => {
     const profile = as(agent)
+    // What Codex is told of its own commands comes last, where it is told anything.
+    const launched = (note: string) => agent === 'codex' ? `${note}\n\n${LEFT_COMMANDS_NOTE}` : note
     const plain = await opens(agent, chats.create(agent, [project]))
     expect(told()).toBe('')
     const note = memoryNote(memories.inUse({ profileId: reviewer.id, project }), undefined, true)
@@ -167,12 +170,12 @@ describe('the notes an agent starts with', () => {
     expect(expected).toContain('(本项目) 这个仓库用 pnpm')
     expect(expected.endsWith(`${REFERENCE}\n\n${SAVING}`)).toBe(true)
     await opens(agent, chats.create(agent, [project], false, { profile }))
-    expect(told()).toBe(expected)
+    expect(told()).toBe(launched(expected))
     await opens(agent, chats.create(agent, [project], false, { profile, parentId: plain.id, callId: randomUUID(), readOnly: true }))
     // A member is told how it asks its caller too, ahead of its notes.
-    expect(told()).toBe([REVIEWER_ROLE, askCallerNote((name) => adapterOf(agent).mcpToolName?.(name) ?? name), note].join('\n\n'))
+    expect(told()).toBe(launched([REVIEWER_ROLE, askCallerNote((name) => adapterOf(agent).mcpToolName?.(name) ?? name), note].join('\n\n')))
     await opens(agent, chats.create(agent, [project], false, { profile }, null, randomUUID(), null, { runId: randomUUID(), readOnly: false }))
-    expect(told()).toBe([REVIEWER_ROLE, note].join('\n\n'))
+    expect(told()).toBe(launched([REVIEWER_ROLE, note].join('\n\n')))
   })
 
   it('gives a task its agent\'s notes from the first start, and the new agent\'s once it is handed on', async () => {
@@ -320,6 +323,76 @@ describe('the notes an agent starts with', () => {
     const failing = new AgentMemoryNotes({ ...memoriesOf(memories), of: async (id) => { const memory = await memories.of(id); return memory && { ...memory, project: null } } }, () => now)
     expect(await failing.changes(created.id)).toBeNull()
     expect(await notes.changes(created.id)).toBeNull()
+  })
+
+  it('tells a session of an entry an undo put back, its own agent\'s too', async () => {
+    const line = (entry: AgentMemory) => ({ id: entry.id, line: memoryLine(entry) })
+    const created = await chats.create('claude', [project], false, { profile: reviewer })
+    const own = (await memories.remember(created.id, { text: '自己记下的' })).memory
+    expect(await notes.changes(created.id)).toBeNull()
+    memories.remove(own.id)
+    const gone = await notes.changes(created.id)
+    expect(gone?.changes).toEqual({ added: [], removed: [line(own)] })
+    notes.told(created.id, gone?.known ?? [])
+    memories.undo(memories.history(reviewer.id, 1)[0]!.id)
+    const back = await notes.changes(created.id)
+    expect(back?.changes).toEqual({ added: [line(own)], removed: [] })
+    notes.told(created.id, back?.known ?? [])
+    expect(await notes.changes(created.id)).toBeNull()
+    // Rewritten by the user and back again, before the next message or after.
+    await memories.save(reviewer.id, '用户改过的', project, own.id)
+    memories.undo(memories.history(reviewer.id, 1)[0]!.id)
+    expect(await notes.changes(created.id)).toBeNull()
+  })
+
+  it('tells a session again what changed since it was started, once it compacted its context', async () => {
+    const said = () => daemon.written(chats.get(created.id).sessionId!).flatMap((frame) => {
+      const message = typeof frame === 'object' && frame !== null && Reflect.get(frame, 'type') === 'user' ? Reflect.get(frame, 'message') : null
+      return message ? [String(Reflect.get(message, 'content'))] : []
+    }).at(-1)
+    const say = async (text: string) => { await chats.send(created.id, text); await settle(); return said() }
+    const compact = () => daemon.emit(chats.get(created.id).sessionId!, { type: 'system', subtype: 'compact_boundary' })
+    const created = await chats.create('claude', [project], false, { profile: reviewer })
+    await say('first')
+    compact()
+    expect(await say('second')).toBe('second')
+    const saved = await memories.save(reviewer.id, '后来加的', null)
+    const line = { id: saved.id, line: memoryLine(saved) }
+    expect(await say('third')).toBe(memoryUpdateMessage({ added: [line], removed: [] }, 'third'))
+    expect(await say('fourth')).toBe('fourth')
+    compact()
+    expect(await say('fifth')).toBe(memoryUpdateMessage({ added: [line], removed: [] }, 'fifth'))
+    // Its note is built again with the entry in it, which the session taken up again was not started with.
+    await chats.stop(created.id)
+    now += MEMORY_NOTE_FRESH_MS
+    await chats.continue(created.id)
+    expect(told()).toContain('后来加的')
+    expect(await say('sixth')).toBe('sixth')
+    compact()
+    expect(await say('seventh')).toBe(memoryUpdateMessage({ added: [line], removed: [] }, 'seventh'))
+  })
+
+  it('tells a session again what its own agent wrote before its context was compacted, and not what it wrote after', async () => {
+    // The clock the entries are written by.
+    now = Date.now()
+    const created = await chats.create('claude', [project], false, { profile: reviewer })
+    const session = created.sessionId!
+    const say = async (text: string) => {
+      await chats.send(created.id, text)
+      await settle()
+      return daemon.written(session).flatMap((frame) => {
+        const message = typeof frame === 'object' && frame !== null && Reflect.get(frame, 'type') === 'user' ? Reflect.get(frame, 'message') : null
+        return message ? [String(Reflect.get(message, 'content'))] : []
+      }).at(-1)
+    }
+    const { memory: before } = await memories.remember(created.id, { text: '压缩前自己记的' })
+    expect(await say('first')).toBe('first')
+    now = before.createdAt
+    daemon.emit(session, { type: 'system', subtype: 'compact_boundary' })
+    await expect.poll(() => Date.now()).toBeGreaterThan(now)
+    await memories.remember(created.id, { text: '压缩后自己记的' })
+    expect(await say('second')).toBe(memoryUpdateMessage({ added: [{ id: before.id, line: memoryLine(before) }], removed: [] }, 'second'))
+    expect(await say('third')).toBe('third')
   })
 
   it('finds a session named only once it opened, and keeps the epoch its memory was read at', async () => {
@@ -489,6 +562,7 @@ function memoriesOf(memories: AgentMemoryService) {
     of: (id: string) => memories.of(id),
     inUse: (memory: Parameters<AgentMemoryService['inUse']>[0]) => memories.inUse(memory),
     list: (profileId: string) => memories.list(profileId),
+    restored: (profileId: string) => memories.restored(profileId),
     frozenNote: (id: string) => memories.frozenNote(id),
     freezeNote: (note: Parameters<AgentMemoryService['freezeNote']>[0]) => memories.freezeNote(note),
     dropNote: (id: string) => memories.dropNote(id)

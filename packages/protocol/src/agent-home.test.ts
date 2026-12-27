@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { homeFollows, isHome } from './agent-home'
+import { followedModel, homeFollows, isHome } from './agent-home'
 
 const id = '00000000-0000-4000-8000-000000000001'
 const home = { id, agent: 'claude', archivedAt: null } as const
@@ -36,5 +36,20 @@ describe('an agent\'s home conversation', () => {
     expect(isHome({ ...home, id: '00000000-0000-4000-8000-000000000002' }, developer)).toBe(false)
     expect(isHome(home, { ...developer, homeConversationId: null })).toBe(false)
     expect(isHome({ ...home, archivedAt: 1 }, developer)).toBe(false)
+  })
+})
+
+describe('the model a home takes over from its agent', () => {
+  const agent = { model: 'sonnet', effort: 'low' }
+  it.each([
+    ['nothing changed, whatever was picked here', agent, agent, { model: 'opus', effort: 'high' }, null],
+    ['another model, with its effort', agent, { model: 'opus', effort: 'high' }, agent, { model: 'opus', effort: 'high' }],
+    ['another model over one picked here', agent, { model: 'opus', effort: null }, { model: 'haiku' }, { model: 'opus', effort: null }],
+    ['back to the default', agent, { model: null, effort: null }, agent, { model: null, effort: null }],
+    ['another effort for the same model', agent, { model: 'sonnet', effort: 'high' }, agent, { model: 'sonnet', effort: 'high' }],
+    ['another effort of an agent on the default', {}, { effort: 'high' }, {}, { model: null, effort: 'high' }],
+    ['another effort while another model was picked here', agent, { model: 'sonnet', effort: 'high' }, { model: 'opus' }, null]
+  ])('%s', (_name, kept, saved, chosen, expected) => {
+    expect(followedModel(kept, saved, chosen)).toEqual(expected)
   })
 })

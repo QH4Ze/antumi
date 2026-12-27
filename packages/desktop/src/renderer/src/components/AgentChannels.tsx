@@ -1,11 +1,12 @@
 import { SupportActions } from './ContactAuthor'
 import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
-  CHANNEL_DEFAULTS, CHANNEL_PLATFORMS, ChannelInput, MAX_OPEN_TURN_TIMEOUT_SEC, channelOpenings, channelPlatform, checkChannelProfile, translatedText,
+  CHANNEL_DEFAULTS, CHANNEL_LIMITS, CHANNEL_PLATFORMS, ChannelInput, MAX_OPEN_TURN_TIMEOUT_SEC, channelOpenings, channelPlatform, checkChannelProfile, translatedText,
   type AgentKind, type Channel, type ChannelCredentialKey, type ChannelPlatform, type ChannelProfileBlocker, type ChannelRequest, type DocAccess, type DocLocation, type TaskCardReview
 } from '@antumi/protocol'
 import { setChannels, useChannelFollowUpsSupported, useChannelOpenSupported, useChannelOwnerSupported, useChannelPlatformToolsSupported, useChannelReadiness, useChannels, useChannelsSupported, useChannelTaskCardsSupported, useChannelTaskProfileSupported, useChannelTaskReportsSupported, useChannelTasksSupported } from '../channels'
 import { askConfirm } from '../confirm-dialog'
+import { CHANNEL_LIMIT_LABELS, refusedLimit, type ChannelLimit } from '../channel-limits'
 import { timeAgo } from '../conversation-state'
 import { selectConversation, useCore, usePerform, useHostKey } from '../core-store'
 import { useWindow } from '../window-store'
@@ -300,7 +301,15 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
       ...(openSupported ? { open: others } : {}),
       ...(ownerSupported ? { ownerOpen: draft.ownerOpen } : {})
     })
-    if (!parsed.success) { setError(t('AgentChannels.invalid', { field: parsed.error.issues[0]?.path.join('.') ?? '' })); return }
+    if (!parsed.success) {
+      // A number out of range says which box it is and what it takes; anything else, its field as before.
+      const path = parsed.error.issues[0]?.path ?? []
+      const limit = refusedLimit(path)
+      setError(limit ? t('AgentChannels.limitRange', { field: t(CHANNEL_LIMIT_LABELS[limit]), min: CHANNEL_LIMITS[limit].min, max: CHANNEL_LIMITS[limit].max })
+        : path[0] === 'openTurnTimeoutSec' ? t('AgentChannels.openTimeoutRange', { min: 1, max: MAX_OPEN_TURN_TIMEOUT_SEC / 60 })
+          : t('AgentChannels.invalid', { field: path.join('.') }))
+      return
+    }
     // Opening it is said out loud once, before it takes effect: allowed people's words then drive the agent.
     if (opensConnection(channel, others) && !await askConfirm({ message: t('AgentChannels.confirmOpen', { platform: descriptor.label, how }), confirm: t('AgentChannels.openConfirm') })) return
     setBusy(true); setError(null)
@@ -322,8 +331,10 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
     event.preventDefault()
     void save()
   }
-  const number = (key: 'dailyPerUser' | 'dailyTotal' | 'maxConcurrent' | 'turnTimeoutSec', label: string, min: number, max: number) =>
-    <div className="squad-field"><label htmlFor={`${formId}-${key}`}>{label}</label><input id={`${formId}-${key}`} className="input" type="number" min={min} max={max} value={draft[key]} onKeyDown={onEnter} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} /></div>
+  const number = (key: ChannelLimit) => {
+    const limit = CHANNEL_LIMITS[key]
+    return <div className="squad-field"><label htmlFor={`${formId}-${key}`}>{t(CHANNEL_LIMIT_LABELS[key])}</label><input id={`${formId}-${key}`} className="input" type="number" min={limit.min} max={limit.max} value={draft[key]} onKeyDown={onEnter} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} /></div>
+  }
   // Steps after the credentials are numbered as they appear: core may not open a connection, the
   // platform may have no tools, core no tasks.
   const projectsStep = 3 + Number(openSupported)
@@ -471,20 +482,16 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
           {writes && <div className="agent-channel-grid">
             <div className="squad-field">
               <span className="agent-channel-option"><label htmlFor={`${formId}-doc`}>{t('AgentChannels.docLocation')}</label><InfoTip text={t('AgentChannels.docLocationHint')} /></span>
-              <select className="input" aria-label={t('AgentChannels.docLocationKind')} value={draft.docKind} onChange={(event) => setDraft({ ...draft, docKind: event.target.value === 'wikiSpace' || event.target.value === 'folder' ? event.target.value : 'wikiNode' })}>
-                <option value="wikiNode">{t('AgentChannels.docWikiNode')}</option>
-                <option value="wikiSpace">{t('AgentChannels.docWikiSpace')}</option>
-                <option value="folder">{t('AgentChannels.docFolder')}</option>
-              </select>
+              <ChatPicker label={t('AgentChannels.docLocationKind')} value={draft.docKind} placeholder="" size="field" placement="below"
+                options={[{ value: 'wikiNode', label: t('AgentChannels.docWikiNode') }, { value: 'wikiSpace', label: t('AgentChannels.docWikiSpace') }, { value: 'folder', label: t('AgentChannels.docFolder') }]}
+                onChange={(value) => setDraft({ ...draft, docKind: value === 'wikiSpace' || value === 'folder' ? value : 'wikiNode' })} />
               <input id={`${formId}-doc`} className="input" spellCheck={false} value={draft.docValue} placeholder={t('AgentChannels.docLocationPlaceholder')} onKeyDown={onEnter} onChange={(event) => setDraft({ ...draft, docValue: event.target.value })} />
             </div>
             <div className="squad-field">
               <label htmlFor={`${formId}-access`}>{t('AgentChannels.docAccess')}</label>
-              <select id={`${formId}-access`} className="input" value={draft.docAccess} onChange={(event) => setDraft({ ...draft, docAccess: event.target.value === 'view' || event.target.value === 'none' ? event.target.value : 'edit' })}>
-                <option value="edit">{t('AgentChannels.docAccessEdit')}</option>
-                <option value="view">{t('AgentChannels.docAccessView')}</option>
-                <option value="none">{t('AgentChannels.docAccessNone')}</option>
-              </select>
+              <ChatPicker id={`${formId}-access`} label={t('AgentChannels.docAccess')} value={draft.docAccess} placeholder="" size="field" placement="below"
+                options={[{ value: 'edit', label: t('AgentChannels.docAccessEdit') }, { value: 'view', label: t('AgentChannels.docAccessView') }, { value: 'none', label: t('AgentChannels.docAccessNone') }]}
+                onChange={(value) => setDraft({ ...draft, docAccess: value === 'view' || value === 'none' ? value : 'edit' })} />
             </div>
           </div>}
         </>
@@ -493,19 +500,17 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
     <div className="agent-channel-step">
       {heading(limitsStep, t('AgentChannels.step5'))}
       <div className="agent-channel-grid agent-channel-limits">
-        {number('dailyPerUser', t('AgentChannels.dailyPerUser'), 1, 500)}
-        {number('dailyTotal', t('AgentChannels.dailyTotal'), 1, 10_000)}
-        {number('maxConcurrent', t('AgentChannels.maxConcurrent'), 1, 5)}
-        {number('turnTimeoutSec', t('AgentChannels.turnTimeout'), 30, 1800)}
+        {number('dailyPerUser')}
+        {number('dailyTotal')}
+        {number('maxConcurrent')}
+        {number('turnTimeoutSec')}
       </div>
       {opened && <div className="agent-channel-grid agent-channel-limits">
         <div className="squad-field">
           <span className="agent-channel-option"><label htmlFor={`${formId}-openTimeout`}>{t('AgentChannels.openTimeout')}</label><InfoTip text={t('AgentChannels.openTimeoutHint')} /></span>
-          <select id={`${formId}-openTimeout`} className="input" value={draft.openTimeout} onChange={(event) => setDraft({ ...draft, openTimeout: event.target.value === 'none' || event.target.value === 'minutes' ? event.target.value : 'follow' })}>
-            <option value="follow">{t('AgentChannels.openTimeoutFollow')}</option>
-            <option value="minutes">{t('AgentChannels.openTimeoutCustom')}</option>
-            <option value="none">{t('AgentChannels.openTimeoutNone')}</option>
-          </select>
+          <ChatPicker id={`${formId}-openTimeout`} label={t('AgentChannels.openTimeout')} value={draft.openTimeout} placeholder="" size="field" placement="below"
+            options={[{ value: 'follow', label: t('AgentChannels.openTimeoutFollow') }, { value: 'minutes', label: t('AgentChannels.openTimeoutCustom') }, { value: 'none', label: t('AgentChannels.openTimeoutNone') }]}
+            onChange={(value) => setDraft({ ...draft, openTimeout: value === 'none' || value === 'minutes' ? value : 'follow' })} />
         </div>
         {draft.openTimeout === 'minutes' && <div className="squad-field"><label htmlFor={`${formId}-openTimeoutMinutes`}>{t('AgentChannels.openTimeoutMinutes')}</label>
           <input id={`${formId}-openTimeoutMinutes`} className="input" type="number" min={1} max={MAX_OPEN_TURN_TIMEOUT_SEC / 60} value={draft.openTimeoutMinutes} onKeyDown={onEnter} onChange={(event) => setDraft({ ...draft, openTimeoutMinutes: event.target.value })} /></div>}

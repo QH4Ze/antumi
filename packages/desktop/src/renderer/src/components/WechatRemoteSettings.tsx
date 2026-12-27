@@ -5,6 +5,7 @@ import { useCore, usePerform } from '../core-store'
 import { t } from '../i18n'
 import { PairingQrCode } from './PairingQrCode'
 import { SettingsRow, Toggle } from './SettingsControls'
+import { ChatPicker, type PickerOption } from './ChatPicker'
 
 const conversationTitle = (conversation: { title: string }) => conversation.title || t('WechatRemote.untitled')
 
@@ -118,10 +119,8 @@ export function WechatRemoteSettings() {
               event.preventDefault()
               if (canSelect) void run(bind)
             }}>
-              <select className="input wechat-conversation-picker" aria-labelledby={labelId} value={canSelect ? selected : ''} onChange={(event) => setSelected(event.target.value)}>
-                <option value="">{t(!candidates.length && !agents.length ? 'WechatRemote.noConversations' : agents.length ? 'WechatRemote.selectWithAgents' : 'WechatRemote.select')}</option>
-                <WechatTargetOptions agents={agents} conversations={candidates} />
-              </select>
+              <ChatPicker label={t('WechatRemote.select')} value={canSelect ? selected : ''} placeholder="" size="large" placement="below" onChange={setSelected}
+                options={[{ value: '', label: t(!candidates.length && !agents.length ? 'WechatRemote.noConversations' : agents.length ? 'WechatRemote.selectWithAgents' : 'WechatRemote.select') }, ...targetOptions(agents, candidates)]} />
               <button type="submit" className={confirm ? 'button primary' : 'button'} disabled={busy || !canSelect || (!confirm && selected === current)}>
                 {t(confirm ? 'WechatRemote.authorize' : 'MobileSettings.save')}
               </button>
@@ -154,16 +153,14 @@ export function WechatRemoteSettings() {
   )
 }
 
-// Agents first, as WeChat's /sessions lists them.
-function WechatTargetOptions({ agents, conversations }: { agents: readonly AgentProfile[]; conversations: readonly Conversation[] }) {
-  const listed = conversations.map((candidate) => <option key={candidate.id} value={candidate.id}>{conversationTitle(candidate)}</option>)
-  if (!agents.length) return <>{listed}</>
-  return <>
-    <optgroup label={t('WechatRemote.agentsGroup')}>
-      {agents.map((agent) => <option key={agent.id} value={agentValue(agent.id)}>{t('WechatRemote.agentHome', { name: agent.name })}</option>)}
-    </optgroup>
-    {listed.length > 0 && <optgroup label={t('WechatRemote.conversationsGroup')}>{listed}</optgroup>}
-  </>
+// Agents first, as WeChat's /sessions lists them. Headed only where there are both kinds.
+function targetOptions(agents: readonly AgentProfile[], conversations: readonly Conversation[]): PickerOption[] {
+  const listed = conversations.map((candidate) => ({ value: candidate.id, label: conversationTitle(candidate) }))
+  if (!agents.length) return listed
+  return [
+    ...agents.map((agent) => ({ value: agentValue(agent.id), label: t('WechatRemote.agentHome', { name: agent.name }), section: t('WechatRemote.agentsGroup') })),
+    ...listed.map((option) => ({ ...option, section: t('WechatRemote.conversationsGroup') }))
+  ]
 }
 
 function WechatConversationAccess({ candidates, agents, active, authorized, authorizedAgents, busy, change }: {
@@ -196,10 +193,8 @@ function WechatConversationAccess({ candidates, agents, active, authorized, auth
               setSelected('')
             }
           }}>
-            <select className="input wechat-conversation-picker" aria-labelledby={labelId} value={selectedAvailable ? selected : ''} disabled={busy || full || !(remaining.length + remainingAgents.length)} onChange={(event) => setSelected(event.target.value)}>
-              <option value="">{t(agents.length ? 'WechatRemote.selectWithAgents' : 'WechatRemote.select')}</option>
-              <WechatTargetOptions agents={remainingAgents} conversations={remaining} />
-            </select>
+            <ChatPicker label={t('WechatRemote.select')} value={selectedAvailable ? selected : ''} placeholder="" size="large" placement="below" disabled={busy || full || !(remaining.length + remainingAgents.length)} onChange={setSelected}
+              options={[{ value: '', label: t(agents.length ? 'WechatRemote.selectWithAgents' : 'WechatRemote.select') }, ...targetOptions(remainingAgents, remaining)]} />
             <button className="button" type="submit" disabled={busy || full || !selectedAvailable}>{t('WechatRemote.addAccess')}</button>
           </form>
         )}

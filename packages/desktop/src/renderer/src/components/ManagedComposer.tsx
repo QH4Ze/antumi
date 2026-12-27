@@ -25,6 +25,10 @@ function refusal(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+const PLACEHOLDER = { steer: 'ManagedComposer.steerPlaceholder', redirect: 'ManagedComposer.redirectPlaceholder', followUp: 'ManagedComposer.followUpPlaceholder' } as const
+const HINT = { steer: 'ManagedComposer.steerHint', redirect: 'ManagedComposer.redirectHint', followUp: 'ManagedComposer.followUpHint' } as const
+const SEND = { steer: 'ChatComposer.insertNow', redirect: 'ManagedComposer.redirect', followUp: 'AgentCallFollowUp.send' } as const
+
 type PendingInput = { busy: boolean; uploading: number; failed: string | null }
 const IDLE: PendingInput = { busy: false, uploading: 0, failed: null }
 const usePendingInput = create<Record<string, PendingInput>>()(() => ({}))
@@ -40,9 +44,9 @@ function updateInput(id: string, update: (current: PendingInput) => Partial<Pend
   }
 }
 
-// The one thing the user says to a member at work for another conversation: a message into the
+// The one thing the user says to a member another conversation has: at work, a message into the
 // turn it runs, or, where its agent takes none, an interruption it goes on from with what they
-// wrote. Either send key does it, as there is no other way for it to go. Refused (the turn just
+// wrote; done, what else they want of it. Either send key does it, as there is no other way for it to go. Refused (the turn just
 // ended, say), the draft stays in the input with the reason under it.
 export function ManagedComposer({ conversation, way, state = null }: { conversation: Conversation; way: ManagedInput; state?: StateItem | null }) {
   const host = useHostKey()
@@ -79,6 +83,7 @@ export function ManagedComposer({ conversation, way, state = null }: { conversat
     try {
       const { parentConversationId, agentCallId } = conversation
       if (way === 'redirect' && parentConversationId && agentCallId) await rpc.call('agentCalls.redirect', { id: parentConversationId, callId: agentCallId, note: said })
+      else if (way === 'followUp' && parentConversationId && agentCallId) await rpc.call('agentCalls.steer', { id: parentConversationId, callId: agentCallId, text: said, by: 'user' })
       else await rpc.call('conversations.send', {
         id, text: said, steer: true, ...(sending.images.length ? { images: sending.images.map((image) => image.id) } : {})
       })
@@ -90,13 +95,13 @@ export function ManagedComposer({ conversation, way, state = null }: { conversat
     }
   }
   return (
-    <div className="chat-input-card managed-composer" data-way={way} data-working {...(imagesSupported && !busy ? attached.handlers : {})}>
+    <div className="chat-input-card managed-composer" data-way={way} data-working={way !== 'followUp' || undefined} {...(imagesSupported && !busy ? attached.handlers : {})}>
       <ChatImageStrip images={images} uploading={uploading} onRemove={busy ? undefined : attached.remove} />
       <textarea
         ref={inputRef}
         className="chat-input"
         aria-label={t('ManagedComposer.messageToMember')}
-        placeholder={t(way === 'redirect' ? 'ManagedComposer.redirectPlaceholder' : 'ManagedComposer.steerPlaceholder', { keys: sendKey ? parenthesized(sendKey) : '' })}
+        placeholder={t(PLACEHOLDER[way], { keys: sendKey ? parenthesized(sendKey) : '' })}
         value={text}
         readOnly={busy}
         onChange={(event) => updateText(event.target.value)}
@@ -113,11 +118,11 @@ export function ManagedComposer({ conversation, way, state = null }: { conversat
         {imagesSupported && <ChatAddMenu disabled={busy} onAdd={attached.add} />}
         {memberMode && <ChatOptionsBar conversation={conversation} state={state} permissionOnly />}
         <span className="chat-options-note managed-composer-note" role="status" data-failed={failed || imagesBlocked ? true : undefined}>
-          {failed ?? t(busy && hasImages ? 'ChatDelivery.sending' : imagesBlocked ? 'ManagedComposer.imagesNeedSteer' : way === 'redirect' ? 'ManagedComposer.redirectHint' : 'ManagedComposer.steerHint')}
+          {failed ?? t(busy && hasImages ? 'ChatDelivery.sending' : imagesBlocked ? 'ManagedComposer.imagesNeedSteer' : HINT[way])}
         </span>
         <span className="chat-dock-spacer" />
         <VoiceInputButton voice={voice} />
-        <button type="button" className="button ghost chat-steer-button" disabled={!canSend} onClick={() => void send()}>{t(way === 'redirect' ? 'ManagedComposer.redirect' : 'ChatComposer.insertNow')}</button>
+        <button type="button" className="button ghost chat-steer-button" disabled={!canSend} onClick={() => void send()}>{t(SEND[way])}</button>
       </div>
     </div>
   )

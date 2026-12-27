@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { Conversation, type LineageNode } from '@antumi/protocol'
 import { conversationItem, type ItemGroup, type ListItem } from './conversation-list-items'
-import { applySidebarOrder, moveSidebarItem, moveSidebarRowToProject, orderSidebarGroups, removeSidebarItem, sidebarChildScope, sidebarKeyboardMove } from './sidebar-order'
+import { applySidebarOrder, moveSidebarItem, moveSidebarRowToProject, orderSidebarGroups, removeSidebarItem, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove } from './sidebar-order'
 import { DEFAULT_HOST_PREFERENCES } from './host-preferences'
 
 const ids = (id: string) => id
 const defaults = DEFAULT_HOST_PREFERENCES.conversationSidebarOrder
+const group = (key: string, rank: number, families: LineageNode<ListItem>[] = [], project?: string, extra: Partial<ItemGroup> = {}): ItemGroup => ({
+  key, rank, families, items: [], label: key, ...(project ? { project } : {}), ...extra,
+})
 const node = (n: number, children: LineageNode<ListItem>[] = []): LineageNode<ListItem> => ({
   item: conversationItem(Conversation.parse({
     id: `0000000${n}-0000-4000-8000-000000000000`, title: String(n), titleLocked: false,
@@ -57,9 +60,6 @@ describe('sidebar manual order', () => {
     const root = node(1, [saved, fresh])
     const other = node(4)
     Object.freeze(root)
-    const group = (key: string, rank: number, families: LineageNode<ListItem>[] = [], project?: string): ItemGroup => ({
-      key, rank, families, project, items: [], label: key,
-    })
     const project = 'C:\\code\\app'
     const key = `project:${project}`
     const projectGroup = Object.freeze(group(key, 0, [root, other], project))
@@ -133,6 +133,84 @@ describe('sidebar manual order', () => {
       projects: ['project:/app'],
       rows: { 'project:/app': ['a', 'b'], 'project:/web': ['loose'] },
       children: {},
+    })
+  })
+
+  it('orders pinned rows and the ungrouped list from their own scopes', () => {
+    const p6 = node(6)
+    const p5 = node(5)
+    const n1 = node(1)
+    const n2 = node(2)
+    const n3 = node(3)
+    const pinnedGroup = group('pinned', -1, [p6, p5])
+    const restGroup = group('all', 0, [n1, n2, n3], undefined, { label: null })
+    const { groups, scopes } = orderSidebarGroups([restGroup, pinnedGroup], {
+      projects: [], rows: { pinned: [p5.item.id, p6.item.id], all: [n2.item.id, n1.item.id] }, children: {},
+    }, 'none')
+    expect(groups.map((each) => each.key)).toEqual(['pinned', 'all'])
+    expect(groups.map((each) => each.families.map((family) => family.item.id))).toEqual([
+      [p5.item.id, p6.item.id],
+      // Rows never placed come first, as in a project.
+      [n3.item.id, n2.item.id, n1.item.id],
+    ])
+    expect(scopes.get('pinned')).toEqual([p5.item.id, p6.item.id])
+    expect(scopes.get('all')).toEqual([n3.item.id, n2.item.id, n1.item.id])
+  })
+
+  it('orders every grouping through stable scope keys', () => {
+    const c1 = node(1)
+    const c2 = node(2)
+    const codex = node(3)
+    const chat = node(4)
+    const pinned = node(5)
+    const claudeGroup = group('group:Claude', 0, [c1, c2], undefined, { agent: 'claude' })
+    const codexGroup = group('group:Codex', 1, [codex], undefined, { agent: 'codex' })
+    const chatGroup = group('group:群聊', 2, [chat], undefined, { discussions: true })
+    const pinnedGroup = group('pinned', -1, [pinned])
+    const { groups, scopes } = orderSidebarGroups([pinnedGroup, claudeGroup, codexGroup, chatGroup], {
+      projects: ['agent:codex', 'agent:claude', 'agent:group-chats'],
+      rows: { 'agent:claude': [c2.item.id], 'agent:group-chats': [chat.item.id] }, children: {},
+    }, 'agent')
+    expect(groups.map((each) => each.key)).toEqual(['pinned', 'group:Codex', 'group:Claude', 'group:群聊'])
+    expect(groups.map((each) => each.families.map((family) => family.item.id))).toEqual([
+      [pinned.item.id], [codex.item.id], [c1.item.id, c2.item.id], [chat.item.id],
+    ])
+    expect(scopes.get('agent:claude')).toEqual([c1.item.id, c2.item.id])
+    expect(scopes.get('agent:group-chats')).toEqual([chat.item.id])
+    expect(scopes.get('projects')).toEqual(['agent:codex', 'agent:claude', 'agent:group-chats'])
+  })
+
+  it('puts a month that begins after the months were ordered by hand at the top', () => {
+    const months = ['month:2027-01', 'month:2026-12', 'month:2026-11'].map((key, at) => group(key, 24325 - at))
+    const { groups } = orderSidebarGroups(months, { projects: ['month:2026-11', 'month:2026-12'], rows: {}, children: {} }, 'month')
+    expect(groups.map((each) => each.key)).toEqual(['month:2027-01', 'month:2026-11', 'month:2026-12'])
+  })
+
+  it('keeps stable keys when the labels of groups change with the language', () => {
+    expect(sidebarGroupOrderKey({ key: 'group:运行中', rank: 0 }, 'status')).toBe('status:running')
+    expect(sidebarGroupOrderKey({ key: 'group:已停止', rank: 1 }, 'status')).toBe('status:stopped')
+    expect(sidebarGroupOrderKey({ key: 'group:Claude', rank: 0, agent: 'claude' }, 'agent')).toBe('agent:claude')
+    expect(sidebarGroupRowScope({ key: 'group:群聊', rank: 2, discussions: true }, 'agent')).toBe('agent:group-chats')
+    expect(sidebarGroupOrderKey({ key: 'month:2026-12', rank: 2026 * 12 + 12 }, 'month')).toBe('month:2026-12')
+    expect(sidebarGroupRowScope({ key: 'group:无项目', rank: 1 }, 'project')).toBe('projectless')
+    expect(sidebarGroupRowScope({ key: 'pinned', rank: -1 }, 'none')).toBe('pinned')
+    expect(sidebarGroupRowScope({ key: 'all', rank: 0 }, 'none')).toBe('all')
+    expect(sidebarGroupOrderKey({ key: 'host:ssh:dev@box', rank: 0 }, 'host')).toBe('host:ssh:dev@box')
+  })
+
+  it('inserts a moved row beside the row it was dropped on', () => {
+    const order = { projects: [], rows: { 'project:/app': ['a', 'hidden', 'b'], 'project:/web': ['w1'] }, children: {} }
+    // w2 is shown before the saved order (new rows come first), so placing b after w1 keeps w2 first.
+    expect(moveSidebarRowToProject(order, 'project:/app', 'project:/web', 'b', { target: 'w1', edge: 'after', current: ['w2', 'w1'] }).rows).toEqual({
+      'project:/app': ['a', 'hidden'],
+      'project:/web': ['w2', 'w1', 'b'],
+    })
+    expect(moveSidebarRowToProject(order, 'project:/app', 'project:/web', 'b', { target: 'w2', edge: 'before', current: ['w2', 'w1'] }).rows['project:/web'])
+      .toEqual(['b', 'w2', 'w1'])
+    // A row without a project leaves its own scope once it moves into a project.
+    const loose = { projects: [], rows: { projectless: ['loose', 'other'], 'project:/web': ['w1', 'w2'] }, children: {} }
+    expect(moveSidebarRowToProject(loose, 'projectless', 'project:/web', 'loose', { target: 'w2', edge: 'before', current: ['w1', 'w2'] }).rows).toEqual({
+      projectless: ['other'], 'project:/web': ['w1', 'loose', 'w2'],
     })
   })
 

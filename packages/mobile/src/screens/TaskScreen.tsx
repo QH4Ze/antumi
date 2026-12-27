@@ -12,7 +12,7 @@ import { useModelLabel } from '../components/pickers'
 import { Sheet } from '../components/sheet'
 import { StatusGlyph, statusColor } from '../components/status-glyph'
 import { TaskGlyph, taskStatusSoft } from '../components/task-glyph'
-import { Button, DRAG_DISMISSES_KEYBOARD, EmptyState, IconButton, KeyboardLift, ListGroup, ListRow, Muted, RowDivider, Screen, SectionLabel, Tag, confirmTap, tap, useKeyboardCovers } from '../components/ui'
+import { Button, DRAG_DISMISSES_KEYBOARD, EmptyState, IconButton, KeyboardLift, ListGroup, ListRow, Muted, RowDivider, Screen, ScreenFooter, SectionLabel, Tag, confirmTap, tap, useKeyboardCovers } from '../components/ui'
 import { strings, t } from '../i18n'
 import { folderName, globalPermissionModeName, modeName } from '../labels'
 import { pop, push } from '../navigation'
@@ -144,7 +144,7 @@ export function TaskScreen({ id, sendBack }: { id: string; sendBack: boolean }) 
           ) : null}
         </ScrollView>
         {actions.length > 0 ? (
-          <View style={[styles.actions, { backgroundColor: theme.surface, borderTopColor: theme.border, paddingBottom: keyboardOpen ? space.sm : Math.max(insets.bottom, space.sm) + space.xs }]}>
+          <ScreenFooter style={[styles.actions, { backgroundColor: theme.surface, borderTopColor: theme.border, paddingBottom: keyboardOpen ? space.sm : Math.max(insets.bottom, space.sm) + space.xs }]}>
             {writing ? (
               <>
                 <TextInput value={word ?? ''} onChangeText={setWord} multiline maxLength={4000} autoFocus
@@ -156,7 +156,7 @@ export function TaskScreen({ id, sendBack }: { id: string; sendBack: boolean }) 
                 </View>
               </>
             ) : <View style={styles.row}>{actions.map(button)}</View>}
-          </View>
+          </ScreenFooter>
         ) : null}
       </KeyboardLift>
       {menuOpen ? (

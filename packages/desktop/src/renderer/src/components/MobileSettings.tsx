@@ -94,7 +94,7 @@ export function MobileSettings() {
   return (
     <>
       <SettingsGroup title={t('MobileSettings.ways')} icon={<GlobeIcon />}>
-        <div className="mobile-connection-tabs" role="tablist" aria-label={t('MobileSettings.ways')} onKeyDown={onTabsKey}>
+        <div className="segmented mobile-connection-tabs" role="tablist" aria-label={t('MobileSettings.ways')} onKeyDown={onTabsKey}>
           {tabs.map((tab) => (
             <button key={tab.id} id={`${id}-tab-${tab.id}`} type="button" role="tab" aria-selected={tab === active}
               aria-controls={`${id}-panel-${tab.id}`} tabIndex={tab === active ? 0 : -1} onClick={() => setSelected(tab.id)}>

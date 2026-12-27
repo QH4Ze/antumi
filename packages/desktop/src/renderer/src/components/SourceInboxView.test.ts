@@ -5,6 +5,7 @@ import { Conversation, createRpcClient, type RpcConnection, type SourceInbox, ty
 import { openConversationDraft } from '../core-store'
 import { useWindow } from '../window-store'
 import { setInboxTypeFilter } from '../source-inboxes'
+import { InboxPeople } from './InboxPeople'
 import { SourceInboxView } from './SourceInboxView'
 import { TEST_HOST, testCore, renderToStaticMarkup } from '../test-host'
 
@@ -43,13 +44,39 @@ beforeEach(() => { testCore.setState(testCore.getInitialState(), true); useWindo
 describe('source inbox', () => {
   it('offers inline viewing only with a compatible core and preserves original links', () => {
     connect(['source-issue-preview'])
-    expect(render().match(/class="button inbox-view"/g)).toHaveLength(2)
+    expect(render().match(/class="inbox-row-title inbox-row-view-title"/g)).toHaveLength(2)
     expect(render()).toContain('inbox-row-view-title')
     expect(render()).toContain('href="https://github.com/acme/app/issues/1"')
     connect([])
     expect(render()).not.toContain('inbox-view')
     expect(render()).not.toContain('inbox-row-view-title')
   })
+  it('shows one assignee and a count, distinguishing unassigned from unknown', () => {
+    connect(['source-issue-preview'])
+    testCore.setState({ inboxes: { 'github/default': inbox([
+      issue('1', { assigneeNames: ['林晓', '周远'], reporterName: '陈可' }),
+      issue('2', { assigneeNames: [] }), issue('3')
+    ]) } })
+    const html = render()
+    expect(row(html, '1')).toContain('林晓')
+    expect(row(html, '1')).toContain('>+1<')
+    expect(row(html, '1')).not.toContain('陈可')
+    expect(row(html, '2')).toContain('未分配')
+    expect(row(html, '3')).not.toContain('未分配')
+  })
+
+  it('lists all assignees in detail, preferring fresh fields and keeping missing list data', () => {
+    const fallback = issue('1', { assigneeNames: ['林晓', '周远'], reporterName: '陈可' })
+    const html = renderToStaticMarkup(createElement(InboxPeople, { issue: issue('1'), fallback }))
+    expect(html).toContain('林晓')
+    expect(html).toContain('周远')
+    expect(html).toContain('陈可')
+    const changed = renderToStaticMarkup(createElement(InboxPeople, { issue: issue('1', { assigneeNames: [] }), fallback }))
+    expect(changed).toContain('未分配')
+    expect(changed).not.toContain('林晓')
+    expect(changed).toContain('陈可')
+  })
+
   it('offers source installation only when no provider is installed and the core supports plugins', () => {
     connect(['plugins'])
     testCore.setState({ sources: [], inboxes: {} })
@@ -89,7 +116,7 @@ describe('source inbox', () => {
     testCore.setState({ inboxes: { 'github/default': inbox([item, issue('2')]) } })
 
     const html = render()
-    expect(row(html, '1')).toMatch(/>Bug 1<\/button><div class="inbox-row-automation">.*分析完成.*没有新建任务.*事项不再独归你，或事项已完成/)
+    expect(row(html, '1')).toMatch(/>Bug 1<\/button>.*<div class="inbox-row-automation">.*分析完成.*没有新建任务.*事项不再独归你，或事项已完成/)
     expect(row(html, '2')).not.toContain('inbox-row-automation')
   })
 

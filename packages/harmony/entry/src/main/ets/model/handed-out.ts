@@ -1,5 +1,5 @@
 import { numberOf, recordOrNull, recordsOf, textOf, textOrNull, textsOf } from '../link/json'
-import type { JsonValue } from '../link/json'
+import type { JsonRecord, JsonValue } from '../link/json'
 import { parseAgentProfile } from './agents'
 import type { AgentProfile } from './agents'
 import { conversationAsking, conversationWaiting } from './conversation'
@@ -26,6 +26,12 @@ export interface CallerQuestion {
   answer: string | null
 }
 
+// What a done member was asked for since, by its caller or the user.
+export interface FollowUp {
+  text: string
+  byUser: boolean
+}
+
 export interface AgentCall {
   id: string
   parentId: string
@@ -40,6 +46,7 @@ export interface AgentCall {
   waiting: string | null
   attempt: number
   questions: CallerQuestion[]
+  followUps: FollowUp[]
   createdAt: number
   updatedAt: number
 }
@@ -86,7 +93,9 @@ export function parseAgentCall(value: JsonValue | undefined): AgentCall | null {
   return {
     id: id, parentId: parentId, conversationId: conversationId, profile: profile, instruction: textOf(record['instruction'], ''), state: state,
     result: textOrNull(record['result']), error: textOrNull(record['error']), waiting: textOrNull(record['waiting']), attempt: numberOf(record['attempt'], 0),
-    questions: questionsOf(record['questions']), createdAt: numberOf(record['createdAt'], 0), updatedAt: numberOf(record['updatedAt'], 0)
+    questions: questionsOf(record['questions']),
+    followUps: recordsOf(record['followUps']).map((each: JsonRecord): FollowUp => ({ text: textOf(each['text'], ''), byUser: each['by'] === 'user' })),
+    createdAt: numberOf(record['createdAt'], 0), updatedAt: numberOf(record['updatedAt'], 0)
   }
 }
 

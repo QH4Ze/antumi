@@ -31,6 +31,18 @@ describe('what a managed conversation takes from the user', () => {
     expect(managedInput({ ...member, sessionId: null }, true, FEATURES)).toBeNull()
   })
 
+  it('takes what else is wanted of a delegation that is done, on a core that asks it for the user', () => {
+    const done = { ...member, sessionId: null, chat: null }
+    const features = [...FEATURES, 'agent-call-user-follow-up']
+    expect(managedInput(done, false, features, { state: 'completed' })).toBe('followUp')
+    // Its agent may still be up, idle, for a while.
+    expect(managedInput({ ...member, chat: { turn: 'idle' } }, true, features, { state: 'completed' })).toBe('followUp')
+    expect(managedInput(done, false, FEATURES, { state: 'completed' })).toBeNull()
+    expect(managedInput({ ...done, archivedAt: 1 }, false, features, { state: 'completed' })).toBeNull()
+    expect(managedInput(done, false, features, { state: 'failed' })).toBeNull()
+    expect(managedInput(done, false, features)).toBeNull()
+  })
+
   it('leaves an older core and a conversation of the user\'s own as they were', () => {
     expect(managedInput(member, true, [])).toBeNull()
     expect(managedInput({ ...member, parentConversationId: null, agentCallId: null }, true, FEATURES)).toBeNull()

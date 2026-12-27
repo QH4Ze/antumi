@@ -29,16 +29,27 @@ function SubagentMark({ tool, finished }: { tool: ToolItem; finished: boolean })
   return <span className="chat-subagent-mark" data-finished={finished || undefined} role="img" aria-label={t('ChatSubagents.done')}><CheckIcon /></span>
 }
 
-function SubagentMetrics({ tool }: { tool: ToolItem }) {
-  const metrics = tool.metrics
-  if (!metrics) return null
+// Claude's ids read as its own names do ("claude-haiku-4-5-20251001" is Haiku 4.5); anyone else's
+// model is named by its id.
+function shortModelName(id: string): string {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id) ?? []
+  if (!family || !major) return id
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`
+}
+
+// The card's second line: the model and what the subagent did, each only where its agent says.
+function SubagentFacts({ tool }: { tool: ToolItem }) {
+  const { model, metrics } = tool
+  const counted = metrics ? metrics.tools > 0 || metrics.tokens > 0 : false
   // Some agents report a subagent's time alone (Cursor).
-  if (metrics.tools === 0 && metrics.tokens === 0) return metrics.durationMs > 0 ? <span className="chat-subagent-metrics">{tr('ChatSubagents.took', { value1: durationText(metrics.durationMs) })}</span> : null
+  const timeOnly = !counted && (metrics?.durationMs ?? 0) > 0
+  if (!model && !counted && !timeOnly) return null
   return (
-    <span className="chat-subagent-metrics" title={metrics.durationMs ? t('ChatSubagents.tookS', { value1: Math.round(metrics.durationMs / 1000) }) : undefined}>
-      {metrics.tools > 0 && <span>{tr('ChatSubagents.tools', { value1: metrics.tools })}</span>}
-      {metrics.tools > 0 && metrics.tokens > 0 && <span className="chat-subagent-metrics-dot">·</span>}
-      {metrics.tokens > 0 && <span>{formatTokens(metrics.tokens)}</span>}
+    <span className="chat-subagent-metrics" title={counted && metrics?.durationMs ? t('ChatSubagents.tookS', { value1: Math.round(metrics.durationMs / 1000) }) : undefined}>
+      {model && <span className="chat-subagent-model" title={model}>{shortModelName(model)}</span>}
+      {metrics && metrics.tools > 0 && <span>{tr('ChatSubagents.tools', { value1: metrics.tools })}</span>}
+      {metrics && metrics.tokens > 0 && <span>{formatTokens(metrics.tokens)}</span>}
+      {metrics && timeOnly && <span>{tr('ChatSubagents.took', { value1: durationText(metrics.durationMs) })}</span>}
     </span>
   )
 }
@@ -75,9 +86,11 @@ function SubagentCard({ tool, lane, open, panel, onToggle, onHover }: {
         >
           <ChatToolIcon name={tool.name} status={tool.status} />
           <SubagentMark tool={tool} finished={finished} />
-          {brief.kind && <span className="chat-subagent-kind">{brief.kind}</span>}
-          <span className="chat-subagent-title">{tool.title}</span>
-          <SubagentMetrics tool={tool} />
+          <span className="chat-subagent-head">
+            {brief.kind && <span className="chat-subagent-kind">{brief.kind}</span>}
+            <span className="chat-subagent-title">{tool.title}</span>
+          </span>
+          <SubagentFacts tool={tool} />
         </button>
       </ChatCopyRegion>
     </div>

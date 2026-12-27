@@ -39,7 +39,7 @@ describe('BackgroundWaits', () => {
 
   it('reads the turn at once for an agent that does not wake itself, or one that is gone', () => {
     const waits = new BackgroundWaits(() => {}, 1000)
-    expect(waits.judge({ ...claude, agent: 'codex' }, [tool('t:a', 'running')], 'turn:1', 0)).toEqual({ wait: false, left: ['t:a cmd'], timedOut: false, userStopped: [] })
+    expect(waits.judge({ ...claude, agent: 'gemini' }, [tool('t:a', 'running')], 'turn:1', 0)).toEqual({ wait: false, left: ['t:a cmd'], timedOut: false, userStopped: [] })
     expect(waits.judge({ ...claude, sessionId: null }, [tool('t:a', 'running')], 'turn:1', 0)).toEqual({ wait: false, left: ['t:a cmd'], timedOut: false, userStopped: [] })
   })
 })

@@ -83,8 +83,11 @@ export function modelMeta(model: Pick<ChatModel, 'contextWindow' | 'costRate'>):
 // A choice in the composer's toolbar: its value as a small button as wide as its words, and a menu
 // above it. A native select is as wide as its longest option, which left most values far from their
 // arrow.
-export function PickerShell({ id, kind, label, spoken, tone, flash = false, disabled, title, align, placement = 'above', size, iconOnly = false, lead, trail, menuWidth, value, onClose, children }: {
+export function PickerShell({ id, invalid = false, describedBy, kind, label, spoken, tone, flash = false, disabled, title, align, placement = 'above', size, iconOnly = false, lead, trail, menuWidth, value, onClose, children }: {
   id?: string
+  // A form field's: its value was refused, and what says so or explains it.
+  invalid?: boolean
+  describedBy?: string
   // What the picker sets, for a style of its own: 'route' names several things and takes more room.
   kind?: string
   label: string
@@ -158,6 +161,8 @@ export function PickerShell({ id, kind, label, spoken, tone, flash = false, disa
         aria-haspopup="menu"
         aria-expanded={at !== null}
         aria-label={spoken}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         title={title}
         disabled={disabled}
         onClick={() => (at ? dismiss() : open())}
@@ -219,8 +224,10 @@ export function PickerItem({ option, checked, onSelect, onAction, checkAtStart =
 }
 
 // One setting: its options listed with what each means, the current one checked.
-export function ChatPicker({ id, label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, iconOnly = false, lead, buttonIcon, search, checkAtStart = false, footer }: {
+export function ChatPicker({ id, invalid, describedBy, label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, iconOnly = false, lead, buttonIcon, search, checkAtStart = false, footer }: {
   id?: string
+  invalid?: boolean
+  describedBy?: string
   lead?: ReactNode
   label: string
   value: string | null
@@ -249,7 +256,7 @@ export function ChatPicker({ id, label, value, placeholder, options, onChange, d
   const icon = buttonIcon ?? picked?.icon
   const shown = iconOnly ? picked?.icon : buttonIcon ? <span className="chat-picker-button-icon-value"><span aria-hidden="true">{buttonIcon}</span><span>{current}</span></span> : icon ? <><span className="chat-picker-icon" aria-hidden="true">{icon}</span>{current}</> : current
   return (
-    <PickerShell id={id} label={label} spoken={labelValue(label, current)} tone={tone} disabled={disabled} title={title} align={align} placement={placement} size={size} iconOnly={iconOnly} lead={lead} value={shown}>
+    <PickerShell id={id} invalid={invalid} describedBy={describedBy} label={label} spoken={labelValue(label, current)} tone={tone} disabled={disabled} title={title} align={align} placement={placement} size={size} iconOnly={iconOnly} lead={lead} value={shown}>
       {(close) => (
         <>
           {!search && <div className="chat-picker-heading">{label}</div>}

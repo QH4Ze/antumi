@@ -59,12 +59,13 @@ describe('agentWork', () => {
     const asked: Array<[string, number]> = []
     const work = agentWork(profile.id, {
       tasks: [], channels: [], calls: [], title: () => '', routines: [mine, routine(2, id(2)), routine(3, null)],
-      runs: (routineId, limit) => { asked.push([routineId, limit]); return [run(1, routineId, { finishedAt: 30, outcome: 'completed' }), run(2, routineId, { status: 'cancelled', conversationId: null, settledAt: 40, error: 'previous-awaiting' })] },
+      runs: (routineId, limit) => { asked.push([routineId, limit]); return [run(1, routineId, { finishedAt: 30, outcome: 'completed', result: `两个检查没过${'。'.repeat(500)}` }), run(2, routineId, { status: 'cancelled', conversationId: null, settledAt: 40, error: 'previous-awaiting' })] },
       conversations: []
     })
     expect(asked).toEqual([[mine.id, 5]])
-    expect(work.runs).toEqual([
-      { id: id(502), routineId: mine.id, title: '巡视 1', status: 'cancelled', outcome: null, conversationId: null, at: 40 },
+    expect(work.runs[1]?.result).toHaveLength(400)
+    expect(work.runs.map(({ result: _result, ...each }) => each)).toEqual([
+      { id: id(502), routineId: mine.id, title: '巡视 1', status: 'cancelled', outcome: null, conversationId: null, at: 40, error: 'previous-awaiting' },
       { id: id(501), routineId: mine.id, title: '巡视 1', status: 'started', outcome: 'completed', conversationId: id(601), at: 30 }
     ])
   })
@@ -77,6 +78,16 @@ describe('agentWork', () => {
   ])('marks %s among its open threads', (_name, fields, marks) => {
     const work = agentWork(profile.id, { tasks: [], channels: [{ id: id(50) }], calls: [], title: () => '', routines: [], runs: () => [], conversations: [conversation(1, fields)] })
     expect(work.threads).toEqual([{ conversationId: id(701), title: 'U1: 改一下', platform: 'feishu', place: 'C1', asker: 'U1', updatedAt: 1, ...marks }])
+  })
+
+  it('has the cards its own conversations left for the user, the oldest first', () => {
+    const card = (at: number) => ({ kind: 'question' as const, id: `q${at}`, stageId: 's', revision: 1, at, requestId: `ask-user:${at}`, questions: [], answers: null, resolution: null, async: true })
+    const own = (n: number, fields: Partial<Conversation> = {}) => conversation(n, { channel: null, profile, ...fields })
+    const conversations = [own(1), own(2), own(3, { archivedAt: 5 }), conversation(4)]
+    const cards = { [id(701)]: [card(20)], [id(702)]: [card(10), card(30)], [id(703)]: [card(1)], [id(704)]: [card(2)] }
+    const from = { tasks: [], channels: [], calls: [], title: () => '', routines: [], runs: () => [], conversations }
+    expect(agentWork(profile.id, { ...from, asks: (each) => cards[each] ?? [] }).asks?.map(({ conversationId, item }) => [conversationId, item.at])).toEqual([[id(702), 10], [id(701), 20], [id(702), 30]])
+    expect(agentWork(profile.id, from).asks).toBeUndefined()
   })
 
   it('lists only the open threads of its own connections that are not archived, newest first', () => {

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { branchKey, branchSlug, normalizeRepoPath, prepareRefineWorkspace, prepareWorkspace, projectHead, removePlanningCheckouts, withKnownWorktrees } from './workspace'
+import { branchKey, branchSlug, normalizeRepoPath, prepareRefineWorkspace, prepareWorkspace, projectHead, projectHeadDetails, removePlanningCheckouts, withKnownWorktrees } from './workspace'
 
 describe('branchKey', () => {
   it('keeps an issue key as it is, and strips what a branch name should not carry', () => {
@@ -67,6 +67,33 @@ describe('projectHead', () => {
 
   it('has no branch outside a git repo', async () => {
     expect(await projectHead(tempDir())).toMatchObject({ branch: null, detached: false })
+  })
+
+  it('reports full HEAD sha and conflict presence in projectHeadDetails, including from subdirectories', async () => {
+    const dir = tempDir()
+    git(dir, 'init', '-q', '-b', 'main')
+    expect(await projectHeadDetails(dir)).toMatchObject({ ok: true, branch: 'main', head: null, hasConflicts: false })
+    writeFileSync(path.join(dir, 'a.txt'), 'base\n')
+    git(dir, 'add', 'a.txt')
+    git(dir, 'commit', '-q', '-m', 'base')
+    const baseSha = git(dir, 'rev-parse', 'HEAD')
+    expect(await projectHeadDetails(dir)).toMatchObject({ ok: true, branch: 'main', head: baseSha, hasConflicts: false })
+
+    git(dir, 'checkout', '-q', '-b', 'topic')
+    writeFileSync(path.join(dir, 'a.txt'), 'topic\n')
+    git(dir, 'commit', '-aq', '-m', 'topic')
+    git(dir, 'checkout', '-q', 'main')
+    writeFileSync(path.join(dir, 'a.txt'), 'main\n')
+    git(dir, 'commit', '-aq', '-m', 'main')
+    mkdirSync(path.join(dir, 'nested'))
+    try { git(dir, 'merge', 'topic') } catch { /* expected conflict */ }
+    expect(await projectHeadDetails(path.join(dir, 'nested'))).toMatchObject({
+      ok: true,
+      branch: 'main',
+      head: git(dir, 'rev-parse', 'HEAD'),
+      hasConflicts: true
+    })
+    expect(await projectHeadDetails(tempDir())).toMatchObject({ ok: false, head: null, hasConflicts: false })
   })
 })
 

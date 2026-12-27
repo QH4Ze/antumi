@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AgentMemory, MAX_EVERYWHERE_MEMORY_CHARS, MAX_PROJECT_MEMORY_CHARS, RpcRequest, createRpcClient, type RpcConnection } from '@antumi/protocol'
-import { callMemories, callMemoriesText, callNotePlace, memoryAfter, memoryGroups, memoryNearlyFull, memoryProjectName, memoryProjectNames, memoryReplaced, memoryScopes, repeatedClick, saveAgentMemory, withAccepted, workedInProject, writingNext } from './agent-memories'
+import { callMemories, callMemoriesText, callNotePlace, memoryAfter, memoryGroups, memoryNearlyFull, memoryProjectName, memoryProjectNames, memoryReplaced, memoryScopes, repeatedClick, saveAgentMemory, undoAgentMemory, withAccepted, workedInProject, writingNext } from './agent-memories'
 import { changeAgentMemories, loadAgentMemories, watchAgentMemories } from './core-store'
 import { useWindow } from './window-store'
 import { TEST_HOST, testCore } from './test-host'
@@ -282,5 +282,29 @@ describe('saving the user\'s own entry', () => {
 
   it('says so without a connection', async () => {
     expect((await saveAgentMemory(TEST_HOST, null, { profileId: PROFILE, text: 'x', project: null })).problem).toBe('尚未连接到 Antumi core')
+  })
+})
+
+describe('undoing from the history', () => {
+  const change = { before: null, after: { id: 'a', project: null, text: '用 npm', origin: 'agent', source: null, createdAt: 1 } }
+  const record = { id: 2, profileId: PROFILE, at: 1, kind: 'undo', origin: 'user', source: null, changes: [change], undoes: 1, undoneAt: null }
+
+  it('says nothing of one done whole, and what was left and why of any other', async () => {
+    const { rpc, sent, reply } = connection()
+    const undo = async (result: unknown) => { const asked = undoAgentMemory(rpc, 1); reply(sent.length - 1, result); return (await asked).shortfall }
+    expect(await undo({ record, skipped: [] })).toBeNull()
+    expect(sent[0]).toMatchObject({ method: 'agentMemories.undo', params: { id: 1 } })
+    expect(await undo({ record, skipped: [{ change, reason: 'gone' }, { change, reason: 'gone' }] })).toBe('其余已撤回，跳过 2 条：这条已经不在了')
+    expect(await undo({ record: null, skipped: [{ change, reason: 'changed' }, { change, reason: 'duplicate' }] })).toBe('没有撤回：这条之后又改过 · 同样的话已经有了')
+  })
+
+  it('says why core refused', async () => {
+    const { rpc, refuse } = connection()
+    const asked = [undoAgentMemory(rpc, 1), undoAgentMemory(rpc, 1), undoAgentMemory(rpc, 1), undoAgentMemory(rpc, 1)]
+    refuse(0, 'memory-full', '写给 Agent 的原因')
+    refuse(1, 'memory-undone', '写给 Agent 的原因')
+    refuse(2, 'memory-pending-full', '写给 Agent 的原因')
+    refuse(3, 'memory-review-full', '写给 Agent 的原因')
+    expect((await Promise.all(asked)).map(({ shortfall }) => shortfall)).toEqual(['撤回后会超出这个范围的上限，什么都没有改。先删掉或合并几条，再撤回。', '这一步已经撤回过了。', '待确认已满 20 条，这条退不回去，什么都没有改。先处理几条，再撤回。', '自动整理的提议已满 5 条，这条退不回去，什么都没有改。先处理几条，再撤回。'])
   })
 })

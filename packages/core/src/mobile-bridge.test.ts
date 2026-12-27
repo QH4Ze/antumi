@@ -1,3 +1,4 @@
+import { sign } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -83,6 +84,30 @@ describe('the bridge identity', () => {
     await settings.used({ token })
     await settings.configure('other.example.com', { code: 'c'.repeat(43) })
     await settings.used({ code: 'c'.repeat(43) })
+    expect(settings.status()?.authorInvited).toBeUndefined()
+  })
+
+  it('knows the author’s bridge by a pass it granted, for a computer with no accepted invitation on record', async () => {
+    const author = bridgeIdentity()
+    const grantBy = (issuer: typeof author) => {
+      const payload = Buffer.from('{}').toString('base64url')
+      const signature = sign(null, Buffer.from(`antumi-pass/1\n${payload}`), issuer.privateKey).toString('base64url')
+      return { pass: `${payload}.${signature}`, exp: 1, nodes: [{ address: 'node.example.com' }] }
+    }
+    const open = () => new MobileBridgeSettings(dir, Date.now, author.key)
+    const settings = open()
+    await settings.configure('relay.example.com')
+    await settings.setGrant(grantBy(bridgeIdentity()))
+    expect(settings.status()?.authorInvited).toBeUndefined()
+    await settings.setGrant(grantBy(author))
+    expect(settings.status()?.authorInvited).toBe(true)
+    // As a version before the mark left the file.
+    const { authorInvited, ...before } = stored()
+    expect(authorInvited).toBe(true)
+    writeFileSync(file(), JSON.stringify(before))
+    expect(open().status()?.authorInvited).toBe(true)
+    // Another bridge has granted nothing yet.
+    await settings.configure('other.example.com')
     expect(settings.status()?.authorInvited).toBeUndefined()
   })
 

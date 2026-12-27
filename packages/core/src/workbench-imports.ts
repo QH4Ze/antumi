@@ -30,7 +30,7 @@ export class WorkbenchImports {
   ) {}
 
   async detect(): Promise<Workbench[]> {
-    const found = await Promise.all(this.sources.map(async ({ id, name, directory }) => await isDirectory(directory) ? [{ id, name, directory }] : []))
+    const found = await Promise.all(this.sources.map(async ({ id, name, directory, present }) => await present() ? [{ id, name, directory }] : []))
     return found.flat()
   }
 

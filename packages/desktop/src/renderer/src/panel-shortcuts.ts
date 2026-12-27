@@ -5,7 +5,7 @@ import { ShortcutAction, SHORTCUTS, type ShortcutInput } from '../../shared/keyb
 import { closePanelWindow, focusPanelWindow, forwardPanelShortcut, onBrowserShortcut, sendPanelCommand, syncPanelShortcuts } from './desktop-bridge'
 import { panelKindFromHash, type PanelKind } from '../../shared/panel-window'
 import { focusSplitPane, toggleSplit, toggleTerminalPanel } from './core-store'
-import { openSearch, openNewTask, setSettingsOpen, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, useWindow } from './window-store'
+import { closeMarket, openSearch, openNewTask, setMarketFocused, setSettingsOpen, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, useWindow } from './window-store'
 import { toggleSidebar } from './components/WindowBrand'
 import { toggleHelper } from './helper-conversations'
 import { usePreferences } from './preferences'
@@ -108,10 +108,25 @@ export function closesSettings(event: Pick<KeyboardEvent, 'defaultPrevented' | '
   const s = useWindow.getState()
   const w = useWindow.getState()
   if (event.defaultPrevented || !s.settingsOpen || w.newTaskOpen) return false
-  const target = event.target
+  return !escapeTaken(event.target)
+}
+
+function escapeTaken(target: EventTarget | null): boolean {
   const blocked = typeof Element !== 'undefined' && target instanceof Element
     && (isEditableField(target) || target.closest(MODAL_OVERLAY_SELECTOR) !== null)
-  return !blocked && !modalOverlayOpen()
+  return blocked || modalOverlayOpen()
+}
+
+// Esc in the market first gives the window back, then leaves it for what is under it. A search with
+// nothing in it has no use for the key.
+export function escapesMarket(event: Pick<KeyboardEvent, 'defaultPrevented' | 'target'>): boolean {
+  const w = useWindow.getState()
+  if (event.defaultPrevented || !w.marketOpen || w.settingsOpen || w.newTaskOpen || w.taskLaunchId || w.search) return false
+  const emptySearch = typeof HTMLInputElement !== 'undefined' && event.target instanceof HTMLInputElement && event.target.type === 'search' && event.target.value === ''
+  if (emptySearch ? modalOverlayOpen() : escapeTaken(event.target)) return false
+  if (w.marketFocused) setMarketFocused(false)
+  else closeMarket()
+  return true
 }
 
 // A visible reply selection owns ⌘L / Ctrl+L to quote the passage rather than opening the browser.

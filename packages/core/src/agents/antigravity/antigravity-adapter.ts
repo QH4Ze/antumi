@@ -11,7 +11,7 @@ import { antigravityAgyCliDialect, antigravityDialect, antigravityProviderDialec
 import { readAntigravityUsage } from './antigravity-usage'
 import { antigravityInstallation, antigravityServer, requireAntigravity } from './antigravity-runtime'
 import { antigravityBrowserEnv } from './antigravity-browser'
-import { AntigravityBackend, AntigravityRuntimeMode, ANTIGRAVITY_STRIPPED_ENV, activeAntigravityBackend, agyCliCommand, agyCliEnv, backendDataDir, detectAntigravityRuntime, ensureOAuthSettings, requireAgyCli, requireAgyCliInfo, setAntigravityRuntimeMode } from './antigravity-backend'
+import { AntigravityBackend, AntigravityRuntimeMode, ANTIGRAVITY_STRIPPED_ENV, activeAntigravityBackend, agyCliCommand, agyCliEnv, backendDataDir, detectAntigravityRuntime, effectiveGeminiHome, ensureOAuthSettings, requireAgyCli, requireAgyCliInfo, setAntigravityRuntimeMode } from './antigravity-backend'
 import { syncForAntigravityBackendSwitch } from './antigravity-credentials'
 import { Rejection } from '../../rejection'
 import { antigravityProviderCommand, prepareAntigravityProvider, antigravityProviderModels, antigravityProviderOptions, matchAntigravityProviderModel } from './antigravity-provider'
@@ -96,6 +96,7 @@ export const antigravity: AgentAdapter = {
     ]
   },
   transcripts: antigravityTranscripts(),
+  usageTranscripts: { format: 'antigravity', home: effectiveGeminiHome },
   createDriver: (stageId, options) => new AcpDriver(options.providerModels ? antigravityProviderDialect : dialectForBackend(options.backend), stageId, options.providerModels ? antigravityProviderOptions(options) : options),
   // Antumi's MCP servers and the user's go in session/new; extra projects ride in the first
   // prompt's note, as its session takes no additional directories.

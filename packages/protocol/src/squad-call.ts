@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import { AttachmentId } from './attachments'
-import { Squad } from './squad'
+import { Squad, SQUAD_TOOL_NAMES, type SquadRun } from './squad'
 import { ChatPermissionMode } from './chat'
 import { AgentCallWorktreeOutcome, DelegationMode, DelegationQuota } from './agent-profile'
+import { FOLLOW_UP_RECENT_MS } from './agent-follow-up'
+import type { TaskStatus } from './task'
 
 export const SquadCallSource = z.object({ path: z.string(), base: z.string().nullable(), reference: z.boolean() })
 export const SquadCall = z.object({
@@ -51,5 +53,34 @@ export function teamCallsStopped<C extends Pick<SquadCall, 'state' | 'waiting'>>
   return calls.filter((call) => (call.state === 'awaiting' || call.state === 'paused') && call.waiting !== undefined && call.waiting.length === 0)
 }
 export const SQUAD_CALL_TOOLS = {
-  list: 'antumi_team_list', dispatch: 'antumi_team_dispatch', status: 'antumi_team_status', cancel: 'antumi_team_cancel'
+  list: 'antumi_team_list', dispatch: 'antumi_team_dispatch', status: 'antumi_team_status', message: 'antumi_team_message', cancel: 'antumi_team_cancel'
 } as const
+
+export const SquadCallMessageText = z.string().trim().min(1).max(20000)
+export type SquadMessageBlocker = 'gone' | 'cancelled' | 'failed' | 'not-started' | 'finishing' | 'undelivered'
+
+// Whether the caller may send the team it called a follow-up, which its leader takes up in its own
+// conversation (feature team-call-message). One handed back, or accepted by the user, goes on from
+// there. A version being handed in, or not read by the caller yet, comes first: the next would
+// take its place.
+export function checkSquadMessage(call: Pick<SquadCall, 'state' | 'version' | 'deliveredVersion'>, task: { status: TaskStatus } | null,
+  run: Pick<SquadRun, 'state' | 'summary' | 'openingPending' | 'leaderConversationId'> | null): SquadMessageBlocker | null {
+  if (!task) return 'gone'
+  if (task.status === 'abandoned' || call.state === 'cancelled' || run?.state === 'cancelled') return 'cancelled'
+  if (!run) return call.state === 'failed' ? 'failed' : 'not-started'
+  if (task.status === 'pending' || run.openingPending || !run.leaderConversationId) return 'not-started'
+  if ((run.state === 'running' && run.summary) || (run.state === 'review' && squadCallOpen(call))) return 'finishing'
+  return call.version > call.deliveredVersion ? 'undelivered' : null
+}
+
+// What the leader is told its caller adds. Members start afresh each time, so it passes on what they need.
+export function squadFollowUpMessage(text: string): string {
+  return ['派出这个团队的主会话补充了要求：', '', text.trim(), '',
+    `这是同一件事的后续：沿用现有的工作区、分支和成果，照常自己做或派给成员。成员每次都是新会话，把需要的背景写进工作指令。完成必要验证、改动都提交到任务分支后，再用 ${SQUAD_TOOL_NAMES.finish} 提交这一版的成果摘要。`].join('\n')
+}
+
+// Whether the note of what a caller handed out may name the team as one to ask for more: accepted
+// lately. One handed back and not accepted is named there as that.
+export function recentlyDoneTeam(call: Pick<SquadCall, 'state' | 'completed' | 'updatedAt'>, now: number): boolean {
+  return squadCallState(call) === 'completed' && now - call.updatedAt <= FOLLOW_UP_RECENT_MS
+}

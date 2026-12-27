@@ -9,6 +9,7 @@ import { PushRow, useMobileStatus } from './MobileSettings'
 import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { NamedTitle } from './HostPicker'
 import { BellIcon, CloseIcon, PlusIcon } from './icons'
+import { ChatPicker } from './ChatPicker'
 
 export function WebhookSettings() {
   const perform = usePerform()
@@ -114,14 +115,14 @@ function WebhookDialog({ hook, close }: { hook?: Webhook; close: () => void }) {
         <button type="button" className="icon-button modal-close" aria-label={t('Webhook.cancel')} disabled={busy} onClick={close}><CloseIcon /></button>
       </header>
       <div className="webhook-fields">
-        <label className="modal-field">{t('Webhook.platform')}
-          <select className="input" value={platform} onChange={(event) => {
-            setPlatform(WebhookPlatform.parse(event.target.value))
-            setUrl(''); setSecret(''); setClear(false); setError('')
-          }}>
-            {WebhookPlatform.options.map((value) => <option key={value} value={value}>{t(`Webhook.platform.${value}`)}</option>)}
-          </select>
-        </label>
+        <div className="modal-field">{t('Webhook.platform')}
+          <ChatPicker label={t('Webhook.platform')} value={platform} placeholder="" size="field" placement="below"
+            options={WebhookPlatform.options.map((value) => ({ value, label: t(`Webhook.platform.${value}`) }))}
+            onChange={(value) => {
+              setPlatform(WebhookPlatform.parse(value))
+              setUrl(''); setSecret(''); setClear(false); setError('')
+            }} />
+        </div>
         {platform === 'dingtalk' && <span className="modal-label">{t('Webhook.dingLimit')}</span>}
         <label className="modal-field">{t('Webhook.name')}
           <input className="input" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
@@ -144,11 +145,11 @@ function WebhookDialog({ hook, close }: { hook?: Webhook; close: () => void }) {
               setKinds(event.target.checked ? [...kinds, kind] : kinds.filter((entry) => entry !== kind))} /> {t(`Webhook.kind.${kind}`)}
           </label>)}
         </fieldset>
-        <label className="modal-field">{t('Webhook.content')}
-          <select className="input" value={content} onChange={(event) => setContent(WebhookContent.parse(event.target.value))}>
-            {WebhookContent.options.map((value) => <option key={value} value={value}>{t(`Webhook.content.${value}`)}</option>)}
-          </select>
-        </label>
+        <div className="modal-field">{t('Webhook.content')}
+          <ChatPicker label={t('Webhook.content')} value={content} placeholder="" size="field" placement="below"
+            options={WebhookContent.options.map((value) => ({ value, label: t(`Webhook.content.${value}`) }))}
+            onChange={(value) => setContent(WebhookContent.parse(value))} />
+        </div>
         <span className="modal-label">{t('Webhook.privacy')}</span>
         <div className="webhook-actions">
           <span id={enabledId}>{t('Webhook.enabled')}</span>

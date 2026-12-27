@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, MessageSquare, RefreshCw, Users } from 'lucide-react-native'
 import { useReducedMotion } from 'react-native-reanimated'
-import type { AgentCall } from '@antumi/protocol'
+import { latestFollowUp, type AgentCall } from '@antumi/protocol'
 import { Sheet } from '../components/sheet'
 import { Markdown } from '../components/markdown'
 import { useSavedFace } from '../components/agent-face'
@@ -28,6 +28,7 @@ function DelegationRow({ call, online, reducedMotion }: { call: AgentCall; onlin
   const [details, setDetails] = useState(false)
   const [opening, setOpening] = useState(false)
   const starting = call.state === 'queued' || call.state === 'starting'
+  const followUp = latestFollowUp(call)
   const waiting = call.state === 'queued' && call.waiting ? strings.delegationQueue[call.waiting] : null
   // A direct call runs as a stand-in profile, which keeps its agent's mark.
   const face = useSavedFace(call.profile.id)
@@ -47,6 +48,7 @@ function DelegationRow({ call, online, reducedMotion }: { call: AgentCall; onlin
           <Text style={[type.secondary, styles.name, { color: theme.text }]} numberOfLines={2}>{call.profile.name}</Text>
           <DelegationStatus call={call} reducedMotion={reducedMotion} />
         </View>
+        {followUp ? <Text numberOfLines={1} style={[type.caption, { color: theme.textMuted }]}><Text style={styles.strong}>{t('followUp', { count: call.followUps?.length ?? 1 })}</Text> {followUp.text}</Text> : null}
         <Text numberOfLines={2} style={[type.secondary, { color: call.error ? theme.danger : theme.textMuted }]}>{call.error ?? call.result ?? call.instruction}</Text>
       </View>
       {opening && !reducedMotion ? <ActivityIndicator size="small" color={theme.textMuted} /> : <ChevronRight size={16} color={theme.text3} />}
@@ -64,6 +66,10 @@ function DelegationRow({ call, online, reducedMotion }: { call: AgentCall; onlin
         <Muted>{t('delegationTask')}</Muted>
         <Text selectable style={[type.secondary, { color: theme.text }]}>{call.instruction}</Text>
       </View>
+      {call.followUps?.map((asked, index) => <View key={asked.attempt} style={styles.section}>
+        <Muted>{[t('followUp', { count: index + 1 }), asked.by === 'user' ? t('followUpByYou') : null].filter(Boolean).join(' · ')}</Muted>
+        <Text selectable style={[type.secondary, { color: theme.text }]}>{asked.text}</Text>
+      </View>)}
       {call.error ? <Text selectable style={[type.secondary, { color: theme.danger }]}>{call.error}</Text> : null}
       {call.result ? <View style={styles.section}>
         <Muted>{t('delegationResult')}</Muted>
@@ -107,6 +113,7 @@ const styles = StyleSheet.create({
   content: { flex: 1, gap: space.xs },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   name: { flex: 1, fontWeight: '600' },
+  strong: { fontWeight: '600' },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingLeft: 32 + space.sm },
   waiting: { flex: 1 },

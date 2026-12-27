@@ -66,7 +66,7 @@ export const backgroundService = {
   listen: (onEvent: (event: ServiceEvent) => void) => native?.addListener('connectionService', onEvent)
 }
 
-const noticeText = { waiting: 'noticeWaiting', crashed: 'noticeCrashed', finished: 'noticeFinished', finishedAsking: 'noticeFinishedAsking' } as const
+const noticeText = { waiting: 'noticeWaiting', crashed: 'noticeCrashed', finished: 'noticeFinished', finishedAsking: 'noticeFinishedAsking', stuck: 'noticeStuck' } as const
 export const androidNotices = {
   available: Boolean(native?.canNotify),
   async allowed(request = false): Promise<boolean> {

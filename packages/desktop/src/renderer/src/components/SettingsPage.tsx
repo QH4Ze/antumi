@@ -6,9 +6,9 @@ import { providerOptions } from './ProviderPicker'
 import { ModelRoutePicker } from './ModelRoutePicker'
 import { servingProviders } from '../model-provider-choice'
 import { useProviderCatalog } from '../agent-models'
-import { AGENT_KINDS, ANTUMI_TOOL_COUNTS, ANTUMI_TOOL_GROUPS, agentDescriptor, antumiToolsOn, isManagementToolGroup, MANAGEMENT_TOOL_GROUPS, DEFAULT_AGENT_CONCURRENCY, HISTORY_TOOLS, LANGUAGE_NAMES, PROTOCOL_VERSION, quickModel, TODO_TOOLS, TRANSLATE_LANGUAGES, UNATTENDED_MODES, type AgentKind, type AntumiToolGroup, type SourceDescriptor, type UnattendedMode } from '@antumi/protocol'
+import { AGENT_KINDS, ANTUMI_TOOL_COUNTS, ANTUMI_TOOL_GROUPS, agentDescriptor, browserHostOf, antumiToolsOn, isManagementToolGroup, MANAGEMENT_TOOL_GROUPS, DEFAULT_AGENT_CONCURRENCY, HISTORY_TOOLS, LANGUAGE_NAMES, PROTOCOL_VERSION, quickModel, TODO_TOOLS, TRANSLATE_LANGUAGES, UNATTENDED_MODES, type AgentKind, type AntumiToolGroup, type SourceDescriptor, type UnattendedMode } from '@antumi/protocol'
 import packageJson from '../../../../package.json'
-import { keepsAwake, setAwakeMode, setChatSettings, useAwakeSupported, useCore, useBrowserSupported, useChatCommandsSupported, useCodingRulesSupported, useConfigTransferSupported, useConversationArchiveSupported, useKnowledgeBaseSupported, useMcpServersSupported, useModelProvidersSupported, useSessionImportSupported, useWorkbenchImportSupported, useAccountsSupported, useAgentProxySupported, useProjectConfigEditSupported, useSkillsSupported, useTranslateSupported, useWireLogSupported, useHostKey, usePerform } from '../core-store'
+import { keepsAwake, setAwakeMode, setChatSettings, useAwakeSupported, useCore, useBrowserSupported, useChatCommandsSupported, useCodingRulesSupported, useConfigTransferSupported, useConversationArchiveSupported, useKnowledgeBaseSupported, useMcpServersSupported, useModelProvidersSupported, useSessionImportSupported, useWorkbenchImportSupported, useAccountsSupported, useAgentProxySupported, useProjectConfigEditSupported, useProjectWorktreeRootsSupported, useSkillsSupported, useTranslateSupported, useWireLogSupported, useHostKey, usePerform } from '../core-store'
 import { setSettingsOpen, useWindow } from '../window-store'
 import { openHostSettings } from '../front-host'
 import { hostName } from '../host-links'
@@ -29,6 +29,7 @@ import { TitleNamingSettings } from './TitleNamingSettings'
 import { AutoArchiveSettings } from './AutoArchiveSettings'
 import { WorktreeCleanSettings } from './WorktreeCleanSettings'
 import { WorktreeRootSettings } from './WorktreeRootSettings'
+import { ProjectWorktreeRootDialog } from './ProjectWorktreeRootDialog'
 import { PullRequestSettings } from './PullRequestSettings'
 import { agentLabel, agoText } from '../labels'
 import { appVersion, canManageLoginItem, canNotify, canShowIsland, canShowPet, canShowRequestPopup, getLoginItem, setLoginItem } from '../desktop-bridge'
@@ -47,7 +48,7 @@ import {
   ContrastIcon,
   FolderIcon,
   GaugeIcon,
-  GlobeIcon,
+  EmulatorIcon, GlobeIcon,
   InboxIcon,
   MegaphoneIcon,
   ArrowUpIcon,
@@ -61,7 +62,7 @@ import {
   RobotIcon,
   PulseIcon,
   RulesIcon,
-  PhoneIcon, LaptopIcon, TuningIcon, MicIcon, PenLineIcon, NutIcon, CloseCircleIcon, DownloadIcon } from './icons'
+  PhoneIcon, LaptopIcon, TuningIcon, MicIcon, PenLineIcon, NutIcon, CloseCircleIcon, DownloadIcon, WorktreeIcon, TranslateIcon } from './icons'
 import { ChatCommandSettings } from './ChatCommandSettings'
 import { CodingRulesSettings } from './CodingRulesSettings'
 import { VoiceSettings } from './VoiceSettings'
@@ -86,8 +87,12 @@ import { projectName } from './ProjectPicker'
 import { Segmented, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { WebhookSettings } from './WebhookSettings'
 import { MobileSettings, useMobileSupported } from './MobileSettings'
+import { useDevicesSupported } from '../devices'
+import { DeviceSettings } from './DeviceSettings'
 import { BrowserNotificationsRow, useWebAccessSupported, WebAccessSettings } from './WebAccessSettings'
 import { canUseVoiceBridge } from '../voice/voice-bridge'
+import { canReadAloud } from '../read-aloud/read-aloud-bridge'
+import { ReadAloudSettings } from './ReadAloudSettings'
 import { StorageSettings, useAttachmentSweepSupported } from './StorageSettings'
 import { BackendLocationSettings } from './BackendLocationSettings'
 import { useBackendLocation, useBackendLocationShown } from '../backend-location-state'
@@ -175,7 +180,6 @@ function StartupSettings() {
   return (
     <SettingsRow
       label={t('Startup.openAtLoginLabel')}
-      description={t('Startup.openAtLoginDescription')}
       control={(labelId) => (
         <Toggle labelId={labelId} checked={state?.enabled ?? false} disabled={!state?.supported} onChange={(next) => void toggle(next)} />
       )}
@@ -194,8 +198,8 @@ function GeneralSettings() {
           options={languageOptions(OFFERED_LANGUAGES)} />} />
       {canManageLoginItem() && <StartupSettings />}
       {closeBehavior && <WindowTraySettings />}
-      <SettingsRow label={t('SettingsPage.pauseBackgroundAnimations')} description={t('SettingsPage.pauseBackgroundAnimationsDescription')}
-        control={(labelId) => <Toggle labelId={labelId} checked={pauseBackgroundAnimations} onChange={(next) => setPreference('pauseBackgroundAnimations', next)} />} />
+      <SettingsRow label={t('SettingsPage.playBackgroundAnimations')} description={t('SettingsPage.playBackgroundAnimationsDescription')}
+        control={(labelId) => <Toggle labelId={labelId} checked={!pauseBackgroundAnimations} onChange={(next) => setPreference('pauseBackgroundAnimations', !next)} />} />
     </SettingsGroup></ThisComputersRows>
   )
 }
@@ -333,17 +337,28 @@ function BrowserRows() {
   )
 }
 
+// Whether what was typed names a site: a word alone parses as a host too.
+const siteNamed = (text: string) => !/\s/.test(text.trim()) && Boolean(browserHostOf(text)?.includes('.'))
+
 // The sites agents open in every conversation without asking, each to be taken back here.
 function AlwaysAllowedSites() {
   const perform = usePerform()
   const rpc = useCore((s) => s.rpc)
   const supported = rpc?.features.includes('browser-sites') ?? false
+  const addable = rpc?.features.includes('browser-sites-add') ?? false
   const [sites, setSites] = useState<BrowserSite[] | null>(null)
+  const [draft, setDraft] = useState('')
   useEffect(() => {
     if (!supported) return
     void perform((rpc) => rpc.call('browser.sites', {})).then((list) => list && setSites(list))
   }, [rpc, supported, perform])
   if (!supported) return null
+  const add = async () => {
+    const list = await perform((rpc) => rpc.call('browser.allowSite', { host: browserHostOf(draft) ?? '' }))
+    if (!list) return
+    setSites(list)
+    setDraft('')
+  }
   const forget = async (host: string) => {
     if (await perform((rpc) => rpc.call('browser.forgetSite', { host }))) setSites((current) => current?.filter((site) => site.host !== host) ?? null)
   }
@@ -352,7 +367,14 @@ function AlwaysAllowedSites() {
       <SettingsRow
         label={t('SettingsPage.alwaysAllowedSites')}
         description={t('SettingsPage.alwaysAllowedSitesDescription')}
-        control={() => sites?.length === 0 ? <span className="muted">{t('SettingsPage.noAlwaysAllowedSites')}</span> : null}
+        control={(labelId) => addable
+          ? (
+            <form className="browser-site-add" onSubmit={(event) => { event.preventDefault(); void add() }}>
+              <input className="input" aria-labelledby={labelId} value={draft} placeholder="example.com" spellCheck={false} onChange={(event) => setDraft(event.target.value)} />
+              <button type="submit" className="button small" disabled={!siteNamed(draft)}>{t('SettingsPage.addSite')}</button>
+            </form>
+          )
+          : sites?.length === 0 ? <span className="muted">{t('SettingsPage.noAlwaysAllowedSites')}</span> : null}
       />
       {sites?.map((site) => (
         <SettingsRow
@@ -505,6 +527,11 @@ const TOOL_GROUP_TEXT: Record<AntumiToolGroup, ToolGroupText> = {
   terminal: () => ({ label: t('AntumiToolSettings.terminal'), description: t('AntumiToolSettings.terminalDescription') }),
   pullRequests: () => ({ label: t('AntumiToolSettings.pullRequests'), description: t('AntumiToolSettings.pullRequestsDescription') }),
   browser: () => ({ label: t('AntumiToolSettings.browser'), description: t('AntumiToolSettings.browserDescription') }),
+  squadCalls: () => ({ label: t('AntumiToolSettings.squadCalls'), description: t('AntumiToolSettings.squadCallsDescription') }),
+  taskCalls: () => ({ label: t('AntumiToolSettings.taskCalls'), description: t('AntumiToolSettings.taskCallsDescription') }),
+  wakes: () => ({ label: t('AntumiToolSettings.wakes'), description: t('AntumiToolSettings.wakesDescription') }),
+  conversationLink: () => ({ label: t('AntumiToolSettings.conversationLink'), description: t('AntumiToolSettings.conversationLinkDescription') }),
+  devices: () => ({ label: t('AntumiToolSettings.devices'), description: t('AntumiToolSettings.devicesDescription') }),
   profiles: () => ({ label: t('AntumiToolSettings.profiles'), description: t('AntumiToolSettings.profilesDescription') }),
   squads: () => ({ label: t('AntumiToolSettings.squads'), description: t('AntumiToolSettings.squadsDescription') }),
   schedules: () => ({ label: t('AntumiToolSettings.schedules'), description: t('AntumiToolSettings.schedulesDescription') }),
@@ -519,10 +546,12 @@ const withCount = (count: number, description: string) => `${t('AntumiToolSettin
 function ToolGroupRow({ group, on }: { group: AntumiToolGroup; on: boolean }) {
   const host = useHostKey()
   const text = TOOL_GROUP_TEXT[group]()
+  // Known only where this window follows the emulators; unknown says nothing.
+  const emulatorsOff = useCore((s) => group === 'devices' && s.devices?.enabled === false)
   return (
     <SettingsRow
       label={text.label}
-      description={withCount(ANTUMI_TOOL_COUNTS[group], text.description)}
+      description={withCount(ANTUMI_TOOL_COUNTS[group], emulatorsOff ? `${text.description} ${t('AntumiToolSettings.devicesOff')}` : text.description)}
       control={(labelId) => (
         <Toggle labelId={labelId} checked={on} onChange={(next) => void setChatSettings(host, { antumiTools: { [group]: next } })} />
       )}
@@ -534,6 +563,7 @@ function AntumiToolSettings() {
   const host = useHostKey()
   const chatSettings = useCore((s) => s.chatSettings)
   const groups = chatSettings?.antumiTools
+  const emulators = useCore((s) => s.rpc?.features.includes('devices') ?? false)
   const on = antumiToolsOn(groups)
   // Folded like the per-agent limits: what is on still reads at a glance.
   const [managementOpen, setManagementOpen] = useState(false)
@@ -568,7 +598,8 @@ function AntumiToolSettings() {
           )}
         />
       )}
-      {groups !== undefined && ANTUMI_TOOL_GROUPS.filter((group) => !isManagementToolGroup(group)).map((group) => (
+      {/* A group an older core does not name is one it serves whatever is set. */}
+      {groups !== undefined && ANTUMI_TOOL_GROUPS.filter((group) => groups[group] !== undefined && !isManagementToolGroup(group) && (group !== 'devices' || emulators)).map((group) => (
         <ToolGroupRow key={group} group={group} on={on[group]} />
       ))}
       {groups !== undefined && (
@@ -605,24 +636,34 @@ function ConversationIsolationSettings() {
   const host = useHostKey()
   const isolation = useCore((s) => s.chatSettings?.isolatedHistoryByAgent)
   const codexIsolation = useCore((s) => s.chatSettings?.isolatedHistory)
+  const detected = detectedAgents(useCore((s) => s.environment))
+  const agents = AGENT_KINDS.filter((agent) => isolation === undefined ? agent === 'codex' : agentDescriptor(agent).capabilities.isolatedHistory)
+  const isolated = (agent: AgentKind) => isolation?.[agent] ?? (agent === 'codex' && (codexIsolation ?? false))
+  const missing = agents.filter((agent) => !detected.includes(agent))
+  const row = (agent: AgentKind) => {
+    const description = isolatedHistoryDescriptions[agent]
+    return <SettingsRow
+      key={agent}
+      label={agentLabel(agent)}
+      description={description?.()}
+      control={(labelId) => (
+        <Toggle
+          labelId={labelId}
+          checked={isolated(agent)}
+          onChange={(enabled) => void setChatSettings(host, isolation === undefined ? { isolatedHistory: enabled } : { isolatedHistoryByAgent: { [agent]: enabled } })}
+        />
+      )}
+    />
+  }
   return (
     <>
-      <p className="settings-note muted">{t('ConversationSettings.isolationDescription')}</p>
-      {AGENT_KINDS.filter((agent) => isolation === undefined ? agent === 'codex' : agentDescriptor(agent).capabilities.isolatedHistory).map((agent) => {
-        const description = isolatedHistoryDescriptions[agent]
-        return <SettingsRow
-          key={agent}
-          label={agentLabel(agent)}
-          description={description?.()}
-          control={(labelId) => (
-            <Toggle
-              labelId={labelId}
-              checked={isolation?.[agent] ?? (agent === 'codex' && (codexIsolation ?? false))}
-              onChange={(enabled) => void setChatSettings(host, isolation === undefined ? { isolatedHistory: enabled } : { isolatedHistoryByAgent: { [agent]: enabled } })}
-            />
-          )}
-        />
-      })}
+      {agents.filter((agent) => detected.includes(agent)).map(row)}
+      {missing.length > 0 && (
+        <details className="settings-disclosure settings-missing-agents" open={missing.some(isolated) || undefined}>
+          <summary>{t('AgentProxy.notInstalledGroup', { count: missing.length })}</summary>
+          {missing.map(row)}
+        </details>
+      )}
     </>
   )
 }
@@ -633,15 +674,23 @@ function ConversationGeneralSettings() {
   return (
     <>
       <ChosenComputersRows>
-        <TitleNamingSettings />
-        <AutoArchiveSettings />
-        <WorktreeRootSettings />
-        <WorktreeCleanSettings />
-        <PullRequestSettings />
+        <SettingsGroup title={t('ConversationSettings.titlesAndArchiving')} icon={<ChatIcon />}>
+          <TitleNamingSettings />
+          <AutoArchiveSettings />
+        </SettingsGroup>
       </ChosenComputersRows>
-      <TranslationRows />
-      <PromptEnhanceSettings />
-      <ChosenComputersRows quiet><SettingsRow
+      <ChosenComputersRows quiet>
+        <SettingsGroup title={t('ConversationSettings.worktreesAndTasks')} icon={<WorktreeIcon />}>
+          <WorktreeRootSettings />
+          <WorktreeCleanSettings />
+          <PullRequestSettings />
+        </SettingsGroup>
+      </ChosenComputersRows>
+      <SettingsGroup title={t('ConversationSettings.translationAndPrompts')} icon={<TranslateIcon />}>
+        <TranslationRows />
+        <PromptEnhanceSettings />
+      </SettingsGroup>
+      <ChosenComputersRows quiet><SettingsGroup><SettingsRow
         label={t('SettingsPage.modelForQuickTasks_1609')}
         description={t('SettingsPage.useThisAgentSModelForTranslationCommit')}
         control={() => (
@@ -649,7 +698,7 @@ function ConversationGeneralSettings() {
             {installed.map((agent) => <QuickModelPicker key={agent} agent={agent} />)}
           </span>
         )}
-      /></ChosenComputersRows>
+      /></SettingsGroup></ChosenComputersRows>
     </>
   )
 }
@@ -705,10 +754,12 @@ function ProjectIconStyleRow() {
 function ProjectRow({ projectPath, onForget }: { projectPath: string; onForget: () => void }) {
   const host = useHostKey()
   const editable = useProjectConfigEditSupported()
+  const worktreeRoot = useProjectWorktreeRootsSupported()
   const codingRules = useCodingRulesSupported()
   const rpc = useCore((s) => s.rpc)
   const [summary, setSummary] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  const [editingRoot, setEditingRoot] = useState(false)
   const [reads, setReads] = useState(0)
   const [renaming, setRenaming] = useState(false)
   useEffect(() => {
@@ -735,9 +786,11 @@ function ProjectRow({ projectPath, onForget }: { projectPath: string; onForget: 
         <button type="button" className="tool-button" aria-label={t('ConversationActions.rename')} data-tooltip={t('ConversationActions.rename')} onClick={() => setRenaming(true)}><PenLineIcon /></button>
         {codingRules && !editable && <button type="button" className="tool-button" aria-label={t('CodingRules.title')} data-tooltip={t('CodingRules.title')} onClick={() => openHostSettings(host, 'coding-rules', { host, path: projectPath })}><RulesIcon /></button>}
         {editable && <button type="button" className="tool-button" aria-label={t('ProjectConfigDialog.projectConfiguration')} data-tooltip={t('ProjectConfigDialog.projectConfiguration')} onClick={() => setEditing(true)}><NutIcon /></button>}
+        {worktreeRoot && <button type="button" className="tool-button" aria-label={t('WorktreeRootSettings.label')} data-tooltip={t('WorktreeRootSettings.label')} onClick={() => setEditingRoot(true)}><WorktreeIcon /></button>}
         <button type="button" className="tool-button" aria-label={t('ChatQuoteCards.remove')} data-tooltip={t('ChatQuoteCards.remove')} data-tooltip-side="top-end" onClick={onForget}><CloseCircleIcon /></button>
       </span>
       {editing && <ProjectConfigDialog projectPath={projectPath} onClose={() => setEditing(false)} onSaved={() => setReads((count) => count + 1)} />}
+      {editingRoot && <ProjectWorktreeRootDialog projectPath={projectPath} name={projectName(host, projectPath)} onClose={() => setEditingRoot(false)} />}
     </li>
   )
 }
@@ -1064,7 +1117,7 @@ function generalSection(loginItem: boolean, closeBehavior: boolean, storage: boo
     description: t('SettingsPage.generalDescription'),
     own: [
       'language', 'locale', ...OFFERED_LANGUAGES.map(nativeLanguageName), '语言', t('language.interfaceLanguage'),
-      'performance', 'battery', '性能', '省电', t('SettingsPage.pauseBackgroundAnimations'), t('SettingsPage.pauseBackgroundAnimationsDescription'),
+      'performance', 'battery', '性能', '省电', t('SettingsPage.playBackgroundAnimations'), t('SettingsPage.playBackgroundAnimationsDescription'),
       ...(loginItem ? [
         'startup', 'launch', 'login', 'boot', 'autostart', 'auto start', '启动', '开机', '登录', '自动启动',
         t('Startup.title'), t('Startup.openAtLoginLabel')
@@ -1141,7 +1194,8 @@ const CONVERSATION_SECTION: Section = localized(() => ({
     t('SettingsPage.translation'), t('PromptEnhance.enhance'), t('PromptEnhance.requirements'), 'prompt'
   ],
   Icon: ChatIcon,
-  Body: ConversationGeneralSettings
+  Body: ConversationGeneralSettings,
+  grouped: true
 }))
 
 // On a core that keeps them: the user's own slash commands; it follows 会话.
@@ -1177,14 +1231,24 @@ const VOICE_SECTION: Section = localized(() => ({
   id: 'voice',
   place: 'computer',
   group: t('SettingsPage.workspace'),
-  title: t('Voice.title'),
-  description: t('Voice.description'),
+  title: t('ReadAloud.voicePage'),
+  description: t('ReadAloud.voicePageDescription'),
   keywords: [
     t('Voice.title'), 'voice', 'stt', 'speech', 'microphone', 'mic', 'vad', 'sensevoice', 'sherpa', 'whisper',
     'siliconflow', 'groq', '语音', '麦克风', '断句', '标点', '热词', '语音转文字', '离线模型'
   ],
   Icon: MicIcon,
   Body: VoiceSettings,
+  grouped: true
+}))
+
+const READ_ALOUD_PANEL: SettingsPanel = localized(() => ({
+  id: 'read-aloud',
+  place: 'computer',
+  title: t('ReadAloud.title'),
+  description: t('ReadAloud.description'),
+  keywords: [t('ReadAloud.title'), 'read aloud', 'tts', 'speech', 'kokoro', 'cosyvoice', 'qwen-tts', 'siliconflow', '朗读', '语音合成', '读出来', '百炼'],
+  Body: ReadAloudSettings,
   grouped: true
 }))
 
@@ -1323,6 +1387,18 @@ const BROWSER_SECTION: Section = localized(() => ({
   Body: BrowserRows
 }))
 
+// This computer's phone emulators, where its core shows them.
+const DEVICES_SECTION: Section = localized(() => ({
+  id: 'devices',
+  place: 'computer',
+  group: t('SettingsPage.integrations'),
+  title: t('DeviceSettings.title'),
+  description: t('DeviceSettings.description'),
+  keywords: [t('DeviceSettings.title'), 'emulator', 'simulator', 'Android', 'HarmonyOS', 'iOS', 'Xcode', 'DevEco', 'adb', '模拟器', '鸿蒙', '手机'],
+  Icon: EmulatorIcon,
+  Body: DeviceSettings
+}))
+
 const BACKEND_LOCATION_SECTION: Section = localized(() => ({
   id: 'backend-location',
   place: 'computer',
@@ -1414,6 +1490,7 @@ export function SettingsPage() {
   const plugins = has(useCore((s) => s.rpc?.features.includes('plugins') ?? false))
   const browser = has(useBrowserSupported())
   const phones = has(useMobileSupported())
+  const devices = useDevicesSupported()
   const webAccess = has(useWebAccessSupported())
   const webhooks = has(useCore((s) => s.rpc?.features.includes('webhook-notices') ?? false))
   const storage = has(useAttachmentSweepSupported())
@@ -1496,13 +1573,13 @@ export function SettingsPage() {
             ...runSection,
             ...(backendLocation ? [BACKEND_LOCATION_SECTION] : []),
             { ...CONVERSATION_SECTION, tabs: conversationTabs, action: sessionImport ? SESSION_IMPORT_PANEL : undefined },
-            ...(voice ? [VOICE_SECTION] : [])
+            ...(voice ? [canReadAloud() ? { ...VOICE_SECTION, tabs: [{ ...VOICE_SECTION, title: t('Voice.title'), description: t('Voice.description') }, READ_ALOUD_PANEL] } : VOICE_SECTION] : [])
           ]
         }
         return [section]
       })
-    return [...own, ...(plugins ? [PLUGINS_SECTION] : []), ...sourcesSection(sources ?? [], away), ...(knowledge ? [KNOWLEDGE_SECTION] : []), ...(browser ? [BROWSER_SECTION] : []), ...(phones ? [MOBILE_SECTION] : []), ...(webAccess ? [WEB_ACCESS_SECTION] : []), ...(skills ? [SKILLS_SECTION] : []), ...(mcp ? [MCP_SECTION] : []), ...(configTransfer ? [CONFIG_TRANSFER_SECTION] : []), ...update, ...support, ...(wireLog ? [DEBUG_SECTION] : [])]
-  }, [sources, browser, phones, webAccess, pet, voice, storage, knowledge, skills, mcp, configTransfer, sessionImport, workbenchImport, archive, isolation, accounts, modelProviders, agentProxy, chatCommands, codingRules, wireLog, plugins, run, permissions, antumiTools, backendLocation, loginItem, closeBehavior, language, away])
+    return [...own, ...(plugins ? [PLUGINS_SECTION] : []), ...sourcesSection(sources ?? [], away), ...(knowledge ? [KNOWLEDGE_SECTION] : []), ...(browser ? [BROWSER_SECTION] : []), ...(devices ? [DEVICES_SECTION] : []), ...(phones ? [MOBILE_SECTION] : []), ...(webAccess ? [WEB_ACCESS_SECTION] : []), ...(skills ? [SKILLS_SECTION] : []), ...(mcp ? [MCP_SECTION] : []), ...(configTransfer ? [CONFIG_TRANSFER_SECTION] : []), ...update, ...support, ...(wireLog ? [DEBUG_SECTION] : [])]
+  }, [sources, browser, devices, phones, webAccess, pet, voice, storage, knowledge, skills, mcp, configTransfer, sessionImport, workbenchImport, archive, isolation, accounts, modelProviders, agentProxy, chatCommands, codingRules, wireLog, plugins, run, permissions, antumiTools, backendLocation, loginItem, closeBehavior, language, away])
   const requestedId = useWindow((state) => state.settingsSection)
   let activeId = requestedId ?? SECTIONS[0]?.id ?? ''
   if ((requestedId === 'run' && !run) || (requestedId === 'permissions' && !permissions)) activeId = 'run-permissions'

@@ -25,10 +25,10 @@ const watchDirectory: DevWatch = (directory, onChange, onError) => {
   return watcher
 }
 
-export type DevRegistry = Pick<PluginRegistry, 'plugins' | 'find' | 'record' | 'closing' | 'requireOn' | 'isOn' | 'directoryOf' | 'prepare' | 'activate' | 'fail' | 'serialize'>
+export type DevRegistry = Pick<PluginRegistry, 'plugins' | 'find' | 'record' | 'closing' | 'requireOn' | 'isOn' | 'directoryOf' | 'prepare' | 'checkPlatform' | 'activate' | 'fail' | 'serialize'>
 // info: the plugin as clients list it, once a change is done. foreignData and data: what another
 // plugin of the id left, as for any install.
-export type PluginDevModeOptions = { antumiVersion: string; info: (id: string) => PluginInfo; foreignData: PluginInstaller['foreignData']; data?: Pick<PluginData, 'remove'>; watch?: DevWatch; debounceMs?: number }
+export type PluginDevModeOptions = { interfaceVersion: string; info: (id: string) => PluginInfo; foreignData: PluginInstaller['foreignData']; data?: Pick<PluginData, 'remove'>; watch?: DevWatch; debounceMs?: number }
 
 // Plugins loaded in place from a directory an author is working in, behind core's developer switch:
 // registering one, and reloading it when its files change or when asked.
@@ -36,7 +36,7 @@ export class PluginDevMode {
   private on = false
   private readonly watchers = new Map<string, DevWatcher>()
   private readonly timers = new Map<string, NodeJS.Timeout>()
-  private readonly antumiVersion: string
+  private readonly interfaceVersion: string
   private readonly info: (id: string) => PluginInfo
   private readonly foreignData: PluginDevModeOptions['foreignData']
   private readonly data?: PluginDevModeOptions['data']
@@ -44,7 +44,7 @@ export class PluginDevMode {
   private readonly debounceMs: number
 
   constructor(private readonly registry: DevRegistry, options: PluginDevModeOptions) {
-    this.antumiVersion = options.antumiVersion
+    this.interfaceVersion = options.interfaceVersion
     this.info = options.info
     this.foreignData = options.foreignData
     this.data = options.data
@@ -70,7 +70,8 @@ export class PluginDevMode {
     if (this.registry.closing) throw new Rejection('plugin-failed', '插件服务正在关闭')
     this.registry.requireOn()
     try {
-      const read = await readPluginPackage(await this.directory(directory), this.antumiVersion)
+      const read = await readPluginPackage(await this.directory(directory), this.interfaceVersion)
+      this.registry.checkPlatform(read.manifest)
       return inspection(read, this.registry.find(read.manifest.id))
     }
     catch (error) { throw new Rejection('plugin-failed', message(error)) }
@@ -82,7 +83,7 @@ export class PluginDevMode {
     this.requireOn()
     return this.registry.serialize(async () => {
       const where = await this.directory(directory)
-      const manifest = await readManifest(where, this.antumiVersion)
+      const manifest = await readManifest(where, this.interfaceVersion)
       const current = this.registry.find(manifest.id)
       if (current && !current.dev) throw new Error(`已安装了插件 ${manifest.id}，请先卸载它再加载开发中的版本`)
       if (current && current.origin.kind === 'local' && current.origin.path !== where) throw new Error(`插件 ${manifest.id} 已从 ${current.origin.path} 加载，请先移除它`)
@@ -111,7 +112,7 @@ export class PluginDevMode {
     if (!this.registry.isOn(record)) return this.info(id)
     try {
       const directory = this.registry.directoryOf(record)
-      const manifest = await readManifest(directory, this.antumiVersion)
+      const manifest = await readManifest(directory, this.interfaceVersion)
       if (manifest.id !== id) throw new Error(`目录里的插件 ID 变成了 ${manifest.id}，与已注册的 ${id} 不一致；请移除后重新加载`)
       const candidate = await this.registry.prepare(directory)
       await this.registry.activate({ ...record, manifest: candidate.manifest }, candidate)

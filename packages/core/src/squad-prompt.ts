@@ -28,6 +28,7 @@ export function squadLeaderPrompt(squad: Squad, singleGit: boolean): string {
     `你是团队「${squad.name}」的队长，负责拆分工作、派活和汇总结果，也可以按团队指令自己动手。有开发成员在共用工作区工作时，不要同时修改文件。`,
     '用户已授权团队开发，现有规划是执行依据，无须再次提交规划。',
     `通过 ${SQUAD_TOOL_NAMES.roster} 查看运行，通过 ${SQUAD_TOOL_NAMES.dispatch} 给指定成员派活。成员不必全部启动，按实际需要分工。`,
+    `每位成员同时只做一项工作。确实需要更多人同时干活时，用 ${SQUAD_TOOL_NAMES.addMember} 以现有的非队长成员（fromMemberId）为模板新增一名，name 和 role 自定，不要多加；新成员只在本次运行有效，团队配置不变。再用 ${SQUAD_TOOL_NAMES.dispatch} 给它派活。`,
     `需要纠正或补充正在进行的工作时，用 ${SQUAD_TOOL_NAMES.steer} 按工作 ID 向成员当前回合插话。插话失败时不要假定成员已收到。`,
     '需要修改文件或运行测试的工作使用 develop，只读分析可以并行。只读工作不能运行会写入文件的测试。',
     '开发工作默认独占共用工作区；目录分得开时用 scope 列出一个或多个功能模块目录，避免共同父目录，把测试和命令产出目录也算进去。按目录分工无需额外 setup，能实时看到彼此改动，但共用构建和测试，成员不能提交；协议 schema、package.json、锁文件和 CHANGELOG 只交给一个人或另派串行工作。',

@@ -135,6 +135,7 @@ function pullOf(data: z.infer<typeof MergeRequest>): HostPull {
     headSha: data.sha ?? '',
     headRef: data.source_branch,
     headOwner: null,
+    ...((data.source_project_id ?? null) === (data.project_id ?? null) ? {} : { fork: true }),
     base: data.target_branch,
     mergeable: mergeableOf(data),
     mergedAt: at(data.merged_at),
@@ -230,6 +231,7 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
   private readonly chosen = new Map<string, { credential: Credential; defaultBranch: string; at: number }>()
   private readonly choosing = new Map<string, Promise<{ credential: Credential; defaultBranch: string }>>()
   private readonly limitedUntil = new Map<string, number>()
+  private readonly names = new Map<string, string>()
   private readonly discussionsCache = new Map<string, { at: number; work: Promise<z.infer<typeof Discussion>[]> }>()
 
   constructor(private readonly sources: Sources, dependencies: Dependencies = {}) {
@@ -274,6 +276,18 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
 
   accountFor(repo: PullRequestRepo): string | null {
     return this.chosen.get(repoKey(repo))?.credential.login ?? null
+  }
+
+  // Each credential's own, asked of the instance once.
+  async accounts(repo: PullRequestRepo): Promise<string[]> {
+    const names = await Promise.allSettled((await this.credentialsFor(originOf(repo))).map(async (credential) => {
+      const name = this.names.get(credential.token) ?? User.parse(await this.json(credential, 'GET', '/user')).username
+      this.names.set(credential.token, name)
+      return name
+    }))
+    const known = names.flatMap((name) => name.status === 'fulfilled' ? [name.value] : [])
+    if (known.length === 0) throw new HostError('auth-failed', 'GitLab 没有说出这个凭据是谁的。')
+    return known
   }
 
   async defaultBranch(repo: PullRequestRepo): Promise<string> {
@@ -525,6 +539,8 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
 
 function commentOf(note: DiscussionNote, page: string): PullRequestComment {
   const position = note.position
+  // What GitLab names the account of a project's or a group's access token.
+  const bot = /^(?:project|group)_\d+_bot/.test(note.author?.username ?? '')
   const path = position ? position.new_path ?? position.old_path ?? null : null
   return {
     id: `note:${note.id}`,
@@ -534,7 +550,8 @@ function commentOf(note: DiscussionNote, page: string): PullRequestComment {
     body: (note.body ?? '').slice(0, 20_000),
     url: `${page}#note_${note.id}`,
     resolved: note.resolvable ? note.resolved ?? false : null,
-    createdAt: at(note.created_at) ?? 0
+    createdAt: at(note.created_at) ?? 0,
+    ...(bot ? { bot } : {})
   }
 }
 

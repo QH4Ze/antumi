@@ -4,7 +4,7 @@ import type { ExternalSession } from '@antumi/protocol'
 import { sessionImportGroups, SessionImportGroup } from './components/SessionImportSettings'
 import { ResumableSessionList } from './components/ResumableSessions'
 import { setLocale } from './i18n'
-import { resumableSessions } from './resumable-sessions'
+import { sessionsToResume } from './resumable-sessions'
 import { renderToStaticMarkup } from './test-host'
 
 const session: ExternalSession = { agent: 'cursor', sessionId: 'desktop:composer', cwd: '/project/app', title: 'Fix the app', firstPrompt: 'Investigate', startedAt: 100, updatedAt: 200, status: 'new', conversationId: null, problem: null, source: 'desktop', continuation: 'handoff' }
@@ -24,8 +24,8 @@ describe('imported session presentation', () => {
     expect(html).toContain('Fix the app')
     expect(html).not.toContain('历史移交')
   })
-  it('shows handoff behavior in the shared onboarding and overview list', () => {
-    const html = renderToStaticMarkup(createElement(ResumableSessionList, { sessions: [session] }))
+  it('shows handoff behavior among the sessions to go on with', () => {
+    const html = renderToStaticMarkup(createElement(ResumableSessionList, { sessions: [session], onResume: () => {} }))
     expect(html).toContain('桌面')
     expect(html).toContain('历史移交')
     expect(html).toContain('接着聊')
@@ -39,6 +39,6 @@ describe('imported session presentation', () => {
     const sessions = [first, second, elsewhere, session]
     expect([...sessionImportGroups(sessions)]).toEqual([[session.cwd, [first, second, session]], [elsewhere.cwd, [elsewhere]]])
     expect(renderGroup([first])).toContain(first.cwd)
-    expect(resumableSessions(sessions, () => true)).toMatchObject({ count: 4, shown: [first, elsewhere] })
+    expect(sessionsToResume(sessions)).toEqual([first, elsewhere])
   })
 })

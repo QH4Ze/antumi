@@ -22,6 +22,7 @@ function tools(answers: { taskId?: string | null; run?: AgentPullRequestRun; lin
     if (method === 'conversations.get') {
       return Conversation.parse({ id: CONVERSATION, title: 't', titleLocked: false, agent: 'codex', workspacePath: '/repo', projectPaths: ['/repo'], managedWorkspace: false, sessionId: null, createdAt: 0, updatedAt: 0, taskId: answers.taskId === undefined ? 'task' : answers.taskId })
     }
+    if (method === 'pullRequests.agentWatch') return link
     if (method === 'pullRequests.agentCreate') return answers.run ?? { outcome: 'created', link }
     return answers.links ?? [link]
   }
@@ -31,8 +32,8 @@ function tools(answers: { taskId?: string | null; run?: AgentPullRequestRun; lin
   })
   const rpc: RpcConnection = { ...client, features: ['pull-requests'], close: () => {}, closed: new Promise(() => {}) }
   const withCore = async <T>(action: (connection: RpcConnection) => Promise<T>) => action(rpc)
-  const [status, create] = pullRequestToolsOverCore(withCore, CONVERSATION)
-  return { status: status!, create: create!, calls }
+  const [status, create, watch] = pullRequestToolsOverCore(withCore, CONVERSATION, true)
+  return { status: status!, create: create!, watch: watch!, calls, withCore }
 }
 
 describe('pull request MCP tools', () => {
@@ -54,10 +55,23 @@ describe('pull request MCP tools', () => {
     expect(await tools().create.run({ title: '' })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('参数不对') }] })
   })
 
-  it('reads where the task pull requests stand, and that a plain conversation has none', async () => {
+  it('reads where the pull requests stand, of a plain conversation as of a task', async () => {
     expect((await tools().status.run({})).content[0]?.text).toBe(describeLink(link))
-    expect((await tools({ links: [] }).status.run({})).content[0]?.text).toBe('这个任务还没有 PR。')
-    expect((await tools({ taskId: null }).status.run({})).content[0]?.text).toBe('这条会话不是任务，没有 PR。')
+    expect((await tools({ links: [] }).status.run({})).content[0]?.text).toBe('还没有 PR。')
+    const plain = tools({ taskId: null })
+    expect((await plain.status.run({})).content[0]?.text).toBe(describeLink(link))
+    expect(plain.calls.at(-1)).toEqual({ method: 'pullRequests.refresh', params: { taskId: CONVERSATION } })
+  })
+
+  it('has one watched only where the agent may be woken, and only as the user asked', async () => {
+    const { watch, calls, withCore } = tools()
+    expect(pullRequestToolsOverCore(withCore, CONVERSATION).map(({ spec }) => spec.name)).toEqual([PULL_REQUEST_TOOLS.status, PULL_REQUEST_TOOLS.create])
+    expect(watch.spec.description).toContain('只在用户明确要你盯着 PR')
+    expect(JSON.stringify(watch.spec.inputSchema)).not.toMatch(/push/i)
+    expect((await watch.run({ on: true })).content[0]?.text).toContain('结束这一轮')
+    expect(calls.at(-1)).toEqual({ method: 'pullRequests.agentWatch', params: { conversationId: CONVERSATION, on: true } })
+    expect(await watch.run({ on: true, autoPush: true })).toMatchObject({ isError: false })
+    expect(calls.at(-1)?.params).not.toHaveProperty('autoPush')
   })
 
   it('describes checks, changes asked for, comments and conflicts in a few lines', () => {

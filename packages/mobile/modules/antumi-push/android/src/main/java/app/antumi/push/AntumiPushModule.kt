@@ -69,6 +69,7 @@ class AntumiPushModule : Module() {
     }
 
     Function("supportsTaskReview") { true }
+    Function("supportsStuck") { true }
 
     Function("setOnScreen") { conversation: String? -> PushStore.onScreen = setOfNotNull(conversation) }
     Function("setAllOnScreen") { conversations: List<String> -> PushStore.onScreen = conversations.toSet() }

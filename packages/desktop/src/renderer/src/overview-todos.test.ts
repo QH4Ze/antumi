@@ -35,7 +35,7 @@ describe('overview to-dos', () => {
     expect(result).toMatchObject({ mine: 1, agents: 2, archived: 0 })
   })
 
-  it('names a task chat after its task, and leaves out parts of other conversations and finished lists', () => {
+  it('names a task chat after its task, and leaves out parts of other conversations, runs of routines that are no patrol and finished lists', () => {
     const task = Task.parse({ id: 'task', title: '支付改版', details: '', status: 'running', repos: [], dependsOn: [], agent: 'codex', createdAt: now, updatedAt: now })
     const conversations = {
       [id(1)]: chat(1, { taskId: 'task' }), [id(2)]: chat(2, { helperOf: id(1) }), [id(3)]: chat(3, { discussionId: id(9) }),
@@ -44,6 +44,33 @@ describe('overview to-dos', () => {
     const open = [group('事项', [['一件事', 'user']])]
     const result = overviewTodos({ [id(1)]: open, [id(2)]: open, [id(3)]: open, [id(4)]: open, [id(5)]: open, [id(6)]: [group('完', [['x', 'user', true]])], [id(10)]: open }, conversations, { task }, now)
     expect(result.entries.map((entry) => [entry.title, entry.taskId])).toEqual([['支付改版', 'task']])
+  })
+
+  it('lists what the runs of a patrol noted as one entry, and nothing of any other routine\'s', () => {
+    const api = { projectPaths: ['/code/api'] }
+    const conversations = {
+      [id(1)]: chat(1, { routineId: id(7), ...api }), [id(2)]: chat(2, { routineId: id(7), ...api }), [id(3)]: chat(3, { routineId: id(8) }),
+      [id(4)]: chat(4, api), [id(5)]: chat(5, { routineId: id(7), archivedAt: now })
+    }
+    const todos = {
+      [id(1)]: [group('巡视', [['旧的', 'user'], ['能代做', 'agent'], ['勾掉了', 'user', true]], now - 5000)],
+      [id(2)]: [group('巡视', [['新的', 'user']], now - 1000)],
+      [id(3)]: [group('日报', [['别的定时任务', 'user']])],
+      [id(4)]: [group('事项', [['会话里的', 'user']], now - 9000)],
+      [id(5)]: [group('巡视', [['归档的', 'user']])]
+    }
+    const patrols = new Map([[id(7), '值班 · 巡视']])
+    const read = (kept: ReadonlySet<string> = new Set()) => overviewTodos(todos, conversations, {}, now, false, kept, patrols)
+    const { entries, ...counts } = read()
+    expect(counts).toEqual({ mine: 3, agents: 1, archived: 1 })
+    expect(entries.map((entry) => [entry.title, entry.conversationId, entry.lines.map((line) => [line.conversationId, line.item.text])])).toEqual([
+      ['值班 · 巡视', id(2), [[id(2), '新的'], [id(1), '旧的'], [id(1), '能代做']]],
+      ['会话 4', id(4), [[id(4), '会话里的']]]
+    ])
+    // Each is ticked, and counted, where it is kept.
+    expect(selectableTodoTargets(entries).map((target) => target.conversationId)).toEqual([id(2), id(1), id(1), id(4)])
+    expect(groupTodosByProject(entries)).toEqual([expect.objectContaining({ conversationCount: 3, mine: 3, agents: 1 })])
+    expect(read(new Set([todoKey(id(1), '巡视', '勾掉了')])).entries[0]?.lines.map((line) => line.item.text)).toEqual(['新的', '旧的', '勾掉了', '能代做'])
   })
 
   it('hides an archived conversation\'s to-dos unless asked, counting them apart, and marks a list left alone for a week', () => {

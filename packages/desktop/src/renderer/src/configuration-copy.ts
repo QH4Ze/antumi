@@ -1,3 +1,4 @@
+import { teamBadge } from './squad-badge'
 import { AgentProfileFields, DiscussionPresetFields, RoutineFields, SquadMember, type AgentProfile, type DiscussionPreset, type Routine, type Squad, type SquadFields } from '@antumi/protocol'
 import { t } from './i18n'
 
@@ -29,6 +30,7 @@ export function squadCopySeed(squad: Squad, squads: readonly Squad[], createId: 
   const leaderIndex = squad.members.findIndex((member) => member.id === squad.leaderId)
   return {
     name: copyName(squad.name, squads, 200),
+    badge: teamBadge(squad),
     description: squad.description,
     instructions: squad.instructions,
     members,
@@ -44,7 +46,7 @@ export function discussionPresetCopySeed(preset: DiscussionPreset, presets: read
   })
 }
 
-// A copy starts as a new routine: it keeps the instruction and schedule, while core gives it its
+// A copy starts as a new routine: it keeps the instruction, schedule and precheck, while core gives it its
 // own id, conversation and enabled state.
 export function routineCopySeed(routine: Routine, routines: readonly Routine[]): RoutineFields {
   return RoutineFields.parse({
@@ -55,6 +57,7 @@ export function routineCopySeed(routine: Routine, routines: readonly Routine[]):
       projectPaths: [...routine.target.projectPaths],
       ...(routine.target.images ? { images: [...routine.target.images] } : {})
     },
-    ...(routine.conversationMode ? { conversationMode: routine.conversationMode } : {})
+    ...(routine.conversationMode ? { conversationMode: routine.conversationMode } : {}),
+    ...(routine.precheck ? { precheck: { ...routine.precheck } } : {})
   })
 }

@@ -44,6 +44,7 @@ describe('production renderer CSP', () => {
     expect(directives.get('img-src')).not.toContain('http:')
     expect(directives.get('img-src')).not.toContain('https:')
     expect(directives.get('img-src')).not.toContain('*')
+    expect(directives.get('media-src')).toEqual(["'self'", 'blob:'])
     expect(directives.get('frame-src')).not.toContain(`${WALLPAPER_SCHEME}:`)
     for (const name of ['object-src', 'base-uri', 'form-action']) expect(directives.get(name), name).toEqual(["'none'"])
   })

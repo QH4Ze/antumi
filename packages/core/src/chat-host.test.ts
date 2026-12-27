@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatReference, ChatItem } from '@antumi/protocol'
 import type { StageMessage } from './chat-driver'
 import type { UsageReport } from './usage-source'
-import { ChatHost, STEER_TIMING, type ChatSink, type ChatStage } from './chat-host'
+import { ChatHost, STEER_TIMING, STUCK_TIMING, type ChatSink, type ChatStage } from './chat-host'
 import { AttachmentStore } from './attachment-store'
 import { ChatLog } from './chat-log'
 import { ChatStageSnapshot } from './chat-stage-snapshot'
@@ -73,6 +73,20 @@ describe('ChatHost', () => {
     const { sessionId } = await daemon.request('spawnPipe', { command: 'claude', args: [], cwd: '/work/repo', env: {} })
     await host.open(STAGE, sessionId, 0, true)
     return { host, sessionId }
+  }
+
+  async function startedAcp(events = recordingSink()) {
+    const stage: ChatStage = { ...STAGE, agent: 'opencode' }
+    const host = new ChatHost(daemon, root, attachments, events.sink)
+    daemon.deliver = (event) => {
+      if (event.event === 'data') host.handleData(event.sessionId, event.offset, event.data)
+      if (event.event === 'exit') host.handleExit(event.sessionId, event.exitCode)
+    }
+    const { sessionId } = await daemon.request('spawnPipe', { command: 'opencode', args: [], cwd: '/work/repo', env: {} })
+    await host.open(stage, sessionId, 0, false)
+    daemon.emit(sessionId, { id: 'opencode-init', result: { protocolVersion: 1 } })
+    daemon.emit(sessionId, { id: 'opencode-session', result: { sessionId: 'ses' } })
+    return { host, sessionId, stage, events }
   }
 
   it('shows what an ended stage left asking as no longer waiting', () => {
@@ -714,6 +728,182 @@ describe('ChatHost', () => {
       expect(host.items(STAGE).some((item) => item.id === 'silent:busy')).toBe(false)
       expect(daemon.killed).toHaveLength(0)
       host.forget(sessionId, STAGE.stageId)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('marks an ACP turn stuck when none of its frames arrive, clears on data, and clears at the end', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, sessionId, stage, events } = await startedAcp()
+      daemon.reply = () => {}
+      const sentAt = Date.now()
+      await host.send(stage.conversationId, 'work')
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs - 1)
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(host.stuckSince(stage.conversationId)).toBe(sentAt)
+      expect(events.activity()).toBeGreaterThan(0)
+      // A frame of the turn resets the wait, and the new wait starts from that frame.
+      const resumedAt = Date.now()
+      daemon.emit(sessionId, { method: 'session/update', params: { sessionId: 'ses', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'working' } } } })
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBe(resumedAt)
+      daemon.emit(sessionId, { id: 'opencode-prompt-1', result: { stopReason: 'end_turn' } })
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.toolNoticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      host.forget(sessionId, stage.stageId)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives a foreground tool a longer stuck limit and suspends the watch while waiting on the user', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, sessionId, stage } = await startedAcp()
+      daemon.reply = () => {}
+      await host.send(stage.conversationId, 'work')
+      const toolAt = Date.now()
+      daemon.emit(sessionId, { method: 'session/update', params: { sessionId: 'ses', update: { sessionUpdate: 'tool_call', toolCallId: 'call', title: 'pnpm test', kind: 'execute', status: 'in_progress' } } })
+      expect(host.items(stage).find((item) => item.kind === 'tool')).toMatchObject({ status: 'running' })
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.toolNoticeMs - STUCK_TIMING.noticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBe(toolAt)
+      daemon.emit(sessionId, { id: 7, method: 'session/request_permission', params: { sessionId: 'ses', toolCall: { toolCallId: 'call', title: 'pnpm test', kind: 'execute' }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] } })
+      expect(host.request(stage.conversationId)).toMatchObject({ kind: 'approval' })
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.toolNoticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      host.forget(sessionId, stage.stageId)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('goes back to the short stuck limit once the foreground tool ends', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, sessionId, stage } = await startedAcp()
+      daemon.reply = () => {}
+      await host.send(stage.conversationId, 'work')
+      const tool = (update: object) => daemon.emit(sessionId, { method: 'session/update', params: { sessionId: 'ses', update: { toolCallId: 'call', ...update } } })
+      tool({ sessionUpdate: 'tool_call', title: 'pnpm test', kind: 'execute', status: 'in_progress' })
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs + 120_000)
+      const endedAt = Date.now()
+      tool({ sessionUpdate: 'tool_call_update', status: 'completed' })
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs - 1)
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(host.stuckSince(stage.conversationId)).toBe(endedAt)
+      host.forget(sessionId, stage.stageId)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('starts the stuck wait over after the computer slept', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, sessionId, stage } = await startedAcp()
+      daemon.reply = () => {}
+      await host.send(stage.conversationId, 'work')
+      await vi.advanceTimersByTimeAsync(60_000)
+      vi.setSystemTime(Date.now() + 8 * 60 * 60_000)
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs - 60_000)
+      const wokeAt = Date.now()
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBe(wokeAt)
+      host.forget(sessionId, stage.stageId)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('watches Claude turns, counting retries and turn frames but not heartbeats or config answers', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, sessionId } = await started()
+      daemon.reply = () => {}
+      await host.send(STAGE.conversationId, 'work')
+      expect(host.stuckSince(STAGE.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(6 * 60_000)
+      // A retry shows the agent is still working, so the wait starts over from that frame.
+      const retryAt = Date.now()
+      daemon.emit(sessionId, { type: 'system', subtype: 'api_retry', attempt: 1, retry_delay_ms: 500 })
+      expect(host.stuckSince(STAGE.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(4 * 60_000)
+      // Heartbeats, config answers, rate-limit ticks and status updates are not turn progress: a
+      // stream that stalled halfway goes on passing the API's pings.
+      daemon.emit(sessionId, { type: 'keep_alive' })
+      daemon.emit(sessionId, { type: 'stream_event', event: { type: 'ping' }, parent_tool_use_id: null })
+      daemon.emit(sessionId, { type: 'control_response', response: { subtype: 'success', request_id: 'antumi-settings', response: {} } })
+      daemon.emit(sessionId, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })
+      daemon.emit(sessionId, { type: 'system', subtype: 'status', status: 'requesting' })
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs - 4 * 60_000 - 1)
+      expect(host.stuckSince(STAGE.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(host.stuckSince(STAGE.conversationId)).toBe(retryAt)
+      // A real frame of the turn clears the warning, and the next wait starts from it.
+      const resumedAt = Date.now()
+      daemon.emit(sessionId, { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'working' } } })
+      expect(host.stuckSince(STAGE.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs)
+      expect(host.stuckSince(STAGE.conversationId)).toBe(resumedAt)
+      finish(sessionId, 'completed')
+      expect(host.activity(STAGE.conversationId)).toBe('idle')
+      expect(host.stuckSince(STAGE.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.toolNoticeMs)
+      expect(host.stuckSince(STAGE.conversationId)).toBeNull()
+      host.forget(sessionId, STAGE.stageId)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('watches Codex turns, counting retries and progress but not housekeeping or background work', async () => {
+    vi.useFakeTimers()
+    try {
+      const stage: ChatStage = { ...STAGE, agent: 'codex' }
+      const host = new ChatHost(daemon, root, attachments, recordingSink().sink)
+      daemon.deliver = (event) => {
+        if (event.event === 'data') host.handleData(event.sessionId, event.offset, event.data)
+        if (event.event === 'exit') host.handleExit(event.sessionId, event.exitCode)
+      }
+      const { sessionId } = await daemon.request('spawnPipe', { command: 'codex', args: [], cwd: '/work/repo', env: {} })
+      await host.open(stage, sessionId, 0, false)
+      daemon.emit(sessionId, { id: 'antumi-init', result: {} })
+      await vi.advanceTimersByTimeAsync(0)
+      daemon.emit(sessionId, { id: 'antumi-thread', result: { thread: { id: 'thread-1' } } })
+      await vi.advanceTimersByTimeAsync(0)
+      await host.send(stage.conversationId, 'work')
+      daemon.emit(sessionId, { method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 'turn-1' } } })
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(6 * 60_000)
+      // A retrying error shows Codex is still working, so the wait starts over from that frame.
+      const retryAt = Date.now()
+      daemon.emit(sessionId, { method: 'error', params: { threadId: 'thread-1', turnId: 'turn-1', willRetry: true, error: { message: 'overloaded' } } })
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(4 * 60_000)
+      // Rate limits, settings, status changes and a subagent nobody waits on are not turn progress.
+      daemon.emit(sessionId, { method: 'account/rateLimits/updated', params: { rateLimits: { limitId: 'codex', primary: { usedPercent: 50 } } } })
+      daemon.emit(sessionId, { method: 'thread/settings/updated', params: { threadSettings: { model: 'gpt-5' } } })
+      daemon.emit(sessionId, { method: 'thread/status/changed', params: { threadId: 'thread-1', status: { type: 'active' } } })
+      daemon.emit(sessionId, { method: 'item/agentMessage/delta', params: { threadId: 'child-old', turnId: 'child-turn', itemId: 'cm', delta: 'background' } })
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs - 4 * 60_000 - 1)
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(host.stuckSince(stage.conversationId)).toBe(retryAt)
+      // A streamed message clears the warning, and the next wait starts from it.
+      const resumedAt = Date.now()
+      daemon.emit(sessionId, { method: 'item/agentMessage/delta', params: { threadId: 'thread-1', turnId: 'turn-1', itemId: 'msg-1', delta: 'working' } })
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.noticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBe(resumedAt)
+      daemon.emit(sessionId, { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } } })
+      expect(host.activity(stage.conversationId)).toBe('idle')
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      await vi.advanceTimersByTimeAsync(STUCK_TIMING.toolNoticeMs)
+      expect(host.stuckSince(stage.conversationId)).toBeNull()
+      host.forget(sessionId, stage.stageId)
     } finally { vi.useRealTimers() }
   })
 

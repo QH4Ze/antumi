@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import { BridgeLink, type BridgeLinkState } from './bridge-link'
-import { bridgeKeyId, bridgePhoneUrl, bridgeUrl, type BridgeNode } from './bridge-protocol'
+import { bridgeKeyId, bridgePhoneUrl, bridgeUrl, ed25519Verifies, type BridgeNode } from './bridge-protocol'
 
 // The other bridges a computer's home bridge grants it (docs/MOBILE.md): it holds a link to each,
 // with the same id and key, showing the issuer's pass, so phones still reach it while the home
@@ -15,6 +15,12 @@ export type BridgeIdentity = { address: string; id: string; secret: string; key:
 export const NODES_USED = 3
 // setTimeout's longest delay; a grant may run 30 days.
 const LONGEST_TIMER = 2 ** 31 - 1
+
+// Whether `issuer` signed the grant's pass. Expired or not, it says whose bridge handed it over.
+export function grantSignedBy(grant: BridgeGrant, issuer: string): boolean {
+  const [payload, signature, ...rest] = grant.pass.split('.')
+  return Boolean(payload && signature) && !rest.length && ed25519Verifies(issuer, `antumi-pass/1\n${payload}`, signature!)
+}
 
 // The nodes a grant names that this computer uses now: unexpired, not the home bridge itself, the first 3.
 export function usableNodes(grant: BridgeGrant | null | undefined, home: string, now: number): BridgeNode[] {

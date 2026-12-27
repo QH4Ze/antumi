@@ -87,6 +87,7 @@ const descriptions = {
   resume: '让失败或被取消的委派在原来的子会话里接着做，保留之前的进度，结果像新委派一样自动送回。因中断、额度或报错失败的，优先续跑而不是重新委派；已完成、没启动成功或已续跑 3 次的不能续跑。不接受新的任务描述，任务变了就重新委派。',
   steer: '把用户的一句纠偏或补充（如「别动某个目录」）插进委派成员正在进行的这一轮，委派照常完成、结果照常送回。成员的 Agent 不支持插话、还没开始或这一轮已结束时不发送，返回原因。任务变了就取消后重新委派，不用它下新任务。',
   reply: '回答委派成员的提问（callId 和 questionId 在交回的提问消息里）。回答后成员在原来的子会话里接着做，结果照常自动送回，答完没有别的事就结束回合。成员要用户批准的操作你答不了，只能由用户在 Antumi 里处理。',
+  followUp: '给你委派的成员发一句话。还在做的：把用户的纠偏或补充（如「别动某个目录」）插进它正在进行的这一轮，委派照常完成；它的 Agent 不支持插话、还没开始或这一轮已结束时不发送，返回原因。已完成的：对同一件事的后续要求（补测试、按评审意见改）发给做过它的成员，它带着之前的上下文在原来的子会话里接着做，结果照常自动送回，只读的仍只读。无关的新事，或需要全新视角的审查，才另派。失败或被取消的用 antumi_agent_resume。',
   permissionMode: 'permissionMode 只在目标没设模式时生效，不能比你当前的模式宽。',
   interrupt: '被拒后确实要立刻纠正，带 interrupt: true 重试：打断成员这一步，带着这句话在原来的子会话里接着做，已改的文件保留、委派不取消；做到一半的这一步会丢，只在插不进去时用。'
 }
@@ -101,7 +102,7 @@ const reasonOf = (error: unknown) => error instanceof Error ? error.message : St
 // features: what the core serves, read when the tools are made; a worktree member needs
 // delegation-worktree, a member kept to some directories delegation-scope, a mode named for it
 // caller-permission-mode, a word passed on to a
-// member managed-steer, interrupting it agent-call-redirect, and leaving it a note agent-memory.
+// member managed-steer, asking a done one for more agent-call-follow-up, interrupting it agent-call-redirect, and leaving it a note agent-memory.
 // fast: the user let agents pick a delegation's speed tier when this one started (allowAgentFast);
 // still asked on every list, and core refuses a tier on dispatch once it is off.
 export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) => Promise<T>) => Promise<T>, id: string, features: readonly string[] = [], fast = false) {
@@ -110,6 +111,7 @@ export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =>
   const steers = features.includes('managed-steer')
   const redirects = features.includes('agent-call-redirect')
   const answers = features.includes('agent-call-questions')
+  const follows = features.includes('agent-call-follow-up')
   const modes = scopes && features.includes('caller-permission-mode')
   const speed = fast && features.includes('agent-delegation-fast')
   const dispatchSchema = modes ? argumentsFor.dispatchInMode : scopes ? argumentsFor.dispatchInScope : worktrees ? argumentsFor.dispatchInWorktree : argumentsFor.dispatch
@@ -118,7 +120,7 @@ export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =>
   const describe = (kind: CallKind) => kind === 'dispatch' ? [descriptions.dispatch, worktrees && descriptions.workspace, scopes && descriptions.scope, modes && descriptions.permissionMode,
     speed && '列出速度档的模型（含已启用 Fast 的 Codex 模型服务商模型）可用 serviceTier 指定这次委派的速度档（选 antumi_agent_list 返回的 serviceTiers 中的 id；default 为 Standard）。未传则跟随 Agent 默认。'].filter(Boolean).join(' ')
     : kind === 'list' && speed ? `${descriptions.list} 模型的 serviceTiers 是可用的速度档；存在时也可指定 default（Standard）。`
-    : kind === 'steer' && redirects ? `${descriptions.steer}${descriptions.interrupt}` : descriptions[kind]
+    : kind === 'steer' ? `${follows ? descriptions.followUp : descriptions.steer}${redirects ? descriptions.interrupt : ''}` : descriptions[kind]
   const schema = (kind: CallKind) => kind === 'dispatch' ? speed ? dispatchWithSpeed : dispatchSchema
     : kind === 'steer' && redirects ? argumentsFor.steerOrInterrupt : argumentsFor[kind]
   // What the user says of a member's work is said to its caller; on a core that keeps agents'
@@ -183,13 +185,19 @@ export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =>
         else if (kind === 'steer') {
           const { callId, text, interrupt } = argumentsFor.steerOrInterrupt.parse(raw)
           if (interrupt && !redirects) throw new Error('这个 core 不支持打断成员，请不传 interrupt')
-          if (interrupt) result = await withCore((rpc) => rpc.call('agentCalls.redirect', { id, callId, note: text }))
+          if (interrupt) result = await withCore((rpc) => rpc.call('agentCalls.redirect', { id, callId, note: text })).catch((error: unknown) => {
+            const over = follows && error instanceof Error && 'reason' in error && error.reason === 'agent-call-redirect-not-running'
+            throw over ? new Error(`${error.message}。对已完成的委派提后续要求时，不带 interrupt 再发一次。`) : error
+          })
           else {
             // Refused, the reason goes back as core gives it, with the one way left where there is one.
-            await withCore((rpc) => rpc.call('agentCalls.steer', { id, callId, text })).catch((error: unknown) => {
+            const { followUp } = await withCore((rpc) => rpc.call('agentCalls.steer', { id, callId, text })).catch((error: unknown) => {
+              // One that is over has no step to interrupt; the reason says what to do instead.
+              if (error instanceof Error && 'reason' in error && String(error.reason).startsWith('agent-call-follow-up-')) throw error
               throw new Error(`${reasonOf(error)}${redirects ? '\n这句话没有送到成员。确实需要立刻纠正时，可以带 interrupt: true 重试，打断它正在做的这一步并带着这句话接着做。' : ''}`)
             })
-            result = { ok: true, detail: '已送进成员正在进行的这一轮；委派照常完成，结果会自动送回' }
+            result = followUp ? { ok: true, followUp, detail: '已交给做过它的成员，它会在原来的子会话里接着做，结果会自动送回；在主会话目录里改文件的，等你这一轮结束才开始' }
+              : { ok: true, detail: '已送进成员正在进行的这一轮；委派照常完成，结果会自动送回' }
           }
         }
         else if (kind === 'reply') result = await withCore((rpc) => rpc.call('agentCalls.reply', { id, ...argumentsFor.reply.parse(raw), by: 'caller' }))

@@ -1,3 +1,4 @@
+import { SquadMark } from './TeamBadge'
 import { SourceUpdatesPanel, SourceCommentBadge } from './SourceUpdatesPanel'
 import { getLanguage, localized, t, tr } from '../i18n'
 import { memo, useCallback, useEffect, useMemo, useState, type DragEvent, type MouseEvent } from 'react'
@@ -21,7 +22,7 @@ import { Mark, SpokenMark } from './HostMark'
 import { HostFilterPicker } from './HostFilterPicker'
 import { ItemScope } from './HostScopes'
 import { OutOfReachMenu } from './OutOfReach'
-import { openNewTask } from '../window-store'
+import { openNewTask, openOverview } from '../window-store'
 import { agentLabel, STATUS_LABEL } from '../labels'
 import { setPreference, TASK_SORTS, usePreferences } from '../preferences'
 import { isShortcut, recordingShortcut, useShortcutLabel } from '../keyboard-shortcuts'
@@ -31,7 +32,7 @@ import { saveTaskText } from '../unsaved-edits'
 import { ChatPicker } from './ChatPicker'
 import { menuPoint, type MenuPoint } from './ContextMenu'
 import { AgentAvatar } from './AgentAvatar'
-import { AgentIcon, SquadIcon } from './icons'
+import { AgentIcon, CloseIcon, SquadIcon } from './icons'
 import { executorValue, pickedExecutor, useTaskProfile } from './TaskExecutorPicker'
 import { projectName, projectNames } from './ProjectPicker'
 import { ProjectIcon } from './ProjectIcon'
@@ -271,6 +272,7 @@ export function TaskBoard() {
         >{t('ChatRequestCards.cancelled')}</button>
         <SortButton value={sort} />
         <button type="button" className="button primary task-board-new" data-tour-target="new-task" onClick={() => openNewTask(newHost)}>{tr('TaskBoard.newTask', { value1: <span className="task-board-key">{newTaskKey}</span> })}</button>
+        <button type="button" className="tool-button task-board-close" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={openOverview}><CloseIcon /></button>
       </header>
       {view === 'board' ? (
         <TaskDependencies columns={columns}>
@@ -365,13 +367,13 @@ function Card({ mark, view, task, tasks, now, fresh, renaming, menuOpen, draggab
   const pullRequests = livePullRequests(usePullRequests(task.id))
   const dependencies = task.dependsOn.map((id) => tasks[id]).filter((dependency) => dependency !== undefined)
   const profile = useTaskProfile(task)
-  const squadName = useCore((s) => task.squadId ? s.squads[task.squadId]?.name : undefined)
+  const squad = useCore((s) => task.squadId ? s.squads[task.squadId] : undefined)
   const offered = cardAction(task, dependencies, turn, pullRequests, profile)
   const action = offered && outOfReach ? { ...offered, reason: outOfReach } : offered
   // A chat task that has not started its work: planning, or holding the plan it saved.
   const planning = task.status === 'pending' && task.conversationId !== null
   const hasBadges = useHasBadges('task', task.id)
-  const assignee = task.squadId ? squadName ?? t('NewTaskDialog.developmentSquad')
+  const assignee = task.squadId ? squad?.name ?? t('NewTaskDialog.developmentSquad')
     : profile?.name ?? (task.agent ? agentLabel(task.agent) : t('TaskExecutorPicker.chooseLater'))
   const projects = projectNames(host, task.repos.map((repo) => repo.path))
   const attributes = {
@@ -414,7 +416,7 @@ function Card({ mark, view, task, tasks, now, fresh, renaming, menuOpen, draggab
       {activity && <TaskActivity activity={activity} />}
     </>
   )
-  const assigneeIcon = <span className="task-card-agent" title={assignee}>{task.squadId ? <SquadIcon /> : profile ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={task.agent} />}</span>
+  const assigneeIcon = <span className="task-card-agent" title={assignee}>{squad ? <SquadMark squad={squad} /> : task.squadId ? <SquadIcon /> : profile ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={task.agent} />}</span>
   const time = <span className="task-card-time">{timeAgo(task.updatedAt, now)}</span>
   const button = action && (
     <span className="task-card-action">

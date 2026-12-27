@@ -40,12 +40,15 @@ export const withoutPrice = (event: UsageEvent): UsageEvent => ({ ...event, cost
 
 // What the tokens come to at list prices, by the prices known now rather than when they were
 // recorded; null for a model without one. `listed` prices only a model the agent's own table does
-// not name, not one it names for other days.
+// not name. Use from before the first day a price is known for is
+// estimated at that first price: the pages were read later than the models came out.
 export function estimatedCost(event: UsageEvent, listed: readonly ModelPrice[] = []): number | null {
   const { prices } = agentDescriptor(event.agent)
   if (!prices || !event.model) return null
   const { name } = datedModel(event.model)
-  const price = modelPrice(prices.some((entry) => entry.model === name) ? prices : listed, event.model, event.at)
+  const table = prices.some((entry) => entry.model === name) ? prices : listed
+  const first = table.filter((entry) => entry.model === name).map((entry) => Date.parse(entry.validFrom)).sort((a, b) => a - b)[0]
+  const price = modelPrice(table, event.model, Math.max(event.at, first ?? 0))
   return price ? tokenCost(event, price) : null
 }
 

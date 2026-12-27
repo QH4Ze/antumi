@@ -18,6 +18,7 @@ import {
   startVoiceInstall,
   transcribeVoice
 } from './voice-bridge'
+import { stopReading } from '../read-aloud/read-aloud-player'
 import { startMicrophoneCapture } from './voice-capture'
 import { VoiceSessionController, type VoiceMeterSnapshot, type VoiceSessionSnapshot } from './voice-controller'
 import { insertVoiceTranscript, insertVoiceTranscriptIntoTextarea, type VoiceTextSetter } from './voice-editor-insert'
@@ -196,6 +197,8 @@ export function useVoiceInput({
 
     if (attempt !== startAttemptRef.current || latestRef.current.disabled || latestRef.current.hidden) return false
     setSetupOpen(false)
+    // Or the microphone hears the reply being read.
+    stopReading()
     return controller.start(prefs)
   }, [supported])
 

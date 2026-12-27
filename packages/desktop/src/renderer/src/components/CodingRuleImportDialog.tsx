@@ -22,6 +22,7 @@ import { Segmented } from './SettingsControls'
 import { CloseIcon, DocumentIcon } from './icons'
 import { NamedTitle } from './HostPicker'
 import './coding-rules.css'
+import { ChatPicker } from './ChatPicker'
 
 export function importFormatLabel(format: CodingRuleImportFormat): string {
   switch (format) {
@@ -374,23 +375,16 @@ export function CodingRuleImportDialog({
                   <div className="coding-rules-field">
                     <span className="coding-rules-field-label">{t('CodingRules.fieldProject')}</span>
                     {projects.length > 0 && (
-                      <select
-                        className="input"
-                        value={customProjectMode ? CUSTOM_PROJECT : projectPath}
-                        onChange={(event) => {
-                          if (event.target.value === CUSTOM_PROJECT) {
+                      <ChatPicker label={t('CodingRules.fieldProject')} value={customProjectMode ? CUSTOM_PROJECT : projectPath} placeholder="" size="field" placement="below"
+                        options={[...projects.map((folder) => ({ value: folder, label: `${projectName(host, folder)} — ${folder}` })), { value: CUSTOM_PROJECT, label: t('CodingRules.fieldProjectCustom') }]}
+                        onChange={(value) => {
+                          if (value === CUSTOM_PROJECT) {
                             setCustomProjectMode(true)
                           } else {
                             setCustomProjectMode(false)
-                            setProjectPath(event.target.value)
+                            setProjectPath(value)
                           }
-                        }}
-                      >
-                        {projects.map((folder) => (
-                          <option key={folder} value={folder}>{projectName(host, folder)} — {folder}</option>
-                        ))}
-                        <option value={CUSTOM_PROJECT}>{t('CodingRules.fieldProjectCustom')}</option>
-                      </select>
+                        }} />
                     )}
                     {(customProjectMode || projects.length === 0) && (
                       <input

@@ -1,6 +1,6 @@
 import { getLanguage, localized, t } from './i18n'
 import { useEffect, useState } from 'react'
-import { USUAL_WINDOW_MINUTES, tightestWindow, type AgentUsage, type GlobalResets, type ResetCreditOutcome, type UsageSubscription, type UsageWallet, type UsageWindow } from '@antumi/protocol'
+import { USUAL_WINDOW_MINUTES, onlyCap, tightestWindow, usageModelLabel, type AgentUsage, type GlobalResets, type ResetCreditOutcome, type UsageSubscription, type UsageWallet, type UsageWindow } from '@antumi/protocol'
 import type { Preferences } from './preferences'
 import { labelValue } from './text-punctuation'
 
@@ -46,13 +46,17 @@ function oddLength({ kind, kindFromLength, windowMinutes }: UsageWindow): string
   return kindFromLength && Math.abs(windowMinutes - usual) > usual / 10 ? formatDuration(windowMinutes * 60_000) : null
 }
 
-export function windowLabel(window: UsageWindow): string {
-  if (window.label) return window.model ? `${window.model} ${window.label}` : window.label
-  if (window.kind === 'session' && !window.kindFromLength) {
-    return '5h'
-  }
+// When every window in a list carries the same model cap (e.g. OpenCode Go's three windows),
+// showing the model on each row only repeats it; the list can show the bare periods instead.
+export function sharedWindowModel(windows: readonly UsageWindow[]): boolean {
+  return windows.length > 1 && onlyCap(windows) !== null
+}
+
+export function windowLabel(window: UsageWindow, omitModel = false): string {
+  const model = omitModel || !window.model ? null : usageModelLabel(window.model) || null
+  if (window.label) return model ? `${model} ${window.label}` : window.label
   const period = oddLength(window) ?? (window.kind === 'session' ? '5h' : window.kind === 'daily' ? t('usageFormat.thisDay') : window.kind === 'monthly' ? t('usageFormat.thisMonth') : t('usageFormat.thisWeek'))
-  return window.model ? `${window.model} ${period}` : period
+  return model ? `${model} ${period}` : period
 }
 
 export function resetText(window: UsageWindow, now: number): string {

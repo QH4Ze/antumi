@@ -507,6 +507,23 @@ describe('WorktreeService', () => {
     expect(existsSync(unmounted)).toBe(false)
   })
 
+  it('lists and cleans worktrees in a project\'s own ignored folder without removing that folder', async () => {
+    writeFileSync(path.join(app, '.gitignore'), '.antumi/worktrees/\n')
+    const projectRoot = path.join(realpathSync(app), '.antumi', 'worktrees')
+    const roots = new WorktreeRoots(root, { projectRoots: () => ({ [app]: projectRoot }), home: path.join(dir, 'antumi-home') })
+    expect(await roots.check('.antumi/worktrees', app)).toBe(projectRoot)
+    const at = path.join(projectRoot, id('e').slice(0, 8), 'app')
+    git(app, 'worktree', 'add', '-q', '--no-track', '-b', 'antumi/e', at, 'origin/main')
+    task('e', 'done', at)
+    const worktrees = new WorktreeService(roots, hooks, () => {})
+    expect((await worktrees.list()).map((each) => each.path)).toEqual([at])
+    expect((await worktrees.clean([at])).map((result) => [result.path, result.removed, result.reason])).toEqual([[at, true, null]])
+    expect(existsSync(at)).toBe(false)
+    expect(existsSync(path.dirname(at))).toBe(false)
+    expect(existsSync(projectRoot)).toBe(true)
+    expect(existsSync(path.join(app, '.gitignore'))).toBe(true)
+  })
+
   const commit = (at: string, name: string) => {
     writeFileSync(path.join(at, name), name)
     git(at, 'add', name)

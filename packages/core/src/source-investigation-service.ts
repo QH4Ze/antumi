@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import {
-  AutoInvestigationConfig, AutoInvestigationRun, ChatPermissionMode, SOURCE_RUN_AWAITING_REPLY, SOURCE_RUN_STOPPED, agentDescriptor, answersUnattended, checkHubProfile, checkHubSquad, hubLeader, isStartRef, issuePassesFilter, savedHubProfile, sourceHubConfig, sourceHubRun, sourceRunStop, type AgentKind, type AgentProfile, type ChatItem,
-  type Squad, type SourceReport, type SourceTaskDraft, type SourceTaskProposal, type SourceFixInfo, type Task, type UnattendedMode, type AutoInvestigationInfo, type AutoInvestigationSummary, type Conversation, type RpcResult, type SourceIssue, type SourceOutcome
+  AutoInvestigationConfig, AutoInvestigationRun, ChatPermissionMode, SOURCE_RUN_AWAITING_REPLY, SOURCE_RUN_STOPPED, agentDescriptor, answersUnattended, checkHubProfile, checkHubSquad, hubLeader, isStartRef, issuePassesFilter, pullRequestPageHost, savedHubProfile, sourceHubConfig, sourceHubRun, sourceRunStop, type AgentKind, type AgentProfile, type ChatItem,
+  type Squad, type SourceReport, type SourceTaskDraft, type SourceTaskProposal, type SourceFixInfo, type Task, type UnattendedMode, type AutoInvestigationInfo, type AutoInvestigationSummary, type Conversation, type RpcResult, type SourceIssue, type SourceOutcome,
+  heldByRequest, SOURCE_RUN_AWAITING_WAKE, type LeftOpen
 } from '@antumi/protocol'
 import type { TaskCreationLink } from './task-store'
 import { Rejection } from './rejection'
@@ -28,6 +29,9 @@ type Deps = {
   getConversation(id: string): Conversation | null
   idle(id: string): boolean
   pendingDelivery?(id: string): boolean
+  // What its agent left open as its turn ended, and whether it was let go for a wake-up that came to nothing.
+  leftOpen?(id: string): LeftOpen | null
+  wakeCalledOff?(id: string): boolean
   receipt(id: string, ref: string): 'submitted' | 'uncertain' | null
   launch(run: InvestigationRun): Promise<void>
   retry(run: InvestigationRun): Promise<void>
@@ -373,8 +377,8 @@ export class SourceInvestigationService {
   unattended(id: string): { mode?: UnattendedMode; permission: ChatPermissionMode; reads?: 'only'; waits?: true } | null {
     const run = this.store.run(id)
     const config = run?.config
-    // Waiting on a reply on the issue is still unattended: the reply starts its turn before the run runs again.
-    if (!run || !config?.agent || !(ACTIVE.has(run.status) || (run.status === 'waiting-user' && (run.reason === 'user-input' || run.reason === SOURCE_RUN_AWAITING_REPLY)))) return null
+    // Waiting on a reply on the issue, or for a wake-up, is still unattended: its turn starts before the run runs again.
+    if (!run || !config?.agent || !(ACTIVE.has(run.status) || (run.status === 'waiting-user' && (run.reason === 'user-input' || run.reason === SOURCE_RUN_AWAITING_REPLY || run.reason === SOURCE_RUN_AWAITING_WAKE)))) return null
     const conversation = this.deps.getConversation(id)
     const selected = ChatPermissionMode.safeParse(conversation?.chatOptions?.permissionMode).data
     if (conversation?.workspaceReadOnly) return { mode: 'acceptEdits', permission: selected ?? agentDescriptor(config.agent).readOnlyMode, reads: 'only' }
@@ -528,7 +532,7 @@ export class SourceInvestigationService {
   }
 
   private isPullRequest(run: InvestigationRun): boolean {
-    if (run.issueTypeId === 'pull-request' || /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+(?:\/?[?#]|\/?$)/i.test(run.url)) return true
+    if (run.issueTypeId === 'pull-request' || pullRequestPageHost(run.url) === 'github') return true
     if (run.issueTypeId !== undefined) return false
     const snapshot = this.deps.snapshot(run.provider, run.instance)
     return snapshot?.binding === run.binding && snapshot.issues.some((issue) =>
@@ -673,14 +677,20 @@ export class SourceInvestigationService {
       this.update(run, { status: 'retry-wait', reason: 'investigation-interrupted', retryAt: this.now() })
       return
     }
-    if (conversation.chat?.turn === 'awaiting' || conversation.chat?.request || waitingOnDelegation(conversation)) {
+    const left = this.deps.leftOpen?.(run.id) ?? null
+    if (conversation.chat?.turn === 'awaiting' || left === 'question' || heldByRequest(conversation) || waitingOnDelegation(conversation)) {
       this.update(run, { status: 'waiting-user', reason: 'user-input', canRetry: false }); return
+    }
+    // Not done, and maybe not for days: the next issue need not wait for it.
+    if (left === 'wake' && conversation.chat?.turn !== 'running') {
+      this.update(run, { status: 'waiting-user', reason: SOURCE_RUN_AWAITING_WAKE, message: '等智能体约的叫醒', canRetry: false }); return
     }
     // Delivery can release the idle caller, then wake it for the result. The call
     // stops being open before that result reaches the caller.
     const idle = conversation.sessionId !== null && this.deps.idle(run.id)
     const delegating = conversation.delegation?.open || ((idle || conversation.sessionId === null) && this.deps.pendingDelivery?.(run.id))
     if (conversation.sessionId === null && !delegating) {
+      if (this.deps.wakeCalledOff?.(run.id)) { this.finish(run); return }
       this.update(run, { status: 'failed', reason: 'agent-exited', canRetry: false }); return
     }
     if (run.imagesPending && !this.imageDownloads.has(run.id)) {
@@ -881,12 +891,15 @@ export class SourceInvestigationService {
   // Back to running once nothing waits on the user: a usage limit only when the user retried it.
   // The run must still be the source's to automate; a conversation gone or exited is observe's to settle.
   private resume(run: InvestigationRun, retried = false): InvestigationRun {
-    if (run.status !== 'waiting-user' || (run.reason !== 'user-input' && !(retried && run.reason === 'quota-exhausted'))) return run
+    const forWake = run.reason === SOURCE_RUN_AWAITING_WAKE
+    if (run.status !== 'waiting-user' || (run.reason !== 'user-input' && !forWake && !(retried && run.reason === 'quota-exhausted'))) return run
     const conversation = this.deps.getConversation(run.id)
     if (conversation && waitingOnDelegation(conversation)) return run
     const chat = conversation?.chat
     const setting = this.store.setting(run.provider, run.instance)
-    if (chat?.turn === 'awaiting' || chat?.request || !setting?.config.enabled || setting.binding !== run.binding || setting.scope !== run.scope) return run
+    // Any turn there is the run's to go on with, the wake-up's or a delegation's result.
+    if (forWake && chat?.turn !== 'running' && !conversation?.starting && this.deps.leftOpen?.(run.id) === 'wake') return run
+    if (chat?.turn === 'awaiting' || (conversation && heldByRequest(conversation)) || !setting?.config.enabled || setting.binding !== run.binding || setting.scope !== run.scope) return run
     return this.update(run, { status: 'running', reason: null, message: null })
   }
   private block(setting: InvestigationSettings, reason: string | null): void {

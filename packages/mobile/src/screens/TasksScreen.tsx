@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ListTodo, Plus } from 'lucide-react-native'
-import type { Conversation, Task } from '@antumi/protocol'
+import { openRequestOf, type Conversation, type Task } from '@antumi/protocol'
 import { conversationStatus } from '../conversation-rows'
 import { MoreRow, ROW_STATUS_INSET, SmallButton, STATE_WORDS } from '../components/conversation-row'
 import { ProjectFilter } from '../components/project-filter'
@@ -117,7 +117,7 @@ function ReviewCard({ task }: { task: Task }) {
 // What a running task's chat is at: waiting on the user or its current step, else who and where.
 function runningLine(chat: Conversation | undefined, byline: string): { text: string; tone: 'waiting' | 'running' | 'muted' } {
   if (chat && conversationStatus(chat) === 'waiting') {
-    return { text: `${t(STATE_WORDS[chat.chat?.request?.kind === 'question' ? 'question' : 'approval'])} · ${requestText(chat)}`, tone: 'waiting' }
+    return { text: `${t(STATE_WORDS[openRequestOf(chat)?.kind === 'question' ? 'question' : 'approval'])} · ${requestText(chat)}`, tone: 'waiting' }
   }
   const doing = chat && conversationStatus(chat) === 'running' ? chat.chat?.doing?.title : undefined
   return doing ? { text: doing, tone: 'running' } : { text: byline, tone: 'muted' }

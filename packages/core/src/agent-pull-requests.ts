@@ -4,7 +4,8 @@ import { TERMINAL_DECISION_WAIT_MS } from './agent-terminals'
 import type { PullRequestService } from './pull-request-service'
 import { Rejection } from './rejection'
 
-type Owner = { agent: AgentKind; taskId: string | null; readOnly: boolean }
+// id: whose pull request it is to be (pullRequestOwner), or null for a conversation that has none.
+type Owner = { agent: AgentKind; id: string | null; readOnly: boolean }
 type Fields = { repoPath?: string; base?: string; title: string; body: string; draft: boolean }
 
 const BLOCKED: Record<Exclude<PullRequestBlocker, 'existing-pr' | 'base-missing'>, string> = {
@@ -16,7 +17,7 @@ const BLOCKED: Record<Exclude<PullRequestBlocker, 'existing-pr' | 'base-missing'
   'no-commits': '分支上还没有新的提交。'
 }
 
-// Opens a pull request an agent asks for, for its task's branch, once the user lets it. An agent
+// Opens a pull request an agent asks for, for its task's or conversation's branch, once the user lets it. An agent
 // that asks for MCP tools itself has the request go straight through; for one that asks nothing
 // (Codex), Antumi asks in the chat, as it does before running a command in a terminal.
 export class AgentPullRequests {
@@ -31,10 +32,10 @@ export class AgentPullRequests {
 
   async run(conversationId: string, fields: Fields): Promise<AgentPullRequestRun> {
     const owner = this.owner(conversationId)
-    if (!owner.taskId) throw new Rejection('pull-request-not-task', '这条会话不是任务，没有可开 PR 的分支。')
+    if (!owner.id) throw new Rejection('pull-request-not-here', '这条会话没有可开 PR 的分支。')
     if (owner.readOnly) throw new Rejection('read-only-workspace', '只读的会话不能开 PR。')
-    const [eligibility] = await this.pullRequests.check(owner.taskId, fields.repoPath)
-    if (!eligibility) throw new Rejection('repo-not-found', '任务没有这个项目。')
+    const [eligibility] = await this.pullRequests.check(owner.id, fields.repoPath)
+    if (!eligibility) throw new Rejection('repo-not-found', '这里没有这个项目。')
     if (eligibility.blocker === 'existing-pr') {
       if (eligibility.existing) return { outcome: 'created', link: eligibility.existing }
       throw new Rejection('pull-request-existing-pr', '这个分支已经有 PR。')
@@ -58,7 +59,7 @@ export class AgentPullRequests {
       if (decision === 'deny') return { outcome: 'denied' }
       this.takeOnce(conversationId, key)
     }
-    const link = await this.pullRequests.create({ taskId: owner.taskId, repoPath: eligibility.repoPath, base, title: fields.title, body: fields.body, draft: fields.draft, from: headBranch }, { byAgent: true })
+    const link = await this.pullRequests.create({ taskId: owner.id, repoPath: eligibility.repoPath, base, title: fields.title, body: fields.body, draft: fields.draft, from: headBranch }, { byAgent: true })
     return { outcome: 'created', link }
   }
 

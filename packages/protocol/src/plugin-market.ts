@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PluginAccess } from './plugin-access'
 import { PluginFileExtensions } from './plugin-file-viewers'
+import { PluginPlatform, PluginPlatforms } from './plugin-platforms'
 import { PluginDisplayIcon, PluginId, PluginVersion, RecommendedPlugin } from './plugin'
 
 // The plugin market: an index in flyhero/antumi-plugins (market/plugins.json, checked by its
@@ -29,8 +30,13 @@ const pinnedFields = {
   // never the entry.
   icon: PluginDisplayIcon.optional().catch(undefined),
   // What its file viewers open, for a file nothing installed can show; as lenient as the icon.
-  fileExtensions: PluginFileExtensions.optional().catch(undefined)
+  fileExtensions: PluginFileExtensions.optional().catch(undefined),
+  // The manifest's platforms. One this version cannot read shows no limit; installing still checks the manifest.
+  platforms: PluginPlatforms.optional().catch(undefined)
 }
+
+// A GitHub account's name, which an entry's repository starts with.
+export const PluginAuthor = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/)
 
 // The index's own rules (market/index.mjs) that the download address and the author column rest on.
 function checkPinned(entry: { id: string; author: string; repository: string; tagPrefix?: string | undefined; tag: string; version: string; asset: string }, context: z.RefinementCtx): void {
@@ -74,6 +80,10 @@ export const PluginMarket = z.object({
   fetchedAt: z.number().nullable(),
   error: z.string().nullable(),
   // By plugin ID; one with no entry has no known numbers. Absent when none could be read, or from an older core.
-  stats: z.record(z.string(), PluginMarketStats).optional()
+  stats: z.record(z.string(), PluginMarketStats).optional(),
+  // The system core runs on, which an entry's platforms are held to; absent from an older core.
+  platform: PluginPlatform.optional().catch(undefined)
 })
 export type PluginMarket = z.infer<typeof PluginMarket>
+
+export const pluginEntryAuthor = (entry: PluginMarketEntry): string => isPinnedPluginEntry(entry) ? entry.author : entry.repository.split('/')[0] ?? entry.repository

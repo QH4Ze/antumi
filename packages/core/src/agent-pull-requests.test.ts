@@ -12,7 +12,7 @@ function harness(agent: 'claude' | 'codex', eligibility: PullRequestEligibility 
   let answer: ((decision: ChatDecision) => void) | null = null
   const ask = vi.fn((_id: string, _title: string, _detail: string) => new Promise<ChatDecision>((resolve) => { answer = resolve }))
   const create = vi.fn(async () => link)
-  const gate = new AgentPullRequests(() => ({ agent, taskId: 'task', readOnly: false }), { check: async () => [eligibility], create }, ask, 50)
+  const gate = new AgentPullRequests(() => ({ agent, id: 'task', readOnly: false }), { check: async () => [eligibility], create }, ask, 50)
   return { gate, ask, create, answer: (decision: ChatDecision) => answer?.(decision) }
 }
 
@@ -66,8 +66,8 @@ describe('AgentPullRequests', () => {
     expect(fallback.create).toHaveBeenCalledWith(expect.objectContaining({ base: 'main' }), { byAgent: true })
   })
 
-  it('needs a task conversation', async () => {
-    const gate = new AgentPullRequests(() => ({ agent: 'claude', taskId: null, readOnly: false }), { check: async () => [ready], create: async () => link }, async () => 'allow')
-    await expect(gate.run('c1', fields)).rejects.toMatchObject({ reason: 'pull-request-not-task' })
+  it('needs a conversation that has pull requests', async () => {
+    const gate = new AgentPullRequests(() => ({ agent: 'claude', id: null, readOnly: false }), { check: async () => [ready], create: async () => link }, async () => 'allow')
+    await expect(gate.run('c1', fields)).rejects.toMatchObject({ reason: 'pull-request-not-here' })
   })
 })

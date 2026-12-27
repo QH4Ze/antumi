@@ -62,7 +62,6 @@ const GLUED = new RegExp(
 // Chinese by design: prompts and templates for agents, danmaku lines, a page of the pet playground
 // and the browser host's errors, which go to the agent.
 const CHINESE_BY_DESIGN = new Set([
-  'renderer/src/agent-patrol.ts',
   'renderer/src/danmaku-local.ts',
   'renderer/src/discussion-requirements.ts',
   'renderer/src/routine-templates.ts',

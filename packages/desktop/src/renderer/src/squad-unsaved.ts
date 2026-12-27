@@ -1,4 +1,4 @@
-import type { SquadMember } from '@antumi/protocol'
+import type { SquadBadge, SquadMember } from '@antumi/protocol'
 import { create } from 'zustand'
 import { askConfirm } from './confirm-dialog'
 import { rememberConfigurationHost } from './front-host'
@@ -12,7 +12,7 @@ import { selectSquad } from './window-store'
 // What was typed about a team and could not be saved, its computer being out of reach as the editor was
 // left: by whichever way, so it is asked about once the editor is gone, and opens again with it.
 // squadId: null for a new team. saved: the fields as last saved, as JSON.
-export type UnsavedSquad = { host: HostKey; squadId: string | null; fields: { name: string; description: string; instructions: string; members: SquadMember[]; leaderId: string }; saved: string }
+export type UnsavedSquad = { host: HostKey; squadId: string | null; fields: { badge?: SquadBadge; name: string; description: string; instructions: string; members: SquadMember[]; leaderId: string }; saved: string }
 
 const useUnsaved = create<{ squad: UnsavedSquad | null }>()(() => ({ squad: null }))
 

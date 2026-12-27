@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { Task, type TodoGroup } from '@antumi/protocol'
+import { createRpcClient, Task, type RpcConnection, type TodoGroup } from '@antumi/protocol'
 import { receiveTodos } from '../conversation-todos'
 import { revealChatTodo, selectConversation } from '../core-store'
 import { clearChatTodoReveal, useWindow } from '../window-store'
@@ -49,6 +49,20 @@ describe('TodoPanel', () => {
     expect(html).toContain('aria-label="定位到聊天位置"')
     expect(html).toContain('核对回调白名单')
     expect(html).toContain('回归登录流程')
+  })
+
+  it('offers to hand over an open item with an ask, and says which its agent ticked', () => {
+    const rpc: RpcConnection = { ...createRpcClient(() => {}), features: ['conversation-todos', 'todo-asks'], close: () => {}, closed: new Promise(() => {}) }
+    testCore.setState({ rpc })
+    receiveTodos('conv-1', [{ ...groups[0]!, items: [
+      { id: 'a', text: '看检查', owner: 'user', done: false, createdAt: 1, doneAt: null, ask: '看看检查为什么挂了' },
+      { id: 'b', text: 'PR 等评审', owner: 'user', done: true, createdAt: 1, doneAt: 2, ask: '帮我评审', link: 'https://example.com/pr/1', doneBy: 'agent' }
+    ] }])
+    const html = renderToStaticMarkup(createElement(TodoPanel, { conversationId: 'conv-1' }))
+    expect(html.match(/aria-label="交给它"/g)).toHaveLength(1)
+    expect(html).not.toContain('交给 Agent')
+    expect(html).toContain('智能体勾掉的，已不成立')
+    expect(html).toContain('href="https://example.com/pr/1"')
   })
 
   it('tracks and clears chatTodoReveal requests by sequence number', () => {

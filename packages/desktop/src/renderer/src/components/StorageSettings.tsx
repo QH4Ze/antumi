@@ -4,6 +4,7 @@ import { useCore, usePerform } from '../core-store'
 import { t } from '../i18n'
 import { formatBytes } from '../worktree-groups'
 import { SettingsGroup, SettingsRow } from './SettingsControls'
+import { FolderIcon } from './icons'
 
 // 设置 → 通用 → 存储: how much the attachment store holds, and letting go of what nothing refers to any more
 // (core's attachment-sweep.ts). Counting reads every conversation's logs, so it is done on opening.
@@ -49,7 +50,7 @@ export function StorageSettings() {
       ? t('StorageSettings.usage', { files: usage.files, size: formatBytes(usage.bytes), unusedFiles: usage.unusedFiles, unusedSize: formatBytes(usage.unusedBytes) })
       : t('StorageSettings.usageAllUsed', { files: usage.files, size: formatBytes(usage.bytes) })
   return (
-    <SettingsGroup title={t('StorageSettings.title')}>
+    <SettingsGroup title={t('StorageSettings.title')} icon={<FolderIcon />}>
       <SettingsRow
         label={t('StorageSettings.attachments')}
         description={swept ? `${description} ${t('StorageSettings.swept', { files: swept.files, size: formatBytes(swept.bytes) })}` : description}

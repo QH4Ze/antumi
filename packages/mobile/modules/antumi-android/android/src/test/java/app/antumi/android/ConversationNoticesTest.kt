@@ -221,6 +221,15 @@ class ConversationNoticesTest {
     }
 
     @Test
+    fun aStuckPushSaysTheAgentHasNotResponded() {
+        PushNotifications.show(context, "pc", "chat", "stuck", "Codex")
+        val exit = manager.activeNotifications.single()
+        assertEquals("Codex", exit.notification.extras.getString("android.title"))
+        assertEquals("Not responding for a while", exit.notification.extras.getString("android.text"))
+        assertEquals("antumi://chat?c=pc&id=chat", shadowOf(exit.notification.contentIntent).savedIntent.dataString)
+    }
+
+    @Test
     fun aPushedTurnFailureAndAnIndependentExitKeepSeparateNotifications() {
         val event = "d".repeat(64)
         PushNotifications.showFailure(context, "pc", "chat", "turn", event)

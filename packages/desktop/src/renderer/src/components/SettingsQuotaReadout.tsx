@@ -2,7 +2,7 @@ import { quotaVerdict, usageLevel, usagePresentable, usageWindowKey, type QuotaR
 import { t } from '../i18n'
 import { ACCOUNT_UNCONFIRMED } from '../plugin-quotas'
 import { usePreferences } from '../preferences'
-import { percentText, resetText, shownPercent, subscriptionText, useNow, walletText, windowLabel } from '../usage-format'
+import { percentText, resetText, sharedWindowModel, shownPercent, subscriptionText, useNow, walletText, windowLabel } from '../usage-format'
 
 // An agent's reading, a provider's plan or a plugin's quota. authExpired: what a refused credential reads as, where
 // signing in again is not the fix (a provider's key).
@@ -14,6 +14,7 @@ export function SettingsQuotaReadout({ usage, authExpired }: { usage: (QuotaRead
   const stale = quotaVerdict(usage, now).stale
   const general = usage.windows.filter((window) => window.model === null)
   const windows = general.length ? general : usage.windows
+  const omitModel = sharedWindowModel(windows)
   // A wallet and a subscription stand beside the windows, not in place of them: either can be the
   // only thing the service reports.
   const wallet = usage.wallet
@@ -37,16 +38,16 @@ export function SettingsQuotaReadout({ usage, authExpired }: { usage: (QuotaRead
         const resetting = window.resetsAt !== null && window.resetsAt <= now
         return (
           <div className="settings-quota-window" key={usageWindowKey(window)} data-level={usageLevel(window.usedPercent)}>
-            <span>{windowLabel(window)}</span>
+            <span>{windowLabel(window, omitModel)}</span>
             {resetting ? <span className="settings-quota-note">{t('UsageBar.resettingSoon')}</span> : <>
-              <meter min={0} max={100} value={shownPercent(window, display)} aria-label={`${windowLabel(window)} ${valueLabel}`} />
+              <meter min={0} max={100} value={shownPercent(window, display)} aria-label={`${windowLabel(window, omitModel)} ${valueLabel}`} />
               <span className="settings-quota-value">{valueLabel}</span>
             </>}
             {!resetting && window.resetsAt !== null && <span className="settings-quota-reset">{resetText(window, now)}</span>}
           </div>
         )
       })}
-      {usage.status === 'error' ? <span className="settings-quota-note" data-problem>{usage.error === 'auth-expired' ? authExpired ?? t('SettingsPage.quotaAuthExpired') : usage.error === ACCOUNT_UNCONFIRMED ? t('UsageBar.accountUnconfirmed') : t('SettingsPage.quotaRefreshFailed')}</span>
+      {usage.status === 'error' ? <span className="settings-quota-note" data-problem>{usage.error === 'auth-expired' ? authExpired ?? t('SettingsPage.quotaAuthExpired') : usage.error === 'no-subscription' ? t('SettingsPage.quotaNoSubscription') : usage.error === ACCOUNT_UNCONFIRMED ? t('UsageBar.accountUnconfirmed') : t('SettingsPage.quotaRefreshFailed')}</span>
         : stale ? <span className="settings-quota-note">{t('AgentQuota.mayBeOutdated')}</span>
           : usagePresentable(usage) ? null : <span className="settings-quota-note">{t('AgentAccounts.noUsage')}</span>}
     </div>

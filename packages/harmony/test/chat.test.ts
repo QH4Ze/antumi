@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { AGENT_KINDS, ChatItem as ProtocolChatItem, Conversation as ProtocolConversation, agentDescriptor, waitingCount as protocolWaitingCount, appendChatText as protocolAppend, mergeChatItems as protocolMerge, prependChatItems as protocolPrepend, replaceChatStage as protocolReplace } from '@antumi/protocol'
-import { appendChatText, chatItemKey, collectQuestionAnswers, latestState, mergeChatItems, openRequest, parseCachedChatItem, parseChatItems, prependChatItems, replaceChatStage, shownOptions } from '../entry/src/main/ets/model/chat'
+import { proposalItem, QUIET_REPLY, scheduledRunMessage, UNATTENDED_NOTE, WAKE_NOTE, heldReplies as protocolHeld, mayBecomeQuietReply as protocolMayBecome, userQuestionItem, type Proposal, type ProposalOutcome, type RoutineRunNote, type UserQuestionState, AGENT_KINDS, ChatItem as ProtocolChatItem, Conversation as ProtocolConversation, agentDescriptor, waitingCount as protocolWaitingCount, appendChatText as protocolAppend, mergeChatItems as protocolMerge, prependChatItems as protocolPrepend, replaceChatStage as protocolReplace } from '@antumi/protocol'
+import { appendChatText, chatItemKey, collectQuestionAnswers, latestState, mergeChatItems, openRequest, parseCachedChatItem, parseChatItems, prependChatItems, replaceChatStage, shownInFull, shownOptions } from '../entry/src/main/ets/model/chat'
 import { chatRows } from '../entry/src/main/ets/model/chat-rows'
-import { diffCounts, modeName, runSummary, toolLabel, toolStatus, turnText, usageLimitText } from '../entry/src/main/ets/model/chat-text'
+import { heldReplies, mayBecomeQuietReply } from '../entry/src/main/ets/model/quiet-turn'
+import { diffCounts, modeName, questionLine, runLabel, runNoteText, runSummary, toolLabel, toolStatus, turnText, usageLimitText } from '../entry/src/main/ets/model/chat-text'
 import { backgroundCount, backgroundLabel, backgroundWork, bareCommand, canStop, limitText } from '../entry/src/main/ets/model/background'
 import { checklistDone, checklistOpen, currentStep, doneTodoCount, openTodoCount, parseTodoGroups, todoGroupDone, todoView } from '../entry/src/main/ets/model/todos'
 import { parseCachedConversation, parseConversation, where } from '../entry/src/main/ets/model/conversation'
@@ -86,6 +87,74 @@ describe('the HarmonyOS chat model', () => {
     const rows = chatRows(items, true, docked)
     expect(rows.map((row) => row.kind === 'tools' ? `tools:${row.tools.length}` : row.kind)).toEqual(['item', 'turn', 'item', 'tools:3', 'tools:1', 'item', 'item', 'working'])
     expect(runSummary(rows[3]!.tools)).toBe('读取 1 个文件，搜索 1 次，运行 1 个命令')
+  })
+
+  it('docks a question asked in passing where nothing holds the agent up, with what it is about', () => {
+    const left = { ...at, id: 'q:left', kind: 'question', requestId: 'ask-user:1', questions: [], answers: null, resolution: null, async: true, context: '改到一半' }
+    const proposed = { ...left, id: 'q:made', requestId: 'ask-user:proposal:1', context: '每天 9:00 运行\n指令：看一圈' }
+    const dock = (...items: object[]) => openRequest(parseChatItems(JSON.parse(JSON.stringify(items))))
+    expect(dock(raw[7]!, left)?.id).toBe('q1')
+    expect(dock(left, proposed)?.id).toBe('q:made')
+    expect(dock({ ...left, resolution: 'cancelled' })).toBeNull()
+    expect(dock(left)?.question?.context).toBe('改到一半')
+    // Only a proposal's yes says that all of it was shown, and only where there was something to show.
+    expect([left, proposed, { ...proposed, context: undefined }].map((each) => shownInFull(dock(each)!.question!))).toEqual([false, true, false])
+    const item = dock(proposed)!
+    expect(parseCachedChatItem(JSON.parse(JSON.stringify(item)))).toEqual(item)
+  })
+
+  it('holds back a reply that may be only the mark for nothing to say, as protocol does, and says so once it is', () => {
+    for (const text of ['', 'N', 'no_re', QUIET_REPLY, '`NO_REPLY`', '```\nNO', `**${QUIET_REPLY}**。`, 'NO_REPLY 不过 CI 挂了', '没事', 'Now']) expect(mayBecomeQuietReply(text), text).toBe(protocolMayBecome(text))
+    const user = (text: string, steer = false): ProtocolChatItem => ({ ...at, id: `u:${text.length}`, kind: 'user', text, images: [], steer })
+    const reply = (text: string, id = 'a', quiet = false): ProtocolChatItem => ({ ...at, id, kind: 'assistant', text, streaming: true, quiet })
+    const ended: ProtocolChatItem = { ...at, id: 'turn:1', kind: 'turn', state: 'completed', error: null, durationMs: 1, usage: null }
+    const run = user(scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '晨报', true))
+    const chats = [
+      [run, reply('NO_')], [run, reply('先看检查', 'first'), reply('NO', 'last')], [run, reply(QUIET_REPLY), ended], [run, reply('没事')], [user('回我 NO_REPLY'), reply('NO')],
+      [user(scheduledRunMessage(UNATTENDED_NOTE, '看一圈')), reply('NO')], [run, user('先停一下', true), reply('NO')], [run, reply(QUIET_REPLY, 'a', true)]
+    ]
+    for (const items of chats) expect([...heldReplies(parseChatItems(JSON.parse(JSON.stringify(items))))].map((item) => item.id)).toEqual([...protocolHeld(items)].map((item) => item.id))
+    expect(chatRows(parseChatItems(JSON.parse(JSON.stringify(chats[0]))), false, null).map((row) => row.kind)).toEqual(['item'])
+    expect(parseChatItems(JSON.parse(JSON.stringify([reply(QUIET_REPLY, 'a', true)])))[0]?.quiet).toBe(true)
+  })
+
+  it('says who a message is from that nobody typed', () => {
+    expect(runLabel(scheduledRunMessage(WAKE_NOTE, '看 CI', null, true))).toBe('智能体约的叫醒')
+    expect(runLabel(scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '晨报'))).toBe('定时任务 · 晨报')
+    expect(runLabel(scheduledRunMessage(UNATTENDED_NOTE, '继续'))).toBe('定时运行')
+    expect(runLabel('看 CI')).toBe('')
+  })
+
+  it('says how a question or a proposal ended, from the computer and from the cache', () => {
+    const line = (item: ProtocolChatItem) => {
+      const read = parseChatItems(JSON.parse(JSON.stringify([item])))[0]!
+      const cached = parseCachedChatItem(JSON.parse(JSON.stringify(read)))
+      expect(cached).toEqual(read)
+      const { text, ended } = questionLine(read.question!)
+      return [text, ended].filter(Boolean).join('：')
+    }
+    const question = (state: UserQuestionState) => line(userQuestionItem({ id: 'q', stageId: STAGE, asked: { questions: [{ question: '哪个分支？' }] }, state, answers: state === 'answered' ? { q1: ['main'] } : null, askedAt: 1 }))
+    expect((['open', 'answered', 'passed', 'dismissed', 'superseded', 'closed'] as const).map(question)).toEqual([
+      '哪个分支？：等你', '哪个分支？：已回答', '哪个分支？：没有用选项回答', '哪个分支？：已关闭，没有回答', '哪个分支？：已被新的提问取代', '哪个分支？：不再需要回答'
+    ])
+    const proposal: Proposal = { kind: 'routine', reason: '每天要看', fields: { title: '晨报', schedule: { kind: 'manual' }, target: { kind: 'new', agent: 'claude', projectPaths: [], text: '看一圈' }, conversationMode: 'new' } }
+    const proposed = (state: UserQuestionState, outcome: ProposalOutcome | null = null) => line(proposalItem({
+      id: 'p', stageId: STAGE, card: { question: { id: 'q1', header: '', question: '要创建吗？', multiSelect: false, options: [] }, context: '全部内容' }, proposal, outcome, state, askedAt: 1
+    }))
+    expect([proposed('open'), proposed('answered', { kind: 'created', id: 'r', name: '早报' }), proposed('answered', { kind: 'failed', code: 'x', reason: '项目不在了' }), proposed('answered', { kind: 'said', text: '先不用' }),
+      proposed('dismissed'), proposed('superseded'), proposed('closed')]).toEqual([
+      '提议创建「晨报」：等你', '已创建「早报」', '「晨报」没建成：项目不在了', '没有创建「晨报」，你回了：先不用', '没有采纳「晨报」', '「晨报」已被新的提议取代', '「晨报」已不需要处理'
+    ])
+  })
+
+  it('reads how a routine\'s run came out from its notice', () => {
+    const when = new Date(2026, 0, 14, 9, 5).getTime()
+    const note: RoutineRunNote = { runId: 'r', title: '晨报', at: when, outcome: 'failed', result: '看到一半', error: '没有网络', conversationId: 'c' }
+    const read = parseChatItems([{ ...at, id: 'n', kind: 'notice', level: 'warning', text: '定时任务「晨报」失败', routineRun: { ...note } }])[0]!
+    expect(read.notice?.run).toEqual({ title: '晨报', at: when, outcome: 'failed', result: '看到一半', error: '没有网络', conversationId: 'c' })
+    expect(parseCachedChatItem(JSON.parse(JSON.stringify(read)))).toEqual(read)
+    const say = (outcome: string) => runNoteText({ ...read.notice!.run!, outcome }, when)
+    expect(['completed', 'failed', 'interrupted', 'not-started'].map(say)).toEqual(['9:05 完成', '9:05 失败', '9:05 中断', '9:05 没能开始'])
   })
 
   it('gives a call that showed pages a row of its own, where the computer lets a phone open them', () => {
@@ -298,7 +367,7 @@ describe('the HarmonyOS chat model', () => {
       archived: false,
       helper: false,
       parentId: null,
-      delegationOpen: 0,
+      delegationOpen: 0, delegationAwaiting: 0, delegationAsksCaller: 0, delegationReview: 0, fetching: false, fetchFailed: false,
       contextUsed: null,
       contextWindow: null,
       modelProvider: null,

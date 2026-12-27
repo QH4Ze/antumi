@@ -16,6 +16,7 @@ export const claude: AgentAdapter = {
   skipsProjectConfig: true,
   nullCommandInput: true,
   usageTranscripts: { format: 'claude', home: (home) => home ?? claudeDefaultHome() },
+  ccSwitch: { app: 'claude', inputIncludesCache: false },
   kind: 'claude',
   maintenance: { packageName: '@anthropic-ai/claude-code', brew: { name: 'claude-code', cask: true }, native: { roots: { darwin: ['.local/share/claude', '.claude/bin'], linux: ['.local/share/claude', '.claude/bin'] }, args: ['update'], latestUrl: CLAUDE_STABLE_URL } },
   createDriver: (stageId, options) => new ClaudeStream(stageId, options),

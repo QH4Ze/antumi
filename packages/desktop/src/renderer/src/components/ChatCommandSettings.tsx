@@ -8,6 +8,7 @@ import { projectName } from './ProjectPicker'
 import { SettingsEmptyState } from './SettingsEmptyState'
 import { SettingsGroup } from './SettingsControls'
 import { PencilIcon, PinIcon, TerminalIcon } from './icons'
+import { ChatPicker } from './ChatPicker'
 
 type Draft = { id?: string; name: string; description: string; prompt: string; projectPath: string | null }
 
@@ -80,15 +81,11 @@ function CommandForm({ draft, projects, onDone }: { draft: Draft; projects: read
         />
         <span id={promptHintId} className="chat-command-hint">{tr('ChatCommandSettings.expandsIntoTheComposerForEditingBeforeSending', { CHAT_COMMAND_ARGUMENTS: CHAT_COMMAND_ARGUMENTS })}</span>
       </label>
-      <label className="chat-command-field">
+      <div className="chat-command-field">
         <span>{t('ChatCommandSettings.showInConversations')}</span>
-        <select className="input" value={projectPath ?? ''} onChange={(event) => setProjectPath(event.target.value || null)}>
-          <option value="">{t('ChatCommandSettings.allConversations')}</option>
-          {choices.map((project) => (
-            <option key={project} value={project}>{tr('ChatCommandSettings.only', { value1: projectName(host, project), project: project })}</option>
-          ))}
-        </select>
-      </label>
+        <ChatPicker label={t('ChatCommandSettings.showInConversations')} value={projectPath ?? ''} placeholder="" size="field" placement="below" onChange={(value) => setProjectPath(value || null)}
+          options={[{ value: '', label: t('ChatCommandSettings.allConversations') }, ...choices.map((project) => ({ value: project, label: t('ChatCommandSettings.only', { value1: projectName(host, project), project }) }))]} />
+      </div>
       <div className="chat-command-actions">
         <button type="button" className="button ghost" onClick={onDone}>{t('ChatCommandSettings.cancel')}</button>
         <button type="submit" className="button primary" disabled={!valid || saving}>{tr('ChatCommandSettings.save', { value1: submitKey && <kbd>{submitKey}</kbd> })}</button>
@@ -172,13 +169,15 @@ export function ChatCommandSettings() {
           <div className="command-starters">
             <h3>{t('ChatCommandSettings.startFromExample')}</h3>
             <p className="settings-note">{t('ChatCommandSettings.exampleHint')}</p>
-            {EXAMPLES.map((example) => (
-              <button key={example.name} type="button" className="command-starter" onClick={() => setDraft({
-                ...NEW_DRAFT, name: example.name, description: t(example.title), prompt: t(example.prompt, { args: CHAT_COMMAND_ARGUMENTS })
-              })}>
-                <span className="mono">/{example.name}</span><span>{t(example.title)}</span><span>{t('chatTools.edit')}</span>
-              </button>
-            ))}
+            <div className="settings-card command-starter-list">
+              {EXAMPLES.map((example) => (
+                <button key={example.name} type="button" className="command-starter" onClick={() => setDraft({
+                  ...NEW_DRAFT, name: example.name, description: t(example.title), prompt: t(example.prompt, { args: CHAT_COMMAND_ARGUMENTS })
+                })}>
+                  <span className="mono">/{example.name}</span><span>{t(example.title)}</span><span>{t('chatTools.edit')}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </>
       ) : (
@@ -191,9 +190,9 @@ export function ChatCommandSettings() {
             {t('ChatCommandSettings.count', { count: visible.length, total: commands.length })}
             {pins && ` · ${t('ChatCommandSettings.pinnedCount', { count: pinnedCount, max: MAX_PINNED_CHAT_COMMANDS })}`}
           </p>
-          <ul className="settings-project-list">
+          {visible.length > 0 && <ul className="settings-card settings-project-list">
             {visible.map((command) => <CommandRow key={command.id} command={command} pins={pins} onEdit={() => setDraft(command)} />)}
-          </ul>
+          </ul>}
           {visible.length === 0 && <div className="settings-filter-empty">
             <p>{t('ChatCommandSettings.noMatches')}</p>
             <button type="button" className="button ghost" onClick={() => setQuery('')}>{t('SidebarSearch.clear')}</button>

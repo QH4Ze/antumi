@@ -177,4 +177,85 @@ describe('status bar usage visibility', () => {
     expect(html).toContain('Key 无效或已过期')
     expect(html).not.toContain('Claude Code')
   })
+
+  it('shows a plan without a subscription as one to subscribe to, apart from a refused key', () => {
+    useHostPreferences.of(TEST_HOST).setState({ hiddenUsageAgents: ['claude', 'codex'] })
+    testCore.setState({ modelProviders: [provider(plan({ status: 'error', error: 'no-subscription', windows: [] }))] })
+    const html = render()
+    expect(html).toContain('usage-stale')
+    expect(html).toContain('没有生效的套餐订阅')
+    expect(html).not.toContain('Key 无效或已过期')
+    expect(html).not.toContain('Claude Code')
+  })
+})
+
+describe('status bar model-specific windows', () => {
+  const goWindows = [
+    { kind: 'session' as const, model: 'opencode-go/', usedPercent: 0, windowMinutes: 300, resetsAt: null },
+    { kind: 'weekly' as const, model: 'opencode-go/', usedPercent: 3, windowMinutes: 10_080, resetsAt: null },
+    { kind: 'monthly' as const, model: 'opencode-go/', usedPercent: 2, windowMinutes: 43_200, resetsAt: null }
+  ]
+
+  it('shows every window at normal levels when all windows are model-specific, without repeating the model', () => {
+    useHostPreferences.of(TEST_HOST).setState({ hiddenUsageAgents: ['claude', 'codex'] })
+    testCore.setState({ usage: { opencode: { ...reading('opencode'), plan: 'Go', windows: goWindows } } })
+    const html = render()
+    expect(html).toContain('5h')
+    expect(html).toContain('0%')
+    expect(html).toContain('本周')
+    expect(html).toContain('3%')
+    expect(html).toContain('本月')
+    expect(html).toContain('2%')
+    expect(html).not.toContain('opencode-go')
+  })
+
+  it('still hides a normal model-specific window when a general window is present', () => {
+    useHostPreferences.of(TEST_HOST).setState({ hiddenUsageAgents: ['claude', 'codex'] })
+    testCore.setState({ usage: { opencode: { ...reading('opencode'), windows: [session, ...goWindows.slice(1)] } } })
+    const html = render()
+    expect(html).toContain('5h')
+    expect(html).not.toContain('本周')
+    expect(html).not.toContain('本月')
+  })
+
+  it('keeps the windows Gemini has one of per model off the bar until one is running low', () => {
+    useHostPreferences.of(TEST_HOST).setState({ hiddenUsageAgents: ['claude', 'codex'] })
+    testCore.setState({ usage: { gemini: { ...reading('gemini'), windows: [
+      { kind: 'daily', model: 'gemini-2.5-pro', usedPercent: 25, windowMinutes: 1440, resetsAt: null },
+      { kind: 'daily', model: 'gemini-3.8-flash', usedPercent: 8.8, windowMinutes: 1440, resetsAt: null }
+    ] } } })
+    const html = render()
+    expect(html).toContain('Gemini')
+    expect(html).not.toContain('gemini-2.5-pro 今天')
+    expect(html).not.toContain('gemini-3.8-flash 今天')
+  })
+
+  it('shows Antigravity general windows beside a normal model-specific session window without the model cap', () => {
+    useHostPreferences.of(TEST_HOST).setState({ hiddenUsageAgents: ['claude', 'codex'] })
+    testCore.setState({ usage: { antigravity: { ...reading('antigravity'), windows: [
+      { kind: 'session', model: null, usedPercent: 30, windowMinutes: 300, resetsAt: null },
+      { kind: 'weekly', model: null, usedPercent: 10, windowMinutes: 10_080, resetsAt: null },
+      { kind: 'session', model: 'Claude and GPT Models', usedPercent: 40, windowMinutes: 300, resetsAt: null }
+    ] } } })
+    const html = render()
+    expect(html).toContain('5h')
+    expect(html).toContain('30%')
+    expect(html).toContain('本周')
+    expect(html).toContain('10%')
+    expect(html).not.toContain('Claude and GPT Models')
+    expect(html).not.toContain('40%')
+  })
+
+  it('names an Antigravity model-specific session window beside the general one once it is tight', () => {
+    useHostPreferences.of(TEST_HOST).setState({ hiddenUsageAgents: ['claude', 'codex'] })
+    testCore.setState({ usage: { antigravity: { ...reading('antigravity'), windows: [
+      { kind: 'session', model: null, usedPercent: 30, windowMinutes: 300, resetsAt: null },
+      { kind: 'weekly', model: null, usedPercent: 10, windowMinutes: 10_080, resetsAt: null },
+      { kind: 'session', model: 'Claude and GPT Models', usedPercent: 85, windowMinutes: 300, resetsAt: null }
+    ] } } })
+    const html = render()
+    expect(html).toContain('Claude and GPT Models 5h')
+    expect(html).toContain('85%')
+    expect(html).toContain('30%')
+  })
 })

@@ -35,6 +35,8 @@ export type ReviewDeps = {
 // its caller. context: what the user was answering.
 type Batch = { profileId: string; place: string; source: AgentMemorySource; call: boolean; context: string | null; said: string[] }
 
+// What is said after a call was taken up again is of that go.
+const goOf = (call: AgentCall) => `${call.id}#${call.attempt}`
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
 
 // Proposes memory entries from what the user says to an agent, or of a delegation's work in the
@@ -46,7 +48,7 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 export class AgentMemoryReviews {
   private readonly batches = new Map<string, Batch>()
   private readonly timers = new Map<string, () => void>()
-  // How many of the user's messages each ended delegation was given.
+  // How many of the user's messages each go of an ended delegation was given.
   private readonly heard = new Map<string, number>()
   private chain: Promise<void> = Promise.resolve()
   private readonly now: () => number
@@ -70,7 +72,7 @@ export class AgentMemoryReviews {
     const own = this.deps.memories.readsOnly(conversation) ? null : this.deps.memories.profileOf(conversation)
     if (own) targets.push({ profileId: own, place: conversationId, source: { conversationId, ...(conversation.agentCallId ? { callId: conversation.agentCallId } : {}) }, call: false, context: this.lastReply(conversationId) })
     for (const call of this.ended(conversationId)) {
-      this.heard.set(call.id, (this.heard.get(call.id) ?? 0) + 1)
+      this.heard.set(goOf(call), (this.heard.get(goOf(call)) ?? 0) + 1)
       if (call.profile.id !== own) targets.push({ profileId: call.profile.id, place: call.conversationId, source: { conversationId, callId: call.id }, call: true, context: callContext(call) })
     }
     for (const target of targets) {
@@ -104,7 +106,7 @@ export class AgentMemoryReviews {
     try { calls = this.deps.calls(conversationId) } catch { return [] }
     for (const call of calls) {
       if (agentCallOpen(call) || call.endedAt === null || at - call.endedAt > CALL_FEEDBACK_MS) continue
-      if ((this.heard.get(call.id) ?? 0) >= CALL_FEEDBACK_MESSAGES) continue
+      if ((this.heard.get(goOf(call)) ?? 0) >= CALL_FEEDBACK_MESSAGES) continue
       const seen = latest.get(call.profile.id)
       if (!seen || (seen.endedAt ?? 0) < call.endedAt) latest.set(call.profile.id, call)
     }

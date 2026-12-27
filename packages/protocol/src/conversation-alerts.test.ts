@@ -17,6 +17,20 @@ describe('a delegated member\'s request reaching the user', () => {
   })
 })
 
+describe('a stuck conversation', () => {
+  const stuck = { ...base, chat: { turn: 'running' as const, stuckSince: 100 } }
+  it('is told of once when a running turn sends no frames, including a delegated member, and again after recovery', () => {
+    expect(conversationAlert(base, stuck, () => false)).toBe('stuck')
+    expect(conversationAlert(stuck, stuck, () => false)).toBeNull()
+    const resumed = { ...stuck, chat: { turn: 'running' as const } }
+    expect(conversationAlert(stuck, resumed, () => false)).toBeNull()
+    expect(conversationAlert(resumed, { ...stuck, chat: { turn: 'running' as const, stuckSince: 200 } }, () => false)).toBe('stuck')
+    // A team's member being stuck is news too; its routine's conversation still goes through the routine.
+    expect(conversationAlert({ ...base, taskId: 't1' }, { ...stuck, taskId: 't1' }, () => true)).toBe('stuck')
+    expect(conversationAlert({ ...base, routineId: 'r' }, { ...stuck, routineId: 'r' }, () => false)).toBeNull()
+  })
+})
+
 describe('waiting-members protocol compatibility and waitingCount alignment', () => {
   it('announces waiting-members and keeps includeWaitingMembers optional on conversations.list', () => {
     expect(CORE_FEATURES).toContain('waiting-members')

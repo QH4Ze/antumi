@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import type { AgentKind } from '@antumi/protocol'
 import type { FlowStep } from '../discussion-flow'
 import { t } from '../i18n'
+import { CheckIcon, PersonIcon } from './icons'
 import { DiscussionMemberMark } from './DiscussionMemberMark'
 
 // How a new group chat will go, step by step, each with the faces of the members who take it.
@@ -14,7 +15,7 @@ export function DiscussionFlowStrip({ steps, members, names }: {
     <ol className="discussion-draft-flow" aria-label={t('discussionFlow.label')}>
       {steps.map((step, index) => (
         <li key={index} className="discussion-draft-flow-step">
-          {step.members.length > 0 && (
+          {step.members.length === 0 ? (index === 0 ? <PersonIcon /> : <CheckIcon />) : (
             <span className="discussion-draft-flow-faces" data-in-turn={step.inTurn || undefined}>
               {step.members.map((at, order) => {
                 const member = members[at]
@@ -29,6 +30,7 @@ export function DiscussionFlowStrip({ steps, members, names }: {
             </span>
           )}
           <span>{step.text}</span>
+          {index < steps.length - 1 && <span className="discussion-draft-arrow" aria-hidden="true" />}
         </li>
       ))}
     </ol>

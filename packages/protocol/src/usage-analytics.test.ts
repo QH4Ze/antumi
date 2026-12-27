@@ -22,6 +22,10 @@ describe('quota forecasts', () => {
     expect(forecastUsage(usage, { ...window, resetsAt: now + 299 * 60_000, usedPercent: 1 }, [], now).basis).toBe('insufficient')
     expect(forecastUsage(usage, { ...window, resetsAt: now - 1 }, samples, now).basis).toBe('stale')
   })
+  it('does not claim a window at 100% ran out when the service still allows requests', () => {
+    expect(forecastUsage(usage, { ...window, usedPercent: 100, limited: false }, samples, now)).toMatchObject({ basis: 'insufficient', runsOutAt: null })
+    expect(forecastUsage(usage, { ...window, usedPercent: 100, limited: true }, samples, now)).toMatchObject({ basis: 'recent', runsOutAt: now, beforeReset: true })
+  })
   it('uses the same fresh observed rate for quota advice and falls back when it grows stale', () => {
     const measured = { ...window, recentRate: { percentPerHour: 40, measuredAt: now } }
     expect(windowPace(measured, now)).toMatchObject({ pace: 'over', runsOutAt: now + 3600_000 })

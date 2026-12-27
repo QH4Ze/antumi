@@ -311,6 +311,17 @@ describe('noticesBetween', () => {
     expect(noticesBetween(snapshot([before]), snapshot([after]))).toEqual([])
   })
 
+  it('tells of a stuck conversation without waiting for its turn to end or the island to hide it', () => {
+    const running = conversation('a', { chat: { turn: 'running' } })
+    const stuck = conversation('a', { chat: { turn: 'running', stuckSince: 100 } })
+    expect(noticesBetween(snapshot([running]), snapshot([stuck]))).toEqual([
+      { title: '会话 a', body: 'Agent 长时间没有响应，可能卡住了', target: { kind: 'conversation', id: 'a' } }
+    ])
+    expect(noticesBetween(snapshot([stuck]), snapshot([stuck]))).toEqual([])
+    expect(noticesBetween(snapshot([stuck]), snapshot([running]))).toEqual([])
+    expect(noticesBetween(snapshot([running]), snapshot([stuck]), true, false)).toHaveLength(1)
+  })
+
   it('shows the name in a team mention even when a saved chat title clipped the link', () => {
     const title = '[@GPT开发团队](antumi://squad/6525ec85-ade1-'
     const running = conversation('a', { title, chat: { turn: 'running' } })

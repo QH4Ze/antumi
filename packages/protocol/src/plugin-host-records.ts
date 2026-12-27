@@ -22,8 +22,11 @@ export const PLUGIN_ITEMS_PAGE_BYTES = 256 * 1024
 export const PLUGIN_TOOL_EXCERPT = 1000
 export const PLUGIN_DIFF_BYTES = 256 * 1024
 export const PLUGIN_CHANGED_FILES_LIMIT = 500
+// The reviews or the comments of a pull request, the oldest left out past this many bytes of JSON.
+export const PLUGIN_PULL_REQUEST_LIST_BYTES = 256 * 1024
 export const PLUGIN_PROMPT_LIMIT = 16_000
 export const PLUGIN_ANSWER_LIMIT = 8000
+export const PLUGIN_ANSWER_TOKENS_MAX = 8192
 export const PLUGIN_SOURCE_MARKDOWN_LIMIT = 64 * 1024
 export const PLUGIN_SOURCE_COMMENTS_LIMIT = 50
 export const PLUGIN_SOURCE_COMMENT_LIMIT = 4000
@@ -81,6 +84,9 @@ export const PluginConversation = z.object({
   pinned: z.boolean(),
   source: PluginSourceRef.nullable(),
   plugin: z.string().max(120).optional(),
+  // Whether it only reads, as its workspace is given it. Absent from an Antumi that takes no
+  // readOnly at conversations.create: there, one asked to read only was opened as any other.
+  readOnly: z.boolean().optional(),
   createdAt: z.number(),
   updatedAt: z.number()
 })
@@ -133,6 +139,61 @@ export const PluginPullRequest = z.object({
 })
 export type PluginPullRequest = z.infer<typeof PluginPullRequest>
 
+// A pull request read from its host for the plugin (pullRequests.*), whether or not a task has it.
+// host stays a plain string, as an agent's kind does: github, gitlab, cnb. repository: owner/name,
+// the owner nesting on GitLab and CNB. What the host did not say is null.
+export const PluginPullRequestDetail = z.object({
+  host: z.string().min(1).max(40),
+  repository: z.string().min(1).max(800),
+  number: z.number().int().positive(),
+  url: Url,
+  state: z.enum(['open', 'merged', 'closed']),
+  draft: z.boolean(),
+  title: z.string().max(500),
+  headBranch: z.string().max(500),
+  headSha: z.string().min(1).max(100).nullable(),
+  base: z.string().max(500),
+  // unknown while the host is still computing it, or when it did not say.
+  mergeable: z.enum(['mergeable', 'conflicting', 'unknown']),
+  mergedAt: z.number().nullable(),
+  updatedAt: z.number().nullable()
+})
+export type PluginPullRequestDetail = z.infer<typeof PluginPullRequestDetail>
+
+export const PluginPullRequestCheck = z.object({
+  id: Id,
+  name: z.string().max(200),
+  state: z.enum(['queued', 'running', 'success', 'failure', 'skipped', 'neutral']),
+  // How it ended in the host's own word (cancelled, action_required, …), where it gave one.
+  conclusion: z.string().max(50).nullable(),
+  url: Url.nullable(),
+  completedAt: z.number().nullable()
+})
+export type PluginPullRequestCheck = z.infer<typeof PluginPullRequestCheck>
+
+// text: what the reviewer wrote with the verdict, often empty. Untrusted, as a comment's is.
+// truncated: it was cut at PLUGIN_TEXT_LIMIT.
+export const PluginPullRequestReview = z.object({
+  id: Id,
+  author: z.string().max(100),
+  state: z.enum(['approved', 'changes_requested', 'commented']),
+  text: z.string().max(PLUGIN_TEXT_LIMIT),
+  truncated: z.boolean(),
+  submittedAt: z.number().nullable()
+})
+export type PluginPullRequestReview = z.infer<typeof PluginPullRequestReview>
+
+// A comment on the conversation, never one on the diff.
+export const PluginPullRequestComment = z.object({
+  id: Id,
+  author: z.string().max(100),
+  text: z.string().max(PLUGIN_TEXT_LIMIT),
+  truncated: z.boolean(),
+  url: Url,
+  createdAt: z.number().nullable()
+})
+export type PluginPullRequestComment = z.infer<typeof PluginPullRequestComment>
+
 export const PluginSourceItem = z.object({
   provider: Id, instance: Id, key: Id, title: z.string().max(500), url: Url,
   status: z.string().max(100), statusCategory: z.string().max(40), type: z.string().max(100),
@@ -169,7 +230,7 @@ export const PluginUsage = z.object({
     agent: AgentName,
     status: z.enum(['ok', 'signed-out', 'error']),
     plan: z.string().max(100).nullable(),
-    windows: z.array(z.object({ kind: z.string().max(40), model: z.string().max(200).nullable(), usedPercent: z.number(), windowMinutes: z.number(), resetsAt: z.number().nullable() })),
+    windows: z.array(z.object({ kind: z.string().max(40), model: z.string().max(200).nullable(), usedPercent: z.number(), windowMinutes: z.number(), resetsAt: z.number().nullable(), limited: z.boolean().optional() })),
     updatedAt: z.number()
   }))
 })
@@ -188,6 +249,8 @@ const PluginTaskWritten = pluginWriteResult({ id: Id, status: PluginTaskStatus, 
 const PluginConversationWritten = pluginWriteResult({ conversation: PluginConversation.optional() })
 const Projects = z.array(Path).max(MAX_TASK_REPOS)
 const Paging = { limit: z.number().int().min(1).max(PLUGIN_LIST_LIMIT).optional(), offset: z.number().int().min(0).max(1_000_000).optional() }
+// A pull request by the address of its page on the host.
+const PullRequestTarget = z.object({ url: z.string().min(1).max(2000) })
 const WorkspaceTarget = z.union([z.object({ taskId: Id }), z.object({ conversationId: Id })])
 
 // The data methods' params and results, spread into pluginHostMethods.
@@ -219,9 +282,10 @@ export const pluginDataMethods = {
     result: z.object({ items: z.array(PluginChatItem), before: z.string().max(1000).nullable() }), scope: 'conversations:content'
   },
   // With agent, or the saved agent profileId; in the mode the user starts new conversations in,
-  // or holds that agent to. No mode, model or account can be given.
+  // or holds that agent to. No mode, model or account can be given. readOnly: it only reads, in its
+  // agent's read-only mode where it has one and told so either way; a plugin may narrow, never widen.
   'conversations.create': {
-    params: z.object({ projects: Projects, agent: AgentKind.optional(), profileId: z.string().uuid().optional(), title: z.string().trim().min(1).max(100).optional() }),
+    params: z.object({ projects: Projects, agent: AgentKind.optional(), profileId: z.string().uuid().optional(), title: z.string().trim().min(1).max(100).optional(), readOnly: z.boolean().optional() }),
     result: pluginWriteResult({ conversation: PluginConversation }), scope: 'conversations:send'
   },
   // Into the conversation's current mode, waiting behind a turn that runs. ref: the message's own,
@@ -243,6 +307,17 @@ export const pluginDataMethods = {
     result: z.object({ diff: z.string(), truncated: z.boolean() }), scope: 'workspace:read'
   },
   'workspace.pullRequest': { params: z.object({ taskId: Id }), result: z.object({ pullRequests: z.array(PluginPullRequest) }), scope: 'workspace:read' },
+  // Any pull request the user's accounts reach, asked of its host with their credentials, which the
+  // plugin never sees. truncated: entries were left out, the oldest of reviews and comments.
+  'pullRequests.get': { params: PullRequestTarget, result: z.object({ pullRequest: PluginPullRequestDetail }), scope: 'pullRequests:read' },
+  // headSha: the commit they ran on, the head when asked.
+  'pullRequests.checks': {
+    params: PullRequestTarget,
+    result: z.object({ headSha: PluginPullRequestDetail.shape.headSha, checks: z.array(PluginPullRequestCheck).max(PLUGIN_LIST_LIMIT), truncated: z.boolean() }), scope: 'pullRequests:read'
+  },
+  // Newest last, both.
+  'pullRequests.reviews': { params: PullRequestTarget, result: z.object({ reviews: z.array(PluginPullRequestReview).max(PLUGIN_LIST_LIMIT), truncated: z.boolean() }), scope: 'pullRequests:read' },
+  'pullRequests.comments': { params: PullRequestTarget, result: z.object({ comments: z.array(PluginPullRequestComment).max(PLUGIN_LIST_LIMIT), truncated: z.boolean() }), scope: 'pullRequests:read' },
   // What the user's sources last synced; nothing is fetched for the plugin.
   'sources.inbox': { params: z.object({ provider: Id.optional(), instance: Id.optional() }), result: z.object({ inboxes: z.array(PluginSourceInbox) }), scope: 'sources:read' },
   'sources.item': {
@@ -255,9 +330,11 @@ export const pluginDataMethods = {
     params: z.object({ id: z.string().uuid() }),
     result: pluginWriteResult({ run: z.object({ id: Id, status: z.string().max(40), conversationId: Id.nullable() }) }), scope: 'routines:run'
   },
-  // On the model the user picked for small jobs of agent (else of the agent last started).
+  // On the model the user picked for small jobs of agent (else of the agent last started), or with
+  // modelProvider on that provider's small model, as a draft's agents name one (PluginDraft).
+  // maxTokens: how long the answer may get on a model provider, which cuts it there; 2048 when absent.
   'model.ask': {
-    params: z.object({ prompt: z.string().trim().min(1).max(PLUGIN_PROMPT_LIMIT), agent: AgentKind.optional() }),
+    params: z.object({ prompt: z.string().trim().min(1).max(PLUGIN_PROMPT_LIMIT), agent: AgentKind.optional(), modelProvider: z.string().min(1).max(200).optional(), maxTokens: z.number().int().min(1).max(PLUGIN_ANSWER_TOKENS_MAX).optional() }).refine((ask) => !ask.modelProvider || ask.agent, { message: 'modelProvider goes with agent' }),
     result: z.object({ text: z.string().max(PLUGIN_ANSWER_LIMIT), truncated: z.boolean(), model: z.string().max(200).nullable() }), scope: 'model:quick'
   },
   // A system notification on the computer; a click opens the task or conversation. shown: how many

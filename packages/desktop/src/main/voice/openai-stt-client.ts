@@ -19,7 +19,7 @@ const TEST_TIMEOUT_MS = 15_000
 
 const TranscriptionJson = z.object({ text: z.string() })
 
-const QUOTA_DETAIL_RE = /insufficient|balance|quota|credit|exhausted|daily\s+limit|audio\s+seconds|余额不足|额度不足|额度已用尽/i
+export const QUOTA_DETAIL_RE = /insufficient|balance|quota|credit|exhausted|daily\s+limit|audio\s+seconds|余额不足|额度不足|额度已用尽/i
 
 function parseNonNegInt(raw: string | null): number | undefined {
   if (!raw) return undefined
@@ -137,7 +137,7 @@ function mapLanguageCode(language: VoiceLanguage): string | null {
   return language
 }
 
-function extractErrorDetail(body: string): string {
+export function extractErrorDetail(body: string): string {
   const trimmed = body.trim()
   if (!trimmed) return ''
   try {

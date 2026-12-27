@@ -137,7 +137,7 @@ describe('sameTourRect', () => {
 
 describe('onTourPage', () => {
   const view = (patch: Partial<TourView>): TourView => ({
-    section: 'tasks', overviewOpen: false, settingsOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false,
+    section: 'tasks', overviewOpen: false, settingsOpen: false, marketOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false,
     selectedId: null, conversationDraft: false, agentProfilesTab: 'profiles', selectedSquadId: null, squadDraft: false, ...patch
   })
 
@@ -153,6 +153,8 @@ describe('onTourPage', () => {
     expect(onTourPage('tasks', view({ selectedId: 'task-1' }))).toBe(false)
     expect(onTourPage('conversation', view({ section: 'conversations', conversationDraft: false }))).toBe(false)
     expect(onTourPage('conversation', view({ section: 'conversations', conversationDraft: true, routinesOpen: true }))).toBe(false)
+    expect(onTourPage('conversation', view({ section: 'conversations', conversationDraft: true, marketOpen: true }))).toBe(false)
+    expect(onTourPage('overview', view({ overviewOpen: true, marketOpen: true }))).toBe(false)
     expect(onTourPage('agents', view({ section: 'squads', agentProfilesTab: 'squads' }))).toBe(false)
     expect(onTourPage('overview', view({ overviewOpen: true, settingsOpen: true }))).toBe(false)
   })

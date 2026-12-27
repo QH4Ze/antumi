@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import { AGENT_KINDS, agentAdvice, type AgentKind, type AgentUsage, type QuotaAdvice } from '@antumi/protocol'
+import { AGENT_KINDS, agentAdvice, windowExhausted, type AgentKind, type AgentUsage, type QuotaAdvice } from '@antumi/protocol'
 import type { Notice } from './attention'
 import { agentLabel } from './labels'
 import { adviceText, alternativeAgent, spacedText } from './quota-advice-text'
@@ -41,7 +41,7 @@ export function quotaNoticesBetween(prev: Usages, next: Usages, now: number, sen
     if (!before) continue
     for (const window of usage.windows) {
       const was = before.windows.find((entry) => entry.kind === window.kind && entry.model === window.model)
-      if (was && was.usedPercent >= 100 && window.usedPercent < 100) {
+      if (was && windowExhausted(was) && !windowExhausted(window)) {
         notices.push({ title: t('quotaNotices.quotaRestored', { value1: agentLabel(usage.agent) }), body: spacedText(t('quotaNotices.quotaHasResetAndIsReadyToUse', { value1: windowLabel(window) })), target })
       }
     }

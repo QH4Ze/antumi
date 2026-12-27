@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PluginInfo } from '@antumi/protocol'
-import { hasPluginButtons, pluginButtons } from './plugin-buttons'
+import { hasPluginButtons, pluginButtons, toolbarGroups } from './plugin-buttons'
 
 const icon = { path: 'M4 4h12' }
 const plugin = (id: string, commands: string[], patch: Partial<PluginInfo> = {}): PluginInfo => ({
@@ -37,6 +37,31 @@ describe('plugin buttons', () => {
 
   it('knows which plugins have any to hide', () => {
     expect(hasPluginButtons(plugin('a', ['one']))).toBe(true)
-    expect(hasPluginButtons(plugin('a', ['one'], { menus: { task: ['one'] } }))).toBe(false)
+    expect(hasPluginButtons(plugin('a', ['one'], { menus: { composerHeader: ['one'] } }))).toBe(true)
+    expect(hasPluginButtons(plugin('a', ['one'], { menus: { composerActions: ['one'] } }))).toBe(true)
+    expect(hasPluginButtons(plugin('a', ['one'], { menus: { task: ['one'], composerActions: [] } }))).toBe(false)
+  })
+
+  it('keeps each place round the composer to the commands put there', () => {
+    const one = plugin('a', ['one', 'two', 'three'], { menus: { composer: ['one'], composerHeader: ['two'], composerActions: ['three'] } })
+    expect([inline([one], 'composer', true, []), inline([one], 'composerHeader', true, []), inline([one], 'composerActions', true, [])]).toEqual([['a/one'], ['a/two'], ['a/three']])
+  })
+
+  it('offers a new conversation only what reads its draft', () => {
+    const own = plugin('a', [], { commands: [{ id: 'one', title: 'One' }, { id: 'two', title: 'Two', draft: true }], menus: { composer: ['one'], composerActions: ['one', 'two'] } })
+    expect(pluginButtons([own], 'composerActions', true, [], true).inline.map((button) => [button.command, button.draft])).toEqual([['two', true]])
+    expect(pluginButtons([own], 'composer', true, [], true).inline).toEqual([])
+    expect(toolbarGroups([own], true, [], true).map((group) => group.items.map((item) => item.id))).toEqual([['two']])
+  })
+
+  it('lists both ends of the toolbar in the + menu, a command in both once', () => {
+    const plugins = [
+      plugin('a', ['one', 'two', 'three'], { menus: { composer: ['one', 'two'], composerActions: ['two', 'three'], composerHeader: ['one'] } }),
+      plugin('b', ['one'], { menus: { composerActions: ['one'] } }), plugin('c', ['one'], { menus: { composerHeader: ['one'] } })
+    ]
+    const listed = (hidden: string[]) => toolbarGroups(plugins, true, hidden).map((group) => [group.pluginId, group.items.map((item) => item.id)])
+    expect(listed([])).toEqual([['a', ['one', 'two', 'three']], ['b', ['one']]])
+    expect(listed(['a'])).toEqual([['b', ['one']]])
+    expect(toolbarGroups(plugins, false, [])).toEqual([])
   })
 })

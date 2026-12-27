@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import type { ExternalSession } from '@antumi/protocol'
-import { perform, selectConversation, useCore, useHostKey } from './core-store'
+import { useCore, useHostKey } from './core-store'
 import { coreOf } from './hosts'
 import type { HostKey } from '../../shared/backend-location'
 import { createPerHostStore } from './per-host-store'
 
 type ExternalSessionsState = { sessions: ExternalSession[] | null; loading: boolean }
-// What the first visit offers to go on with; null until the first scan answers.
+// What the first visit offers to bring over; null until the first scan answers.
 export const useExternalSessions = createPerHostStore<ExternalSessionsState>(() => ({ sessions: null, loading: false }))
 
 // Quietly: a first visit is no place for an error about a folder the user never opened here.
@@ -32,15 +32,4 @@ export function useExternalSessionsWhen(wanted: boolean): ExternalSession[] | nu
   const sessions = useExternalSessions((state) => state.sessions)
   useEffect(() => { if (wanted && connected && sessions === null) void loadExternalSessions(host) }, [wanted, connected, sessions, host])
   return sessions
-}
-
-export async function resumeSession(host: HostKey, session: ExternalSession): Promise<boolean> {
-  const result = await perform(host, (rpc) => rpc.call('sessionImports.import', { sessions: [{ agent: session.agent, sessionId: session.sessionId }] }))
-  const conversation = result?.conversations[0]
-  if (!conversation) return false
-  useExternalSessions.of(host).setState(({ sessions }) => ({
-    sessions: sessions?.map((each) => each.agent === session.agent && each.sessionId === session.sessionId ? { ...each, status: 'imported', conversationId: conversation.id } : each) ?? null
-  }))
-  selectConversation(conversation.id)
-  return true
 }

@@ -12,7 +12,7 @@ import { checkForUpdate, skipUpdate, useUpdate, updateOffered } from '../update-
 import { pluginName } from '../plugin-name'
 import { hostLabel, useHostOf } from '../backend-location-labels'
 import { Popover } from './Popover'
-import { UpdateActions } from './UpdateNotice'
+import { publishedText, UpdateActions } from './UpdateNotice'
 import { ChatMarkdown } from './ChatMarkdown'
 import { ArrowUpIcon } from './icons'
 import { updateAfterReview } from './PluginAccessConfirm'
@@ -69,7 +69,7 @@ export function UpdatesButton() {
         {error && <p className="update-error" role="alert">{error}<SupportActions error={error} /></p>}
         {count === 0 && <p className="muted">{t('Updates.none')}</p>}
         {appUpdate && state?.latest && <section className="maintenance-group">
-          <div className="maintenance-heading"><strong>Antumi</strong><span className="muted">{state.current} → {state.latest.version}</span></div>
+          <div className="maintenance-heading"><strong>Antumi</strong><span className="muted">{[`${state.current} → ${state.latest.version}`, publishedText(state.latest)].filter(Boolean).join(' · ')}</span></div>
           {state.latest.notes && <div className="update-notes"><ChatMarkdown text={state.latest.notes} highlight={false} /></div>}
           <UpdateActions state={state} onSkip={() => skipUpdate(state.latest?.version ?? null)} />
         </section>}

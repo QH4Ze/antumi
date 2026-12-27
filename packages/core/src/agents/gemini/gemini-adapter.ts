@@ -1,6 +1,6 @@
 import os from 'node:os'
 import path from 'node:path'
-import { geminiTranscripts } from './gemini-transcripts'
+import { geminiHistoryHome, geminiTranscripts } from './gemini-transcripts'
 import type { AgentAdapter } from '../agent-adapter'
 import { AcpDriver } from '../acp/acp-driver'
 import { clearMcpReadyFile, mcpReadyFile, mcpReadyWithin, mcpServerReporting } from '../mcp-ready-file'
@@ -26,6 +26,8 @@ export const gemini: AgentAdapter = {
     ]
   },
   transcripts: geminiTranscripts(),
+  usageTranscripts: { format: 'gemini', home: () => geminiHistoryHome() },
+  ccSwitch: { app: 'gemini', inputIncludesCache: true },
   maintenance: { packageName: '@google/gemini-cli' },
   createDriver: (stageId, options) => new AcpDriver(geminiDialect, stageId, options),
   command: (launch) => ({ command: 'gemini', args: ['--acp', '--skip-trust', ...[...new Set([...launch.extraProjects, ...(launch.references ?? []), ...(launch.knowledgeBase ? [launch.knowledgeBase.path] : [])])].flatMap((dir) => ['--include-directories', dir])] }),

@@ -19,6 +19,7 @@ const waiting: Conversation = {
   chat: { turn: 'awaiting', request: { requestId: 'a', kind: 'approval', title: 'private command', tool: 'Bash', decisions: ['allow'], open: 1 } }
 }
 const running: Conversation = { ...waiting, chat: { turn: 'running' } }
+const stuck: Conversation = { ...running, chat: { turn: 'running', stuckSince: 100 } }
 const finished: Conversation = { ...running, chat: { turn: 'idle' }, lastTurn: { stageId: 's', id: 'end', state: 'completed' } }
 const crashed: Conversation = { ...running, sessionId: null, lastExit: { code: 1, at: 1 } }
 const failure = { id: 'failure', conversationId: running.id, kind: 'turn' as const, reason: 'credentials-invalid' as const }
@@ -26,7 +27,7 @@ const ok = { status: 200, body: '{"code":0}' }
 
 it('defaults to title and omits routine completions, with no phone access', () => {
   expect(input.content).toBe('title')
-  expect(input.kinds).toEqual(['waiting', 'finishedAsking', 'workFailed', 'crashed'])
+  expect(input.kinds).toEqual(['waiting', 'finishedAsking', 'workFailed', 'crashed', 'stuck'])
   expect(CORE_FEATURES).toContain('webhook-notices')
   expect(Object.keys(MOBILE_METHODS).some((key) => key.startsWith('webhooks.'))).toBe(false)
   expect(MOBILE_NOTIFICATIONS.has('webhooks.changed')).toBe(false)
@@ -204,6 +205,22 @@ describe('WebhookNotices', () => {
     expect(posts.filter((post) => post.includes('意外退出'))).toHaveLength(2)
     expect(posts.filter((post) => post.includes('工作失败'))).toHaveLength(1)
     expect(posts.filter((post) => post.includes('本轮结束'))).toHaveLength(1)
+  })
+
+  it('reports a stuck conversation once, then again only after recovery starts another wait', async () => {
+    await service.save({ ...input, kinds: WebhookKind.options })
+    change(running)
+    change(stuck)
+    await tick()
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toContain('长时间没有响应')
+    change(stuck)
+    await tick()
+    expect(posts).toHaveLength(1)
+    change(running)
+    change({ ...stuck, chat: { turn: 'running', stuckSince: 200 } })
+    await tick()
+    expect(posts).toHaveLength(2)
   })
 
   it('redacts titles and excerpts, never sends approval commands or deep links', async () => {

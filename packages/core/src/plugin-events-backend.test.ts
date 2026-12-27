@@ -115,8 +115,10 @@ describe('events and schedules through real plugin processes', () => {
     await backend.close()
     let current = events
     backend = await backendService(root, {}, () => current.rebuild())
+    // The plugin's own backend takes the same event, which would start it: kept back, to see what the page's share does.
+    const deliverEvents = vi.fn(async () => {})
     current = new PluginEvents({
-      targets: () => backend.plugins.eventTargets(), manifestOf: (id) => backend.plugins.enabledManifest(id), deliverEvents: (id, batch, signal) => backend.plugins.deliverEvents(id, batch, signal),
+      targets: () => backend.plugins.eventTargets(), manifestOf: (id) => backend.plugins.enabledManifest(id), deliverEvents,
       deliverSchedule: (id, schedule) => backend.plugins.deliverSchedule(id, schedule), changed: () => backend.plugins.refresh()
     })
     current.rebuild()
@@ -126,7 +128,8 @@ describe('events and schedules through real plugin processes', () => {
     const notify = vi.fn()
     expect(current.subscribePage({ notify }, info.id, 'live', ['task.created', 'turn.ended'])).toEqual({ granted: ['task.created'], refused: ['turn.ended'] })
     current.emit('task.created', () => ({ key: 't1', data: { taskId: 't1' } }))
-    await until(async () => notify.mock.calls.length === 1)
+    await until(async () => notify.mock.calls.length === 1 && deliverEvents.mock.calls.length === 1)
+    await new Promise((resolve) => setTimeout(resolve, 200))
     expect(started()).toEqual([undefined])
     expect(await log(info.id)).toEqual([])
     await backend.plugins.setEnabled(info.id, false)

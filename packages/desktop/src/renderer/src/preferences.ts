@@ -9,8 +9,11 @@ import { MarkdownThemeLibrary, MarkdownThemeSelection } from './markdown-theme-p
 import { PetLevelPreference, PetSizePreference, PetStylePreference, PetModePreference, PetOpacityPreference, PetSavedPositionPreference, PetMiniEdgePreference } from './pet-preferences'
 import { DanmakuPreferences } from './danmaku-preferences'
 import { VoicePreferences } from './voice/voice-preferences'
+import { ReadAloudPreferences } from './read-aloud/read-aloud-preferences'
 import { COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, DEFAULT_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH } from './sidebar-width'
 import { SetupProgress } from './setup-progress'
+import { LetterState } from './letters'
+import { StarPromptState } from './star-prompt-state'
 import { HOST_PREFERENCES_ITEM, savedOfEachHost } from './host-storage'
 import { ShortcutSettings } from '../../shared/keyboard-shortcuts'
 import { LanguagePreference } from '../../shared/ui-languages'
@@ -75,6 +78,7 @@ export const Preferences = z.object({
   petMiniEdge: PetMiniEdgePreference,
   danmaku: DanmakuPreferences,
   voice: VoicePreferences,
+  readAloud: ReadAloudPreferences,
   terminalFontSize: z.number().int().min(10).max(20).catch(12),
   // How far apart the terminal's lines are, as a multiple of the font's own line: Geist Mono's is
   // already a third taller than its size, enough as it is.
@@ -104,7 +108,7 @@ export const Preferences = z.object({
   showUsage: z.boolean().catch(true),
   // Off, nothing is said when the window is not in front; the dock count stays.
   notifications: z.boolean().catch(true),
-  pauseBackgroundAnimations: z.boolean().catch(true),
+  pauseBackgroundAnimations: z.boolean().catch(false),
   // Ask before switching a runtime location; the dialog's「不再提醒」turns this off.
   // Where an agent held up on the user shows outside the window: on a card at the top of the
   // screen when its request comes while they are in another app; on macOS always, as an island at
@@ -126,10 +130,12 @@ export const Preferences = z.object({
   guideSeen: z.boolean().catch(false),
   // The first-launch check, gone through once a computer: a host connected later does not bring it back.
   setup: SetupProgress,
-  // Set once the feature tour has shown a step, so it starts by itself no more.
-  featureTourSeen: z.boolean().catch(false),
   // On, the menu shrinks to icons and the conversation list stands beside it, a column of its own.
   sidebarMenuCollapsed: z.boolean().catch(false),
+  // The one-time note that the menu can collapse is over: answered, or the menu already used.
+  menuTipDone: z.boolean().catch(false),
+  // Core is not asked how long the app has been used, for that note, before this day.
+  menuTipAskOn: z.string().catch(''),
   // On, that list is put away and only the icons stay. Ignored while the menu is expanded.
   sidebarHidden: z.boolean().catch(false),
   conversationListWidth: z.number().int().min(MIN_SIDEBAR_WIDTH).max(MAX_SIDEBAR_WIDTH).catch(DEFAULT_CONVERSATION_LIST_WIDTH),
@@ -192,6 +198,8 @@ export const Preferences = z.object({
   // The composer's enhance button, and how the user wants messages rewritten.
   promptEnhance: z.boolean().catch(true),
   promptEnhanceRequirements: z.string().max(MAX_ENHANCE_REQUIREMENTS).catch(''),
+  letters: LetterState,
+  starPrompt: StarPromptState,
   // Whether a new helper is given the main conversation's latest messages: as last chosen.
   helperContext: z.boolean().catch(false)
 })

@@ -4,7 +4,7 @@ import { useWindow } from '../window-store'
 import { getLanguage, t } from '../i18n'
 import { shortTimeAgo } from '../conversation-state'
 import { conversationItem } from '../conversation-list-items'
-import { usePinnedAgentSummary } from '../pinned-agent-status'
+import { useAgentStatus } from '../agent-status'
 import type { PinnedAgentEntry } from '../pinned-agent-items'
 import { resetAgentHome, useAgentHomeSupported } from '../agent-home'
 import { newAgentConversation, openPinnedAgent, pinAgent } from '../pinned-agents'
@@ -13,7 +13,7 @@ import { AgentAvatar } from './AgentAvatar'
 import { createAgentProfile, openAgentProfile } from './AgentProfiles'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
-import { AgentsIcon, ChevronDownIcon, PencilIcon, PinIcon, PlusIcon, RefreshIcon } from './icons'
+import { AgentsIcon, ChevronDownIcon, SlidersIcon, PinIcon, PlusIcon, RefreshIcon } from './icons'
 import './pinned-agent-section.css'
 import type { HostKey } from '../../../shared/backend-location'
 import { foldGroup, useGroupFolds } from '../conversation-group-folds'
@@ -72,8 +72,6 @@ export function PinnedAgentSection<Entry extends HostAgentEntry>({ agents, searc
   </section>
 }
 
-const STATE_LABEL = { awaiting: 'PinnedAgentSection.awaiting', running: 'PinnedAgentSection.running', idle: 'PinnedAgentSection.idle' } as const
-
 // One pinned agent: its face ringed by how all it has going stands, that in words below its name,
 // when anything of its last moved, a dot for what is unread, and what runs as it under it.
 function PinnedAgentRow({ entry, now, searching, mark, interrupted, active, menuOpen, onMenu, children }: {
@@ -85,8 +83,12 @@ function PinnedAgentRow({ entry, now, searching, mark, interrupted, active, menu
   const foldedAgents = useHostPreferences((p) => p.foldedPinnedAgents)
   const open = searching || !foldedAgents.includes(profile.id)
   const onToggle = () => setHostPreference(host, 'foldedPinnedAgents', foldedAgents.includes(profile.id) ? foldedAgents.filter((each) => each !== profile.id) : [...foldedAgents, profile.id])
-  const summary = usePinnedAgentSummary(profile)
-  const label = [t(STATE_LABEL[summary.state]), ...(summary.unread ? [t('PinnedAgentSection.unread')] : [])].join(' · ')
+  const summary = useAgentStatus(profile, now)
+  // What is booked draws no ring: nothing of its is going on yet.
+  const ringed = summary.state === 'awaiting' || summary.state === 'running'
+  // How long it has been idle is the row's age.
+  const said = summary.state === 'idle' && summary.latest !== null ? t('SquadWorkPanel.idle') : summary.text
+  const label = [summary.text, ...(summary.unread ? [t('PinnedAgentSection.unread')] : [])].join(' · ')
   const folds = items.length > 0
   const foldLabel = t('PinnedAgentSection.items', { name: profile.name })
   // Folded as a family is: the arrow after its age, a hidden toggle for the keyboard, its rows
@@ -94,9 +96,9 @@ function PinnedAgentRow({ entry, now, searching, mark, interrupted, active, menu
   return <li className={folds ? 'pinned-agent conversation-family' : 'pinned-agent'} data-menu-open={menuOpen || undefined}>
     <button type="button" className="task-row conversation-row pinned-agent-row" aria-current={active} title={home && home.title !== profile.name ? `${profile.name} · ${home.title}` : profile.name}
       data-menu-open={menuOpen || undefined} onClick={() => openPinnedAgent(host, profile.id)} onContextMenu={onMenu} data-interrupted={interrupted || undefined}>
-      <span className="agent-status-mark" data-glyph={summary.state} role="img" aria-label={label} title={label}>
+      <span className="agent-status-mark" data-glyph={ringed ? summary.state : 'idle'} role="img" aria-label={label} title={label}>
         <AgentAvatar id={profile.id} />
-        {summary.state !== 'idle' && <span className="agent-status-ring" aria-hidden="true" />}
+        {ringed && <span className="agent-status-ring" aria-hidden="true" />}
       </span>
       <span className="conversation-row-title"><span className="task-row-title">{profile.name}</span></span>
       <span className="conversation-trailing">
@@ -108,7 +110,7 @@ function PinnedAgentRow({ entry, now, searching, mark, interrupted, active, menu
         </span>
         {summary.unread && <span className="pinned-agent-unread" aria-hidden="true" />}
       </span>
-      <span className="task-row-meta"><Mark mark={mark} interrupted={interrupted} /><span className="conversation-live" data-state={summary.state}>{summary.text}</span></span>
+      <span className="task-row-meta"><Mark mark={mark} interrupted={interrupted} /><span className="conversation-live" data-state={summary.state} title={summary.text}>{said}</span></span>
     </button>
     {folds && <button type="button" className="conversation-family-toggle" aria-expanded={open} aria-label={foldLabel} onClick={onToggle} />}
     {open && folds && <ul className="pinned-agent-items" aria-label={foldLabel}>{children}</ul>}
@@ -123,7 +125,7 @@ function PinnedAgentMenu({ profile, home, at, onClose }: { profile: AgentProfile
   return <ContextMenu at={at} label={t('AgentProfiles.agentActions', { name: profile.name })} onClose={onClose}>
     <MenuItem label={t('AgentProfiles.chat')} icon={<PlusIcon />} onSelect={pick(() => newAgentConversation(host, profile.id))} />
     {homes && home && <MenuItem label={t('AgentHome.reset')} icon={<RefreshIcon />} onSelect={pick(() => void resetAgentHome(host, profile.id))} />}
-    <MenuItem label={t('AgentProfiles.editAgent')} icon={<PencilIcon />} onSelect={pick(() => openAgentProfile(host, profile.id))} />
+    <MenuItem label={t('AgentProfiles.details')} icon={<SlidersIcon />} onSelect={pick(() => openAgentProfile(host, profile.id))} />
     <div className="menu-separator" role="separator" />
     <MenuItem label={t('AgentProfiles.unpinFromSidebar')} icon={<PinIcon />} onSelect={pick(() => pinAgent(host, profile.id, false))} />
   </ContextMenu>

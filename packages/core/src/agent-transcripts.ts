@@ -3,6 +3,7 @@ import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { createZstdDecompress } from 'node:zlib'
+import { headline } from '@antumi/protocol'
 import type { ChatItemBody } from './chat-items'
 import type { AttachmentStore } from './attachment-store'
 import { readZstdLines } from './zstd-transcripts'
@@ -133,6 +134,6 @@ export class SummaryCache {
 
 // The first line of a prompt, short enough for a title.
 export function titleOf(text: string, max = 80): string {
-  const line = text.trim().split('\n').find((each) => each.trim()) ?? ''
-  return line.length > max ? `${line.slice(0, max)}…` : line.trim()
+  const line = headline(text)
+  return line.length > max ? `${line.slice(0, max)}…` : line
 }

@@ -1,10 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { AgentProfile as ProtocolProfile, AgentWork, Conversation as ProtocolConversation, ScheduledRun } from '@antumi/protocol'
-import { activityText, agentActivity, agentLine, agentModeName, conversationProfile, homeOf, listedAgents, parseAgentProfile, parseAgentProfiles } from '../entry/src/main/ets/model/agents'
+import { CASE_AGENT, STANDING_CASES } from '../../protocol/src/agent-standing.cases'
+import { agentStanding } from '../entry/src/main/ets/model/agent-standing'
+import { agentActivity, agentLine, agentModeName, conversationProfile, homeOf, homeText, listedAgents, parseAgentProfile, parseAgentProfiles } from '../entry/src/main/ets/model/agents'
 import { entryTarget, handedOutKey, parseAgentWork, workEmpty, workSections } from '../entry/src/main/ets/model/agent-work'
 import { parseConversation } from '../entry/src/main/ets/model/conversation'
 import type { Conversation } from '../entry/src/main/ets/model/conversation'
-import { parseRoutine, parseRoutineRuns, parseRoutines, routinesOf, runError, runHasDetail, runStatus, runStatusLabel, runTime, runTone, runUnderWay } from '../entry/src/main/ets/model/routines'
+import { parseTask } from '../entry/src/main/ets/model/task'
+import type { RoutineSummary } from '../entry/src/main/ets/model/routines'
+import { parseRoutine, parseRoutineRuns, parseRoutines, precheckText, routinesOf, runError, runHasDetail, runStatus, runStatusLabel, runTime, runTone, runUnderWay } from '../entry/src/main/ets/model/routines'
 import { useResourceWords } from './words'
 
 // The rules the 智能体 tab, a saved agent's page and a routine's page read by, as the Android app's
@@ -80,19 +84,38 @@ describe('saved agents on the phone', () => {
     expect(conversationProfile(conversation({ profile: undefined }), agents)).toBeNull()
   })
 
-  it('says what an agent is doing from the conversations the phone holds', () => {
+  // As protocol reads it: the same cases, but for the wake-ups no phone is told of.
+  it.each(STANDING_CASES.filter(({ given }) => !given.schedules).map((each) => [each.name, each] as const))('reads how an agent stands: %s', (_name, { given, expected }) => {
+    const wire = (all: readonly object[] = []) => JSON.parse(JSON.stringify(all))
+    const standing = agentStanding(CASE_AGENT, {
+      conversations: wire(given.conversations).map(parseConversation), tasks: wire(given.tasks).map(parseTask), routines: parseRoutines(wire(given.routines)) ?? [], home: given.home ?? null
+    })
+    const { state, about, asks, count, title, at, latest, target } = expected
+    expect(standing).toMatchObject({ state, ...(about ? { about } : {}), ...(asks ? { asks } : {}), ...(count !== undefined ? { count } : {}), ...(title !== undefined ? { title } : {}), ...(latest !== undefined ? { latest } : {}) })
+    if (at !== undefined) expect(standing.routine?.nextRunAt).toBe(at)
+    if (target?.kind === 'conversation') expect(standing.conversation?.id).toBe(target.id)
+  })
+
+  it('says it in the phone\'s words', () => {
     const agent = read(profile())
-    expect(agentActivity(AGENT, [])).toBeNull()
+    const now = new Date(2026, 0, 14, 9, 0).getTime()
+    const doing = (all: Conversation[], routines: RoutineSummary[] = []) => agentActivity(agent, new Map(all.map((each) => [each.id, each])), new Map(), routines, now)
+    expect(doing([])).toBeNull()
     expect(agentLine(agent, null, 'Claude Code')).toBe('审查改动，指出问题和风险。')
     expect(agentLine(read(profile({ description: ' ' })), null, 'Claude Code')).toBe('Claude Code')
-    const idle = agentActivity(AGENT, [conversation(), conversation({ id: OTHER, profile: undefined, chat: { turn: 'running' } })])
-    expect(idle).toMatchObject({ status: 'idle', at: 5 })
-    expect(activityText(idle!)).toBe('空闲')
-    const running = agentActivity(AGENT, [conversation({ chat: { turn: 'running', doing: { tool: null, title: '读 diff' } }, updatedAt: 7 })])
-    expect(activityText(running!)).toBe('工作中 · 读 diff')
-    const asking = conversation({ chat: { turn: 'awaiting', request: { requestId: 'r', kind: 'approval', tool: 'Bash', title: 'npm test', decisions: ['allow', 'deny'], open: 1 } } })
-    expect(activityText(agentActivity(AGENT, [asking, conversation({ id: OTHER, chat: { turn: 'running' } })])!)).toBe('等你确认 · npm test')
-    expect(activityText(agentActivity(AGENT, [asking, { ...asking, id: OTHER }])!)).toBe('2 处在等你')
+    expect(doing([conversation()])).toEqual({ status: 'idle', text: '空闲', at: 5 })
+    const asking = conversation({ id: OTHER, chat: { turn: 'awaiting', request: { requestId: 'r', kind: 'approval', tool: 'Write', title: '/w/a.ts', decisions: ['allow', 'deny'], open: 1 } } })
+    expect(doing([asking, conversation({ chat: { turn: 'running' } })])).toMatchObject({ status: 'waiting', text: '等你确认 · a.ts' })
+    expect(doing([asking, { ...asking, id: AGENT }])?.text).toBe('2 件事等你')
+    expect(doing([conversation({ chat: { turn: 'running', doing: { tool: null, title: '读 diff' } } })])?.text).toBe('工作中 · 读 diff')
+    expect(doing([conversation({ id: OTHER, delegation: { open: 1, awaiting: 0, writing: false } })])?.text).toBe('委派工作中 · 常驻')
+    expect(doing([conversation({ delegation: { open: 0, awaiting: 0, writing: false, review: 2 } })])?.text).toBe('2 个任务待验收')
+    const routine = (fields: object) => parseRoutine(JSON.parse(JSON.stringify({ id: 'a', title: '晨报', enabled: true, profileId: AGENT, nextRunAt: now + 3_600_000, ...fields })))!
+    expect(doing([], [routine({})])).toMatchObject({ status: 'scheduled', text: '10:00 晨报' })
+    expect(doing([], [routine({ patrol: true, nextRunAt: now + 25 * 3_600_000 })])?.text).toBe('明天 10:00 巡视')
+    expect(homeText(asking)).toBe('等你确认 · a.ts')
+    expect(homeText(conversation({ sessionId: null, chat: null, userQuestion: { requestId: 'ask-user:1', kind: 'question', tool: null, title: '哪个分支？', decisions: [], open: 1, async: true } }))).toBe('在问你 · 哪个分支？')
+    expect(homeText(conversation({ chat: { turn: 'running' } }))).toBe('工作中')
   })
 
   it('groups its work as the Android app does, what waits first, and opens each piece', () => {
@@ -114,11 +137,14 @@ describe('saved agents on the phone', () => {
     expect(sections.calls.map((each) => `${each.line}:${each.glyph}`)).toEqual(['已完成 · 来自「发布」:done'])
     expect(sections.runs.map((each) => `${each.title}:${each.line}`)).toEqual(['新状态:已跳过'])
     expect(sections.done.map((each) => each.title)).toEqual(['做完了'])
-    expect(sections.onHands[1].line).toBe('等你处理')
+    expect(sections.onHands[1].line).toBe('在等你回答')
     expect(sections.onHands[3].line).toBe('进行中 · 交给 测试工程师 · 来自「常驻」')
     expect(workEmpty(parsed)).toBe(false)
     expect(workEmpty(parseAgentWork({ tasks: [], calls: [], runs: [] })!)).toBe(true)
     expect(parseAgentWork(null)).toBeNull()
+    const ran = (fields: object) => parseAgentWork(JSON.parse(JSON.stringify({ runs: [{ ...work.runs[0], outcome: 'completed', ...fields }] })))!.runs[0].line
+    expect([ran({ result: '都好\n细节' }), ran({ quiet: true }), ran({ status: 'cancelled', outcome: null, error: 'precheck-not-passed' }), ran({ status: 'cancelled', outcome: null, error: 'precheck-unavailable' })])
+      .toEqual(['已完成 · 都好', '完成，没有要说的', '预检没通过，已跳过', '预检没能运行，已跳过'])
 
     const held = new Map([[HOME, conversation()]])
     expect(entryTarget(sections.onHands[0], held)).toEqual({ kind: 'task', id: 't2' })
@@ -162,7 +188,7 @@ describe('routines on the phone', () => {
       { ...run(), status: 'someday', outcome: 'odd' }
     ])))!
     expect(runs.map(runStatus)).toEqual(['completed', 'running', 'awaiting', 'skipped', 'failed', 'waiting', 'cancelled'])
-    expect(runs.map(runStatusLabel)).toEqual(['已完成', '运行中', '等你处理', '上一轮未结束，已跳过', '失败', '等待运行', '已取消'])
+    expect(runs.map(runStatusLabel)).toEqual(['已完成', '运行中', '在等你回答', '上一轮未结束，已跳过', '失败', '等待运行', '已取消'])
     expect(runs.map(runTone)).toEqual(['success', 'running', 'waiting', 'muted', 'danger', 'muted', 'muted'])
     expect(runs.map(runUnderWay)).toEqual([false, true, true, false, false, false, false])
     expect(runUnderWay(null)).toBe(false)
@@ -174,5 +200,16 @@ describe('routines on the phone', () => {
     expect(runHasDetail(parseRoutineRuns([JSON.parse(JSON.stringify(run({ result: '一切正常' })))])![0])).toBe(true)
     expect(runHasDetail(runs[3])).toBe(false)
     expect(runHasDetail(runs[4])).toBe(true)
+  })
+
+  it('says a run let pass or with nothing to say in words, never by its code', () => {
+    const skipped = (error: string, precheck?: object) => parseRoutineRuns([JSON.parse(JSON.stringify(run({ status: 'cancelled', outcome: null, error, ...(precheck ? { precheck: { exitCode: null, timedOut: false, output: '', ...precheck } } : {}) })))])![0]
+    const runs = [skipped('precheck-not-passed', { exitCode: 3, output: '没有新提交' }), skipped('precheck-unavailable', { problem: 'command-not-found' }), skipped('previous-awaiting'), parseRoutineRuns([JSON.parse(JSON.stringify(run({ quiet: true })))])![0]]
+    expect(runs.map(runStatusLabel)).toEqual(['预检没通过，已跳过', '预检没能运行，已跳过', '上一轮还在等你，已跳过', '完成，没有要说的'])
+    expect(runs.map(runError)).toEqual([null, null, null, null])
+    expect(runs.map(precheckText)).toEqual(['预检没通过（退出码 3）', '预检没能运行，找不到命令', null, null])
+    expect(runs.map(runHasDetail)).toEqual([true, true, false, false])
+    expect(precheckText(skipped('precheck-not-passed', { timedOut: true }))).toBe('预检超时')
+    expect(precheckText(skipped('precheck-unavailable', { problem: 'folder-missing' }))).toBe('预检没能运行，项目目录不在了')
   })
 })

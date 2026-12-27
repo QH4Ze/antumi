@@ -47,6 +47,14 @@ describe('adviceText', () => {
       'Opus 本周已用 85%：日常改动可以换其他模型，把 Opus 留给难题'
     )
   })
+
+  it('drops a trailing slash from a model name in advice', () => {
+    expect(adviceText(advice({ kind: 'switch-model', window: window('weekly', 85, resetsAt, 'opencode-go/'), model: 'opencode-go/' }), NOW, null)).toBe(
+      'opencode-go 本周已用 85%：日常改动可以换其他模型，把 opencode-go 留给难题'
+    )
+    expect(adviceText(advice({ kind: 'use-more', window: window('weekly', 45, resetsAt), percent: 40.4, at: resetsAt, model: 'opencode-go/' }), NOW, null))
+      .toContain('也可以放心用 opencode-go')
+  })
 })
 
 describe('alternativeAgent', () => {

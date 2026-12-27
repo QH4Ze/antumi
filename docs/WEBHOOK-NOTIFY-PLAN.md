@@ -19,7 +19,7 @@
 ## 实现前的情况
 
 - **推送地址**（设置 → 手机 → 推送，`mobile.setPushUrl`）：一个 URL，core 用 HTTP POST 发一句话（ntfy 格式，带 `X-Priority` 和 `Click`），不带标题和内容（`mobile-service.ts` 的 `push`、`defaultPost`）。钉钉、飞书、企业微信、Slack 的 Webhook 要求各自的 JSON 格式和签名，直接填进去发不成功。
-- **何时提醒**：`protocol/src/conversation-alerts.ts` 的 `conversationAlert`（等你确认或回答、本轮结束、本轮结束并留了问题、Agent 意外退出），core 在每次会话变化时调用（`MobileService.conversationChanged`）。启动时 `seed` 只补发正在等的；等待按「会话 + 请求 ID」30 秒内不重复，完成按轮次只报一次，崩溃每次都报（`mobile-service.ts:449-461`、`:506-523`）。
+- **何时提醒**：`protocol/src/conversation-alerts.ts` 的 `conversationAlert`（等你确认或回答、本轮结束、本轮结束并留了问题、Agent 意外退出、长时间没有响应），core 在每次会话变化时调用（`MobileService.conversationChanged`）。启动时 `seed` 只补发正在等的；等待按「会话 + 请求 ID」30 秒内不重复，完成按轮次只报一次，崩溃每次都报（`mobile-service.ts:449-461`、`:506-523`）。
 - **工作失败**：模型不可用、凭据失效导致这一轮或团队成员失败时，core 广播 `conversations.workFailed`（`WorkFailureNotice`，`main.ts` 的 `notifyWorkFailure`），桌面和手机都已经处理。
 - **摘要写法**：鸿蒙推送已经有「标题 + 脱敏摘要」（`harmonyBody`、`quoted`：`notice-excerpt`、`redact`、`withoutMachinePaths`）；标题只截断，没有脱敏。
 - **安全地发到外网**：`bridge-offline.ts` 的 `postOfflinePush` 先解析域名、只用公网地址、把连接固定在检查过的地址上，不跟随跳转。
@@ -38,7 +38,7 @@
 | 平台 | 钉钉、飞书、Lark、企业微信、Slack |
 | 地址 | 平台给的 Webhook URL，按平台严格校验（见[安全](#安全)） |
 | 签名密钥 | 钉钉「加签」、飞书和 Lark「签名校验」时填；其他平台没有这一项 |
-| 提醒哪些 | 等你确认或回答、本轮结束并留了问题、本轮结束、工作失败、Agent 意外退出；默认除「本轮结束」外都开 |
+| 提醒哪些 | 等你确认或回答、本轮结束并留了问题、本轮结束、工作失败、Agent 意外退出、会话长时间没有响应；默认除「本轮结束」外都开 |
 | 内容 | 只说有事 / 带标题 / 带摘要，默认「带标题」 |
 | 开关 | 可以暂停而不删；连续失败自动暂停后，在这里恢复 |
 

@@ -38,6 +38,9 @@ describe('an agent\'s work on the phone', () => {
     [{ status: 'waiting', outcome: null }, 'waiting', false],
     [{ status: 'failed', outcome: null }, 'notStarted', false],
     [{ status: 'cancelled', outcome: null }, 'skipped', false],
+    [{ status: 'cancelled', outcome: null, error: 'precheck-not-passed' }, 'precheckNotPassed', false],
+    [{ status: 'cancelled', outcome: null, error: 'precheck-unavailable' }, 'precheckUnavailable', false],
+    [{ status: 'started', outcome: 'completed', quiet: true }, 'quiet', false],
     [{ status: 'started', outcome: 'completed' }, 'completed', false],
     [{ status: 'started', outcome: 'awaiting' }, 'awaiting', true],
     [{ status: 'started', outcome: null }, 'running', false]

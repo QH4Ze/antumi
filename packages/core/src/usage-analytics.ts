@@ -1,14 +1,16 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
-import { UsageEvent, UsageScanStatus, forecastUsage, type AgentAccounts, type AgentUsage, type ChatItem, type ConversationStage, type ModelPrice,
+import { UsageEvent, UsageScanStatus, forecastUsage, type AgentAccounts, type AgentUsage, AnnualWords, type AnnualReview, type AnnualReviewParams, type ChatItem, type ConversationStage, type ModelPrice,
   type UsageFilter, type UsageHistory, type QuotaSample } from '@antumi/protocol'
 import { ScanCheckpoint, type ScanRequest, type ScanRoot } from './usage-scan'
 import { meteredModels, usageEvent, withoutPrice } from './usage-events'
 import type { QuickDeps } from './quick-request'
 import type { SmallModelJob } from './small-model-store'
 import type { ProjectLookup } from './usage-projects'
+import { AnnualAnswer, type AnnualRequest } from './annual-review-worker-messages'
 import { ReportAnswer, type ReportRequest } from './usage-report-worker-messages'
 
 const FileMessage = z.object({ kind: z.literal('file'), file: z.string(), reset: z.boolean(), events: z.array(UsageEvent), checkpoint: ScanCheckpoint.nullable() })
@@ -17,6 +19,8 @@ const Sample = z.object({ at: z.number(), used: z.number(), reset: z.number().nu
 export type UsageAnalyticsDeps = {
   roots(): ScanRoot[]
   opencode(): string[]
+  // CC Switch's ledger, which counts only where nothing else does.
+  ccSwitch?(): ScanRequest['ccSwitch']
   accounts(): AgentAccounts
   stages(session?: string): ConversationStage[]
   changed(): void
@@ -199,7 +203,7 @@ export class UsageAnalytics {
     this.scanStatus = { ...this.scanStatus, running: true }; this.deps.changed()
     const checkpoints = Object.fromEntries(this.db.prepare('SELECT file,data FROM usage_scan_files').all()
       .map((row) => [String(row.file), ScanCheckpoint.parse(JSON.parse(String(row.data)))]))
-    const request: ScanRequest = { roots: this.deps.roots(), opencode: this.deps.opencode(), checkpoints }
+    const request: ScanRequest = { roots: this.deps.roots(), opencode: this.deps.opencode(), ccSwitch: this.deps.ccSwitch?.(), checkpoints }
     await new Promise<void>((resolve, reject) => {
       const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './usage-scan-worker-dev.mjs' : './usage-scan-worker.mjs', import.meta.url), { workerData: request })
       this.worker = worker
@@ -231,20 +235,45 @@ export class UsageAnalytics {
   // beside core's main thread.
   async history(filter: UsageFilter): Promise<UsageHistory> {
     const prices = await this.deps.prices?.() ?? []
-    const lookup = this.deps.projects?.() ?? { sessionsDir: null, sessions: new Map(), known: [] }
-    const request: ReportRequest = { database: this.file, filter, now: this.now(), ...lookup, folders: this.folders, routed: this.deps.routed?.() ?? new Set(), prices: [...prices] }
+    const request: ReportRequest = { database: this.file, filter, now: this.now(), ...this.lookup(), folders: this.folders, routed: this.deps.routed?.() ?? new Set(), prices: [...prices] }
+    const { report, folders } = await this.report('usage-report-worker', request, ReportAnswer)
+    this.remember(folders)
+    return { ...report, scan: this.status() }
+  }
+
+  async annual(params: AnnualReviewParams): Promise<AnnualReview> {
+    const prices = await this.deps.prices?.() ?? []
+    const request: AnnualRequest = { kind: 'review', database: this.file, params, lookup: this.lookup(), folders: this.folders, routed: this.deps.routed?.() ?? new Set(), prices: [...prices] }
+    const { review, folders } = await this.report('annual-review-worker', request, AnnualAnswer)
+    this.remember(folders)
+    return review
+  }
+
+  annualWords(params: AnnualReviewParams): Promise<AnnualWords> {
+    const prompts = [...new Set(this.deps.roots().map((root) => path.join(root.home, 'history.jsonl')))]
+    return this.report('annual-review-worker', { kind: 'words', database: this.file, params, prompts }, AnnualWords)
+  }
+
+  private lookup(): ProjectLookup {
+    return this.deps.projects?.() ?? { sessionsDir: null, sessions: new Map(), known: [] }
+  }
+
+  private remember(folders: ReadonlyMap<string, string>): void {
+    for (const [folder, project] of folders) this.folders.set(folder, project)
+  }
+
+  private report<Answer>(name: 'usage-report-worker' | 'annual-review-worker', request: ReportRequest | AnnualRequest, schema: z.ZodType<Answer>): Promise<Answer> {
     return new Promise((resolve, reject) => {
       if (this.stopped) { reject(new Error('usage ledger closed')); return }
-      const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './usage-report-worker-dev.mjs' : './usage-report-worker.mjs', import.meta.url), { workerData: request })
+      const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? `./${name}-dev.mjs` : `./${name}.mjs`, import.meta.url), { workerData: request })
       this.reports.add(worker)
       worker.once('message', (raw: unknown) => {
-        const answer = ReportAnswer.safeParse(raw)
-        if (!answer.success) { reject(answer.error); return }
-        for (const [folder, project] of answer.data.folders) this.folders.set(folder, project)
-        resolve({ ...answer.data.report, scan: this.status() })
+        const answer = schema.safeParse(raw)
+        if (answer.success) resolve(answer.data)
+        else reject(answer.error)
       })
       worker.once('error', reject)
-      worker.once('exit', (code) => { this.reports.delete(worker); reject(new Error(`usage report worker exited (${code})`)) })
+      worker.once('exit', (code) => { this.reports.delete(worker); reject(new Error(`${name} exited (${code})`)) })
     })
   }
 }

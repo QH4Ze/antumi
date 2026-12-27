@@ -42,7 +42,7 @@ export function openPinnedAgent(host: HostKey, id: string): void {
   const profile = state.agentProfiles[id]
   if (!profile || profile.archivedAt !== null) return
   if (view.section === 'conversations' && view.conversationDraft && view.draftProfileId === id) {
-    useWindow.setState({ settingsOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false })
+    useWindow.setState({ settingsOpen: false, marketOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false })
     return
   }
   // Where core keeps a home conversation for it, that is where the agent is found.

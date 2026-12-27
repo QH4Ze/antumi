@@ -72,11 +72,11 @@ It is the same CLI underneath. An agent adds a fixed identity: its instructions,
 | --- | --- | --- |
 | Agent (external agent) | The underlying command-line tool, such as Claude Code, Codex or Cursor. Antumi drives it and does not replace it | Settings → External agents |
 | Agent profile (also called a bot) | A “position” on top of an agent: a name, instructions, model, skills, memory and permissions | **Agents** in the sidebar |
-| Home conversation | An agent's fixed chat entry; changes to its instructions and permissions apply from the next message | Agent card → **Home conversation** |
+| Home conversation | An agent's fixed chat entry; changes to its instructions and permissions apply from the next message | Agent card → **Chat** |
 | Conversation (shown as “Chats”) | An ordinary chat with an agent, with no branch; good for questions, exploring and discussing a plan | **Chats** in the sidebar |
 | Task | A piece of work to deliver: its own worktree and branch, moving on the board Pending → Running → Awaiting review → Completed | **Tasks** in the sidebar |
 | Worktree | A Git working tree. One per task; the agent edits in it and never touches your main checkout | The branch tag in the task header |
-| Inspector | The panel to the right of a chat, listing what changed from the branch start to now: commits, file diffs, plan, PR, to-dos | The button at the top right of a task |
+| Inspector | The panel to the right of a chat, listing what changed from the branch start to now: commits, file diffs, plan, to-dos | The button at the top right of a task |
 | Project | A Git repository folder. Tasks and conversations belong to a project | Chosen when you create a task or conversation |
 | Inbox | Tasks or bugs synced from GitHub, Jira, Linear or ZenTao; pick one and **Import task** | **Inbox** in the sidebar |
 | Overview | The home page: what waits on you, to-dos, what is running, what is next, what is unread | **Overview** in the sidebar |
@@ -88,7 +88,7 @@ It is the same CLI underneath. An agent adds a fixed identity: its instructions,
 
 ## Where things are
 
-It starts by itself the first time Antumi is opened, walking you through the overview, conversations (one agent and group chat), tasks, routines, agents and the workbench panels in the status bar, ringing each one and saying what it is and what clicking it does. The setup check begins once it is finished or closed. To see it again, open **Feature tour** in the Help menu at the bottom left.
+It walks you through the overview, conversations (one agent and group chat), tasks, routines, agents and the workbench panels in the status bar, ringing each one and saying what it is and what clicking it does. The first-run guide offers it at the end; to see it at any time, open **Feature tour** in the Help menu at the bottom left.
 
 ### Overview: look here first each day
 
@@ -107,10 +107,11 @@ Entries from top to bottom:
 | Agents | Three tabs: My agents, Teams, Group chat configs |
 | Tasks | The board; the + beside it creates a task |
 | Chats | The list of every chat: search, group and sort, new; pinned group chats and agents' home conversations are on top |
+| Plugin market | At the bottom of the sidebar. Browse by category or filter by installed plugins. Click the entry again to return. |
 
 ### The status bar at the bottom
 
-- Left: Settings (gear), Help (question mark; its menu has **User guide**, **Feature tour**, **Check your setup**, **Ask AI about Antumi**), Usage statistics (bar chart, opens **Overview → Statistics** directly), Plugin market (shop front, opens over the current page), and “N updates available”.
+- Left: Settings (gear), Help (question mark; its menu has **User guide**, **Feature tour**, **Check your setup**, **Ask AI about Antumi**), Usage statistics (bar chart, opens **Overview → Statistics** directly), and “N updates available”.
 - Middle: the current account's quota, for example the 5-hour and weekly windows, so you see how long it can still run; accounts can be switched here.
 - Right: entries for the Files, Git, Browser, Terminal and Ports panels (Files, Terminal and Browser can each be dragged into their own window); the coffee cup is **Keep computer awake**; “N schedules” opens the list to view, reschedule or cancel.
 
@@ -123,7 +124,7 @@ Entries from top to bottom:
 
 ### A task page and the inspector
 
-A task page is a chat plus the inspector on the right. The inspector lists everything that changed from the branch start to now, in tabs: Changes (commits, added and removed lines per file, click to see the diff), Branches, PR, Plan, To-dos and Helper. The Plan and PR tabs appear once they have content; a team task or one with delegations also has Team and Delegation tabs. The task header has the branch tag and buttons such as **Create PR** and **Submit for review**.
+A task page is a chat plus the inspector on the right. The inspector lists everything that changed from the branch start to now, in tabs: Changes (commits, added and removed lines per file, click to see the diff), Branches, Plan, To-dos and Helper. The Plan tab appears once it has content; a team task or one with delegations also has Team and Delegation tabs. The task header has the branch tag and buttons such as **Create PR** and **Submit for review**.
 
 ### The task board
 
@@ -160,7 +161,7 @@ To update, click “N updates available” at the bottom left of the status bar;
 
 ### Agent installation and sign-in
 
-Antumi ships no model; it drives the agent CLIs you already have. Before the first launch, install at least one in a terminal and sign in. On first launch, the desktop pet checks whether each agent is installed and usable, then asks whether to configure task sources. To check again, open **Help → Check your setup** at the bottom left.
+Antumi ships no model; it drives the agent CLIs you already have. Before the first launch, install at least one in a terminal and sign in. On first launch, the desktop pet checks whether each agent is installed and usable, offers to bring over your earlier work (projects from Orca and T3 Code, recent sessions from the terminal), then asks whether to connect task sources. To check again, open **Help → Check your setup** at the bottom left.
 
 Open [**Settings → External agents**](antumi:settings/agents). Each agent is a row with its name and a status label, and a switch on the right that hides agents you do not want in Antumi. What the labels mean:
 
@@ -226,7 +227,7 @@ You need at least one ready agent and a Git project folder (a task edits code in
 
 ### Step 1: create an agent (optional; you can use an agent CLI directly)
 
-Click **Agents** in the sidebar, then **New agent**. At the top of the dialog you can describe the agent you want and click **Draft it for me** to have the selected AI tool draft it. There are 9 templates: Code explorer, Code reviewer, Root cause analyst, Test specialist, Technical planner (development), Researcher, Document polisher (writing), Weekly report, PR summary (everyday). You can also **Start from scratch**, **Import Markdown**, or right-click a conversation that went well and choose **Save as agent**. Choose the base agent, model and instructions and save. Then click the pin button at the bottom of its card, **Pin under Agents**, and it appears at the top of the chat list.
+Click **Agents** in the sidebar, then **New agent**. Enter a name and select the agent and model in the dialog. Write instructions, choose a template, or click **Draft it for me** to describe what you need. There are 9 templates: Code explorer, Code reviewer, Root cause analyst, Test specialist, Technical planner (development), Researcher, Document polisher (writing), Weekly report, PR summary (everyday). You can also **Start from scratch**, **Import Markdown**, or right-click a conversation that went well and choose **Save as agent**. Check file permissions and click **New agent** to open **Configuration → Basics**. Then click the pin button at the bottom of its card, **Pin under Agents**, and it appears at the top of the chat list.
 
 ### Step 2: hand over a small task
 
@@ -267,7 +268,7 @@ An agent exiting does not move a task to Awaiting review (an agent idle for 30 m
 
 - **Changes:** commits and the added and removed lines of each file (including what is not committed yet); click one to read its diff, side by side when there is room. You can comment on lines.
 - **Branches:** manage the worktree's branch, browse commit history and compare branches.
-- **PR / Plan / To-dos:** create and follow a PR (a GitHub pull request, a GitLab MR, or on CNB), read the approved plan, and see what the agent noted for you to do. The PR and Plan tabs appear once they have content.
+- **Plan / To-dos:** read the approved plan, and see what the agent noted for you to do. The Plan tab appears once it has content. The PR is in the tag above the message box, see "Creating a PR and auto-accept" below.
 
 ### After review, choose one of three
 
@@ -281,7 +282,18 @@ A completed task can also be continued or redone. “Keep going” has no button
 
 ### Creating a PR and auto-accept
 
-A task that has run has **Create PR** in its header, opening the branch as a pull request on GitHub (an MR if origin is on GitLab, the matching merge request on CNB). A small model drafts the title and description from the commits, the diff and the repository's template; failing checks or review comments can be ticked and **handed back** to the agent to fix. With **Accept tasks once their PR merges** (under **Settings → Chats → General**, off by default), a task moves to Completed automatically once the PR of each of its projects has merged.
+A task that has run has **Create PR** in its header, opening the branch as a pull request on GitHub (an MR if origin is on GitLab, the matching merge request on CNB). A small model drafts the title and description from the commits, the diff and the repository's template; failing checks or review comments can be ticked and handed to the agent to fix. With **Accept tasks once their PR merges** (under **Settings → Chats → General**, off by default), a task moves to Completed automatically once the PR of each of its projects has merged.
+
+The PR (a GitHub pull request, a GitLab MR, or on CNB) shows as a tag above the message box with its current state. Click it for the checks and reviews, and to hand them to the agent, push or merge. Ordinary conversations have them too: one the agent opened, one found on the current branch, or one you add with **Add PR link…** in the conversation's menu.
+
+### Letting Antumi watch a PR
+
+Click the PR tag and turn on **Wake the agent when something happens**, or just tell the agent to watch the PR. When a check fails, somebody comments or a conflict appears, Antumi wakes this conversation's agent to deal with it; waiting uses no quota. When all checks pass, or the PR is merged or closed, you are only notified. Merging is always your click.
+
+- **Pushing:** by default you click **Push**. With **Push its fixes to this branch** on, Antumi pushes what the agent commits, never by force.
+- **Pausing:** it pauses and tells you after 3 fixes in a row that still fail, 5 wakes in a row only for comments, or when somebody else pushes to the branch. Say something in the conversation and it goes on.
+- **Whose comments count:** on GitHub only comments from members of the repo wake the agent; anybody else's just show in the panel, for you to hand over or not. GitLab and CNB do not say who is a member, so think twice before turning it on in a public project there.
+- **Same permissions:** the woken agent keeps the conversation's permission mode, and what needs your approval still waits for you.
 
 ### Cleaning up a worktree
 
@@ -297,15 +309,24 @@ An agent profile is a “position” on top of an agent CLI: its instructions, m
 
 ### How to create one
 
-**Agents** in the sidebar → **My agents** → **New agent**. At the top of the dialog you can describe the agent you want and click **Draft it for me** to have the selected AI tool draft it. There are 9 templates: Code explorer, Code reviewer, Root cause analyst, Test specialist, Technical planner (development); Researcher, Document polisher (writing); Weekly report, PR summary (everyday). You can also **Start from scratch**, import Markdown (GitHub, Gitee and GitLab links, several files at once, and whole folders are supported), or right-click a conversation that went well and choose **Save as agent**.
+**Agents** in the sidebar → **My agents** → **New agent**. Enter a name and select the agent and model in the dialog. Write instructions, choose a template, or click **Draft it for me** to describe what you need. There are 9 templates: Code explorer, Code reviewer, Root cause analyst, Test specialist, Technical planner (development); Researcher, Document polisher (writing); Weekly report, PR summary (everyday). You can also **Start from scratch**, import Markdown (GitHub, Gitee and GitLab links, several files at once, and whole folders are supported), or right-click a conversation that went well and choose **Save as agent**.
+
+Templates and generated drafts fill the same dialog. Review the instructions and file permissions, then click **New agent** to open **Configuration → Basics**. Choose **Chat** to try it.
 
 ### What the editor asks for
 
-- **Who this agent is for:** **For me** (it appears in your conversations and delegations) and **On a chat platform** (it answers colleagues only on platforms such as Feishu, DingTalk and Slack, and does not appear among your own conversations). Both can be ticked together.
-- **Sections on the left:** Configuration, Home conversation, Work, Routines, Chat platforms, Memory.
-- **In Configuration:** a name, the instructions (say what it answers, how far it goes and how long its answers run), and **Can it change files?**; under **Who does the work**, the AI tool and model, **Ask me before acting?** (which is the permission mode) and **How it works** (does the work too, or coordinates only); under **With other agents**, whom it may call; under **Rules and abilities**, its skills and MCP servers. Set to not change files, it only analyses; with **Coordinates only**, it only hands out work and does none itself.
+Click an agent card to open **Work**. Items waiting for you appear above ongoing and recent work. **Chat** opens the home conversation. Use the arrow beside it to start a new conversation.
 
-A saved change applies to new conversations; tasks already running do not change.
+Choose **Configuration** on the card to edit the agent. Switching sections keeps your draft until you save or discard your changes.
+
+- Click the agent’s name to rename it or its avatar to shuffle it, then save. **Basics** includes the description and instructions. Expand the editor for longer instructions and choose **Apply to draft** to bring them back to the form.
+- **Model and permissions** lets you choose the AI tool, model, file access and when to ask for approval.
+- **Skills and tools** lists available skills and MCP servers.
+- **Collaboration** controls which agents and teams it can call and whether it may delegate while you are away. With **Only dispatches** enabled, it hands off all work.
+
+Under **Chat platforms**, turning on **Use on chat platforms only** hides the agent from personal conversations, delegations and teams.
+
+Saved changes apply to new conversations. Tasks already running do not change.
 
 Agents you no longer use can be archived: after **Archive** in the card's “⋯” menu, it shows only under the **Archived** tab, no longer appears among those in use or in delegations, and cannot be used for new conversations or delegations. To remove one for good, choose **Delete permanently** in the card's “⋯” menu (archived and in-use cards both have it). It is refused, with the reason, while the agent has a running conversation, a delegation or an unfinished task, or while a team, routine, item automation, group chat config or chat platform connection still refers to it. Deleting removes its configuration and memory too; records already in conversations and tasks stay.
 
@@ -338,6 +359,8 @@ There are three ways to cooperate, each with its own use:
 Type `@` in the input box, pick an agent and say clearly what to do. Once sent it works in a conversation of its own, the main conversation's card reads “Working”, and the result returns to the main conversation by itself. When a member is unsure it asks the main conversation first, and only if that cannot answer does it ask you; permission requests are never answered on your behalf and always reach you. When the main conversation is a “coordinates only” agent, code work is sent as board tasks, and members finish on their own branches and hand them back to it for review.
 
 ### Teams: lead, developers, reviewers
+
+Under **Agents → Teams**, search by team name, description or member. The total includes the lead. **New task** preselects the team and waits for you to confirm. Click the team badge to choose its icon and color, or use the shuffle button on its lower right to change both at random. To set up a team, enter its name and description at the top and select members in the chart to configure them. Choose **Create team** to save it. Further edits on the same page save automatically and apply to new tasks.
 
 **Agents → Teams → New team** pre-fills members as lead, developer and reviewer, each with its own agent and model. A team has at least 2 members and no upper limit, one of them the lead; running members are bounded by the agent concurrency limit and the rest queue. The lead is read-only and reads the code, makes the plan, assigns the work and summarizes; developers implement; reviewers check read-only.
 
@@ -385,7 +408,7 @@ Available modes depend on the version, backend and model. Check **Settings → E
 ### A few rules
 
 - In a conversation you chat in yourself, “allow everything” is never selected by default; you must choose it.
-- Unattended runs (routines, scheduled sends, automatic execution once dependencies are done) always use allow-everything: they ask nothing and can finish in one go, so think through the limits of what you hand them.
+- Unattended runs (routines, scheduled sends, automatic execution once dependencies are done) always use allow-everything: they ask nothing and can finish in one go, so think through the limits of what you hand them. The built-in browser is the exception: they open only local addresses and the **Always allowed sites** in [Settings → Browser](antumi:settings/browser), and are refused any other.
 - Only you can answer what needs your confirmation: requests from delegated members, team members and background sub-agents all gather in the Overview under “Waiting on me”, and nobody clicks approve for you.
 - A chat platform connection is locked read-only by default: it reads only files of the projects you chose that `.gitignore` does not ignore, and touches nothing else on this computer; only when you set a connection to **Open** does it act with the agent's own permissions.
 - Working style **Coordinates only**: the agent hands out work and does none itself, held to it by its instructions.
@@ -395,7 +418,7 @@ Available modes depend on the version, backend and model. Check **Settings → E
 
 **Optional,** to import tasks from GitHub, Jira, Linear or ZenTao.
 
-1. In [**Settings → Plugins**](antumi:settings/plugins), click **Install plugin** and install the source from the plugin market. The market marks whether each plugin has been scanned, and lists what it will access before you install.
+1. Open **Plugin market** at the bottom of the sidebar, choose **Task sync** and install the plugin for your platform. Review its scan status and requested access before confirming.
 2. Open **Settings → Task sources**, expand the source, fill in the site and filters, click **Sign in** with your token, and turn on **Sync to inbox**.
 3. In **Inbox** in the sidebar, click **Sync now**, then **Import task** on an issue. The inbox can be filtered by type.
 
@@ -618,6 +641,14 @@ To build on an earlier discussion, type `@` in the composer, select **Conversati
 
 The Conversations category requires **Read Antumi records** in [Settings → Run & permissions → Built-in tools](antumi:settings/antumi-tools). Enabling provides the reading tools from the agent's next start; disabling blocks reads immediately. Handoff changes the agent working on the current conversation; a conversation reference adds source material.
 
+### Return to a conversation from another app
+
+Right-click a conversation in the sidebar, choose **Copy conversation link**, and paste it into your notes, chat or task app. The link opens a web page, which opens Antumi on that conversation; allow it when the browser asks the first time. If nothing happens, choose **Open Antumi** on the page.
+
+You can also ask the agent to add it, for example “Write the conclusions to notes.md and end with a link to this conversation” or “Summarize what I did today, with a link to each conversation”. To have it done every time, put that in the agent's instructions or the project's `AGENTS.md`.
+
+The link keeps working after the conversation is renamed or archived. It holds only the conversation's id, not its title or content, and opens only on a computer that has the conversation. On Linux this needs the deb package; the AppImage does not support it.
+
 ### Scheduling: send when quota resets, or at a set time
 
 Scheduling holds a message to send later:
@@ -718,7 +749,7 @@ By default an agent writes the conversations Antumi starts into its own history 
 | Use a third-party coding plan or relay API, import from CC Switch | [Settings → Model providers](antumi:settings/model-providers) |
 | Limit how many agents run at once; keep the computer awake while agents work | [Settings → Run & permissions → Run](antumi:settings/run) |
 | The permission mode new conversations start in; the permission scheduled and routine runs use | [Settings → Run & permissions → Permissions](antumi:settings/permissions) |
-| Choose which built-in Antumi tools agents can use: terminal, pull requests, the built-in browser, to-dos, reading Antumi records, and managing agents, teams, schedules, skills and more | [Settings → Run & permissions → Built-in tools](antumi:settings/antumi-tools). A tool that is off no longer takes up agent context, from the agent's next start |
+| Choose which built-in Antumi tools agents can use: terminal, pull requests, the built-in browser, conversation links, to-dos, reading Antumi records, and managing agents, teams, schedules, skills and more | [Settings → Run & permissions → Built-in tools](antumi:settings/antumi-tools). A tool that is off no longer takes up agent context, from the agent's next start |
 
 ### Workspace
 
@@ -731,7 +762,8 @@ By default an agent writes the conversations Antumi starts into its own history 
 | Save frequently used prompts as chat commands | Settings → Chats → “Chat commands” |
 | Bring in a half-finished terminal session | “Import sessions” at the top right of the Chats page |
 | Bring in projects and sessions from Orca or T3 Code | “Import from other tools” at the top right of the Projects page |
-| Dictate with the microphone: local offline model or an OpenAI-compatible API, hold to talk or toggle, which microphone | [Settings → Voice input](antumi:settings/voice) |
+| Dictate with the microphone: local offline model or an OpenAI-compatible API, hold to talk or toggle, which microphone | [Settings → Voice → Voice input](antumi:settings/voice) |
+| Have replies read to you: offline voice or a cloud service, which voice and how fast, and whether to read each reply when it finishes | [Settings → Voice → Read aloud](antumi:settings/read-aloud) |
 | On Windows, run the backend inside WSL, or on a Linux server or a Mac | [Settings → Runtime location](antumi:settings/backend-location) |
 
 ### Integrations and extensions

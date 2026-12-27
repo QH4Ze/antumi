@@ -1,24 +1,39 @@
-import type { PullRequestLink, Task } from '@antumi/protocol'
+import type { Conversation, PullRequestLink, Task } from '@antumi/protocol'
 import type { Notice } from './attention'
 import { t } from './i18n'
-import { checksSummary } from './pull-requests'
+import { PAUSED } from './pull-request-headline'
+import { checksSummary, pullRequestName } from './pull-requests'
 
 // What to tell the user about a pull request between two states: its checks now failing, a
-// reviewer asking for changes, or it merged. Judged on what core last fetched, so one just
+// reviewer asking for changes, or it merged; on one core watches for the agent, not what the agent
+// is woken for but what it is not: that its checks all pass, that it closed, that core paused. A
+// plain conversation's counts only while watched. Judged on what core last fetched, so one just
 // linked, with no earlier state, is no news; nor is anything on a task that is gone.
-export function prNoticesBetween(prev: Readonly<Record<string, readonly PullRequestLink[]>>, next: Readonly<Record<string, readonly PullRequestLink[]>>, tasks: Readonly<Record<string, Pick<Task, 'title'>>>): Notice[] {
+export function prNoticesBetween(prev: Readonly<Record<string, readonly PullRequestLink[]>>, next: Readonly<Record<string, readonly PullRequestLink[]>>, tasks: Readonly<Record<string, Pick<Task, 'title'>>>, conversations: Readonly<Record<string, Pick<Conversation, 'title'>>> = {}): Notice[] {
   const notices: Notice[] = []
   for (const [taskId, links] of Object.entries(next)) {
-    const task = tasks[taskId]
-    if (!task) continue
+    const owner = tasks[taskId] ?? conversations[taskId]
+    if (!owner) continue
     for (const link of links) {
       const before = prev[taskId]?.find((entry) => entry.repoPath === link.repoPath && entry.number === link.number)
       if (!before?.status || !link.status || before === link) continue
+      // Merging and closing end the watch, so it was watched if it was before.
+      const watched = before.watch !== undefined || link.watch !== undefined
+      if (link.of && !watched) continue
       const target = { kind: 'pullRequest' as const, taskId }
-      const title = task.title
+      const title = owner.title
       const gitlab = link.repo.host === 'gitlab'
       if (link.status.state === 'merged' && before.status.state !== 'merged') {
         notices.push({ title, body: gitlab ? t('PullRequest.notice.mergedMr', { number: link.number }) : t('PullRequest.notice.merged', { number: link.number }), target })
+        continue
+      }
+      if (watched) {
+        const name = pullRequestName(link)
+        if (link.status.state === 'closed' && before.status.state === 'open') notices.push({ title, body: t('PullRequest.notice.closed', { name }), target })
+        if (link.status.state !== 'open') continue
+        if (checksSummary(link.status) === 'success' && checksSummary(before.status) !== 'success') notices.push({ title, body: t('PullRequest.notice.checksPassed', { name }), target })
+        const paused = link.watch?.paused
+        if (paused && !before.watch?.paused) notices.push({ title, body: `${name} ${t(PAUSED[paused])}`, target })
         continue
       }
       if (link.status.state !== 'open') continue

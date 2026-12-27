@@ -1,4 +1,4 @@
-/* Buttons plugins put in the title bar and under the composer. Narrow, the first stays only where it
+/* Buttons plugins put in the title bar and around the composer. Narrow, the first stays only where it
    is the one there is; two or more fold into the menu. */
 .plugin-buttons { display: inline-flex; flex-shrink: 0; align-items: center; gap: 2px; }
 .plugin-buttons .plugin-icon-image { width: 16px; height: 16px; object-fit: contain; }
@@ -10,20 +10,26 @@
 
 .statusbar .plugin-buttons > .tool-button { width: 24px; height: 24px; }
 .statusbar .plugin-buttons svg { width: 15px; height: 15px; }
-.plugin-buttons[data-place='composer'] > .tool-button { width: 24px; height: 24px; border-radius: var(--radius-sm); }
-.plugin-buttons[data-place='composer'] svg { width: 16px; height: 16px; }
+.chat-options > .plugin-buttons > .tool-button { width: 24px; height: 24px; border-radius: var(--radius-sm); }
+.chat-options > .plugin-buttons svg { width: 16px; height: 16px; }
+/* Left of the enhance button and the microphone. Takes the row's free space itself where nothing
+   before it has, and whatever follows keeps to it. */
+.chat-options > .plugin-buttons[data-place='composerActions'] { margin-left: auto; }
+.chat-options > :is(.chat-dock-spacer, .chat-suggestion-hint, .chat-schedule-anchor) ~ .plugin-buttons[data-place='composerActions'] { margin-left: 0; }
+.chat-options > .plugin-buttons[data-place='composerActions'] + * { margin-left: 4px; }
 
 :is(.statusbar, .title-bar)[data-compact] .plugin-buttons:has(> .plugin-buttons-more) > .tool-button:not(.plugin-buttons-more) { display: none; }
 :is(.statusbar, .title-bar)[data-compact] .plugin-buttons-more { display: grid; }
 @container chat-view (max-width: 640px) {
-  .plugin-buttons[data-place='composer']:has(> .plugin-buttons-more) > .tool-button:not(.plugin-buttons-more) { display: none; }
-  .plugin-buttons[data-place='composer'] > .plugin-buttons-more { display: grid; }
+  .plugin-buttons:has(> .plugin-buttons-more) > .tool-button:not(.plugin-buttons-more) { display: none; }
+  .plugin-buttons > .plugin-buttons-more { display: grid; }
 }
 
 /* Narrower still, every button there costs the model and permission pickers their words: the
-   commands move into the + menu, where the row has one. */
+   commands move into the + menu, where the row has one. The group itself stays, empty, as its
+   margin may be what keeps send at the end. */
 .plugin-add-items { display: none; }
 @container chat-view (max-width: 520px) {
-  .chat-options > .menu-anchor:first-child ~ .plugin-buttons[data-place='composer'] { display: none; }
+  .chat-options > .menu-anchor:first-child ~ .plugin-buttons > .tool-button { display: none; }
   .plugin-add-items { display: block; }
 }

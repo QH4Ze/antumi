@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import path from 'node:path'
-import type { Conversation, ConversationAlert } from '@antumi/protocol'
+import { openRequestOf, type Conversation, type ConversationAlert } from '@antumi/protocol'
 import { redact, withoutMachinePaths } from './channel-output'
 import { noticeExcerpt } from './notice-excerpt'
 
@@ -11,7 +11,8 @@ export const alertText = {
   finished: '本轮结束了',
   finishedAsking: '本轮结束，并留了一个问题',
   crashed: 'Agent 意外退出了',
-  workFailed: '工作失败了'
+  workFailed: '工作失败了',
+  stuck: '长时间没有响应'
 }
 
 export const pushText = (alert: keyof typeof alertText) => (alert === 'crashed' ? '有会话的 ' : '有会话') + alertText[alert]
@@ -22,7 +23,7 @@ export function noticeTitle(conversation: Conversation, sanitize = false): strin
 
 // Only a question or the final reply. An approval's command stays on the computer.
 export function harmonyBody(conversation: Conversation, alert: ConversationAlert, turnReply?: TurnReply): string {
-  const request = conversation.chat?.request
+  const request = openRequestOf(conversation)
   const question = () => (request?.kind === 'question' ? quoted(conversation, request.title) : '')
   switch (alert) {
     case 'crashed':
@@ -40,6 +41,8 @@ export function harmonyBody(conversation: Conversation, alert: ConversationAlert
       const reply = turn ? turnReply?.(conversation.id, turn) : ''
       return (reply && quoted(conversation, reply)) || '本轮结束了'
     }
+    case 'stuck':
+      return '长时间没有响应，可能卡住了'
   }
 }
 

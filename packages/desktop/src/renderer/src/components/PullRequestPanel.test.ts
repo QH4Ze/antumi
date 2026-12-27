@@ -1,11 +1,12 @@
 import { createElement } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { PullRequestLink, Task } from '@antumi/protocol'
+import { Conversation, PullRequestLink, Task } from '@antumi/protocol'
 import { useWindow } from '../window-store'
 import { setLocale } from '../i18n'
 import { pullRequestBlockerText, pullRequestProblemText } from '../labels'
 import { PullRequestPanel } from './PullRequestPanel'
+import { ConversationPullRequests } from './PullRequestStatus'
 import { testCore, renderToStaticMarkup } from '../test-host'
 
 vi.mock('zustand', async (original) => {
@@ -30,19 +31,35 @@ beforeEach(() => {
 })
 
 it('offers a CNB browser action instead of an unsupported merge method', () => {
-  testCore.setState({ pullRequests: { [task.id]: [link] } })
-  const html = renderToStaticMarkup(createElement(PullRequestPanel, { task }))
+  const html = renderToStaticMarkup(createElement(PullRequestPanel, { link, unpushed: 0, onClose: () => {} }))
   expect(html).toContain('在 CNB 合并')
-  expect(html).not.toContain('pr-merge-method')
+  expect(html).not.toContain('aria-label="合并方式')
   expect(html).toContain('https://cnb.cool/team/sub/app/-/pulls/3')
 })
 
 it('keeps the in-app merge choices for existing GitHub repositories', () => {
-  testCore.setState({ pullRequests: { [task.id]: [{ ...link, repo: { ...link.repo, host: 'github' } }] } })
-  const html = renderToStaticMarkup(createElement(PullRequestPanel, { task }))
-  expect(html).toContain('pr-merge-method')
-  expect(html).toContain('value="rebase"')
+  const html = renderToStaticMarkup(createElement(PullRequestPanel, { link: { ...link, repo: { ...link.repo, host: 'github' } }, unpushed: 0, onClose: () => {} }))
+  expect(html).toContain('aria-label="合并方式')
   expect(html).not.toContain('在 CNB 合并')
+})
+
+it('offers to push what the pull request does not have yet, and folds the checks that need nothing', () => {
+  const checks = [{ id: 'run:1', name: 'unit (macos)', state: 'failure' as const, url: null, completedAt: null }, { id: 'run:2', name: 'lint', state: 'success' as const, url: null, completedAt: null }]
+  const html = renderToStaticMarkup(createElement(PullRequestPanel, { link: { ...link, status: link.status && { ...link.status, checks } }, unpushed: 2, onClose: () => {} }))
+  expect(html).toContain('2 个提交待推送')
+  expect(html).toContain('unit (macos)')
+  expect(html).toContain('1 项通过')
+  expect(html).not.toContain('lint')
+})
+
+it('shows a chat its pull request above the composer, a plain one as a task\'s, and none in a member\'s chat', () => {
+  const plain = Conversation.parse({ id: '22222222-2222-4222-8222-222222222222', title: 'c', titleLocked: false, agent: 'claude', workspacePath: '/project', projectPaths: ['/project'], managedWorkspace: false, sessionId: null, createdAt: 1, updatedAt: 1 })
+  testCore.setState({ tasks: { [task.id]: task }, pullRequests: { [task.id]: [link], [plain.id]: [{ ...link, taskId: plain.id, of: 'conversation', number: 9 }] } })
+  const chip = (conversation: Conversation) => renderToStaticMarkup(createElement(ConversationPullRequests, { conversation }))
+  expect(chip(plain)).toContain('#9')
+  expect(chip(plain)).toContain('✓ 可以合并')
+  expect(chip({ ...plain, taskId: task.id })).toContain('#3')
+  expect(chip({ ...plain, parentConversationId: task.id })).toBe('')
 })
 
 it('explains the CNB plugin and extra permissions, with localized error labels', () => {

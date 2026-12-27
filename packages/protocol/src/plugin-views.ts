@@ -3,6 +3,7 @@ import { translationsOf } from './localization'
 import { PluginCommandId, PluginCommandParams } from './plugin-commands'
 import { pluginWriteResult } from './plugin-host-records'
 import { PluginSettingField, PluginSettingKey, PluginSettingValue } from './plugin-settings'
+import { SourceId } from './source-id'
 
 // Where a plugin shows something of its own beside Antumi's (docs/PLUGIN-SYSTEM-PLAN.md, 界面):
 // contributes.views. A panel follows the task or conversation the user is looking at; an overview
@@ -14,6 +15,17 @@ export const PluginViewId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
 export const PLUGIN_VIEW_SLOTS = ['panel', 'overview'] as const
 export const PLUGIN_VIEW_RENDERS = ['declarative', 'frame'] as const
 const DeclaredTitle = z.string().min(1).max(64)
+// When Antumi shows a panel by itself, by kind of condition; the client judges it from what it has,
+// never asking the plugin. A kind this version does not know is dropped, and with none left the panel
+// opens only by hand. source: the task or conversation came from an item of a task source, of one of
+// these providers where given; pullRequest: which is (or is not) a pull or merge request.
+export const PluginPanelWhen = z.object({
+  source: z.object({
+    providers: z.array(SourceId).min(1).max(16).optional(),
+    pullRequest: z.boolean().optional()
+  }).optional()
+})
+export type PluginPanelWhen = z.infer<typeof PluginPanelWhen>
 export const PluginViewDeclaration = z.object({
   id: PluginViewId,
   slot: z.enum(PLUGIN_VIEW_SLOTS),
@@ -21,8 +33,10 @@ export const PluginViewDeclaration = z.object({
   translations: translationsOf(z.object({ title: DeclaredTitle.optional() })).optional(),
   render: z.enum(PLUGIN_VIEW_RENDERS),
   // A frame's HTML, in a directory of its own inside the package (as a page's entry).
-  entry: z.string().min(1).max(240).optional()
+  entry: z.string().min(1).max(240).optional(),
+  when: PluginPanelWhen.optional()
 }).superRefine((view, context) => {
+  if (view.when && view.slot !== 'panel') context.addIssue({ code: 'custom', path: ['when'], message: 'Only a panel has when' })
   if ((view.render === 'frame') !== (view.entry !== undefined)) context.addIssue({ code: 'custom', path: ['entry'], message: 'A frame view needs an entry, and a declarative view has none' })
 })
 export type PluginViewDeclaration = z.infer<typeof PluginViewDeclaration>

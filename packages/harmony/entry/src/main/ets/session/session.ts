@@ -1,7 +1,7 @@
 import { base64Decode, base64Encode, base64UrlDecode, base64UrlEncode, concatBytes, utf8Decode, utf8Whole } from '../link/bytes'
 import { ConnectCancel, MobileConnectError, computerUrls, connectMobile } from '../link/connector'
 import type { MobileConnection } from '../link/connector'
-import { isRecord, numberOf, parseJson, recordOrNull, textOrNull, textsOf } from '../link/json'
+import { isRecord, numberOf, numberOrNull, parseJson, recordOrNull, textOrNull, textsOf } from '../link/json'
 import type { JsonRecord, JsonValue } from '../link/json'
 import { generateKeyPair, keyPairFromPrivate } from '../link/noise'
 import type { NoiseKeyPair, RandomBytes } from '../link/noise'
@@ -22,6 +22,8 @@ import { parseAgentProfile, parseAgentProfiles } from '../model/agents'
 import type { AgentProfile } from '../model/agents'
 import { parseAgentWork } from '../model/agent-work'
 import type { AgentWork } from '../model/agent-work'
+import { parseMemoryList, parsePendingCounts } from '../model/memories'
+import type { MemoryList } from '../model/memories'
 import { parseRoutineRuns, parseRoutines } from '../model/routines'
 import { parseSearchHits } from '../model/search-snippet'
 import type { SearchHit } from '../model/search-snippet'
@@ -185,6 +187,15 @@ export class Session {
   // or where it cannot.
   agents: AgentProfile[] | null = null
   routines: RoutineSummary[] | null = null
+  // How many entries of each agent's memory wait for the user (mobile-agent-memories); null until
+  // the computer says, or where it cannot. memories: each agent's as last read for its page, and why
+  // the latest reading failed.
+  memoryPending: Map<string, number> | null = null
+  private memories: Map<string, MemoryList> = new Map<string, MemoryList>()
+  private memoriesFailed: Map<string, string> = new Map<string, string>()
+  private memoriesShown: Set<string> = new Set<string>()
+  private memoryRevision: number = 0
+  private memoryReads: Map<string, number> = new Map<string, number>()
   // The agents the user turned off on the computer (mobile-disabled-agents); null until read where
   // the computer says, [] where it cannot.
   disabledAgents: string[] | null = null
@@ -417,6 +428,9 @@ export class Session {
     this.accounts = null
     this.agents = null
     this.routines = null
+    this.memoryPending = null
+    this.memories = new Map<string, MemoryList>()
+    this.memoriesFailed = new Map<string, string>()
     this.disabledAgents = null
     this.defaultPermissionMode = null
     this.conversations = new Map<string, Conversation>()
@@ -499,6 +513,7 @@ export class Session {
     const features = welcome.features
     if (features.indexOf('mobile-routines') < 0) this.routines = null
     if (features.indexOf('agent-mobile') < 0) this.agents = null
+    if (features.indexOf('mobile-agent-memories') < 0) this.memoryPending = null
     this.disabledAgents = features.indexOf('mobile-disabled-agents') >= 0 ? null : []
     this.defaultPermissionMode = null
     this.defaultModeKnown = features.indexOf('default-permission-mode') < 0
@@ -597,6 +612,22 @@ export class Session {
         if (agents === null) return
         this.agents = agents.filter((each: AgentProfile) => each.id !== id)
         this.changed()
+      })
+    }
+    if (features.indexOf('mobile-agent-memories') >= 0) {
+      on('agentMemories.changed', (params: JsonValue) => {
+        const id = isRecord(params) ? textOrNull(params['profileId']) : null
+        if (id === null || !isRecord(params)) return
+        this.memoryRevision += 1
+        const pending = numberOrNull(params['pending'])
+        if (this.memoryPending !== null && pending !== null) {
+          const next = new Map<string, number>(this.memoryPending)
+          if (pending > 0) next.set(id, pending)
+          else next.delete(id)
+          this.memoryPending = next
+          this.changed()
+        }
+        if (this.memoriesShown.has(id)) void this.readMemories(id)
       })
     }
     if (features.indexOf('mobile-routines') >= 0) {
@@ -769,7 +800,8 @@ export class Session {
     }
     await Promise.all([groups, this.loadUsage(rpc), this.loadAccounts(rpc), this.loadRoutines(rpc), this.loadChatDefaults(rpc)])
     // Apart from the rest too: the list of conversations does not wait on the agents.
-    await this.loadAgents(rpc)
+    await Promise.all([this.loadAgents(rpc), this.loadMemoryPending(rpc)])
+    for (const id of Array.from(this.memoriesShown)) void this.readMemories(id)
   }
 
   private async readAgain(rpc: RpcClient, id: string): Promise<void> {
@@ -799,6 +831,84 @@ export class Session {
     } catch (error) {
       console.error(`[antumi] agents not read: ${asError(error).message}`)
     }
+  }
+
+  // Read once; from then on each change says its agent's count.
+  private async loadMemoryPending(rpc: RpcClient): Promise<void> {
+    if (!this.memoriesSupported()) return
+    try {
+      while (this.rpc === rpc) {
+        const revision = this.memoryRevision
+        const counts = parsePendingCounts(await rpc.call('agentMemories.pending', {}))
+        if (this.rpc !== rpc) return
+        if (revision !== this.memoryRevision) continue
+        this.memoryPending = counts
+        this.changed()
+        return
+      }
+    } catch (error) {
+      console.error(`[antumi] memory counts not read: ${asError(error).message}`)
+    }
+  }
+
+  // Whether the computer lets a phone read what its agents remember.
+  memoriesSupported(): boolean {
+    return this.hasFeature('mobile-agent-memories')
+  }
+
+  memoriesWaiting(profileId: string): number {
+    return this.memoryPending === null ? 0 : this.memoryPending.get(profileId) ?? 0
+  }
+
+  // An agent's memory while its page shows it: read now, at each change and after a reconnection.
+  showMemories(profileId: string): void {
+    this.memoriesShown.add(profileId)
+    void this.readMemories(profileId)
+  }
+
+  hideMemories(profileId: string): void {
+    this.memoriesShown.delete(profileId)
+  }
+
+  memoriesOf(profileId: string): MemoryList | null {
+    return this.memories.get(profileId) ?? null
+  }
+
+  memoriesError(profileId: string): string | null {
+    return this.memoriesFailed.get(profileId) ?? null
+  }
+
+  async readMemories(profileId: string): Promise<void> {
+    const rpc = this.rpc
+    if (rpc === null || !this.memoriesSupported()) return
+    // Asked again while one is on its way, the later answer is the one that counts.
+    const asking = (this.memoryReads.get(profileId) ?? 0) + 1
+    this.memoryReads.set(profileId, asking)
+    try {
+      const list = parseMemoryList(await rpc.call('agentMemories.list', { profileId: profileId }))
+      if (this.rpc !== rpc || this.memoryReads.get(profileId) !== asking || list === null) return
+      this.memories.set(profileId, list)
+      this.memoriesFailed.delete(profileId)
+      this.changed()
+    } catch (error) {
+      if (this.rpc !== rpc || this.memoryReads.get(profileId) !== asking) return
+      this.memoriesFailed.set(profileId, failureText(asError(error)))
+      this.changed()
+    }
+  }
+
+  // A waiting entry put to use, and any entry deleted; what the computer refuses, the notice says.
+  // The list is read again either way, as it stands now.
+  async acceptMemory(profileId: string, id: string): Promise<boolean> {
+    const done = (await this.call('agentMemories.accept', { id: id })) !== null
+    await this.readMemories(profileId)
+    return done
+  }
+
+  async removeMemory(profileId: string, id: string): Promise<boolean> {
+    const done = (await this.call('agentMemories.remove', { id: id })) !== null
+    await this.readMemories(profileId)
+    return done
   }
 
   private async loadRoutines(rpc: RpcClient): Promise<void> {
@@ -1806,7 +1916,8 @@ export class Session {
     return message
   }
 
-  async respond(id: string, requestId: string, decision: string, choice: string | null, mode: string | null, answers: Map<string, string[]> | null): Promise<boolean> {
+  async respond(id: string, requestId: string, decision: string, choice: string | null, mode: string | null, answers: Map<string, string[]> | null,
+    shownInFull: boolean = false): Promise<boolean> {
     const params: JsonRecord = { id: id, requestId: requestId, decision: decision }
     if (choice !== null) params['choice'] = choice
     if (mode !== null) params['mode'] = mode
@@ -1817,6 +1928,7 @@ export class Session {
       })
       params['answers'] = record
     }
+    if (shownInFull) params['shownInFull'] = true
     const done = await this.call('conversations.respond', params)
     // Answered elsewhere meanwhile: the chat as it stands now.
     if (done === null && this.watched.has(id)) this.loadChat(id).catch(() => {})
@@ -1980,7 +2092,7 @@ export class Session {
     for (const message of messages) {
       if (present.has(`u:${message.ref}`)) continue
       local.push({
-        id: `u:${message.ref}`, stageId: 'local', revision: 0, at: message.at, kind: 'user', text: message.text, streaming: false, images: message.images,
+        id: `u:${message.ref}`, stageId: 'local', revision: 0, at: message.at, kind: 'user', text: message.text, streaming: false, quiet: false, steer: false, images: message.images,
         delivery: null, tool: null, approval: null, question: null, turn: null, notice: null, usageLimit: null, todos: [], state: null,
         references: message.references
       })

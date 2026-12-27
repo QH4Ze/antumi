@@ -6,23 +6,27 @@ import type { LoginPrompt } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { answerLogin, closeLogin, useCore, useHostKey } from '../core-store'
 import { sourceProblemText } from '../labels'
+import { ChatPicker } from './ChatPicker'
 
 // One question of a sign-in flow. Keyed by prompt id, so each question starts empty.
 function PromptForm({ prompt }: { prompt: LoginPrompt }) {
   const host = useHostKey()
   prompt = translated(prompt)
   const ids = useId()
-  const input = useRef<HTMLInputElement & HTMLSelectElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(prompt.defaultValue ?? prompt.options?.[0]?.value ?? '')
 
   useEffect(() => {
-    input.current?.focus()
+    (input.current ?? document.getElementById(`${ids}-answer`))?.focus()
   }, [])
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void answerLogin(host, value)
   }
+
+  // A label around a picker would press its button from anywhere on the field.
+  const Field = prompt.kind === 'select' ? 'div' : 'label'
 
   return (
     <form className="login-form" onSubmit={submit}>
@@ -31,16 +35,11 @@ function PromptForm({ prompt }: { prompt: LoginPrompt }) {
           {prompt.error}<SupportActions error={prompt.error} />
         </p>
       )}
-      <label className="modal-field" htmlFor={`${ids}-answer`}>
+      <Field className="modal-field" htmlFor={prompt.kind === 'select' ? undefined : `${ids}-answer`}>
         <span className="modal-label">{prompt.label}</span>
         {prompt.kind === 'select' ? (
-          <select id={`${ids}-answer`} ref={input} className="input modal-input" value={value} onChange={(e) => setValue(e.target.value)}>
-            {(prompt.options ?? []).map((option) => (
-              <option key={option.value} value={option.value}>
-                {translated(option).label}
-              </option>
-            ))}
-          </select>
+          <ChatPicker id={`${ids}-answer`} label={prompt.label} value={value} placeholder="" size="field" placement="below" onChange={setValue}
+            options={(prompt.options ?? []).map((option) => ({ value: option.value, label: translated(option).label }))} />
         ) : (
           <input
             id={`${ids}-answer`}
@@ -54,7 +53,7 @@ function PromptForm({ prompt }: { prompt: LoginPrompt }) {
             spellCheck={false}
           />
         )}
-      </label>
+      </Field>
       {(prompt.hint || prompt.link) && (
         <p className="settings-field-hint">
           {prompt.hint}

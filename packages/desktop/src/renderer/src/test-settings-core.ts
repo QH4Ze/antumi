@@ -5,7 +5,7 @@ import { connected, fakeCore } from './test-two-hosts'
 // out of a test for want of what it goes by.
 const FEATURES = [
   'agent-accounts', 'agent-proxy', 'attachment-sweep', 'browser', 'browser-sites', 'chat-commands', 'coding-rules', 'config-transfer', 'conversation-archive',
-  'danmaku', 'keep-awake', 'knowledge-base', 'mcp-servers', 'mobile', 'model-providers', 'plugins', 'project-config-edit', 'prompt-enhance', 'pull-requests',
+  'danmaku', 'keep-awake', 'knowledge-base', 'mcp-servers', 'mobile', 'model-providers', 'plugins', 'project-config-edit', 'project-worktree-roots', 'prompt-enhance', 'pull-requests',
   'session-import', 'skills-library', 'translate', 'usage-analytics', 'web-access', 'webhook-notices', 'wechat-remote', 'wire-log', 'workbench-import', 'worktree-root'
 ]
 
@@ -23,7 +23,7 @@ export function connectedWithSettings(host: HostKey) {
     chatSettings: {
       promptSuggestions: true, titleNaming: 'first', unattendedMode: 'acceptEdits', defaultPermissionMode: null, maxConcurrentAgents: 20, agentConcurrency: {},
       wireLog: false, userTodos: true, readHistory: true, allowAgentFast: false, antumiTools: {}, isolatedHistoryByAgent: {}, autoArchiveDays: 30, worktreeCleanDays: 7,
-      worktreeRoot: null, resetAnnouncements: true, pullRequestAutoAccept: false, knowledgeBase: null
+      worktreeRoot: null, projectWorktreeRoots: {}, resetAnnouncements: true, pullRequestAutoAccept: false, knowledgeBase: null
     }
   })
   return core

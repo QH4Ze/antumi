@@ -1,0 +1,7 @@
+.squad-team-symbol { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--radius); color: var(--accent-text); background: var(--team); }
+.squad-team-symbol svg { width: 20px; height: 20px; }
+.squad-team-symbol[data-small] { width: 16px; height: 16px; border-radius: var(--radius-xs); }
+.squad-team-symbol[data-small] svg { width: 12px; height: 12px; color: inherit; }
+
+.squad-team-card .squad-crest { width: 40px; height: 40px; }
+.squad-team-symbol.squad-crest, .orbit-hub .squad-team-symbol.squad-crest { background: transparent; border-radius: 0; object-fit: contain; }

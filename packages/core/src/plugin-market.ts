@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { rcompare } from 'semver'
 import { z } from 'zod'
-import { accessAdded, isPinnedPluginEntry, pluginHasCode, type PinnedPluginEntry, PinnedPluginEntry as PinnedSchema, type PluginAccess, PluginFlag, PluginIndexEntry, type PluginInstallSource, type PluginManifest, type PluginMarket, type PluginMarketEntry, PluginMarketStats, type PluginUpdate, UnpinnedPluginEntry } from '@antumi/protocol'
+import { accessAdded, isPinnedPluginEntry, pluginHasCode, pluginRunsOn, type PinnedPluginEntry, PinnedPluginEntry as PinnedSchema, type PluginAccess, PluginFlag, PluginIndexEntry, type PluginInstallSource, type PluginManifest, type PluginMarket, type PluginMarketEntry, PluginMarketStats, type PluginPlatform, type PluginUpdate, UnpinnedPluginEntry } from '@antumi/protocol'
 import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 import { fetchMarketIndex, fetchMarketStats } from './plugin-package'
 
@@ -58,11 +58,12 @@ export function flagFor(id: string, version: string, flagged: readonly PluginFla
   return flagged.find((flag) => flag.id === id && flag.versions.includes(version)) ?? null
 }
 
-// From the index alone: only the version it lists is ever offered, never a flagged one, nor one kept
-// on disk (the user switched back from it, and the version menu has it). The entry names no MCP
-// servers, so what it adds is its access list and code; installing finds any servers it adds.
-export function marketUpdate(installed: Pick<PluginManifest, 'id' | 'version' | 'access' | 'entry' | 'contributes'>, kept: readonly string[], entry: PinnedPluginEntry, flagged: readonly PluginFlag[], now: number): PluginUpdate {
-  const available = rcompare(entry.version, installed.version) < 0 && !kept.includes(entry.version) && !flagFor(entry.id, entry.version, flagged)
+// From the index alone: only the version it lists is ever offered, never a flagged one, one made for
+// other systems, nor one kept on disk (the user switched back from it, and the version menu has it).
+// The entry names no MCP servers, so what it adds is its access list and code; installing finds any
+// servers it adds.
+export function marketUpdate(installed: Pick<PluginManifest, 'id' | 'version' | 'access' | 'entry' | 'contributes'>, kept: readonly string[], entry: PinnedPluginEntry, flagged: readonly PluginFlag[], now: number, platform?: PluginPlatform): PluginUpdate {
+  const available = rcompare(entry.version, installed.version) < 0 && !kept.includes(entry.version) && !flagFor(entry.id, entry.version, flagged) && pluginRunsOn(entry.platforms, platform)
   const access = available ? accessAdded(installed.access, entry.access) : null
   const code = available && entry.code && !pluginHasCode(installed)
   const added = access || code ? { ...(access ?? { antumi: [], network: [], files: [], processes: [] }), ...(code ? { code: true as const } : {}) } : null

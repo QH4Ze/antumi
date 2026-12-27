@@ -1,4 +1,4 @@
-import { conversationAsking, isHelper, isLocked, plainTeamMentions, type AgentKind, type AgentProfile, type Conversation, type WorkFailureNotice } from '@antumi/protocol'
+import { conversationAsking, isHelper, isLocked, openRequestOf, plainTeamMentions, type AgentKind, type AgentProfile, type Conversation, type WorkFailureNotice } from '@antumi/protocol'
 import type { DesktopPetGeometry, PetEdge } from '../../shared/desktop-pet'
 import { hostOf } from './hosts'
 import { actionableItems, named, waiting, working, type ActionableItem, type ActionableTarget, type Snapshot } from './attention'
@@ -174,7 +174,7 @@ export function deriveCompanionState(
     const isSquadMember = Boolean(c.squadRunId && run?.leaderConversationId !== c.id)
     const label = named(c, snapshot.tasks, snapshot.squadRuns)
     const target: ActionableTarget = task ? { kind: 'task', id: task.id } : label.target.kind === 'task' ? label.target : { kind: 'conversation', id: c.id }
-    const request = c.chat?.request
+    const request = openRequestOf(c)
     const isWaiting = !settled && waiting(c)
     const isAsking = !settled && conversationAsking(c)
     const unread = !settled && !isSubagent && !isSquadMember && Boolean(snapshot.unseen[c.id])

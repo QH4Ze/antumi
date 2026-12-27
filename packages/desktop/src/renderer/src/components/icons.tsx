@@ -613,9 +613,9 @@ export function CoffeeIcon() {
 export function BoardIcon() {
   return (
     <svg {...solarStroked}>
-      <path className="nav-motion-col-b" d="M12 12C11.0572 12 10.5858 12 10.2929 11.7071C10 11.4142 10 10.9428 10 10V4C10 3.05719 10 2.58579 10.2929 2.29289C10.5858 2 11.0572 2 12 2C12.9428 2 13.4142 2 13.7071 2.29289C14 2.58579 14 3.05719 14 4V10C14 10.9428 14 11.4142 13.7071 11.7071C13.4142 12 12.9428 12 12 12Z" />
-      <path className="nav-motion-col-a" d="M5 16C4.05719 16 3.58579 16 3.29289 15.7071C3 15.4142 3 14.9428 3 14V4C3 3.05719 3 2.58579 3.29289 2.29289C3.58579 2 4.05719 2 5 2C5.94281 2 6.41421 2 6.70711 2.29289C7 2.58579 7 3.05719 7 4V14C7 14.9428 7 15.4142 6.70711 15.7071C6.41421 16 5.94281 16 5 16Z" />
-      <path className="nav-motion-col-c" d="M19 19C18.0572 19 17.5858 19 17.2929 18.7071C17 18.4142 17 17.9428 17 17V4C17 3.05719 17 2.58579 17.2929 2.29289C17.5858 2 18.0572 2 19 2C19.9428 2 20.4142 2 20.7071 2.29289C21 2.58579 21 3.05719 21 4V17C21 17.9428 21 18.4142 20.7071 18.7071C20.4142 19 19.9428 19 19 19Z" />
+      <path className="nav-motion-col-b nav-solid" d="M12 12C11.0572 12 10.5858 12 10.2929 11.7071C10 11.4142 10 10.9428 10 10V4C10 3.05719 10 2.58579 10.2929 2.29289C10.5858 2 11.0572 2 12 2C12.9428 2 13.4142 2 13.7071 2.29289C14 2.58579 14 3.05719 14 4V10C14 10.9428 14 11.4142 13.7071 11.7071C13.4142 12 12.9428 12 12 12Z" />
+      <path className="nav-motion-col-a nav-solid" d="M5 16C4.05719 16 3.58579 16 3.29289 15.7071C3 15.4142 3 14.9428 3 14V4C3 3.05719 3 2.58579 3.29289 2.29289C3.58579 2 4.05719 2 5 2C5.94281 2 6.41421 2 6.70711 2.29289C7 2.58579 7 3.05719 7 4V14C7 14.9428 7 15.4142 6.70711 15.7071C6.41421 16 5.94281 16 5 16Z" />
+      <path className="nav-motion-col-c nav-solid" d="M19 19C18.0572 19 17.5858 19 17.2929 18.7071C17 18.4142 17 17.9428 17 17V4C17 3.05719 17 2.58579 17.2929 2.29289C17.5858 2 18.0572 2 19 2C19.9428 2 20.4142 2 20.7071 2.29289C21 2.58579 21 3.05719 21 4V17C21 17.9428 21 18.4142 20.7071 18.7071C20.4142 19 19.9428 19 19 19Z" />
     </svg>
   )
 }
@@ -625,10 +625,10 @@ export function BoardIcon() {
 export function DashboardIcon() {
   return (
     <svg {...stroked}>
-      <rect className="nav-motion-tile" x="2.5" y="2.5" width="6" height="8" rx="1" />
-      <rect className="nav-motion-tile" x="11.5" y="2.5" width="6" height="5" rx="1" />
-      <rect className="nav-motion-tile" x="11.5" y="9.5" width="6" height="8" rx="1" />
-      <rect className="nav-motion-tile" x="2.5" y="12.5" width="6" height="5" rx="1" />
+      <rect className="nav-motion-tile nav-solid" x="2.5" y="2.5" width="6" height="8" rx="1" />
+      <rect className="nav-motion-tile nav-solid" x="11.5" y="2.5" width="6" height="5" rx="1" />
+      <rect className="nav-motion-tile nav-solid" x="11.5" y="9.5" width="6" height="8" rx="1" />
+      <rect className="nav-motion-tile nav-solid" x="2.5" y="12.5" width="6" height="5" rx="1" />
     </svg>
   )
 }
@@ -790,11 +790,11 @@ export function RobotIcon() {
 export function AgentsIcon() {
   return (
     <svg {...stroked}>
-      <rect x="3.6" y="6.4" width="12.8" height="10" rx="5" />
+      <rect className="nav-solid" x="3.6" y="6.4" width="12.8" height="10" rx="5" />
       <path d="M10 6.4V4.2M2.2 11v1.6M17.8 11v1.6" />
-      <circle className="nav-motion-antenna" cx="10" cy="3.4" r="1" />
-      <circle className="nav-motion-eye" cx="7.7" cy="11" r="0.8" fill="currentColor" />
-      <circle className="nav-motion-eye" cx="12.3" cy="11" r="0.8" fill="currentColor" />
+      <circle className="nav-motion-antenna nav-solid" cx="10" cy="3.4" r="1" />
+      <circle className="nav-motion-eye nav-cut" cx="7.7" cy="11" r="0.8" fill="currentColor" />
+      <circle className="nav-motion-eye nav-cut" cx="12.3" cy="11" r="0.8" fill="currentColor" />
     </svg>
   )
 }
@@ -866,10 +866,12 @@ export function GroupChatIcon() {
 export function ChatIcon() {
   return (
     <svg {...solarStroked}>
-      <path className="nav-motion-dot" d="M8 11H8.009" />
-      <path className="nav-motion-dot" d="M11.991 11H12" />
-      <path className="nav-motion-dot" d="M15.991 11H16" />
-      <path d="M13.6288 20.4718C14.0492 19.7614 14.2595 19.4062 14.5972 19.2098C14.9349 19.0134 15.36 19.0061 16.2104 18.9915C17.4658 18.9698 18.2531 18.8929 18.9134 18.6194C20.1386 18.1119 21.1119 17.1386 21.6194 15.9134C22 14.9946 22 13.8297 22 11.5V10.5C22 7.22657 22 5.58985 21.2632 4.38751C20.8509 3.71473 20.2853 3.14908 19.6125 2.7368C18.4101 2 16.7734 2 13.5 2H10.5C7.22657 2 5.58985 2 4.38751 2.7368C3.71473 3.14908 3.14908 3.71473 2.7368 4.38751C2 5.58985 2 7.22657 2 10.5V11.5C2 13.8297 2 14.9946 2.3806 15.9134C2.88807 17.1386 3.86144 18.1119 5.08658 18.6194C5.74689 18.8929 6.53422 18.9698 7.78958 18.9915C8.63992 19.0061 9.06509 19.0134 9.40279 19.2098C9.74049 19.4063 9.95073 19.7614 10.3712 20.4718L10.9133 21.3877C11.3965 22.204 12.6035 22.204 13.0867 21.3877L13.6288 20.4718Z" />
+      <path className="nav-solid" d="M13.6288 20.4718C14.0492 19.7614 14.2595 19.4062 14.5972 19.2098C14.9349 19.0134 15.36 19.0061 16.2104 18.9915C17.4658 18.9698 18.2531 18.8929 18.9134 18.6194C20.1386 18.1119 21.1119 17.1386 21.6194 15.9134C22 14.9946 22 13.8297 22 11.5V10.5C22 7.22657 22 5.58985 21.2632 4.38751C20.8509 3.71473 20.2853 3.14908 19.6125 2.7368C18.4101 2 16.7734 2 13.5 2H10.5C7.22657 2 5.58985 2 4.38751 2.7368C3.71473 3.14908 3.14908 3.71473 2.7368 4.38751C2 5.58985 2 7.22657 2 10.5V11.5C2 13.8297 2 14.9946 2.3806 15.9134C2.88807 17.1386 3.86144 18.1119 5.08658 18.6194C5.74689 18.8929 6.53422 18.9698 7.78958 18.9915C8.63992 19.0061 9.06509 19.0134 9.40279 19.2098C9.74049 19.4063 9.95073 19.7614 10.3712 20.4718L10.9133 21.3877C11.3965 22.204 12.6035 22.204 13.0867 21.3877L13.6288 20.4718Z" />
+      <g className="nav-cut">
+        <path className="nav-motion-dot" d="M8 11H8.009" />
+        <path className="nav-motion-dot" d="M11.991 11H12" />
+        <path className="nav-motion-dot" d="M15.991 11H16" />
+      </g>
     </svg>
   )
 }
@@ -877,8 +879,8 @@ export function ChatIcon() {
 export function InboxIcon() {
   return (
     <svg {...stroked}>
-      <path d="M3 11.5l2-6.4A1.5 1.5 0 0 1 6.4 4h7.2a1.5 1.5 0 0 1 1.4 1.1l2 6.4v3.8a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 15.3z" />
-      <path className="nav-motion-tray" d="M3 11.5h3.8l1 1.8h4.4l1-1.8H17" />
+      <path className="nav-solid" d="M3 11.5l2-6.4A1.5 1.5 0 0 1 6.4 4h7.2a1.5 1.5 0 0 1 1.4 1.1l2 6.4v3.8a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 15.3z" />
+      <path className="nav-motion-tray nav-cut" d="M3 11.5h3.8l1 1.8h4.4l1-1.8H17" />
     </svg>
   )
 }
@@ -888,6 +890,15 @@ export function ChartIcon() {
     <svg {...stroked}>
       <path d="M3.5 16.5h13" />
       <path d="M5.5 13.5v-3M9 13.5v-7M12.5 13.5V9M16 13.5V4.5" />
+    </svg>
+  )
+}
+
+export function ShuffleIcon() {
+  return (
+    <svg {...stroked}>
+      <path d="M3 5h1.5c4.5 0 6 10 10.5 10h2m-2.5-2.5L17 15l-2.5 2.5" />
+      <path d="M3 15h1.5c1.7 0 3-1.4 4.2-3.1M11.3 8.1C12.5 6.4 13.6 5 15 5h2m-2.5-2.5L17 5l-2.5 2.5" />
     </svg>
   )
 }
@@ -1052,17 +1063,6 @@ export function ImageIcon() {
 // A plug: an MCP server plugged into the agents.
 // A puzzle piece, for what plugins add: Lucide's "puzzle" (ISC), drawn on its own 24 grid with the
 // stroke scaled to match the 20-grid icons here.
-export function ShopIcon() {
-  return (
-    <svg {...solarStroked}>
-      <path d="M21 22H3" />
-      <path d="M19 22V15" />
-      <path d="M5 22V15" />
-      <path d="M7.47214 2H16.5278C17.7306 2 18.332 2 18.8153 2.2987C19.2986 2.5974 19.5676 3.13531 20.1055 4.21114L21.5091 7.75929C21.8334 8.57905 22.1171 9.54525 21.5712 10.2375C21.205 10.7019 20.6373 11 19.9999 11C18.8953 11 17.9999 10.1046 17.9999 9C17.9999 10.1046 17.1045 11 15.9999 11C14.8953 11 13.9999 10.1046 13.9999 9C13.9999 10.1046 13.1045 11 11.9999 11C10.8953 11 9.99991 10.1046 9.99991 9C9.99991 10.1046 9.10448 11 7.99991 11C6.89534 11 5.99991 10.1046 5.99991 9C5.99991 10.1046 5.10448 11 3.99991 11C3.36257 11 2.79489 10.7019 2.42867 10.2375C1.88279 9.54525 2.16652 8.57905 2.49081 7.75929L3.89443 4.21114C4.43234 3.13531 4.7013 2.5974 5.18461 2.2987C5.66791 2 6.26932 2 7.47214 2Z" />
-    </svg>
-  )
-}
-
 export function PuzzleIcon() {
   return (
     <svg {...stroked} viewBox="0 0 24 24" strokeWidth={1.9}>
@@ -1407,8 +1407,8 @@ export function BellIcon() {
 export function ClockIcon() {
   return (
     <svg {...stroked}>
-      <circle cx="10" cy="10" r="6.5" />
-      <path className="nav-motion-hand" d="M10 6.5V10l2.5 1.5" />
+      <circle className="nav-solid" cx="10" cy="10" r="6.5" />
+      <path className="nav-motion-hand nav-cut" d="M10 6.5V10l2.5 1.5" />
     </svg>
   )
 }
@@ -1587,6 +1587,106 @@ export function BrainIcon() {
       <path d="M11.7509 18.741C11.7509 19.1375 11.5995 22.0306 7.99889 21.9998C3.49813 21.9614 0.122706 16.1828 2.5739 12.1378C1.82374 10.7123 1.1512 7.46073 4.46233 5.85814C4.42387 3.65296 6.71718 2.04115 8.74963 2.00088C10.1826 1.97248 11.7509 3.2091 11.7509 4.60204V18.741Z" />
       <path d="M11.7511 18.741C11.7511 19.1375 11.9025 22.0306 15.5031 21.9998C20.0038 21.9614 23.3792 16.1828 20.928 12.1378C21.6782 10.7123 22.3507 7.46073 19.0396 5.85814C19.0781 3.65296 16.7848 2.04115 14.7523 2.00088C13.3194 1.97248 11.7511 3.2091 11.7511 4.60204V18.741Z" />
       <path d="M9.34699 10.1999C7.98371 10.7054 6.53659 10.0275 6.11475 8.68582M8.45587 17.2585C7.0926 17.764 5.64547 17.0861 5.22363 15.7444M14.1554 10.1999C15.5186 10.7054 16.9658 10.0275 17.3876 8.68582M15.0465 17.2585C16.4097 17.764 17.8569 17.0861 18.2787 15.7444" />
+    </svg>
+  )
+}
+
+export function EmulatorIcon() {
+  return (
+    <svg {...stroked}>
+      <rect x="5" y="2.5" width="10" height="15" rx="2" />
+      <path d="M8.5 7.5 12 10l-3.5 2.5z" />
+    </svg>
+  )
+}
+
+// A phone's own keys, as its toolbar has them.
+export function HomeKeyIcon() {
+  return (
+    <svg {...stroked}>
+      <circle cx="10" cy="10" r="6" />
+    </svg>
+  )
+}
+
+export function RecentsKeyIcon() {
+  return (
+    <svg {...stroked}>
+      <rect x="4.5" y="4.5" width="11" height="11" rx="2" />
+    </svg>
+  )
+}
+
+export function SpeakerIcon() {
+  return (
+    <svg {...stroked}>
+      <path d="M3 8v4h3l4 3.5v-11L6 8H3zM12.8 7.6a3.4 3.4 0 0 1 0 4.8M15 5.4a6.5 6.5 0 0 1 0 9.2" />
+    </svg>
+  )
+}
+
+export function VolumeUpIcon() {
+  return (
+    <svg {...stroked}>
+      <path d="M3 8v4h3l4 3.5v-11L6 8H3zM13 10h4M15 8v4" />
+    </svg>
+  )
+}
+
+export function VolumeDownIcon() {
+  return (
+    <svg {...stroked}>
+      <path d="M3 8v4h3l4 3.5v-11L6 8H3zM13 10h4" />
+    </svg>
+  )
+}
+
+export function PowerIcon() {
+  return (
+    <svg {...stroked}>
+      <path d="M10 3v7M6.3 5.3a6.2 6.2 0 1 0 7.4 0" />
+    </svg>
+  )
+}
+
+// Lucide's (ISC), on its own 24 grid with the stroke scaled as the puzzle piece's is.
+const lucideStroked = { ...stroked, viewBox: '0 0 24 24', strokeWidth: 1.9 } as const
+
+// Blocks: the plugin market.
+export function BlocksIcon() {
+  return (
+    <svg {...lucideStroked}>
+      <path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
+      <rect className="nav-motion-tile" x="14" y="2" width="8" height="8" rx="1" />
+    </svg>
+  )
+}
+
+// A box ticked off: what is installed.
+export function PackageCheckIcon() {
+  return (
+    <svg {...lucideStroked}>
+      <path d="m16 16 2 2 4-4" />
+      <path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14" />
+      <path d="m7.5 4.27 9 5.15M3.29 7 12 12l8.71-5M12 22V12" />
+    </svg>
+  )
+}
+
+export function CalendarCheckIcon() {
+  return (
+    <svg {...lucideStroked}>
+      <path d="M8 2v4M16 2v4M3 10h18" />
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="m9 16 2 2 4-4" />
+    </svg>
+  )
+}
+
+export function SortIcon() {
+  return (
+    <svg {...lucideStroked}>
+      <path d="m3 16 4 4 4-4M7 20V4M11 4h10M11 8h7M11 12h4" />
     </svg>
   )
 }

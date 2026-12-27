@@ -406,8 +406,9 @@ function foldable(block: ChatBlock): boolean {
     case 'approval':
       return !isPlanApproval(item)
     case 'notice':
-      // Where the context was compacted stays a mark in the conversation.
-      return item.level === 'info' && !isCompaction(item.text)
+      // Where the context was compacted stays a mark in the conversation, and a routine's result that
+      // came in meanwhile is no work of this turn's.
+      return item.level === 'info' && !isCompaction(item.text) && !item.routineRun
     default:
       return false
   }
@@ -576,11 +577,13 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 export function pathShortener(roots: readonly string[]): (text: string) => string {
   const sorted = [...new Set(roots.filter(Boolean))].sort((a, b) => b.length - a.length)
   const name = (root: string) => root.split(/[\\/]/).filter(Boolean).at(-1) ?? root
-  // A Windows root is followed by either separator, as agents there write both.
-  const below = (root: string) => /^[a-zA-Z]:[\\/]|^\\\\/.test(root) ? [`${root}\\`, `${root}/`] : [`${root}/`]
+  // A Windows root is followed by either separator and reads in either case, as agents there write
+  // both: c:\ for C:\ too.
+  const windows = (root: string) => /^[a-zA-Z]:[\\/]|^\\\\/.test(root)
+  const below = (root: string) => windows(root) ? [`${root}\\`, `${root}/`] : [`${root}/`]
   const rules = sorted.map((root) => {
     const prefixes = aliases(root).flatMap(below).map(escapeRegExp).join('|')
-    return { pattern: new RegExp(`(?<![\\w.~/\\\\-])(?:${prefixes})`, 'g'), replacement: sorted.length > 1 ? `${name(root)}/` : '' }
+    return { pattern: new RegExp(`(?<![\\w.~/\\\\-])(?:${prefixes})`, windows(root) ? 'gi' : 'g'), replacement: sorted.length > 1 ? `${name(root)}/` : '' }
   })
   return (text) => rules.reduce((current, { pattern, replacement }) => current.replace(pattern, () => replacement), text)
 }

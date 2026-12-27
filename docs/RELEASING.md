@@ -12,13 +12,24 @@
 
 ## 版本号规则
 
-[语义化版本](https://semver.org/lang/zh-CN/)，1.0 之前：
+桌面端从 0.24.0 的下一版起按日期编号：`年.月.当月第几版`，第三位从 0 开始，和哪天发的无关。
 
-- `CHANGELOG.md` 的「未发布」里有 `### 破坏性改动` → 升第二位，第三位归零：`0.19.1` → `0.20.0`。
-- 其他情况（新功能、改进、修复）→ 升第三位：`0.19.1` → `0.19.2`。
-- 预发布在后面加后缀：`0.19.2-beta.1`、`0.19.2-beta.2`。带 `-` 的版本在 GitHub 上标为 Pre-release，不会成为 Latest。
+- 12 月的第一版是 `2026.12.0`，之后是 `2026.12.1`、`2026.12.2`，同一天发几版也照样加 1；换月归零：`2027.1.0`。
+- 月份不补零：`2027.01.0` 不是合法的版本号，Release 工作流会拒绝。
+- 预发布在后面加后缀：`2027.1.1-beta.1`、`2027.1.1-beta.2`，转正后是 `2027.1.1`；转正时已经跨月，也沿用原来的号。带 `-` 的版本在 GitHub 上标为 Pre-release，不会成为 Latest。
+- 只有 Git 标签带 `v`（`v2026.12.0`），`package.json`、更新日志和安装包都不带。
+- 版本号不再说明有没有不兼容的改动，所以 `### 破坏性改动` 必须写全：谁受影响、要做什么。
+- 不能再发 `0.x` 或 `1.0`：它们比日期版本号小，用户收不到更新。
 
-`PROTOCOL_VERSION`（`packages/protocol/src/rpc.ts`）和 `DAEMON_PROTOCOL_VERSION` 是通信协议的版本号，单独计数，**发版时不要动**。只有改了协议的那次提交才升它们。
+这个月已经发过的最后一个正式版（没有输出就从 `.0` 开始）：
+
+```bash
+git ls-remote --tags --refs origin "v$(date +%Y.%-m).*" | sed 's#.*/v##' | grep -v -e '-' | sort -V | tail -1
+```
+
+`PROTOCOL_VERSION`（`packages/protocol/src/rpc.ts`）和 `DAEMON_PROTOCOL_VERSION` 是通信协议的版本号，单独计数，**发版时不要动**。只有改了协议的那次提交才升它们。`PROTOCOL_VERSION` 比上个正式版高时，「未发布」里必须有 `### 破坏性改动`。
+
+`PLUGIN_INTERFACE_VERSION`（`packages/protocol/src/plugin-engines.ts`）是插件的 `engines.antumi` 对照的版本，同样单独计数，**发版时不要动**，由给插件加东西的那次提交来升。
 
 当前版本：
 
@@ -68,7 +79,7 @@ hdiutil verify dist/Antumi-<版本>-macos-arm64.dmg                             
 
 ### 1. 定版本号
 
-按[版本号规则](#版本号规则)，从 `CHANGELOG.md` 的「未发布」和当前版本算出新版本，下文记为 `X.Y.Z`。「未发布」下面没有任何条目时，没有可发布的内容，停下来问用户。
+按[版本号规则](#版本号规则)，从今天的日期和这个月已有的标签算出新版本，下文记为 `X.Y.Z`；正在测的预发布要转正时，去掉后缀即可。「未发布」下面没有任何条目时，没有可发布的内容，停下来问用户。
 
 ### 2. 改五个 `package.json` 的 `version`
 
@@ -87,12 +98,6 @@ hdiutil verify dist/Antumi-<版本>-macos-arm64.dmg                             
 ```bash
 node -e 'const fs=require("fs");for(const d of [".","packages/core","packages/daemon","packages/desktop","packages/protocol"]){const f=d+"/package.json";fs.writeFileSync(f,fs.readFileSync(f,"utf8").replace(/"version": "[^"]+"/,`"version": "${process.argv[1]}"`))}' X.Y.Z
 node -e 'for (const d of [".","packages/core","packages/daemon","packages/desktop","packages/protocol"]) console.log(d, require("./"+d+"/package.json").version)'
-```
-
-两份 README 顶部的版本徽章是静态的（shields.io 读 GitHub 的动态徽章时常返回 520，图会裂），也要改成新版本（预发布版本号里的连字符要写成两个，如 `0.21.4--beta.1`，shields.io 把单个连字符当分隔符）：
-
-```bash
-sed -i '' 's#badge/version-.*-blue#badge/version-X.Y.Z-blue#' README.md README.en.md
 ```
 
 ### 发版前：刷新插件市场快照
@@ -117,7 +122,7 @@ sed -i '' 's#badge/version-.*-blue#badge/version-X.Y.Z-blue#' README.md README.e
 
 上次发版后市场新上架的第三方插件（看 `flyhero/antumi-plugins` 里 `market/plugins.json` 的提交记录），在版本段落最后加一节 `### 新插件`，每个一行：名称、一句话说明、作者的 GitHub 账号，如 `- Gitea：同步 Gitea 的 Issue。（作者 @cfeeling）`。没有就不写这一节。
 
-桌面端会把更新日志随安装包保存，按实际运行版本取对应段落：更新后首次启动展示前五条摘要，可展开完整说明，也可从「设置 → 更新 → 本次更新」重新打开。首次安装和降级不自动展示；已有安装首次使用这项功能时展示一次。没有对应版本说明的临时测试包不自动展示，「未发布」不会作为已发布说明。
+桌面端会把更新日志随安装包保存，按实际运行版本取对应段落：更新后首次启动展示前五条摘要，有破坏性改动时单独列在最前面，可展开完整说明，也可从「设置 → 更新 → 本次更新」重新打开。首次安装和降级不自动展示；已有安装首次使用这项功能时展示一次。没有对应版本说明的临时测试包不自动展示，「未发布」不会作为已发布说明。
 
 ### 4. 校验并提交
 

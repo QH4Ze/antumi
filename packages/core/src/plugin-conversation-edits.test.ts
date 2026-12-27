@@ -21,7 +21,7 @@ function setup(patch: Partial<Conversation> = {}, question: { reason: string; me
   const unused = () => { throw new Error('unused') }
   const chats = {
     list: () => [found], get: (id: string) => { if (id !== found.id) throw new Rejection('conversation-not-found'); return found },
-    chatPage: unused, attend: unused, continue: unused, send: unused, create: unused, startModesFor: unused,
+    chatPage: unused, attend: unused, continue: unused, send: unused, create: unused, discardFailed: unused, startModesFor: unused,
     rename: vi.fn((_id: string, title: string) => (found = { ...found, title })),
     setArchived: vi.fn(async (_id: string, archived: boolean) => (found = { ...found, archivedAt: archived ? 9 : null }))
   }

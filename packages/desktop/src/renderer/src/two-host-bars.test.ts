@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import type { HostKey } from '../../shared/backend-location'
 import { AwakeNotice } from './components/LaterHosts'
+import { MarketEntry } from './components/MarketEntry'
 import { StatusBar } from './components/StatusBar'
 import { HostScope } from './host-scope'
-import { hostKeys, removeHost } from './hosts'
+import { coreOf, hostKeys, removeHost } from './hosts'
 import { setLocale } from './i18n'
 import { renderToStaticMarkup } from './test-host'
 import { tellHosts, told } from './test-hosts-told'
@@ -62,9 +63,19 @@ describe('keeping awake', () => {
 })
 
 describe('the plugin market', () => {
-  it('is offered beside the statistics where the host in front has one', () => {
-    connected(BOX, { rpc: fakeCore({}, ['dashboard', 'plugin-market']).rpc })
-    expect(bar(BOX)).toMatch(/statusbar-stats.*statusbar-market/s)
-    expect(bar(HERE)).not.toContain('statusbar-market')
+  const entry = () => renderToStaticMarkup(createElement(MarketEntry))
+
+  it('is in the sidebar while any host has one or has yet to say', () => {
+    connected(HERE, { rpc: fakeCore({}, []).rpc })
+    connected(BOX, { rpc: fakeCore({}, ['plugin-market']).rpc })
+    expect(entry()).toContain('sidebar-market')
+    coreOf(BOX).setState({ rpc: null })
+    expect(entry()).toContain('sidebar-market')
+  })
+
+  it('is left out once every host says it has none', () => {
+    connected(HERE, { rpc: fakeCore({}, []).rpc })
+    connected(BOX, { rpc: fakeCore({}, []).rpc })
+    expect(entry()).toBe('')
   })
 })

@@ -25,8 +25,10 @@ function stubWindow() {
   return { state, fire, resting: () => 'resting' in dataset }
 }
 
-async function start() {
+// Pausing is off until the user turns it on.
+async function start({ pause = true } = {}) {
   const module = await import('./background-rest')
+  if (pause) (await import('./preferences')).setPreference('pauseBackgroundAnimations', true)
   module.startBackgroundRest()
   return module
 }
@@ -37,6 +39,13 @@ beforeEach(() => {
 })
 
 describe('background rest', () => {
+  it('keeps animating in the background until the user asks it to pause', async () => {
+    const win = stubWindow()
+    win.state.focused = false
+    await start({ pause: false })
+    expect(win.resting()).toBe(false)
+  })
+
   it('rests while another window has the keyboard', async () => {
     const win = stubWindow()
     const { useBackgroundRest } = await start()

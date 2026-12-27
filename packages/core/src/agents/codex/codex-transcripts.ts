@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED } from '@antumi/protocol'
 import { z } from 'zod'
-import { clip, type ChatItemBody } from '../../chat-items'
+import { clip, clipInput, type ChatItemBody } from '../../chat-items'
 import { findFiles, parseLine, readHead, readLines, SummaryCache, timeOf, titleOf, type Transcript, type TranscriptEntry, type TranscriptMessage, type TranscriptSource, type TranscriptSummary } from '../../agent-transcripts'
 import { codexDefaultHome } from './codex-account'
 import { CODEX_CLIENT_NAME, commandDescription, diffOf, unwrapShell } from './codex-app-server'
@@ -175,7 +175,7 @@ function itemBody(item: Item, id: string): ChatItemBody | null {
         kind: 'tool',
         name: `${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`,
         title: typeof first === 'string' ? first.split('\n')[0]! : '',
-        input: Object.keys(args).length ? clip(JSON.stringify(args, null, 2), 4000) : null,
+        input: Object.keys(args).length ? clipInput(`${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`, args) : null,
         status: status(item),
         output: output ? clip(output) : null,
         diffs: []

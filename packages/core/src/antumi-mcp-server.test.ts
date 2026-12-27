@@ -4,9 +4,9 @@ import { antumiChatMcpServer } from './antumi-mcp-server'
 
 describe('antumiChatMcpServer', () => {
   it('names the groups of tools the user turned off, and none when every group is on', () => {
-    const off = antumiChatMcpServer('/home', 'chat', { off: antumiToolsOff({ browser: false }) })
-    expect(off.args.slice(-2)).toEqual(['--off', 'browser,profiles,squads,schedules,routines,skills,chatCommands'])
-    const all = antumiChatMcpServer('/home', 'chat', { off: antumiToolsOff({ profiles: true, squads: true, schedules: true, routines: true, skills: true, chatCommands: true }) })
+    const off = antumiChatMcpServer('/home', 'chat', { off: antumiToolsOff({ browser: false, wakes: false, conversationLink: false }) })
+    expect(off.args.slice(-2)).toEqual(['--off', 'browser,wakes,conversationLink,devices,profiles,squads,schedules,routines,skills,chatCommands'])
+    const all = antumiChatMcpServer('/home', 'chat', { off: antumiToolsOff({ devices: true, profiles: true, squads: true, schedules: true, routines: true, skills: true, chatCommands: true }) })
     expect(all.args).not.toContain('--off')
   })
   it('lets the agent tools offer speed tiers only when the user allows it', () => {

@@ -1,5 +1,5 @@
 import { localized, t } from './i18n'
-export type BuiltInPanelKind = 'browser' | 'terminal' | 'ports' | 'files' | 'git'
+export type BuiltInPanelKind = 'browser' | 'terminal' | 'ports' | 'files' | 'git' | 'devices'
 // A panel a plugin's view declares (slot 'panel'), keyed by the plugin's id and the view's: the dock
 // treats it as any other, and it is open exactly while its kind is in the order.
 export type PluginPanelKind = `plugin:${string}:${string}`
@@ -7,7 +7,7 @@ export type UtilityPanelKind = BuiltInPanelKind | PluginPanelKind
 // What the built-in panels' own state says; a plugin's panel has none beyond the order.
 export type UtilityPanelsOpen = Record<BuiltInPanelKind, boolean>
 
-export const UTILITY_PANELS: readonly BuiltInPanelKind[] = ['browser', 'terminal', 'ports', 'files', 'git']
+export const UTILITY_PANELS: readonly BuiltInPanelKind[] = ['browser', 'terminal', 'ports', 'files', 'git', 'devices']
 const BUILT_IN_PANELS: ReadonlySet<string> = new Set(UTILITY_PANELS)
 // Plugin ids and view ids hold no colon, so the last one splits them.
 export function pluginPanelKind(plugin: string, view: string): PluginPanelKind { return `plugin:${plugin}:${view}` }
@@ -26,7 +26,7 @@ export function normalizeUtilityPanelOrder(raw: unknown): UtilityPanelKind[] {
   for (const value of Array.isArray(raw) ? raw : []) if (isUtilityPanelKind(value)) seen.add(value)
   return [...seen].slice(-MAX_UTILITY_PANELS)
 }
-export const UTILITY_PANEL_NAME: Record<BuiltInPanelKind, string> = localized(() => ({ browser: t('BrowserSidePanel.browser'), terminal: t('SettingsPage.terminal'), ports: t('PortsPanel.ports'), files: t('FilesPanel.files'), git: 'Git' }))
+export const UTILITY_PANEL_NAME: Record<BuiltInPanelKind, string> = localized(() => ({ browser: t('BrowserSidePanel.browser'), terminal: t('SettingsPage.terminal'), ports: t('PortsPanel.ports'), files: t('FilesPanel.files'), git: 'Git', devices: t('DevicePanel.title') }))
 // A plugin's panel is named by its view's title, which only the plugin list knows: titleOf gives it.
 export function utilityPanelName(kind: UtilityPanelKind, titleOf: (plugin: string, view: string) => string | null = () => null): string {
   if (!isPluginPanel(kind)) return UTILITY_PANEL_NAME[kind]

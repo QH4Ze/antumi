@@ -69,6 +69,7 @@ export const PanelContext = z.object({
   selectedId: z.string().nullable(),
   selectedDiscussionId: z.string().nullable(),
   settingsOpen: z.boolean(),
+  marketOpen: z.boolean(),
   overviewOpen: z.boolean(),
   inboxOpen: z.boolean(),
   worktreesOpen: z.boolean(),

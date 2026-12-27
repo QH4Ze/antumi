@@ -6,7 +6,7 @@ import { AntumiRequests } from '../../antumi-requests'
 import { describeBrowserTool, showBrowserInput } from '../../browser-tools'
 import { withoutCost } from '../../model-metering'
 import { messageText, steerRefusedText, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatRecord, type ChatStageOptions, type StageMessage } from '../../chat-driver'
-import { ChatItems, clip } from '../../chat-items'
+import { ChatItems, clip, clipInput } from '../../chat-items'
 import { ChatQueue } from '../../chat-queue'
 import { StageState } from '../../chat-stage-state'
 import { keepImageBlocks, markKeptImages, stripImageBytes } from '../../image-frames'
@@ -122,7 +122,7 @@ function toolInput(name: string, args: Record<string, unknown>): string | null {
   if (['read', 'edit', 'write', 'grep', 'find', 'ls'].includes(name)) return null
   const browser = browserToolKind(name)
   if (browser && !showBrowserInput(browser)) return null
-  return Object.keys(args).length ? clip(JSON.stringify(args, null, 2), 4000) : null
+  return Object.keys(args).length ? clipInput(name, args) : null
 }
 
 // What an edit or a write changes, from its arguments: Pi's edit replaces oldText with newText, or

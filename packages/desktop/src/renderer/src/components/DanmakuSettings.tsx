@@ -237,7 +237,6 @@ export function DanmakuSettings() {
         />
         <SettingsRow
           label={t('Danmaku.tone')}
-          description={t('Danmaku.toneDescription')}
           control={(labelId) => (
             <Segmented
               labelId={labelId}

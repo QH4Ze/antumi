@@ -1,4 +1,4 @@
-import { conversationAsking, conversationWaiting, type Conversation, type ConversationRequest, type Discussion, type Task } from '@antumi/protocol'
+import { conversationAsking, conversationWaiting, openRequestOf, type Conversation, type ConversationRequest, type Discussion, type Task } from '@antumi/protocol'
 import { t } from './i18n'
 import { folderName, isCommandRequest, relativePath, where } from './labels'
 import { isListedMobileConversation } from './listed-conversations'
@@ -60,7 +60,7 @@ function textWidth(text: string): number {
 
 // What the request asks, its paths shown from the project.
 export function requestText(conversation: Conversation): string {
-  const request = conversation.chat?.request
+  const request = openRequestOf(conversation)
   return request ? relativePath(request.title, conversation.projectPaths) : t('waitingShort')
 }
 

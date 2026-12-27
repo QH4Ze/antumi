@@ -352,6 +352,11 @@ export function reopenStatus(task: Pick<Task, 'repos'>): TaskStatus {
   return task.repos.some((repo) => repo.worktreePath !== null) ? 'review' : 'pending'
 }
 
+// Nothing more is to come of it: accepted, or given up.
+export function isTaskOver(status: TaskStatus): boolean {
+  return status === 'done' || status === 'abandoned'
+}
+
 // The agent's work was handed in, accepted or not.
 export function isFinished(status: TaskStatus): boolean {
   return status === 'review' || status === 'done'

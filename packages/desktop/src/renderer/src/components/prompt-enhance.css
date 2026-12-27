@@ -69,3 +69,7 @@
 .settings .settings-row:has(.chat-enhance-requirements) .settings-row-text { flex-basis: 100%; }
 .settings .settings-row:has(.chat-enhance-requirements) .settings-row-control { flex: 1 1 100%; margin-left: 0; }
 .chat-enhance-requirements { width: 100%; min-height: 76px; resize: vertical; line-height: 1.5; }
+
+.chat-draft-said { display: inline-flex; align-items: center; gap: 8px; }
+.chat-draft-running { display: inline-flex; align-items: center; gap: 6px; }
+.chat-draft-running .chat-spinner { width: 12px; height: 12px; }

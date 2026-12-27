@@ -32,7 +32,7 @@ Each Git task gets its own branch and worktree. Overview collects questions, app
 | [Linux](https://github.com/flyhero/antumi/releases/latest) | x64 `.deb` or `.AppImage`. |
 | Phone | [Android APK](https://github.com/flyhero/antumi/releases?q=tag:mobile-v0&expanded=true) · [iOS beta](https://testflight.apple.com/join/dgFaHhws) · [HarmonyOS HAP](https://github.com/flyhero/antumi/releases?q=tag:harmony-v0&expanded=true) ([sign it first](docs/GETTING-STARTED.en.md#harmonyos-phones-sign-and-install)) |
 | HarmonyOS PC | [Build from source](packages/harmony-pc/README.md) (Chinese) |
-| Web | Turn on **Settings → Web access** in the desktop app, then [use Antumi in a browser](docs/GETTING-STARTED.en.md#in-a-browser). Needs 0.23.4 or later (currently a [beta](https://github.com/flyhero/antumi/releases)). |
+| Web | Turn on **Settings → Web access** in the desktop app, then [use Antumi in a browser](docs/GETTING-STARTED.en.md#in-a-browser). Needs 0.23.4 or later. |
 
 ## Pick up where you left off
 
@@ -118,10 +118,7 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
 
 ## Sponsor
 
-Sponsorship funds development, relay services and platform certificates. Thank you to our sponsors.
-
-- **Financial support** — [聚天地之灵气](https://github.com/dashangxue), [侯明汕](https://aircompressor.work), 云, 深山鹧鸪, 铭川Milo, 小纽扣, and [Bone](https://github.com/Bone111)
-- **Relay service support** — [urzeye](https://github.com/urzeye)
+Thank you to everyone who funds development, covers certificate costs or provides relay servers.
 
 <table>
   <tr>
@@ -138,12 +135,14 @@ Sponsorship funds development, relay services and platform certificates. Thank y
   </tr>
 </table>
 
-Leave your nickname or GitHub username in the note and you will be thanked here.
+Leave your nickname or GitHub username in the note and you will be thanked on the sponsor wall.
+
+[Support Antumi](https://antumi.top/en/sponsor/) · [Meet our sponsors](https://antumi.top/en/sponsor/#supporters)
 
 ## Contributors
 
 <a href="https://github.com/flyhero/antumi/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=flyhero/antumi" alt="Antumi contributors" />
+  <img src="https://contrib.rocks/image?repo=flyhero/antumi" width="600" alt="Antumi contributors" />
 </a>
 
 ## Star history

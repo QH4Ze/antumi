@@ -17,6 +17,7 @@ import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { AgentIcon, MoreIcon, PersonIcon } from './icons'
 import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { WORKBUDDY_PLUGINS_TAB } from './WorkbuddyPlugins'
+import { ChatPicker } from './ChatPicker'
 
 function UsageSummary({ account }: { account: AgentAccount }) {
   const usage = useCore((s) => accountUsage(s.accountUsage, account.agent, account.id))
@@ -52,9 +53,8 @@ function KeyForm({ agent, withLabel, edition: initial, submit, onCancel }: {
   return (
     <form className="chat-command-actions account-add account-key-form" onSubmit={(event) => void save(event)}>
       {withLabel && <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />}
-      <select className="input" aria-label={t('AgentAccounts.edition')} value={edition} onChange={(event) => setEdition(event.target.value)}>
-        {editions.map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
-      </select>
+      <ChatPicker label={t('AgentAccounts.edition')} value={edition} placeholder="" size="large" placement="below" onChange={setEdition}
+        options={editions.map((each) => ({ value: each.id, label: each.label }))} />
       <input className="input mono" type="password" autoComplete="new-password" spellCheck={false} aria-label={t('AgentAccounts.apiKey')} placeholder={t('AgentAccounts.apiKey')} autoFocus={!withLabel} value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
       <button type="button" className="button ghost" onClick={onCancel}>{t('ChatCommandSettings.cancel')}</button>
       <button type="submit" className="button primary" disabled={busy || !apiKey.trim()}>{withLabel ? t('AgentAccounts.addKey') : t('FileEditor.save')}</button>
@@ -304,9 +304,8 @@ function AddBrowserAccount({ agent, browserEditions }: { agent: AgentKind; brows
       {adding
         ? <form className="chat-command-actions account-add account-key-form" onSubmit={(event) => void add(event)}>
           <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />
-          <select className="input" aria-label={t('AgentAccounts.edition')} value={edition} onChange={(event) => setEdition(event.target.value)}>
-            {editions.map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
-          </select>
+          <ChatPicker label={t('AgentAccounts.edition')} value={edition} placeholder="" size="large" placement="below" onChange={setEdition}
+        options={editions.map((each) => ({ value: each.id, label: each.label }))} />
           <button type="button" className="button ghost" onClick={() => setAdding(false)}>{t('ChatCommandSettings.cancel')}</button>
           <button type="submit" className="button primary" disabled={busy || !edition}>{t('AgentAccounts.browserSignIn')}</button>
         </form>
@@ -517,9 +516,8 @@ function TerminalAccount({ agent }: { agent: AgentKind }) {
     <form className="chat-command-actions account-add account-add-form" onSubmit={(event) => void add(event)}>
       <div className="account-add-fields">
       {sites.length > 1 && (
-        <select className="input" aria-label={t('AgentAccounts.site')} value={site} onChange={(event) => setSite(event.target.value)}>
-          {sites.map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
-        </select>
+        <ChatPicker label={t('AgentAccounts.site')} value={site} placeholder="" size="large" placement="below" onChange={setSite}
+          options={sites.map((each) => ({ value: each.id, label: each.label }))} />
       )}
       <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />
       <button type="button" className="button ghost" onClick={() => setLabel(null)}>{t('ChatCommandSettings.cancel')}</button>
@@ -613,7 +611,7 @@ export function AgentAccountSettings() {
       ))}
       {pointsAccount}
       {hiddenNote}
-      {agents.length > 0 && <details className="settings-disclosure"><summary>{t('SettingsPage.accountSwitchingHelp')}</summary><p>{t('AgentAccounts.intro', at)}</p></details>}
+      {agents.length > 0 && <p className="settings-note">{t('AgentAccounts.intro', at)}</p>}
     </div>
   )
 }

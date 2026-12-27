@@ -9,7 +9,7 @@ import { jumpToEntry } from '../chat-jump'
 import { replyExcerpt } from '../sent-messages'
 import { focusChatInput } from '../helper-conversations'
 import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
+import { heldReplies, agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, proposalOf, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
 import { chatBlocks, chatPageCursor, olderChatParams, disclosuresOfTools, finalReplies, foldHolding, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
@@ -41,19 +41,25 @@ import { usePreferences } from '../preferences'
 import { ChatDock } from './ChatDock'
 import { ChatMessageList } from './ChatMessageList'
 import { AgentDelegationQuestion, AgentDelegationResult } from './AgentDelegation'
-import { isAgentCallDelivery, isAgentCallQuestion, isAgentCallResult, useAgentCalls, useAgentCallsSupported } from '../agent-calls'
+import { PullRequestEvent, PullRequestNews } from './PullRequestEvent'
+import { isAgentCallDelivery, isAgentCallQuestion, isAgentCallResult, isPullRequestNews, useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { withDelegations, withTaskDelegations, withTeamDelegations } from '../delegation-timeline'
 import { ChatDelegationGroup } from './ChatDelegationGroup'
 import { ProjectRunNotice } from './ProjectRunNotice'
 import { ChatImageStrip } from './ChatImages'
 import { ChatMarkdown, ChatRoots } from './ChatMarkdown'
 import { ChatUserText } from './ChatUserText'
-import { ChatFilesContext, useChatContextMenu } from './ChatContextMenu'
+import { ChatFilesContext, useChatContextMenu, useChatFiles } from './ChatContextMenu'
+import { canRevealFile } from '../desktop-bridge'
+import { FILE_MANAGER, resolveChatFile, revealChatFile, showResolvedFile, useFilePreviewSupported } from '../file-actions'
+import { fileScopeKey, useFileTabs } from '../file-tabs'
+import { sameFile } from '../inspector-file'
 import { ChatCopyRegion } from './ChatCopyRegion'
 import { copyTextForItem } from '../message-copy'
 import { ChatRunScope } from './ChatCodeRun'
 import { ChatPlanLine } from './ChatPlan'
 import { ChatRequestLine, type RequestItem } from './ChatRequestCards'
+import { ProposalLine } from './ProposalCard'
 import { ChatSubagents } from './ChatSubagents'
 import { ChatTodosLine, TodoHistory } from './ChatTodos'
 import { ChatUsageLimitEntry } from './ChatUsageLimit'
@@ -75,9 +81,11 @@ import { Spinner } from './Spinner'
 import { InvestigationPreparing } from './InvestigationPreparing'
 import { InvestigationReference } from './InvestigationReference'
 import { TranslateButton, useTranslated } from './TranslateButton'
+import { ReadAloudButton } from './ReadAloudButton'
+import { useChatReading } from '../read-aloud/use-auto-read'
 import { ChatFind, useChatFindState, type ChatHistoryResult } from './ChatFind'
 import { takeChatFindRequest, useChatFindRequest } from '../chat-find-requests'
-import { ArrowDownIcon, ChevronDownIcon, ChevronRightIcon, EnterIcon, FileChangesIcon, AgentIcon, ForkIcon, PencilIcon, QuoteIcon } from './icons'
+import { ArrowDownIcon, ChevronDownIcon, ChevronRightIcon, EnterIcon, FileChangesIcon, AgentIcon, FolderIcon, ForkIcon, PencilIcon, QuoteIcon } from './icons'
 import { AgentAvatar, useSavedProfile } from './AgentAvatar'
 import { StopBackground } from '../background-work'
 import { activityOf } from '../chat-activity'
@@ -85,6 +93,7 @@ import { ChatActivityStep } from './ChatActivityStep'
 import { StartReportButton } from './StartReportButton'
 import { ProblemDetail } from './ProblemDetail'
 import { PluginChatCard } from './PluginChatCard'
+import { RoutineRunNotice } from './RoutineRunNotice'
 import { colon } from '../text-punctuation'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
@@ -385,7 +394,7 @@ function UserMessage({ conversationId, item, pending = false }: { conversationId
         {item.plugin && <span className="chat-user-origin"><PluginOriginPill pluginId={item.plugin} /></span>}
         {item.steer && <span className="chat-user-steer" title={t('ConversationChat.messageInsertedDuringTheTurn')}>{t('ConversationChat.additionalInstructions')}</span>}
         {withMainContext && <span className="chat-user-steer">{t('ConversationChat.withMainContext')}</span>}
-        {scheduled && <span className="chat-user-steer" title={scheduled.note}>{scheduled.routine ? tr('ConversationChat.routineRun', { value1: scheduled.routine }) : t('ConversationChat.scheduledRun')}</span>}
+        {scheduled && <span className="chat-user-steer" title={scheduled.note}>{scheduled.routine ? tr('ConversationChat.routineRun', { value1: scheduled.routine }) : t(scheduled.wake ? 'ConversationChat.agentWake' : 'ConversationChat.scheduledRun')}</span>}
         <ChatImageStrip images={item.images} />
         {quotes.length > 0 && <UserQuotes quotes={quotes} />}
         <ChatUserText text={body} references={chatReferencesIn(item.text, body, item.references)} />
@@ -571,6 +580,8 @@ function AssistantReply({ conversationId, item, completedAt, ending, blockKey }:
   const carried = useContext(CarriedReplies).has(blockKey)
   const translated = useTranslated(conversationId, blockKey, text, (completedAt !== undefined || carried) && !item.streaming, box)
   const { shown } = translated
+  // The agent's word for that is Antumi's own.
+  if (item.quiet) return <div className="chat-turn" data-message-id={item.id}>{[t('ConversationChat.nothingToSay'), endingText].filter(Boolean).join(' · ')}</div>
   return (
     <div ref={box} className="chat-assistant" data-message-id={item.id} data-streaming={item.streaming || undefined} data-translated={shown !== text || undefined}>
       {shown && <ChatMarkdown text={shown} highlight={!item.streaming} runnable={!item.streaming} visualization={visualization} conversationId={conversationId} />}
@@ -579,6 +590,7 @@ function AssistantReply({ conversationId, item, completedAt, ending, blockKey }:
         <div className="chat-message-actions">
           <CopyButton text={shown} label={shown !== text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />
           <QuoteReplyButton conversationId={conversationId} source={blockKey} text={shown} />
+          <ReadAloudButton conversationId={conversationId} passage={blockKey} text={shown} />
           {completedAt !== undefined && <MessageTime at={completedAt} />}
           {ending && (!compact || ending.state !== 'completed' || !foldedTurns.has(itemKey(ending))) && <>{endingText && <span className="chat-turn chat-turn-inline" data-state={ending.state}>{endingText}</span>}{!compact && <TurnPerformance turn={ending} agent={byStage.get(ending.stageId)?.agent ?? current.agent} collapsible />}{compact && <HelperTurnCost turn={ending} />}</>}
           {translated.foreign && <TranslateButton translated={translated} what={t('ConversationChat.thisReply')} />}
@@ -599,6 +611,7 @@ function Item({ conversationId, item, completedAt, blockKey }: { conversationId:
     case 'user':
       if (isAgentCallResult(item)) return <AgentDelegationResult conversationId={conversationId} item={item} />
       if (isAgentCallQuestion(item)) return <AgentDelegationQuestion conversationId={conversationId} item={item} />
+      if (isPullRequestNews(item)) return <PullRequestNews item={item} />
       return <UserMessage conversationId={conversationId} item={item} />
     case 'assistant':
       return <AssistantReply conversationId={conversationId} item={item} completedAt={completedAt} ending={ending} blockKey={blockKey} />
@@ -610,8 +623,10 @@ function Item({ conversationId, item, completedAt, blockKey }: { conversationId:
       return item.images?.length || toolImagePath(item) || item.name === CODEX_IMAGE_GENERATION ? <ChatShotCard item={item} /> : <ChatToolCard item={item} />
     case 'approval':
       return isPlanApproval(item) ? <ChatPlanLine item={item} /> : <ChatRequestLine item={item} tool={item.toolItemId ? tools.get(item.toolItemId) : undefined} />
-    case 'question':
-      return <ChatRequestLine item={item} />
+    case 'question': {
+      const proposal = proposalOf(item)
+      return proposal ? <ProposalLine item={item} proposal={proposal} /> : <ChatRequestLine item={item} />
+    }
     case 'turn': {
       const summary = turnSummary(item)
       return (
@@ -624,7 +639,8 @@ function Item({ conversationId, item, completedAt, blockKey }: { conversationId:
       )
     }
     case 'notice':
-      return <ChatNotice conversationId={conversationId} item={item} />
+      if (item.pullRequest) return <PullRequestEvent note={item.pullRequest} time={<MessageTime at={item.at} />} />
+      return item.routineRun ? <RoutineRunNotice run={item.routineRun} /> : <ChatNotice conversationId={conversationId} item={item} />
     case 'todos':
       return <ChatTodosLine item={item} />
     case 'usageLimit':
@@ -723,8 +739,8 @@ function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps,
 
 // The files a finished turn changed, under its answer: three up front, then the rest on demand.
 // A file in the projects opens its current diff in the inspector, where changes are available; one
-// outside them (a plan under ~/.claude, say) has no git diff, so it opens the turn's own edit, and
-// review is offered only when some file is in the projects.
+// with no git diff (a chat without a project, a plan under ~/.claude) opens in the files panel, or at
+// the turn's own edit when it is gone. Review is offered only when some file is in the projects.
 function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: { conversationId: string; fold: string; files: readonly TurnFile[]; turn: TurnItem; reply: { key: string; text: string } | null; collapsible: boolean }) {
   const [showAll, setShowAll] = useDisclosure(`changes:${fold}`)
   // The reply above shares its translation by its key; it is the one that comes into view to start
@@ -741,6 +757,17 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
   const inProject = (path: string) => surface.changes !== null && surface.inProject(path)
   const reviewable = files.some((file) => inProject(file.path))
   const summary = turnSummary(turn, true)
+  const host = useHostKey()
+  const scope = useChatFiles()
+  const previewSupported = useFilePreviewSupported()
+  const revealable = scope !== null && previewSupported && canRevealFile(host)
+  const panelOpen = useWindow((s) => s.filesPanelOpen)
+  const activeFile = useFileTabs((tabs) => scope ? tabs[fileScopeKey(scope)]?.active ?? null : null)
+  const preview = async (path: string, fold: string | null) => {
+    const found = scope && await resolveChatFile(host, scope, { path, line: null })
+    if (found) showResolvedFile(host, scope, found, null)
+    else folds.reveal(fold, path)
+  }
   return (
     <div className="chat-turn-result">
       <div className="chat-changes-rollup">
@@ -765,22 +792,36 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
             const name = slash === -1 ? path : path.slice(slash + 1)
             const edit = { conversationId, fold: collapsible ? fold : null, path: file.path }
             const outside = surface.changes !== null && !inProject(file.path)
+            const previewable = scope !== null && previewSupported && !surface.noSidePanel && file.change !== 'delete'
+            const active = scope !== null && panelOpen && activeFile !== null && sameFile(file.path, activeFile, scope.roots)
+            const hint = !outside ? file.path
+              : previewable ? t('ConversationChat.outsideProjectClickToPreview', { value1: file.path })
+              : t('ConversationChat.outsideProjectClickToViewThisTurnS', { value1: file.path })
+            const showIn = t('ChatMarkdown.showIn', { FILE_MANAGER: FILE_MANAGER(), value2: name })
             return (
-              <button key={file.path} type="button" className="chat-changes-file" data-change={file.change} data-file-path={file.path} title={outside ? t('ConversationChat.outsideProjectClickToViewThisTurnS', { value1: file.path }) : file.path}
-                onClick={() => inProject(file.path) ? surface.showFileChange(file.path, edit) : folds.reveal(edit.fold, file.path)}>
-                {outside && <span className="chat-changes-kind" data-kind="outside">{t('ConversationChat.outsideProject')}</span>}
-                {file.change !== 'update' && (
-                  <span className="chat-changes-kind" data-kind={file.change}>{file.change === 'add' ? t('ConversationChat.new') : t('ChatCommandSettings.delete')}</span>
-                )}
-                <span className="chat-changes-path mono">
-                  {directory && <span className="chat-changes-directory">{directory}</span>}
-                  <span className="chat-changes-name">{name}</span>
-                </span>
-                <span className="chat-diff-count mono">
-                  <span className="chat-diff-added">+{file.added}</span>
-                  <span className="chat-diff-removed">−{file.removed}</span>
-                </span>
-              </button>
+              <div key={file.path} className="chat-changes-row" data-file-path={file.path} data-active={active || undefined}>
+                <button type="button" className="chat-changes-file" data-change={file.change} title={hint}
+                  onClick={() => {
+                    if (inProject(file.path)) surface.showFileChange(file.path, edit)
+                    else if (previewable) void preview(file.path, edit.fold)
+                    else folds.reveal(edit.fold, file.path)
+                  }}>
+                  {outside && <span className="chat-changes-kind" data-kind="outside">{t('ConversationChat.outsideProject')}</span>}
+                  {file.change !== 'update' && (
+                    <span className="chat-changes-kind" data-kind={file.change}>{file.change === 'add' ? t('ConversationChat.new') : t('ChatCommandSettings.delete')}</span>
+                  )}
+                  <span className="chat-changes-path mono">
+                    {directory && <span className="chat-changes-directory">{directory}</span>}
+                    <span className="chat-changes-name">{name}</span>
+                  </span>
+                  <span className="chat-diff-count mono">
+                    <span className="chat-diff-added">+{file.added}</span>
+                    <span className="chat-diff-removed">−{file.removed}</span>
+                  </span>
+                </button>
+                {revealable && (file.change === 'delete' ? <span className="chat-changes-reveal" aria-hidden="true" />
+                  : <button type="button" className="tool-button chat-changes-reveal" aria-label={showIn} title={showIn} onClick={() => void revealChatFile(host, scope, file.path)}><FolderIcon /></button>)}
+              </div>
             )
           })}
           {hidden > 0 && (
@@ -794,6 +835,7 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
       <div className="chat-message-actions chat-turn-actions">
         {reply && <CopyButton text={translated.shown} label={translated.shown !== reply.text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />}
         {reply && <QuoteReplyButton conversationId={conversationId} source={reply.key} text={translated.shown} />}
+        {reply && <ReadAloudButton conversationId={conversationId} passage={reply.key} text={translated.shown} />}
         {reply && <MessageTime at={turn.at} />}
         {summary.text && <span className="chat-turn-summary-static" data-state={turn.state}>{summary.text}</span>}
         {summary.detail && <ProblemDetail summary={summary.text} detail={summary.detail} label={t('ConversationChat.errorDetails')} />}
@@ -1022,9 +1064,11 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     const limited = new Set(items.flatMap((item) =>
       item.kind === 'usageLimit' ? [itemKey({ stageId: item.stageId, id: item.id.replace(/^limit:/, 'turn:') })] : []))
     const limitWords = new Set(items.flatMap((item) => (item.kind === 'usageLimit' && item.message ? [`${item.stageId}\n${item.message.trim()}`] : [])))
+    const held = heldReplies(items)
     return timeline(stages, items, redoneAt).flatMap((entry): TimelineEntry[] => {
       if (entry.kind !== 'item') return [entry]
       const { item } = entry
+      if (held.has(item)) return []
       if (plans.has(itemKey(item))) return []
       if (item.kind === 'assistant' && limitWords.has(`${item.stageId}\n${item.text.trim()}`)) return []
       return item.kind === 'turn' && limited.has(itemKey(item)) ? [{ kind: 'item', item: { ...item, error: null } }] : [entry]
@@ -1109,6 +1153,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     const { quotes, body } = parseQuotes(saidText(entry.item.text))
     return [{ key: block.key, text: `${quotes.length ? t('ChatComposer.quotes', { value1: quotes.length }) : ''}${body || t('ConversationChat.handoff')}` }]
   }), [blocks, getLanguage()])
+  useChatReading(conversation, entries, sent.at(-1)?.key, variant !== 'compact')
   const shownSent = useRef(sent)
   shownSent.current = sent
   const replyTo = useCallback((key: string) => replyExcerpt(shownBlocks.current, key, shownSent.current), [])

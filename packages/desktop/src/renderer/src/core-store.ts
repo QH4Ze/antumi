@@ -93,6 +93,7 @@ import { activeInboxes, inboxKey } from './source-inboxes'
 import { expiredQuestion } from './source-run-stop'
 import { reworkNotice } from './source-automation'
 import { focusBrowserTab, receiveBrowserTabs } from './browser-state'
+import { followsDevices, receiveDevices } from './devices'
 import type { TodoLocateTarget } from './todo-chat-locate'
 import { resolveCoreEndpoint, rpcTarget } from './core-endpoint'
 import { connectionFailure } from './connection-failure'
@@ -193,7 +194,7 @@ function contextFolder(w: WindowState, s: CoreState): string | undefined {
 // What the user is looking at, which the files panel follows: a key that changes when they look
 // elsewhere, and the folders it has, null where it has none (a page, or nothing selected).
 export function filesContext(w: WindowState, s: Pick<CoreState, 'tasks' | 'conversations' | 'discussions'>): { key: string; scope: FileScope | null } {
-  if (w.settingsOpen || w.overviewOpen || w.inboxOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen || w.section === 'plugin') return { key: 'page', scope: null }
+  if (w.settingsOpen || w.marketOpen || w.overviewOpen || w.inboxOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen || w.section === 'plugin') return { key: 'page', scope: null }
   if (w.section === 'discussions') {
     const discussion = w.selectedDiscussionId ? s.discussions[w.selectedDiscussionId] : undefined
     return { key: `discussion:${w.selectedDiscussionId ?? ''}`, scope: discussion?.projectPaths.length ? { conversationId: null, roots: discussion.projectPaths } : null }
@@ -266,6 +267,7 @@ export function visibleConversationIds(
     | 'view'
     | 'taskMemberConversationId'
     | 'settingsOpen'
+    | 'marketOpen'
     | 'worktreesOpen'
     | 'routinesOpen'
     | 'overviewOpen'
@@ -276,7 +278,7 @@ export function visibleConversationIds(
   splitPanes?: readonly string[]
 ): ReadonlySet<string> {
   const ids = new Set<string>()
-  if (w.settingsOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen || w.overviewOpen || w.inboxOpen) return ids
+  if (w.settingsOpen || w.marketOpen || w.worktreesOpen || w.routinesOpen || w.codeReviewOpen || w.overviewOpen || w.inboxOpen) return ids
   if (w.section === 'conversations') {
     if (w.conversationDraft) return ids
     if (w.selectedConversationId) ids.add(w.selectedConversationId)
@@ -324,6 +326,11 @@ export function useSquadsSupported(): boolean {
 // Whether core runs group chats (discussions.*).
 export function useDiscussionsSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('discussions') ?? false)
+}
+
+// A core that keeps what was done to an agent's memory and undoes it (agentMemories.history).
+export function useAgentMemoryHistorySupported(): boolean {
+  return useCore((s) => s.rpc?.features.includes('agent-memory-history') ?? false)
 }
 
 // Whether core files saved agents under groups (agentGroups.*).
@@ -618,6 +625,10 @@ export function useProjectConfigEditSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('project-config-edit') ?? false)
 }
 
+export function useProjectWorktreeRootsSupported(): boolean {
+  return useCore((s) => s.rpc?.features.includes('project-worktree-roots') ?? false)
+}
+
 export function useSkillsSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('skills-library') ?? false)
 }
@@ -756,6 +767,7 @@ export function selectTask(id: string | null, view?: TaskView): void {
     codeReviewOpen: false,
     overviewOpen: false,
     settingsOpen: false,
+    marketOpen: false,
     view: chat ? 'chat' : 'detail',
     inspectorOpen: review || w.inspectorOpen
   }))
@@ -796,7 +808,7 @@ export function selectConversation(id: string | null): void {
   }
   const { section, selectedConversationId } = useWindow.getState()
   setSplitPanes(panesAfterSelect(savedPanes(), section === 'conversations' ? selectedConversationId : null, id))
-  useWindow.setState((w) => ({ selectedConversationId: id, section: 'conversations', inspectorFile: w.section === 'conversations' && w.selectedConversationId === id ? w.inspectorFile : null, chatTodoReveal: w.section === 'conversations' && w.selectedConversationId === id ? w.chatTodoReveal : null, settingsOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false }))
+  useWindow.setState((w) => ({ selectedConversationId: id, section: 'conversations', inspectorFile: w.section === 'conversations' && w.selectedConversationId === id ? w.inspectorFile : null, chatTodoReveal: w.section === 'conversations' && w.selectedConversationId === id ? w.chatTodoReveal : null, settingsOpen: false, marketOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false }))
   if (!id) return
   clearUnseen(id)
   markRoutineRunSeen(id)
@@ -1280,7 +1292,7 @@ export async function refreshModelProviderQuota(host: HostKey, id: string): Prom
 // `issue`: the inbox issue the conversation is opened to look into.
 export function openConversationDraft(host: HostKey | null, projects?: readonly string[], issue: DraftIssue | null = null, from: WindowState['conversationDraftFrom'] = null, profileId: string | null = null, carry: DraftCarry | null = null): void {
   const profile = reusableAgentProfile(coreOf(host).getState().agentProfiles, profileId ?? from?.configuration.profileId, from?.configuration.agent)
-  useWindow.setState({ selectedConversationId: null, section: 'conversations', settingsOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'single', conversationDraftCarry: carry, conversationDraftProjects: projects ? { paths: [...projects] } : null, conversationDraftIssue: issue, conversationDraftFrom: from, discussionDraftFrom: null, discussionDraftPreset: null, draftProfileId: profile?.id ?? null })
+  useWindow.setState({ selectedConversationId: null, section: 'conversations', settingsOpen: false, marketOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'single', conversationDraftCarry: carry, conversationDraftProjects: projects ? { paths: [...projects] } : null, conversationDraftIssue: issue, conversationDraftFrom: from, discussionDraftFrom: null, discussionDraftPreset: null, draftProfileId: profile?.id ?? null })
 }
 
 // The agents whose memory was asked for over each connection, with the latest asking of each.
@@ -1527,6 +1539,7 @@ export function setInboxOpen(open: boolean): void {
     selectedConversationId: null,
     conversationDraft: false,
     settingsOpen: false,
+    marketOpen: false,
     worktreesOpen: false,
     routinesOpen: false,
     overviewOpen: false
@@ -1967,11 +1980,18 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
           coreOf(host).setState((state) => ({
             agentProfiles: without(state.agentProfiles, id),
             agentMemories: without(state.agentMemories, id),
+            agentMemoryPending: without(state.agentMemoryPending, id),
             agentMemoryProblems: without(state.agentMemoryProblems, id)
           }))
         })
         // Only that it changed: listed again where something has shown that agent's memory.
-        if (full) rpc.on('agentMemories.changed', ({ profileId }) => {
+        const pendingMemories = new Map<string, number>()
+        if (full) rpc.on('agentMemories.changed', ({ profileId, pending }) => {
+          if (pending !== undefined) {
+            pendingMemories.set(profileId, pending)
+            coreOf(host).setState((s) => ((s.agentMemoryPending[profileId] ?? 0) === pending ? s
+              : { agentMemoryPending: pending > 0 ? { ...s.agentMemoryPending, [profileId]: pending } : without(s.agentMemoryPending, profileId) }))
+          }
           if (memoryListings.get(rpc)?.has(profileId)) void loadAgentMemories(host, rpc, profileId)
         })
         let readingSources = false
@@ -2083,6 +2103,7 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
         if (full) rpc.on('browser.changed', ({ status }) => coreOf(host).setState({ browser: status }))
         if (full && rpc.features.includes('browser')) rpc.on('browser.showTab', ({ tabId }) => showBrowserTab(host, tabId))
         if (full) rpc.on('system.awakeChanged', ({ status }) => coreOf(host).setState({ awake: status }))
+        if (full && followsDevices(host, rpc)) rpc.on('devices.changed', ({ status }) => receiveDevices(host, status))
         if (full) rpc.on('system.chatSettingsChanged', ({ settings }) => {
           if (summariesLoaded) receiveChatSettings(host, rpc, settings)
           else pendingChatSettings.settings = settings
@@ -2267,6 +2288,7 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
         // Asked only of a core that has one, and never waited for: it starts the host when it is down.
         if (full && rpc.features.includes('browser')) void rpc.call('browser.status', {}).then((status) => coreOf(host).setState({ browser: status })).catch(() => {})
         if (full && rpc.features.includes('bookmarks')) void rpc.call('bookmarks.list', {}).then((bookmarks) => coreOf(host).setState({ bookmarks })).catch(() => {})
+        if (full && followsDevices(host, rpc)) void rpc.call('devices.status', {}).then((status) => receiveDevices(host, status)).catch(() => {})
         if (full && rpc.features.includes('keep-awake')) void rpc.call('system.awakeStatus', {}).then((awake) => coreOf(host).setState({ awake })).catch(() => {})
         // What is left to do everywhere, for the overview; todos.changed keeps it current.
         if (full && rpc.features.includes('todo-overview')) void rpc.call('todos.open', {}).then((open) => open.forEach(({ conversationId, groups }) => { if (!isOthers(host, conversationId)) receiveTodos(conversationId, groups) })).catch(() => {})
@@ -2289,6 +2311,13 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
               return { sources: [...sourceInvestigationChanges.values()].reduce(withSourceInvestigation, sources ?? []) }
             })
             sourceInvestigationChanges.clear()
+          })
+          // Counted once here; what changed while it was on its way is the newer.
+          const countsPending = rpc.features.includes('agent-memory-pending')
+          if (!countsPending) coreOf(host).setState({ agentMemoryPending: {} })
+          else void optionalStartupRead(rpc.call('agentMemories.pending', {})).then((read) => {
+            if (!read || coreOf(host).getState().rpc !== rpc) return
+            coreOf(host).setState({ agentMemoryPending: Object.fromEntries(Object.entries({ ...read.counts, ...Object.fromEntries(pendingMemories) }).filter(([, count]) => count > 0)) })
           })
           inboxChanges = {}
           void optionalStartupRead(rpc.call('sources.inbox', {})).then((inboxes) => {

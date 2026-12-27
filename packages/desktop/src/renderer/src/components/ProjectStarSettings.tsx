@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { PROJECT_GITHUB_URL, type ProjectStarResult, type ProjectStarStatus } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
+import { finishStarPrompt } from '../star-prompt'
 import { SettingsRow } from './SettingsControls'
 import { StarIcon } from './icons'
 
@@ -69,6 +70,7 @@ export function ProjectStarSettings() {
     }
   }
   const starred = status.state === 'ready' && status.starred
+  useEffect(() => { if (starred) finishStarPrompt() }, [starred])
   return <SettingsRow label={t('ProjectStar.title')} description={problem ? t(PROBLEM_KEYS[problem]) : undefined} control={() => (
     <span className="project-star-actions">
       {starred ? <span className="project-star-thanks" role="status"><StarIcon />{t('ProjectStar.thanks')}</span>

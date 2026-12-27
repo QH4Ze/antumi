@@ -10,7 +10,7 @@ const total = (each: readonly OfHost<number>[]) => each.reduce((sum, { value }) 
 // conversations are kept out of the list below, with how many runs are unread; and the reservations,
 // marked when one could not start, as the status bar marks it. Gone on a core without routines.
 export function RoutinesEntry() {
-  const open = useWindow((s) => s.routinesOpen)
+  const open = useWindow((s) => s.routinesOpen && !s.marketOpen)
   const unread = total(useHosts((s) => s.routines.reduce((sum, routine) => sum + routine.unread, 0)))
   // A routine's runs are the routine's, counted above.
   const failed = total(useHosts((s) => s.schedules.filter((run) => run.status === 'failed' && run.target.kind !== 'routine').length))

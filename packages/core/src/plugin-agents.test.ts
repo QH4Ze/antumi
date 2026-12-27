@@ -35,6 +35,20 @@ describe('plugin agents and usage', () => {
     expect(mapped).toEqual({ agents: [{ agent: 'claude', status: 'ok', plan: 'max', windows: [{ kind: 'session', model: null, usedPercent: 40, windowMinutes: 300, resetsAt: 100 }], updatedAt: 9 }] })
     expect(JSON.stringify(mapped)).not.toMatch(/work@|\$12/)
   })
+
+  it('passes a window limited flag through only when the reading has one', () => {
+    const reading: AgentUsage = {
+      agent: 'opencode', status: 'ok', plan: 'Go', error: null, updatedAt: 9, resetCredits: null,
+      windows: [
+        { kind: 'session', model: 'opencode-go/', usedPercent: 100, windowMinutes: 300, resetsAt: null, limited: false },
+        { kind: 'weekly', model: 'opencode-go/', usedPercent: 100, windowMinutes: 10_080, resetsAt: null }
+      ]
+    }
+    expect(pluginUsage([reading]).agents[0]?.windows).toEqual([
+      { kind: 'session', model: 'opencode-go/', usedPercent: 100, windowMinutes: 300, resetsAt: null, limited: false },
+      { kind: 'weekly', model: 'opencode-go/', usedPercent: 100, windowMinutes: 10_080, resetsAt: null }
+    ])
+  })
 })
 
 function squadOf(found: Pick<Squad, 'id' | 'name' | 'archivedAt'>): Squad {

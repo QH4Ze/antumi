@@ -163,6 +163,22 @@ describe('source SDK protocol runtime', () => {
     expect(other.messages[0]).toMatchObject({ type: 'error' })
   })
 
+  it('keeps inbox display names on list and fetch without requiring writeback', async () => {
+    const people = { assigneeNames: ['Lin', 'Chen'], reporterName: 'Jo' }
+    const issue = { key: 'A-1', title: 'A', url: 'https://example.test/1', status: 'Open', statusCategory: 'todo' as const, type: 'Issue', priority: null, updatedAt: null, ...people }
+    const h = harness({ list: async () => [issue] })
+    const detail = harness({ fetch: async () => ({ ...issue, markdown: 'Text' }) })
+    const params = { source: 'demo', settings: {}, credential: { kind: 'token', payload: {} } }
+    await h.hello()
+    h.call('list', params)
+    await h.tick()
+    await detail.hello()
+    detail.call('fetch', { ...params, key: issue.key })
+    await detail.tick()
+    expect(h.messages[1]).toMatchObject({ type: 'result', result: [people] })
+    expect(detail.messages[1]).toMatchObject({ type: 'result', result: people })
+  })
+
   it('validates returned issues without exposing the invalid payload', async () => {
     const h = harness({ list: async () => [{ key: '../secret', title: 'token-secret', url: '', status: '', statusCategory: 'todo', type: '', priority: null, updatedAt: null }] })
     await h.hello()

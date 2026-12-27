@@ -412,7 +412,11 @@ export class PluginCalls {
     let counted = false
     try {
       const record = this.registry.onRecord(id)
-      if (!record.manifest.contributes.commands?.some((each) => each.id === command)) throw new Error('插件没有声明这个命令')
+      const declared = record.manifest.contributes.commands?.find((each) => each.id === command)
+      if (!declared) throw new Error('插件没有声明这个命令')
+      // What the user has not sent goes only to a command that says it reads it.
+      const { draft, ...rest } = args ?? {}
+      const given = args && { ...rest, ...(draft && declared.draft ? { draft } : {}) }
       if (args?.view && !record.manifest.contributes.views?.some((each) => each.id === args.view?.id)) throw new Error('插件没有声明这个视图')
       // Unknown until core first starts it (startup defers that): then try, and the handshake refuses what it does not answer.
       const refusal = () => new Error('这个插件的版本不处理命令，请更新插件')
@@ -423,7 +427,8 @@ export class PluginCalls {
       this.commandCalls.set(id, running + 1)
       counted = true
       try {
-        return await this.backendCall(id, (runtime, context, host) => runtime.call('command', { id: command, ...(args ? { args } : {}), context }, undefined, undefined, undefined, host), locale)
+        const { draft: rewritten, ...result } = await this.backendCall(id, (runtime, context, host) => runtime.call('command', { id: command, ...(given ? { args: given } : {}), context }, undefined, undefined, undefined, host), locale)
+        return { ...result, ...(rewritten && given?.draft ? { draft: rewritten } : {}) }
       } catch (error) {
         // The handshake just told what it answers: say it as a refusal up front would have.
         const learned = this.registry.process(id)?.announced

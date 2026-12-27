@@ -85,7 +85,7 @@ describe('PullRequestService on GitLab', () => {
     }
     const sources = { credentialsFor: (id: string) => (id === 'gitlab' ? [{ instance: 'work', credential: { kind: 'token', payload: { token: 'gl-secret' } } }] : []), instanceSettings: () => ({ baseUrl: ORIGIN }) }
     const github = new GitHubClient({ credentialsFor: () => [] }, { ghAccounts: async () => [], fetch: async () => { throw new Error('GitHub asked') } })
-    chat = { turnOver: vi.fn(() => true), resumeChat: vi.fn(async () => {}), send: vi.fn(async () => {}), putText: vi.fn(async () => '/tmp/file') }
+    chat = { turnOver: vi.fn(() => true), resumeChat: vi.fn(async () => {}), ready: vi.fn(async () => {}), send: vi.fn(async () => {}), putText: vi.fn(async () => '/tmp/file') }
     service = new PullRequestService(taskService, gitService, store, github, { gitlab: new GitLabClient(sources, { fetch, glab: async () => null }), chat })
   })
   afterEach(() => { store.close(); favorites.close(); tasks.close(); rmSync(root, { recursive: true, force: true }) })

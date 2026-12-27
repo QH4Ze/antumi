@@ -1,5 +1,5 @@
 import {
-  AGENT_CALL_TOOLS, BROWSER_HOST_TOOL, CODEX_IMAGE_GENERATION, MANAGEMENT_TOOLS, PULL_REQUEST_TOOLS, SQUAD_TOOL_NAMES,
+  AGENT_CALL_TOOLS, ASK_USER_TOOL, BROWSER_HOST_TOOL, CONVERSATION_LINK_TOOL, CODEX_IMAGE_GENERATION, MANAGEMENT_TOOLS, PROPOSE_TOOL, PULL_REQUEST_TOOLS, SQUAD_TOOL_NAMES, WAKE_CANCEL_TOOL, WAKE_TOOL,
   antumiToolName, browserToolKind, historyToolKind, isBrowserBookmarksTool, isPreviewTool, isTerminalRunTool, mcpToolParts, savedAgentName, terminalToolKind, todoToolKind,
   type AgentProfile, type ChatItem
 } from '@antumi/protocol'
@@ -25,6 +25,7 @@ const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(
 // Antumi's own tools, by the key their words go under: the management tools by their own key, the
 // others with their family in front (agentDispatch, squadRoster, pullRequestCreate).
 const ANTUMI_TOOLS = new Map<string, string>([
+  [ASK_USER_TOOL, 'askUser'], [WAKE_TOOL, 'wakeMe'], [WAKE_CANCEL_TOOL, 'wakeCancel'], [CONVERSATION_LINK_TOOL, 'conversationLink'], [PROPOSE_TOOL, 'propose'],
   ...Object.entries(MANAGEMENT_TOOLS).map(([key, name]): [string, string] => [name, key]),
   ...Object.entries(AGENT_CALL_TOOLS).map(([key, name]): [string, string] => [name, `agent${capitalized(key)}`]),
   ...Object.entries(SQUAD_TOOL_NAMES).map(([key, name]): [string, string] => [name, `squad${capitalized(key)}`]),

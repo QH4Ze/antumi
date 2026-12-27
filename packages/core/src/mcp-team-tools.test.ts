@@ -4,6 +4,22 @@ import { createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { teamToolsOverCore } from './mcp-team-tools'
 
 describe('team tools', () => {
+  it('follows up on a called team only where core takes it, bound to its own conversation', async () => {
+    const parent = '11111111-1111-4111-8111-111111111111'
+    const call = '22222222-2222-4222-8222-222222222222'
+    const sent: unknown[] = []
+    const client = createRpcClient((text) => {
+      const frame = z.object({ id: z.number(), method: z.string(), params: z.unknown() }).parse(JSON.parse(text))
+      sent.push({ method: frame.method, params: frame.params })
+      queueMicrotask(() => client.receive(JSON.stringify({ jsonrpc: '2.0', id: frame.id, error: { code: -32000, message: '团队任务已取消', data: { reason: 'squad-call-message-cancelled' } } })))
+    })
+    const rpc: RpcConnection = { ...client, features: ['squad-calls', 'team-call-message'], close: () => {}, closed: new Promise(() => {}) }
+    const named = (features: string[]) => teamToolsOverCore(async (action) => action(rpc), parent, features).find((tool) => tool.spec.name === 'antumi_team_message')
+    expect(named(['squad-calls'])).toBeUndefined()
+    const result = await named(['squad-calls', 'team-call-message'])!.run({ id: call, callId: call, text: ' Add tests ' })
+    expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('团队任务已取消') }] })
+    expect(sent).toEqual([{ method: 'squadCalls.message', params: { id: parent, callId: call, text: 'Add tests' } }])
+  })
   it('binds every operation to its own conversation and cannot accept broader permissions or arbitrary projects', async () => {
     const parent = '11111111-1111-4111-8111-111111111111'
     const squad = '22222222-2222-4222-8222-222222222222'

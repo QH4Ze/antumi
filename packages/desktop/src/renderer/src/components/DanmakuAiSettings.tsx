@@ -20,7 +20,7 @@ import { tokens } from '../stat-format'
 import { ChatPicker, type PickerOption } from './ChatPicker'
 import type { DanmakuPatch } from './DanmakuSettings'
 import { ChosenComputersRows, useHostAway } from './HostAway'
-import { AgentIcon } from './icons'
+import { AgentIcon, SparkIcon } from './icons'
 import { Segmented, SettingsGroup, SettingsRow, Stepper } from './SettingsControls'
 import { ThisComputersRows } from './ThisComputersRows'
 
@@ -158,7 +158,7 @@ export function DanmakuAiSettings({ prefs, patch }: { prefs: DanmakuSettings; pa
     : null
 
   return (
-    <SettingsGroup title={t('Danmaku.aiGroup')}>
+    <SettingsGroup title={t('Danmaku.aiGroup')} icon={<SparkIcon />}>
       <ThisComputersRows><SettingsRow
         label={t('Danmaku.source')}
         description={!offered ? t('Danmaku.aiUnavailable') : t('Danmaku.sourceDescription')}

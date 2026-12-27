@@ -63,6 +63,34 @@ describe('usage ledger', () => {
     ledger.put('native', [event('two', now - 500)])
     expect(history(filter).totals).toMatchObject({ requests: 2, input: 20, output: 4 })
   })
+  it('counts a Gemini or ZCode turn once, whether its log or its live record says more', async () => {
+    const { ledger, history } = await setup()
+    const request = (agent: 'gemini' | 'zcode', id: string, input: number) => usageEvent(agent, id, now - 1000, { session: 'session', model: 'model', cwd: null, turn: null }, { input, output: 0 })
+    const turn = (agent: 'gemini' | 'zcode', input: number) => usageEvent(agent, 'live', now, { session: 'session', model: 'model', cwd: null, turn: 'live' }, { input, output: 0 },
+      { origin: 'live', source: 'antumi', startedAt: now - 2000, ownTurn: true })
+    // A subagent's request is under the same session, and the live count may leave it out.
+    ledger.put('gemini', [request('gemini', 'own', 10), request('gemini', 'subagent', 5)])
+    ledger.put('live:gemini', [turn('gemini', 10)])
+    expect(history({ ...filter, agent: 'gemini' }).totals).toMatchObject({ requests: 2, input: 15 })
+    // ZCode's live turn has its 80 cached tokens twice.
+    ledger.put('zcode', [request('zcode', 'own', 100)])
+    ledger.put('live:zcode', [turn('zcode', 180)])
+    expect(history({ ...filter, agent: 'zcode' }).totals).toMatchObject({ requests: 1, input: 100 })
+  })
+  it('counts CC Switch only for an agent and day nothing else recorded, whichever was scanned first', async () => {
+    const { root, ledger, history } = await setup()
+    const proxied = (agent: 'codex' | 'claude', day: string) => usageEvent(agent, `cc-switch:${day}/model`, new Date(`${day}T12:00:00`).getTime(), { session: null, model: 'model', cwd: null, turn: null },
+      { input: 500, output: 0 }, { proxied: { day, requests: 4 } })
+    ledger.put('cc-switch', [proxied('codex', '2026-10-20'), proxied('codex', '2026-10-21'), proxied('claude', '2026-10-20')])
+    const local = { ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+    expect(history(local).totals).toMatchObject({ requests: 12, input: 1500 })
+    ledger.put('native', [event('late', new Date('2026-10-20T00:30:00').getTime())])
+    expect(history({ ...local, agent: 'codex' }).totals).toMatchObject({ requests: 5, input: 510 })
+    expect(history({ ...local, agent: 'claude' }).totals).toMatchObject({ requests: 4, input: 500 })
+    // The day began before the report does.
+    const db = new DatabaseSync(path.join(root, 'antumi.db'), { readOnly: true })
+    try { expect(usageEvents(db, new Date('2026-10-20T06:00:00').getTime()).map((entry) => [entry.agent, entry.proxied?.day])).toEqual([['claude', '2026-10-20'], ['codex', '2026-10-21']]) } finally { db.close() }
+  })
   it('counts a Claude turn recorded as the running total by the agent\'s own log', async () => {
     const claude: ConversationStage = { ...stage, agent: 'claude' }
     const { ledger, history } = await setup([claude])
@@ -93,7 +121,7 @@ describe('usage ledger', () => {
       metering: { models: [{ model: 'claude-fable-5-2', ...tokens, costUsd: null }], reportedCostUsd: null, calls: 1, callsEstimated: false } })
     expect(history(filter, new Set(['routed'])).totals).toMatchObject({ requests: 4, priced: 2, estimatedUsd: 16, costUsd: 16 })
   })
-  it('prices from the online list only a model the bundled table does not name', async () => {
+  it('prices from the online list only a model the bundled table does not name, and use from before a bundled price by the first one', async () => {
     const { root, ledger } = await setup()
     const rates = { input: 7, output: 7, cacheRead: 7, cacheWrite: 7, cacheWrite1h: 7 }
     const listed = ['claude-next-9', 'claude-fable-5-2', 'claude-opus-5-5'].map((model) => ({ model, source: 'list', updatedAt: '2026-10-22', validFrom: '2000-01-01', rates }))
@@ -104,7 +132,7 @@ describe('usage ledger', () => {
     const db = new DatabaseSync(path.join(root, 'antumi.db'), { readOnly: true })
     const costs = (prices?: typeof listed) => Object.fromEntries(usageEvents(db, 0, undefined, prices).map((entry) => [entry.id, entry.costUsd]))
     try {
-      expect(costs(listed)).toEqual({ new: 7, bundled: 8, 'no table': null, 'before its bundled price': null })
+      expect(costs(listed)).toEqual({ new: 7, bundled: 8, 'no table': null, 'before its bundled price': 4 })
       expect(costs()).toMatchObject({ new: null, bundled: 8 })
     } finally { db.close() }
   })

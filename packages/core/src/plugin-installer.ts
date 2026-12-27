@@ -3,13 +3,14 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { rcompare } from 'semver'
 import { z } from 'zod'
-import { accessCovered, isPinnedPluginEntry, PluginId, PluginVersion, pluginAccessAdded, pluginHasCode, type PinnedPluginEntry, type PluginAccessAdded, type PluginApproval, type PluginInfo, type PluginInspection, type PluginInstallSource, type PluginKeptDataChoice, type PluginKeptDataRefusal, type PluginManifest, type PluginMarket, type PluginMarketEntry, type PluginSwitched, type PluginWidenedRefusal, type RecommendedPlugin } from '@antumi/protocol'
+import { accessCovered, isPinnedPluginEntry, PluginId, PluginVersion, pluginAccessAdded, pluginEntryAuthor, pluginHasCode, pluginRunsOn, type PinnedPluginEntry, type PluginAccessAdded, type PluginApproval, type PluginInfo, type PluginInspection, type PluginInstallSource, type PluginKeptDataChoice, type PluginKeptDataRefusal, type PluginManifest, type PluginMarket, type PluginMarketEntry, type PluginSwitched, type PluginWidenedRefusal, type RecommendedPlugin } from '@antumi/protocol'
 import { renameWhenFree } from './patient-rename'
 import type { PluginData } from './plugin-data'
+import { PluginAuthorAvatars } from './plugin-author-avatars'
 import { flagFor, marketEntryFor, marketUpdate, PluginMarketIndex, sameAccess, sameMarketAccess } from './plugin-market'
 import { githubPluginPackages, readManifest, readPluginPackage, stagePinnedPlugin, stagePlugin } from './plugin-package'
 import { inspection, type Installed } from './plugin-record'
-import { ACCESS_WIDENED, KEPT_DATA, legacyManifest, MANIFEST_CHANGED, PACKAGE_CHANGED, type PluginLifecycle, type PluginRegistry } from './plugin-registry'
+import { ACCESS_WIDENED, KEPT_DATA, legacyManifest, MANIFEST_CHANGED, PACKAGE_CHANGED, sameManifest, type PluginLifecycle, type PluginRegistry } from './plugin-registry'
 import type { PluginSettingsStore } from './plugin-settings'
 import snapshot from './plugins-market-snapshot.json' with { type: 'json' }
 import { Rejection } from './rejection'
@@ -24,14 +25,14 @@ type Consent = { acceptAccess?: boolean; approval?: PluginApproval; kept?: boole
 const UnreadRecord = z.object({ manifest: z.object({ id: z.string() }) })
 const STAGING = /^\.(?:install|inspect|check)-/
 
-export type InstallerRegistry = Pick<PluginRegistry, 'plugins' | 'unread' | 'requireOn' | 'find' | 'record' | 'closing' | 'serialize' | 'directoryOf' | 'prepare' | 'validateSettings' | 'checkOwners' | 'activate' | 'commit' | 'publish' | 'remove' | 'returns' | 'departedOrigin'>
+export type InstallerRegistry = Pick<PluginRegistry, 'plugins' | 'unread' | 'requireOn' | 'find' | 'record' | 'closing' | 'serialize' | 'directoryOf' | 'prepare' | 'validateSettings' | 'checkOwners' | 'platform' | 'checkPlatform' | 'activate' | 'commit' | 'publish' | 'remove' | 'returns' | 'departedOrigin'>
 // listing: the plugins as clients list them, and telling clients they changed. requireDevMode:
 // refuses unless the developer switch is on, which running a dev plugin's files again needs.
 // lifecycle, settings and data: told of an uninstall, and what of the plugin goes with it.
 // sweepAfterMs: how long after load the leftovers of a crash or a busy file are swept.
 export type PluginInstallerOptions = {
   root: string
-  antumiVersion: string
+  interfaceVersion: string
   listing: { list(): PluginInfo[]; info(id: string): PluginInfo; changed(plugins: PluginInfo[]): void }
   requireDevMode: () => void
   lifecycle?: Pick<PluginLifecycle, 'uninstalling'>
@@ -46,8 +47,9 @@ export type PluginInstallerOptions = {
 // commit and remove, in the registry's queue, and owns the staging directories under root.
 export class PluginInstaller {
   private readonly root: string
-  private readonly antumiVersion: string
+  private readonly interfaceVersion: string
   private readonly index: PluginMarketIndex
+  private readonly avatars: PluginAuthorAvatars
   private readonly listing: PluginInstallerOptions['listing']
   private readonly requireDevMode: () => void
   private readonly lifecycle?: PluginInstallerOptions['lifecycle']
@@ -61,7 +63,7 @@ export class PluginInstaller {
 
   constructor(private readonly registry: InstallerRegistry, options: PluginInstallerOptions) {
     this.root = options.root
-    this.antumiVersion = options.antumiVersion
+    this.interfaceVersion = options.interfaceVersion
     this.listing = options.listing
     this.requireDevMode = options.requireDevMode
     this.lifecycle = options.lifecycle
@@ -70,6 +72,7 @@ export class PluginInstaller {
     this.sweepAfterMs = options.sweepAfterMs ?? SWEEP_AFTER_MS
     // A new index can flag or clear an installed version.
     this.index = new PluginMarketIndex(this.root, snapshot, () => { if (this.registry.plugins.length > 0) this.listing.changed(this.listing.list()) })
+    this.avatars = new PluginAuthorAvatars(this.root, () => this.index.current().entries.map(pluginEntryAuthor))
   }
 
   // The versions the market flags, as the listing shows them.
@@ -83,7 +86,7 @@ export class PluginInstaller {
     const { entries, flagged } = this.index.current()
     const entry = marketEntryFor(record.manifest.id, record.origin, entries)
     if (!entry || (checked.latestVersion && rcompare(entry.version, checked.latestVersion) >= 0)) return checked
-    return marketUpdate(record.manifest, record.versions, entry, flagged, checked.checkedAt)
+    return marketUpdate(record.manifest, record.versions, entry, flagged, checked.checkedAt, this.registry.platform)
   }
 
   canVerify(record: Installed): boolean {
@@ -144,8 +147,14 @@ export class PluginInstaller {
     finally { this.staging.delete(directory) }
   }
 
-  market(refresh = false): Promise<PluginMarket> {
-    return this.index.market(refresh)
+  async market(refresh = false): Promise<PluginMarket> {
+    const { platform } = this.registry
+    return { ...await this.index.market(refresh), ...(platform ? { platform } : {}) }
+  }
+
+  async authorAvatar(author: string): Promise<string | null> {
+    await this.index.ready()
+    return this.avatars.avatar(author)
   }
 
   // For clients from before the market: its entries, as the recommended list showed them.
@@ -202,6 +211,8 @@ export class PluginInstaller {
   // core; that the files are the scanned ones is kept in verified.
   private installPinned(entry: PinnedPluginEntry, consent: Consent = {}): Promise<PluginInfo> {
     if (flagFor(entry.id, entry.version, this.index.current().flagged)) throw new Error(`${entry.name} ${entry.version} 被插件市场标记为有问题，不能安装`)
+    // Before downloading it; the package's own manifest is checked too.
+    this.registry.checkPlatform(entry)
     return this.installInner(this.recommendedSource(entry), entry.id, consent, entry)
   }
 
@@ -226,7 +237,8 @@ export class PluginInstaller {
     const staging = await this.stagingDirectory('.inspect-')
     try {
       const { sha256 } = await stagePlugin(source, staging)
-      const read = await readPluginPackage(staging, this.antumiVersion)
+      const read = await readPluginPackage(staging, this.interfaceVersion)
+      this.registry.checkPlatform(read.manifest)
       return { ...inspection(read, this.registry.find(read.manifest.id)), ...(sha256 ? { sha256 } : {}) }
     } catch (error) { throw new Rejection('plugin-failed', message(error)) }
     finally { await this.dropStaging(staging) }
@@ -237,7 +249,7 @@ export class PluginInstaller {
     try {
       const record = this.registry.record(id)
       if (record.dev || !record.versions.includes(version)) throw new Error('没有保留这个版本')
-      const read = await readPluginPackage(path.join(this.root, id, version), this.antumiVersion)
+      const read = await readPluginPackage(path.join(this.root, id, version), this.interfaceVersion)
       return inspection(read, this.registry.find(read.manifest.id))
     } catch (error) { throw new Rejection('plugin-failed', message(error)) }
   }
@@ -276,7 +288,7 @@ export class PluginInstaller {
       // A plugin the market lists updates from the index alone: never a release it has not scanned.
       const pinned = marketEntryFor(record.manifest.id, record.origin, entries)
       if (pinned) {
-        const update = marketUpdate(record.manifest, record.versions, pinned, flagged, Date.now())
+        const update = marketUpdate(record.manifest, record.versions, pinned, flagged, Date.now(), this.registry.platform)
         const same = record.update && isDeepStrictEqual({ ...record.update, checkedAt: 0 }, { ...update, checkedAt: 0 })
         records.push(same ? record : { ...record, update })
         continue
@@ -293,10 +305,10 @@ export class PluginInstaller {
         const staging = await this.stagingDirectory('.check-')
         try {
           await stagePlugin(this.updateSource(record), staging)
-          const manifest = await readManifest(staging, this.antumiVersion)
+          const manifest = await readManifest(staging, this.interfaceVersion)
           if (manifest.id !== record.manifest.id) throw new Error('更新包的插件 ID 不匹配')
           // A version kept on disk is one the user switched back from: the version menu has it.
-          const available = rcompare(manifest.version, record.manifest.version) < 0 && !record.versions.includes(manifest.version)
+          const available = rcompare(manifest.version, record.manifest.version) < 0 && !record.versions.includes(manifest.version) && pluginRunsOn(manifest.platforms, this.registry.platform)
           const added = available ? pluginAccessAdded(record.manifest, manifest) : null
           update = { availability: available ? 'available' : 'current', latestVersion: manifest.version, checkedAt: Date.now(), error: null, ...(added ? { accessAdded: added } : {}) }
         } catch (error) {
@@ -351,10 +363,10 @@ export class PluginInstaller {
       if (record.dev) throw new Error('开发中的插件没有可切换的版本')
       if (!record.versions.includes(version)) throw new Error('没有保留这个版本')
       // Before preparing, which would start the version being switched to.
-      const kept = await readManifest(path.join(this.root, id, version), this.antumiVersion)
+      const kept = await readManifest(path.join(this.root, id, version), this.interfaceVersion)
       this.checkApproved(kept, null, approval)
       this.checkWidening(record, kept, { acceptAccess, approval, kept: true })
-      if (version === record.manifest.version && !isDeepStrictEqual(record.manifest, kept)) throw new Error(MANIFEST_CHANGED)
+      if (version === record.manifest.version && !sameManifest(record.manifest, kept)) throw new Error(MANIFEST_CHANGED)
       const candidate = await this.registry.prepare(path.join(this.root, id, version), false, kept)
       if (candidate.manifest.id !== id || candidate.manifest.version !== version) throw new Error('版本目录与 manifest 不匹配')
       await this.registry.activate({ ...record, manifest: candidate.manifest }, record.enabled ? candidate : undefined, candidate)
@@ -400,7 +412,8 @@ export class PluginInstaller {
         await stagePinnedPlugin(pinned, staging)
         sha256 = pinned.sha256
       } else sha256 = (await stagePlugin(source, staging)).sha256
-      const manifest = await readManifest(staging, this.antumiVersion)
+      const manifest = await readManifest(staging, this.interfaceVersion)
+      this.registry.checkPlatform(manifest)
       this.refuseDevClash(manifest.id)
       if (pinned) this.checkPinned(manifest, pinned)
       if (expectedId && manifest.id !== expectedId) throw new Error('更新包的插件 ID 不匹配')
@@ -423,7 +436,7 @@ export class PluginInstaller {
           // Files installed some other way count as scanned only when they are the very same.
           const directory = this.registry.directoryOf(current)
           const matches = pinned && await sameFiles(staging, directory)
-          if (!isDeepStrictEqual(current.manifest, manifest)) {
+          if (!sameManifest(current.manifest, manifest)) {
             if (!pinned || !matches || !legacyManifest(current.manifest, manifest)) throw new Error(MANIFEST_CHANGED)
             this.checkWidening(current, manifest, consent)
             const restored = { ...current, manifest, origin, verified: withVerified(current, pinned) }

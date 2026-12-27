@@ -27,6 +27,7 @@ import { PluginBeforeTool } from './plugin-before-tool'
 import { MessageAdditions } from './message-additions'
 import { PluginMemory, type MemoryRoots } from './plugin-memory'
 import { PluginPromptContext } from './plugin-prompt-context'
+import { pluginPullRequestMethods } from './plugin-pull-requests'
 import { PluginQuotas } from './plugin-quotas'
 import { PluginRateLimits } from './plugin-rate-limits'
 import { pluginRoutineMethods } from './plugin-routines'
@@ -41,6 +42,7 @@ import { pluginUsageMethods } from './plugin-usage'
 import { pluginRefreshMethods } from './plugin-view-refresh'
 import { pluginWorkspaceMethods } from './plugin-workspace'
 import type { ProjectRegistry } from './project-registry'
+import type { PullRequestService } from './pull-request-service'
 import type { PullRequestStore } from './pull-request-store'
 import { accountQuickDeps, QuickRequests } from './quick-request'
 import type { RoutineService } from './routine-service'
@@ -60,7 +62,8 @@ import type { WorktreeService } from './worktree-service'
 // What the plugin system reads of core when it starts. Main's own stores, passed narrow.
 export type PluginStartDeps = {
   home: string
-  version: string
+  // PLUGIN_INTERFACE_VERSION, which engines.antumi is matched against; never the app's version.
+  interfaceVersion: string
   credentials: Pick<CredentialStore, 'get' | 'set' | 'delete'>
   sources: SourceService
   sourceConfig: SourceConfigStore
@@ -87,11 +90,13 @@ export type PluginHostDeps = {
   profiles: Pick<AgentProfileService, 'saved' | 'heldMode' | 'list' | 'cancel' | 'cancelForParent'>
   projects: Pick<ProjectRegistry, 'recent'>
   chatSettings: Pick<ChatSettingsStore, 'current'>
-  conversations: Pick<ConversationService, 'setBeforeTool' | 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'startModesFor' | 'rename' | 'setArchived' | 'interrupt' | 'delegatesOf' | 'addPluginCard' | 'changes' | 'diff' | 'chatCatalog'>
+  conversations: Pick<ConversationService, 'setBeforeTool' | 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived' | 'interrupt' | 'delegatesOf' | 'addPluginCard' | 'changes' | 'diff' | 'chatCatalog' | 'quickProviderFor'>
   terminals: Pick<TerminalService, 'list'>
   worktrees: Pick<WorktreeService, 'list'>
   sources: Pick<SourceService, 'list' | 'inbox'>
   pullRequests: Pick<PullRequestStore, 'list'>
+  // Made with the RPC handlers, after this; null until then.
+  pullRequestService(): Pick<PullRequestService, 'locate'> | null
   environment: Pick<EnvironmentService, 'current'>
   modelProviders: Pick<ModelProviderStore, 'list'>
   standingUsage: { list(): readonly AgentUsage[] }
@@ -149,7 +154,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
   host.register(pluginStorageMethods(data, limits))
   // What a view, a badge or a view call is about, as a plugin may read it.
   const targets = { task: (id: string) => tasks.find(id), conversation: (id: string) => conversations.get(id) }
-  const plugins = new PluginService(path.join(home, 'plugins'), deps.version, sources, deps.sourceConfig, [],
+  const plugins = new PluginService(path.join(home, 'plugins'), deps.interfaceVersion, sources, deps.sourceConfig, [],
     (list) => {
       deps.listChanged(list)
       events?.rebuild()
@@ -260,6 +265,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
         conversationChanges: (id) => core.conversations.changes(id), conversationDiff: (id, project, file) => core.conversations.diff(id, project, file),
         pullRequests: (taskId) => core.pullRequests.list(taskId)
       }))
+      host.register(pluginPullRequestMethods({ locate: async (url) => await core.pullRequestService()?.locate(url) ?? null, limits }))
       host.register(pluginSourceMethods({ list: () => core.sources.list(), inbox: (provider, instance) => core.sources.inbox(provider, instance), tasks: () => core.tasks.list() }))
       host.register(pluginAgentMethods({ readiness: (agent) => agentReadiness(agent, core.environment.current(), chatSettings.current().disabledAgents ?? [], core.modelProviders.list()), profiles: () => profiles.list(), squads: () => core.squads.list() }))
       host.register(pluginUsageMethods({ standing: () => core.standingUsage.list() }))
@@ -267,6 +273,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       host.register(pluginModelMethods({
         quick: new QuickRequests(accountQuickDeps((agent) => core.conversations.chatCatalog(agent), core.smallModels, core.accounts, (facts) => core.analytics.quick(facts))),
         smallJobModel: (agent) => chatSettings.current().titleModels?.[agent], defaultAgent: core.defaultAgent,
+        quickProvider: (id, agent) => core.conversations.quickProviderFor(id, agent),
         disabledAgents: () => chatSettings.current().disabledAgents ?? [], limits
       }))
       host.register(pluginNotifyMethods({ clients: deps.clients, task: (id) => core.tasks.find(id), conversation: (id) => core.conversations.get(id), limits }))

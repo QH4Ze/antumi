@@ -1,11 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import {
+  conversationRunRule,
   hasReadOnlyFence,
+  isWake,
+  KEPT_PRECHECK_SKIPS,
+  ASK_USER_TOOL,
+  MAX_WAKE_RELAYS,
+  MAX_WAKES,
+  nextWake,
+  wakeTime,
+  type Wake,
+  type WakeInput,
   agentDescriptor,
   checkRoutineProfile,
   isPlanApproval,
+  isTaskOver,
   limitOf,
+  capCounts,
   quotaVerdict,
   routineProfileRun,
   routineReads,
@@ -24,12 +36,14 @@ import {
   type RequestedTarget,
   type Routine,
   type RoutineOutcome,
+  type RoutinePrecheckResult,
   type RoutineProfileTarget,
   type ScheduleTaskBlocker,
   type Task,
   type UnattendedMode
 } from '@antumi/protocol'
 import { CONTINUE_TEXT } from './agent-prompt'
+import { QUESTION_REPLY_PREFIX } from './chat-driver'
 import { checkUnattended } from './agents'
 import type { ConversationService } from './conversation-service'
 import { withAsked, type InstructionMemory } from './message-additions'
@@ -63,11 +77,16 @@ const TRANSIENT = new Set(['chat-busy', 'branch-switch-busy', 'conversation-runn
 
 const SELECT = `SELECT id, target, title, agent, not_before AS notBefore, check_at AS checkAt, resets_at AS resetsAt,
   held_by AS heldBy, position, status, conversation_id AS conversationId, attempts, error, created_at AS createdAt, settled_at AS settledAt,
-  routine_id AS routineId, due_at AS dueAt, finished_at AS finishedAt, outcome, seen_at AS seenAt, result, limit_retired
+  routine_id AS routineId, due_at AS dueAt, finished_at AS finishedAt, outcome, seen_at AS seenAt, result, quiet, precheck, limit_retired
   FROM scheduled_runs`
 const OPEN = "status IN ('waiting', 'starting')"
 // A routine run the user has yet to look at: its turn ended, or it never got to start.
 const UNREAD = "seen_at IS NULL AND (finished_at IS NOT NULL OR status = 'failed')"
+
+// What a run that had nothing to say is kept as (ScheduledRun.quiet): told of all the same where it
+// left the user a question.
+const QUIET = 1
+const QUIET_BUT_ASKS = 2
 
 type Row = LimitRun & { position: number }
 // A run as the usage-limit card reads it: with when core looks at it next.
@@ -77,8 +96,10 @@ function row(raw: Record<string, unknown>): Row {
   const target = ScheduledTarget.safeParse(JSON.parse(String(raw.target)))
   const run = ScheduledRun.parse({
     ...raw,
+    quiet: raw.quiet === QUIET ? true : undefined,
     target: target.success ? target.data : { kind: 'task', taskId: '' },
-    status: target.success ? raw.status : 'cancelled'
+    status: target.success ? raw.status : 'cancelled',
+    precheck: typeof raw.precheck === 'string' ? JSON.parse(raw.precheck) : undefined
   })
   return { ...run, checkAt: raw.checkAt === null ? null : Number(raw.checkAt), position: Number(raw.position), limitRetired: raw.limit_retired === 1 }
 }
@@ -105,7 +126,7 @@ export type ScheduleDeps = {
     autoRuns?(): Task[]
     disableAutoRun?(id: string): void
   }
-  conversations: Pick<ConversationService, 'get' | 'create' | 'continue' | 'send' | 'runScheduled' | 'sentRef' | 'capacityAvailable' | 'unattendedStartMode'> & Partial<Pick<ConversationService, 'waitingPlanRequest' | 'leaveSpentAccount' | 'chatItem'>>
+  conversations: Pick<ConversationService, 'get' | 'create' | 'continue' | 'send' | 'runScheduled' | 'sentRef' | 'capacityAvailable' | 'unattendedStartMode'> & Partial<Pick<ConversationService, 'waitingPlanRequest' | 'leaveSpentAccount' | 'chatItem' | 'permissionModeOf'>>
   usage: { list(): AgentUsage[]; refresh(): Promise<AgentUsage[]> }
   beforeQuotaWait?(agent: AgentKind): Promise<void>
   // The mode runs start in, as the user last set it.
@@ -121,6 +142,8 @@ export type ScheduleDeps = {
     get(id: string): Routine | null
     pickAgent(routine: Routine): AgentKind
     runChanged(run: ScheduledRun): void
+    // The routine's run a turn is for, which a wake-up booked in it is for too.
+    runAsking?(conversationId: string, ref: string | null): string | null
   }
   // The saved agents a routine may run (AgentProfileService): as each is now, and the mode the
   // user holds it to as its agent has it. Without them, such a routine's run fails.
@@ -140,8 +163,9 @@ export class ScheduleService {
   private stopped = false
   private ticking: Promise<void> | null = null
   private queued: Promise<void> | null = null
-  // When each agent's used-up quota came back, or is to; kept in memory only.
-  private readonly refilledAt = new Map<AgentKind, number>()
+  // When each agent's used-up quota came back, or is to, by the model it caps (null: every model);
+  // kept in memory only.
+  private readonly refilledAt = new Map<AgentKind, Map<string | null, number>>()
 
   constructor(
     file: string,
@@ -182,9 +206,10 @@ export class ScheduleService {
     return [...open, ...settled].map(publicRun)
   }
 
-  // Runs still to start, which keep the computer awake.
+  // Runs still to start, which keep the computer awake. Not an agent's wake-up, which may be weeks
+  // off: one the computer slept through goes once it wakes.
   openCount(): number {
-    const found = this.db.prepare(`SELECT COUNT(*) AS count FROM scheduled_runs WHERE ${OPEN}`).get()
+    const found = this.db.prepare(`SELECT COUNT(*) AS count FROM scheduled_runs WHERE ${OPEN} AND json_extract(target, '$.wake') IS NOT 1`).get()
     return Number(found?.count ?? 0)
   }
 
@@ -219,11 +244,85 @@ export class ScheduleService {
     return publicRun(this.found(id))
   }
 
+  // A wake-up an agent books for its own conversation. A run like the user's, but never in a usage
+  // limit's place: that would hold the stopped turn back until the wake-up's time.
+  // ref: the message whose turn it is booked in.
+  wake(conversationId: string, input: WakeInput, ref: string | null = null): Wake {
+    const time = wakeTime(input, this.now())
+    if ('problem' in time) throw new Rejection('wake-time', time.problem)
+    if (this.wakes(conversationId).length >= MAX_WAKES) throw new Rejection('wake-limit', `这条会话已经约了 ${MAX_WAKES} 个还没到点的叫醒，先取消一个再约`)
+    const nth = nextWake(this.wakeBehind(conversationId, ref))
+    if (nth === null) throw new Rejection('wake-relay', `你已经连续 ${MAX_WAKE_RELAYS} 次在叫醒里再约叫醒，中间用户没有回来过，不能再约了。用 ${ASK_USER_TOOL} 把情况留给用户，或者说明做到哪了，直接结束这一轮`)
+    const routineRunId = this.deps.routines.runAsking?.(conversationId, ref) ?? undefined
+    const target: ScheduledTarget = { kind: 'conversation', conversationId, text: input.note, wake: true, nth, ...(routineRunId ? { routineRunId } : {}) }
+    const { title, agent } = this.describe(target)
+    checkUnattended(agent)
+    const id = this.insert(target, title, agent, time.at, this.lastPosition() + 1)
+    return { id, at: time.at, note: input.note }
+  }
+
+  // Those still to come, the earliest first.
+  wakes(conversationId: string): Wake[] {
+    return this.openFor(conversationId).flatMap((run) => run.status === 'waiting' && run.target.kind === 'conversation' && run.target.wake
+      ? [{ id: run.id, at: run.notBefore ?? run.createdAt, note: run.target.text }] : []).sort((a, b) => a.at - b.at)
+  }
+
+  // The wake-up whose turn this is, for the count of those in a row: the turn's own, a limit's resume
+  // included, or, in a turn that something else than a schedule began (a delegation's result), that
+  // of the last run to start there. A routine's or the user's schedule begins a count anew.
+  private wakeBehind(conversationId: string, ref: string | null): { nth?: number } | null {
+    if (ref?.startsWith(QUESTION_REPLY_PREFIX)) return null
+    const turn = ref ? this.startedBy(conversationId, `turn:${ref}`) : null
+    const run = turn && turn.target.kind !== 'resume' ? turn
+      : this.rows("WHERE conversation_id = ? AND status = 'started' AND json_extract(target, '$.kind') <> 'resume' ORDER BY settled_at DESC, rowid DESC LIMIT 1", conversationId)[0]
+    return run?.target.kind === 'conversation' && run.target.wake ? run.target : null
+  }
+
+  // The user did something in the conversation: its wake-ups count from nothing again.
+  userSeen(conversationId: string): void {
+    this.db.prepare(`UPDATE scheduled_runs SET target = json_set(target, '$.nth', 0)
+      WHERE json_extract(target, '$.conversationId') = ? AND json_extract(target, '$.nth') > 0`).run(conversationId)
+  }
+
+  // Whether one is still to come, or just being started.
+  waking(conversationId: string): boolean {
+    return this.openFor(conversationId).some(isWake)
+  }
+
+  // When the last to settle came to nothing, cancelled or failed; null where it started.
+  wakeCalledOffAt(conversationId: string): number | null {
+    const last = this.rows(`WHERE NOT ${OPEN} AND json_extract(target, '$.conversationId') = ? AND json_extract(target, '$.wake') = 1 ORDER BY settled_at DESC, rowid DESC LIMIT 1`, conversationId)[0]
+    return last && last.status !== 'started' ? last.settledAt : null
+  }
+
+  // Those booked for a routine's run, in its turn or in one that followed from it.
+  wakesFor(runId: string): ScheduledRun[] {
+    return this.rows("WHERE json_extract(target, '$.routineRunId') = ?", runId).map(publicRun)
+  }
+
+  // The wake-up that began the turn, or that a limit's resume carries on.
+  wakeForTurn(conversationId: string, turnId: string): ScheduledRun | null {
+    const run = this.startedBy(conversationId, turnId)
+    return run && isWake(run) ? run : null
+  }
+
+  // Whether Antumi began the turn by itself, with nobody waiting for its answer: a routine's run, or
+  // a wake-up its agent booked, not what the user scheduled here.
+  onItsOwn(conversationId: string, turnId: string): boolean {
+    const run = this.startedBy(conversationId, turnId)
+    return run !== null && (run.routineId != null || isWake(run))
+  }
+
+  cancelWake(conversationId: string, id: string): void {
+    if (!this.wakes(conversationId).some((each) => each.id === id)) throw new Rejection('wake-not-found', '这条会话没有这个还没到点的叫醒')
+    this.cancel(id)
+  }
+
   // An empty message made while a plan waits is that plan's approval: it says which, so answering
   // the plan another way first drops it rather than telling the agent to start on it again.
   private withPlan(target: RequestedTarget): RequestedTarget {
     if (target.kind !== 'conversation') return target
-    const { plan: _given, ...rest } = target
+    const { plan: _given, wake: _wake, nth: _nth, routineRunId: _run, ...rest } = target
     const plan = rest.text || rest.images?.length || rest.resumes ? null : this.deps.conversations.waitingPlanRequest?.(rest.conversationId) ?? null
     return plan ? { ...rest, plan } : rest
   }
@@ -250,7 +349,7 @@ export class ScheduleService {
     checkUnattended(agent)
     if (!held) {
       this.retireLimitCards(conversationId, 'superseded')
-      const user = this.openFor(conversationId).find((run) => run.target.kind === 'conversation')
+      const user = this.openFor(conversationId).find((run) => run.target.kind === 'conversation' && !isWake(run))
       if (user) {
         this.settle(user, { target: JSON.stringify({ ...user.target, resumes: limit }), limit_retired: 0 })
         this.limitChanged(user)
@@ -341,8 +440,11 @@ export class ScheduleService {
   }
 
   clear(): void {
-    // Quota resumes are needed to attribute a recovered turn to its routine until it settles.
+    // Quota resumes are needed to attribute a recovered turn to its routine until it settles, and
+    // wake-ups to tell what a run waiting to be handed on came to.
     this.db.prepare(`DELETE FROM scheduled_runs WHERE NOT ${OPEN} AND routine_id IS NULL AND NOT EXISTS (
+      SELECT 1 FROM scheduled_runs AS run WHERE (run.handed_off = 1 OR run.home_noted = 1) AND run.id = json_extract(scheduled_runs.target, '$.routineRunId')
+    ) AND NOT EXISTS (
       SELECT 1 FROM scheduled_runs AS run WHERE run.routine_id IS NOT NULL AND run.status IN ('starting', 'started')
         AND (run.finished_at IS NULL OR run.outcome = 'awaiting')
         AND run.conversation_id = json_extract(scheduled_runs.target, '$.conversationId')
@@ -361,8 +463,15 @@ export class ScheduleService {
   }
 
   // An occurrence a routine let pass, and why, so the history says so.
-  recordSkippedRun(routine: Routine, dueAt: number, reason: string, agent: AgentKind): ScheduledRun | null {
-    return this.insertForRoutine(routine, dueAt, agent, 'cancelled', reason)
+  // precheck: what the routine's precheck came to, where that is why. Those may come every hour for
+  // days, so only the latest few are kept, and what the runs in between did stays to be found.
+  recordSkippedRun(routine: Routine, dueAt: number, reason: string, agent: AgentKind, precheck: RoutinePrecheckResult | null = null): ScheduledRun | null {
+    const run = this.insertForRoutine(routine, dueAt, agent, 'cancelled', reason, precheck)
+    if (run && precheck) {
+      this.db.prepare(`DELETE FROM scheduled_runs WHERE routine_id = ? AND precheck IS NOT NULL AND id NOT IN (
+        SELECT id FROM scheduled_runs WHERE routine_id = ? AND precheck IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT ?)`).run(routine.id, routine.id, KEPT_PRECHECK_SKIPS)
+    }
+    return run
   }
 
   // Whether a run of the routine still has to start, or has started and not ended: the next
@@ -391,8 +500,10 @@ export class ScheduleService {
     return this.rows('WHERE routine_id = ? AND created_at < ? ORDER BY created_at DESC, rowid DESC LIMIT ?', routineId, before ?? Number.MAX_SAFE_INTEGER, limit).map(publicRun)
   }
 
+  // Not one skipped for its precheck: the run before it, and what it waits on, is still the news.
   lastRunFor(routineId: string): ScheduledRun | null {
-    return this.runsFor(routineId, null, 1)[0] ?? null
+    const run = this.rows('WHERE routine_id = ? AND precheck IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1', routineId)[0]
+    return run ? publicRun(run) : null
   }
 
   // Runs the user has yet to look at: ended, or never started.
@@ -404,11 +515,27 @@ export class ScheduleService {
   // How a routine run's turn ended. Only a run not yet settled, or settled on a question, takes
   // it: a turn replayed from the log changes nothing, and an answered question's outcome is the
   // user's to look at again. A turn may end before the start that sent it has been written down.
-  markFinished(id: string, outcome: RoutineOutcome, at: number, error: string | null = null, result: string | null = null): boolean {
+  // quiet: it had nothing to say, so there is nothing for the user to look at, unless it asks them.
+  markFinished(id: string, outcome: RoutineOutcome, at: number, error: string | null = null, result: string | null = null, quiet: 'quiet' | 'asks' | null = null): boolean {
     const changed = this.db.prepare(`UPDATE scheduled_runs
-      SET finished_at = ?, outcome = ?, error = COALESCE(?, error), result = COALESCE(?, result), seen_at = CASE WHEN outcome = 'awaiting' AND ? <> 'awaiting' THEN NULL ELSE seen_at END, updated_at = ?
+      SET finished_at = ?, outcome = ?, error = COALESCE(?, error), result = COALESCE(?, result), quiet = ?,
+        seen_at = CASE WHEN ? THEN ? WHEN outcome = 'awaiting' AND ? <> 'awaiting' THEN NULL ELSE seen_at END, updated_at = ?
       WHERE id = ? AND routine_id IS NOT NULL AND status IN ('starting', 'started') AND (finished_at IS NULL OR outcome = 'awaiting')`)
-      .run(at, outcome, error, result, outcome, this.now(), id).changes === 1
+      .run(at, outcome, error, result, quiet === 'quiet' ? QUIET : quiet === 'asks' ? QUIET_BUT_ASKS : 0, Number(quiet === 'quiet'), at, outcome, this.now(), id).changes === 1
+    if (changed) this.deps.routines.runChanged(publicRun(this.found(id)))
+    return changed
+  }
+
+  // Whether the run's own turn had nothing to say, told of or not.
+  saidNothing(id: string): boolean {
+    return Number(this.db.prepare('SELECT quiet FROM scheduled_runs WHERE id = ?').get(id)?.quiet ?? 0) !== 0
+  }
+
+  // A run that had nothing to say has, after all, by a wake-up its agent booked: told of as one that
+  // ended then.
+  speakUp(id: string, outcome: 'completed' | 'failed', at: number, error: string | null, result: string | null): boolean {
+    const changed = this.db.prepare(`UPDATE scheduled_runs SET quiet = 0, outcome = ?, finished_at = ?, error = ?, result = ?, seen_at = NULL, updated_at = ?
+      WHERE id = ? AND quiet = ${QUIET} AND outcome = 'completed'`).run(outcome, at, error, result, this.now(), id).changes === 1
     if (changed) this.deps.routines.runChanged(publicRun(this.found(id)))
     return changed
   }
@@ -416,7 +543,7 @@ export class ScheduleService {
   // A run settled by its turn waits on the user again: a member it delegated to asks for them.
   // Told of as new, as a run that comes to wait is; settled again once the member goes on.
   reopenAwaiting(id: string): boolean {
-    const changed = this.db.prepare(`UPDATE scheduled_runs SET outcome = 'awaiting', seen_at = NULL, updated_at = ?
+    const changed = this.db.prepare(`UPDATE scheduled_runs SET outcome = 'awaiting', quiet = 0, seen_at = NULL, updated_at = ?
       WHERE id = ? AND routine_id IS NOT NULL AND status = 'started' AND finished_at IS NOT NULL AND outcome IN ('completed', 'failed')`)
       .run(this.now(), id).changes === 1
     if (changed) this.deps.routines.runChanged(publicRun(this.found(id)))
@@ -457,6 +584,20 @@ export class ScheduleService {
       AND outcome = 'completed' AND handed_off = 1`).map(publicRun)
   }
 
+  // The same for runs to be noted in their agent's home conversation, however they ended, one that
+  // never started included: registered as the run ends, and seen to once, noted or not.
+  registerHomeNote(id: string): boolean {
+    return this.db.prepare('UPDATE scheduled_runs SET home_noted = 1 WHERE id = ? AND home_noted = 0').run(id).changes === 1
+  }
+
+  settleHomeNote(id: string): void {
+    this.db.prepare('UPDATE scheduled_runs SET home_noted = 2 WHERE id = ?').run(id)
+  }
+
+  pendingHomeNotes(): ScheduledRun[] {
+    return this.rows("WHERE home_noted = 1 AND (status = 'failed' OR (status = 'started' AND finished_at IS NOT NULL AND outcome <> 'awaiting'))").map(publicRun)
+  }
+
   // Looking at a run sent into an agent's home conversation is looking at every run that ended
   // there: they are read in the one conversation.
   markSeen(id: string): boolean {
@@ -484,13 +625,17 @@ export class ScheduleService {
 
   // A resume names the limit it answered, so a chain of resumes still settles the original run.
   routineRunForTurn(conversationId: string, turnId: string): ScheduledRun | null {
+    const run = this.startedBy(conversationId, turnId)
+    return run?.routineId ? run : null
+  }
+
+  private startedBy(conversationId: string, turnId: string): ScheduledRun | null {
     const prefix = 'turn:schedule:'
     if (!turnId.startsWith(prefix)) return null
     let run = this.find(turnId.slice(prefix.length))
     while (run && conversationOf(run) === conversationId) {
-      if (run.routineId) return run
-      const limit = limitOf(run.target)
-      if (!limit?.itemId.startsWith('limit:schedule:')) return null
+      const limit = run.routineId ? null : limitOf(run.target)
+      if (!limit?.itemId.startsWith('limit:schedule:')) return run
       run = this.find(limit.itemId.slice('limit:schedule:'.length))
     }
     return null
@@ -506,14 +651,14 @@ export class ScheduleService {
     this.db.prepare(`DELETE FROM scheduled_runs WHERE routine_id = ? AND NOT ${OPEN}`).run(routineId)
   }
 
-  private insertForRoutine(routine: Routine, dueAt: number, agent: AgentKind, status: 'waiting' | 'cancelled', error: string | null): ScheduledRun | null {
+  private insertForRoutine(routine: Routine, dueAt: number, agent: AgentKind, status: 'waiting' | 'cancelled', error: string | null, precheck: RoutinePrecheckResult | null = null): ScheduledRun | null {
     const id = randomUUID()
     const at = this.now()
     const target: ScheduledTarget = { kind: 'routine', routineId: routine.id }
     const inserted = this.db.prepare(`INSERT OR IGNORE INTO scheduled_runs
-      (id, target, title, agent, not_before, position, status, error, settled_at, routine_id, due_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, JSON.stringify(target), routine.title, agent, this.lastPosition() + 1, status, error, status === 'waiting' ? null : at, routine.id, dueAt, at, at)
+      (id, target, title, agent, not_before, position, status, error, settled_at, routine_id, due_at, precheck, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, JSON.stringify(target), routine.title, agent, this.lastPosition() + 1, status, error, status === 'waiting' ? null : at, routine.id, dueAt, precheck && JSON.stringify(precheck), at, at)
       .changes === 1
     if (!inserted) return null
     if (status === 'waiting') this.announce()
@@ -539,6 +684,7 @@ export class ScheduleService {
   // ran into comes after `since`, and stays.
   // A run that started there before no longer holds its agent: the turns now are the user's.
   userActed(conversationId: string, since: number): void {
+    this.userSeen(conversationId)
     this.retireLimitCards(conversationId, 'user-continued', since)
     const released = this.db.prepare(`UPDATE scheduled_runs SET released_at = ?, updated_at = ?
       WHERE status = 'started' AND released_at IS NULL AND conversation_id = ? AND settled_at < ?`).run(since, this.now(), conversationId, since).changes
@@ -563,12 +709,14 @@ export class ScheduleService {
   }
 
   // Handing off changes who answers; the old agent's limit is no longer the conversation's.
-  conversationChanged(conversation: Pick<Conversation, 'id' | 'agent'>): void {
+  // One put away has no use for the wake-ups its agent booked.
+  conversationChanged(conversation: Pick<Conversation, 'id' | 'agent' | 'archivedAt'>): void {
+    if (conversation.archivedAt != null) this.cancelWakes(conversation.id, 'wake-archived')
     this.cancelFor((run) => run.target.kind === 'resume' && run.target.conversationId === conversation.id && run.agent !== conversation.agent, 'agent-changed')
   }
 
   // A task started by hand, or deleted, has nothing left for its run to start; its chat resumes
-  // only while the task is planned or worked on.
+  // only while the task is planned or worked on, and is woken by its agent until the task is over.
   taskChanged(task: Pick<Task, 'id' | 'status' | 'conversationId'>): void {
     if (this.stopped) return
     if (task.status !== 'pending') this.cancelFor((run) => run.target.kind === 'task' && run.target.taskId === task.id, 'task-started')
@@ -576,11 +724,17 @@ export class ScheduleService {
       const { conversationId } = task
       this.cancelFor((run) => run.target.kind === 'resume' && run.target.conversationId === conversationId, 'task-finished')
     }
+    // Handed in, it may still be woken: what it waits on may bring it back to work.
+    if (task.conversationId && isTaskOver(task.status)) this.cancelWakes(task.conversationId, 'task-finished')
     const current = this.deps.tasks.get(task.id)
     if (!current?.autoRun || current.dependsOn.length === 0) {
       this.cancelFor((run) => run.target.kind === 'task' && run.target.taskId === task.id && Boolean(run.target.afterDependencies), 'auto-run-cancelled')
     }
     if (this.deps.tasks.autoRuns) this.kick()
+  }
+
+  private cancelWakes(conversationId: string, reason: string): void {
+    this.cancelFor((run) => isWake(run) && conversationOf(run) === conversationId, reason)
   }
 
   taskDeleted(id: string): void {
@@ -633,10 +787,11 @@ export class ScheduleService {
       const checked = new Set<AgentKind>()
       for (const run of this.rows("WHERE status = 'waiting' ORDER BY position")) {
         const quotaDelay = run.target.kind === 'resume' && run.resetsAt !== null && run.notBefore === run.resetsAt + GRACE_MS
-        if ((!quotaDelay && run.notBefore !== null && run.notBefore > now) || this.autoRunBlocked(run) || this.onProvider(run)) continue
+        if ((!quotaDelay && run.notBefore !== null && run.notBefore > now) || this.autoRunBlocked(run) || this.routeOf(run).onProvider) continue
         if (run.target.kind === 'task' && this.deps.tasks.scheduleBlocker(run.target.taskId)) continue
         const agent = this.agentOf(run)
-        if (agent && !checked.has(agent) && this.exhausted(agent) && !this.holder(agent)) {
+        // Another account or a reset is for the quota every model shares, so no model is named.
+        if (agent && !checked.has(agent) && this.exhausted(agent, null) && !this.holder(agent)) {
           checked.add(agent)
           await this.deps.beforeQuotaWait(agent)
           if (this.stopped) return
@@ -665,17 +820,22 @@ export class ScheduleService {
         this.limitChanged(run)
         continue
       }
-      // Every run of an agent whose quota is used up waits for the reset, and says when it is; one
-      // on a model provider spends the provider's, not the agent's.
-      const exhausted = this.onProvider(run) ? null : this.exhausted(agent)
+      // Every run of an agent whose quota, or whose model's own, is used up waits for the reset, and
+      // says when it is; one on a model provider spends the provider's, not the agent's.
+      const { onProvider, model } = this.routeOf(run)
+      const exhausted = onProvider ? null : this.exhausted(agent, model)
       if (exhausted) {
-        const resetsAt = exhausted.resetsAt
-        this.refilledAt.set(agent, Math.max(this.refilledAt.get(agent) ?? 0, resetsAt ?? this.now()))
-        this.settle(run, { agent, resets_at: resetsAt, held_by: null, check_at: resetsAt !== null && resetsAt > this.now() ? resetsAt + GRACE_MS : this.now() + UNKNOWN_RESET_MS })
+        const { resetsAt, model: cap } = exhausted
+        const refills = this.refilledAt.get(agent) ?? new Map<string | null, number>()
+        this.refilledAt.set(agent, refills.set(cap, Math.max(refills.get(cap) ?? 0, resetsAt ?? this.now())))
+        const recheck = this.now() + UNKNOWN_RESET_MS
+        const reset = resetsAt !== null && resetsAt > this.now() ? resetsAt + GRACE_MS : recheck
+        // A model's own cap holds only while the run is on that model, which the user may change.
+        this.settle(run, { agent, resets_at: resetsAt, held_by: null, check_at: cap === null ? reset : Math.min(reset, recheck) })
         this.limitChanged(run)
         continue
       }
-      const holder = held.get(agent) ?? (this.spare(agent) ? null : this.holder(agent))
+      const holder = held.get(agent) ?? (this.spare(agent, model) ? null : this.holder(agent))
       if (holder) {
         held.set(agent, holder)
         this.holdBehind(run, holder.title)
@@ -779,6 +939,14 @@ export class ScheduleService {
       else await this.deps.conversations.continue(conversation.id)
       if (this.found(run.id).limitRetired) throw new Rejection('usage-limit-settled', 'this usage limit is no longer waiting')
       await this.deps.conversations.send(conversation.id, CONTINUE_TEXT, [], false, false, scheduleRef(run))
+      return conversation.id
+    }
+    const rule = conversationRunRule(target, this.deps.conversations.permissionModeOf?.(conversation.id) ?? null, mode)
+    if (rule.kind === 'kept') {
+      // One handed in goes back to work with it, whether or not its agent still runs.
+      if (taskId && this.deps.tasks.get(taskId)?.status === 'review') await this.deps.tasks.resumeChat(taskId)
+      const goOn = () => taskId ? this.deps.tasks.resumeChat(taskId) : this.deps.conversations.continue(conversation.id)
+      await this.deps.conversations.runScheduled(conversation.id, target.text, [], 'acceptEdits', goOn, scheduleRef(run), undefined, false, { permission: rule.permission, waits: true, wake: true })
       return conversation.id
     }
     const ready = taskId
@@ -948,12 +1116,12 @@ export class ScheduleService {
   }
 
   // Whether the agent's quota has room for runs side by side: a fresh reading of it, well clear of
-  // the cap, and not just back from used up.
-  private spare(agent: AgentKind): boolean {
+  // the cap, and not just back from used up. A cap on another model says nothing of this one.
+  private spare(agent: AgentKind, model: string | null): boolean {
     const now = this.now()
-    const verdict = quotaVerdict(this.deps.usage.list().find((usage) => usage.agent === agent), now)
+    const verdict = quotaVerdict(this.deps.usage.list().find((usage) => usage.agent === agent), now, model)
     if (verdict.state !== 'ok' || verdict.stale || !verdict.window || usageLevel(verdict.window.usedPercent) !== 'normal') return false
-    return now - (this.refilledAt.get(agent) ?? 0) >= REFILL_MS
+    return [...this.refilledAt.get(agent) ?? []].every(([cap, at]) => !capCounts(cap, model) || now - at >= REFILL_MS)
   }
 
   // Says which run this one waits behind, writing only a change: the pass runs every minute.
@@ -961,21 +1129,30 @@ export class ScheduleService {
     if ((run.heldBy ?? null) !== title) this.settle(run, { held_by: title })
   }
 
-  // Whether the run goes to a model provider: its conversation runs on one, or the task it starts
-  // is launched on one.
-  private onProvider(run: Row): boolean {
+  // Whether the run goes to a model provider, and the model it runs on (null: the agent's default):
+  // as its conversation does, or as the task or routine it starts is set to, or its saved agent. A
+  // task starts on the model picked for it, whatever its planning ran on.
+  private routeOf(run: Row): { onProvider: boolean; model: string | null } {
     const { target } = run
     const task = target.kind === 'task' ? this.deps.tasks.get(target.taskId) : null
     const conversationId = target.kind === 'task' ? task?.conversationId : target.kind === 'routine' ? this.homeOf(target.routineId) ?? this.routineConversationId(run) : target.conversationId
     const conversation = conversationId ? this.conversation(conversationId) : null
-    if (conversation) return Boolean(conversation.modelProvider)
     const routine = target.kind === 'routine' ? this.deps.routines.get(target.routineId)?.target : null
-    return Boolean(task?.launch.modelProvider || (routine?.kind === 'new' ? routine.modelProvider : routine && this.deps.profiles?.saved(routine.profileId)?.modelProvider))
+    const profileId = task?.profileId ?? (routine?.kind === 'profile' ? routine.profileId : null)
+    const profile = profileId ? this.deps.profiles?.saved(profileId) : null
+    const set = task?.launch ?? (routine?.kind === 'new' ? routine : null)
+    if (conversation) {
+      // null picks the default over what the conversation ran on.
+      const model = task && (task.launch.model !== undefined || profile) ? task.launch.model ?? profile?.model : conversation.chatOptions?.model
+      return { onProvider: Boolean(conversation.modelProvider), model: model ?? null }
+    }
+    return { onProvider: Boolean(profile?.modelProvider ?? set?.modelProvider), model: set?.model ?? profile?.model ?? null }
   }
 
-  private exhausted(agent: AgentKind): { resetsAt: number | null } | null {
-    const verdict = quotaVerdict(this.deps.usage.list().find((usage) => usage.agent === agent), this.now())
-    return verdict.state === 'exhausted' ? { resetsAt: verdict.window?.resetsAt ?? null } : null
+  // The used-up quota that holds back a run on this model: when it resets, and the one model it caps.
+  private exhausted(agent: AgentKind, model: string | null): { resetsAt: number | null; model: string | null } | null {
+    const { state, window } = quotaVerdict(this.deps.usage.list().find((usage) => usage.agent === agent), this.now(), model)
+    return state === 'exhausted' ? { resetsAt: window?.resetsAt ?? null, model: window?.model ?? null } : null
   }
 
   private cancelFor(matches: (run: Row) => boolean, reason: string): void {

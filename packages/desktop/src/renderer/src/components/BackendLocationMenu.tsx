@@ -1,28 +1,72 @@
 import { useRef, useState } from 'react'
-import type { ConnectedHost } from '../../../shared/backend-location'
+import type { ConnectedHost, HostKey } from '../../../shared/backend-location'
 import { hostLabel, hostLevel, hostStatus } from '../backend-location-labels'
 import { useBackendLocation } from '../backend-location-state'
+import { showEveryHost, showHost, useShownHosts, type ShownHosts } from '../host-filter'
 import { setSettingsOpen } from '../window-store'
 import { t } from '../i18n'
-import { ContextMenu, type MenuPoint } from './ContextMenu'
-import { ChevronDownIcon, CloudIcon } from './icons'
+import { ContextMenu, MenuCheckboxItem, type MenuPoint } from './ContextMenu'
+import { CheckIcon, ChevronDownIcon, CloudIcon, GearIcon } from './icons'
 import { HostIcon } from './HostIcon'
 import { StatusDot } from './RowStatus'
 import './backend-location-menu.css'
 import { labelValue } from '../text-punctuation'
 
-function openHost(host: ConnectedHost | null): void {
-  useBackendLocation.setState({ open: host?.key ?? null })
+function openHost(host: HostKey | null): void {
+  useBackendLocation.setState({ open: host })
   setSettingsOpen(true, 'backend-location')
 }
 
 // The one that most needs looking at: what the closed menu's dot says.
 const URGENCY = ['danger', 'warning', 'progress', 'ok', 'muted'] as const
 
-// The hosts at the top of the main menu, each with how it fares: a short form of the settings page,
-// which choosing one opens on it.
+// With several computers listed, each is checked to show in projects and chats, and the menu stays open
+// for more than one to be changed. One that has nothing to list opens its settings, which say why.
+export function BackendLocationMenuItems({ hosts, filter, onOpen }: { hosts: readonly ConnectedHost[]; filter: ShownHosts; onOpen: (host: HostKey | null) => void }) {
+  const several = filter.hosts.length > 1
+  return (
+    <>
+      <div className="backend-location-menu-head-title">{t('BackendLocation.title')}</div>
+      {several && <>
+        <div className="menu-label backend-location-menu-filter-label">{t('BackendLocation.filterProjectsAndChats')}</div>
+        <MenuCheckboxItem label={t('HostMark.allComputers')} checked={!filter.narrowed} onSelect={() => showEveryHost('conversationHiddenHosts')} />
+        <div className="menu-separator" role="separator" />
+      </>}
+      {hosts.map((host) => {
+        const content = <>
+          <span className="menu-item-icon" aria-hidden="true"><HostIcon kind={host.location.kind} /></span>
+          <span className="chat-picker-item-text">
+            <span className="chat-picker-item-label" title={hostLabel(host)}>{hostLabel(host)}</span>
+            <StatusDot status={{ text: hostStatus(host), level: hostLevel(host) }} />
+          </span>
+        </>
+        if (!several || host.sameAs !== undefined || !filter.hosts.includes(host.key)) {
+          return <button key={host.key} type="button" role="menuitem" className="menu-item" onClick={() => onOpen(host.key)}>{content}</button>
+        }
+        const checked = filter.shown.includes(host.key)
+        return (
+          <button key={host.key} type="button" role="menuitemcheckbox" aria-checked={checked} className="menu-item" disabled={checked && filter.shown.length === 1}
+            onClick={() => showHost('conversationHiddenHosts', filter, host.key, !checked)}>
+            {content}
+            {checked && <span className="menu-check"><CheckIcon /></span>}
+          </button>
+        )
+      })}
+      <div className="menu-separator" role="separator" />
+      <button type="button" role="menuitem" className="menu-item" onClick={() => onOpen(null)}>
+        <span className="menu-item-icon" aria-hidden="true"><GearIcon /></span>
+        <span className="chat-picker-item-text">
+          <span className="chat-picker-item-label">{t('BackendLocation.manage')}</span>
+        </span>
+      </button>
+    </>
+  )
+}
+
+// The hosts at the top of the main menu, each with how it fares and whether projects and chats show it.
 export function BackendLocationMenu({ compact = false }: { compact?: boolean }) {
   const hosts = useBackendLocation((s) => s.hosts)
+  const filter = useShownHosts('conversationHiddenHosts')
   const [at, setAt] = useState<MenuPoint | null>(null)
   const [menuWidth, setMenuWidth] = useState<number | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -66,21 +110,7 @@ export function BackendLocationMenu({ compact = false }: { compact?: boolean }) 
       {!compact && <div className="backend-location-menu-divider" role="separator" />}
       {at && (
         <ContextMenu at={at} align="start" above={false} trigger={button.current} width={menuWidth ?? undefined} label={t('BackendLocation.title')} onClose={() => setAt(null)}>
-          <div className="backend-location-menu-head-title">{t('BackendLocation.title')}</div>
-          {hosts.map((host) => (
-            <button key={host.key} type="button" role="menuitem" className="menu-item" onClick={() => { setAt(null); openHost(host) }}>
-              <span className="chat-picker-item-text">
-                <span className="chat-picker-item-label" title={hostLabel(host)}>{hostLabel(host)}</span>
-                <StatusDot status={{ text: hostStatus(host), level: hostLevel(host) }} />
-              </span>
-            </button>
-          ))}
-          <div className="menu-separator" role="separator" />
-          <button type="button" role="menuitem" className="menu-item" onClick={() => { setAt(null); openHost(null) }}>
-            <span className="chat-picker-item-text">
-              <span className="chat-picker-item-label">{t('BackendLocation.manage')}</span>
-            </span>
-          </button>
+          <BackendLocationMenuItems hosts={hosts} filter={filter} onOpen={(host) => { setAt(null); openHost(host) }} />
         </ContextMenu>
       )}
     </>

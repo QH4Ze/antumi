@@ -2,6 +2,7 @@ import type { PluginSettingField } from '@antumi/protocol'
 import { getLanguage } from '../i18n'
 import { localizedField } from '../plugin-settings-form'
 import { Toggle } from './SettingsControls'
+import { ChatPicker } from './ChatPicker'
 
 // One field a plugin declares, as the settings dialog and a view's form both draw it: its label,
 // the control its type calls for, its hint and what is wrong with its value. A secret is not one of
@@ -35,11 +36,12 @@ export function PluginFieldRow({ field, required = field.required, value, error,
   if (field.type === 'textarea') {
     input = <textarea {...common} className={`${className} settings-textarea`} rows={4} value={text} placeholder={own.placeholder} spellCheck={false} onChange={(event) => onChange(event.target.value)} />
   } else if (field.type === 'select') {
-    input = <select {...common} className="input" value={text} onChange={(event) => onChange(event.target.value)}>
-      {(!field.required || field.requiredUnless !== undefined) && <option value="" />}
-      {text !== '' && !own.options?.some((option) => option.value === text) && <option value={text}>{text}</option>}
-      {own.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
+    input = <ChatPicker id={id} invalid={Boolean(error)} describedBy={described} label={own.label} value={text} placeholder="" size="field" placement="below" disabled={disabled} onChange={onChange}
+      options={[
+        ...(!field.required || field.requiredUnless !== undefined ? [{ value: '', label: '—' }] : []),
+        ...(text !== '' && !own.options?.some((option) => option.value === text) ? [{ value: text, label: text }] : []),
+        ...(own.options?.map((option) => ({ value: option.value, label: option.label })) ?? [])
+      ]} />
   } else {
     input = <input {...common} className={className} type={field.type === 'url' ? 'url' : 'text'} value={text} placeholder={own.placeholder} autoComplete="off" spellCheck={false} onChange={(event) => onChange(event.target.value)} />
   }

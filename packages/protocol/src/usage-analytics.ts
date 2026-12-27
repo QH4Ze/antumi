@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
 import { ModelTokens } from './model-cost'
-import { UsageWindow, type AgentUsage } from './usage'
+import { UsageWindow, windowExhausted, type AgentUsage } from './usage'
 import { ScheduledQuotaReset, scheduledQuotaReset } from './quota-resets'
 
 export const UsageEvent = ModelTokens.extend({
@@ -14,7 +14,10 @@ export const UsageEvent = ModelTokens.extend({
   // the session's running total.
   ownTurn: z.literal(true).optional(),
   // Left without a cost on purpose, on a model provider's plan: never estimated from list prices.
-  unpriced: z.literal(true).optional()
+  unpriced: z.literal(true).optional(),
+  // One day's use of a model, as a proxy in front of the agent added it up: counted only for a day
+  // (its own, YYYY-MM-DD) the ledger has nothing else of that agent.
+  proxied: z.object({ day: z.string(), requests: z.number().int().nonnegative() }).optional()
 })
 export type UsageEvent = z.infer<typeof UsageEvent>
 export const UsageFilter = z.object({
@@ -65,7 +68,7 @@ export function forecastUsage(usage: AgentUsage, window: z.infer<typeof UsageWin
   const base = { agent: usage.agent, account: usage.account ?? 'default', window, percentPerHour: null, runsOutAt: null, beforeReset: false,
     ...(planned ? { scheduledReset: planned } : {}) }
   if (usage.status !== 'ok' || now - usage.updatedAt > 30 * 60_000 || window.resetsAt === null || window.resetsAt <= now) return { ...base, basis: 'stale' }
-  if (window.usedPercent >= 100) return { ...base, basis: 'recent', runsOutAt: now, beforeReset: true }
+  if (window.usedPercent >= 100) return windowExhausted(window) ? { ...base, basis: 'recent', runsOutAt: now, beforeReset: true } : { ...base, basis: 'insufficient' }
   const recent = samples.filter((sample) => sample.at >= now - 3600_000 && sample.at <= now && sample.reset === window.resetsAt)
   const first = recent[0], last = recent.at(-1)
   let rate: number | null = null

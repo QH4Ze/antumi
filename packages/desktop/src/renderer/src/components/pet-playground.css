@@ -20,7 +20,7 @@
 .pg-controls .pet-style-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pg-controls .pet-style-option { display: flex; padding: 8px; }
 .pg-controls .pet-style-art { width: 72px; height: 72px; margin-bottom: 4px; }
-.pg-controls .pet-style-name { font-size: 10px; }
+.pg-controls .pet-style-name { font-size: 12px; }
 .pg-controls .pet-style-description { display: none; }
 .pg-controls h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
 .pg-controls h2 { font-size: 12px; font-weight: 500; color: var(--text-muted); margin: 16px 0 6px; }
@@ -32,4 +32,4 @@
 .pg-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 4px; margin-bottom: 8px; }
 .pg-gallery figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .pg-gallery-ant { display: grid; align-items: end; border-bottom: 1px solid var(--border-2); overflow: visible; }
-.pg-gallery figcaption { font-size: 10px; color: var(--text-3); }
+.pg-gallery figcaption { font-size: 12px; color: var(--text-3); }

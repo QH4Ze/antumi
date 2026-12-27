@@ -39,6 +39,10 @@ export const MOBILE_METHODS: Partial<Record<RpcMethod, MobileAccess>> = {
   'agentProfiles.list': 'view',
   'agentProfiles.work': 'view',
   'taskCalls.list': 'view',
+  // What a saved agent remembers, and how much of it waits for the user (mobile-agent-memories).
+  // Writing, clearing, its history and its switches stay on the computer.
+  'agentMemories.list': 'view',
+  'agentMemories.pending': 'view',
   // Group chats (mobile-discussions): read, spoken in and steered. Starting one, its members,
   // projects and saved setups stay on the computer.
   'discussions.list': 'view',
@@ -66,6 +70,9 @@ export const MOBILE_METHODS: Partial<Record<RpcMethod, MobileAccess>> = {
   // sending a handed-out task back from its acceptance card; core takes neither as the caller.
   'agentCalls.reply': 'operate',
   'taskCalls.message': 'operate',
+  // A waiting entry put to use, and any entry deleted.
+  'agentMemories.accept': 'operate',
+  'agentMemories.remove': 'operate',
   'conversations.send': 'operate',
   'conversations.cancelQueued': 'operate',
   'conversations.sendQueued': 'operate',
@@ -134,6 +141,7 @@ export const MOBILE_NOTIFICATIONS: ReadonlySet<RpcNotificationName> = new Set<Rp
   'agentCalls.changed',
   'agentProfiles.changed',
   'agentProfiles.deleted',
+  'agentMemories.changed',
   'taskCalls.changed',
   'todos.changed',
   'discussions.changed',

@@ -42,13 +42,14 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, realpath, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { isPluginToolsServer, agentCallOpen, antumiToolsOff, handedOutItems, channelPlatform, isLocked, latestStartedAgent, mobileAccounts, coreUrl, untrustedSource, SOURCE_REPORT_LIMIT, isStartRef, AGENT_KINDS, agentReadiness, backendChoice, agentDescriptor, agentQuestionCallIds, agentResultCallIds, providerEndpoint, PROTOCOL_VERSION, sourceExecutors, quotaVerdict, sameProjectColors, usageAccount, usageReadable, type AgentAuthentication, type AgentKind, type AgentUsage, type ChatItem, type ChatSettings, type Task, type SourceTaskProposal } from '@antumi/protocol'
+import { isPluginToolsServer, agentCallOpen, antumiToolsOff, handedOutItems, channelPlatform, isHome, isLocked, latestStartedAgent, mobileAccounts, coreUrl, untrustedSource, SOURCE_REPORT_LIMIT, isStartRef, AGENT_KINDS, agentReadiness, backendChoice, agentDescriptor, agentQuestionCallIds, agentResultCallIds, providerEndpoint, PLUGIN_INTERFACE_VERSION, PROTOCOL_VERSION, sourceExecutors, quotaVerdict, sameProjectColors, usageAccount, usageReadable, type AgentAuthentication, type AgentKind, type AgentUsage, type ChatItem, type ChatSettings, type Task, type SourceTaskProposal, isTaskOver } from '@antumi/protocol'
 import packageJson from '../package.json' with { type: 'json' }
 import { removeCoreEndpoint, antumiPaths, writeCoreEndpoint } from '@antumi/protocol/node'
 import { adapterOf } from './agents'
 import { EnvironmentService } from './environment-check'
 import { AgentRunStore } from './agent-run-store'
 import { ChatTurnStore } from './chat-turn-store'
+import { MilestoneStore } from './milestone-store'
 import { SmallModelStore } from './small-model-store'
 import { AttachmentStore } from './attachment-store'
 import { AttachmentUploads } from './attachment-uploads'
@@ -69,9 +70,12 @@ import { PullRequestStore } from './pull-request-store'
 import { CodeReviewStore } from './code-review-store'
 import type { CodeReviewService } from './code-review-service'
 import type { PullRequestService } from './pull-request-service'
+import type { PullRequestWatcher } from './pull-request-watcher'
 import { PetLibrary } from './pet-library'
 import { DanmakuCorpusStore } from './danmaku-corpus'
 import { createRpcHandlers } from './rpc-handlers'
+import { UserQuestions } from './user-questions'
+import { Proposals } from './proposals'
 import { ConfigImportStore, ConfigTransferService } from './config-transfer'
 import { SessionImports } from './session-imports'
 import { SquadService } from './squad-service'
@@ -87,6 +91,8 @@ import { GitFavoriteStore } from './git-favorite-store'
 import { joinLinks, TaskStore } from './task-store'
 import { UsageLimitResumes } from './usage-limit-resume'
 import { ScheduleService } from './schedule-service'
+import { HomeRunNotes } from './home-run-notes'
+import { runPrecheck } from './routine-precheck'
 import { RoutineService, routineSummary } from './routine-service'
 import { UsageService } from './usage-service'
 import { ListPrices } from './list-prices'
@@ -141,6 +147,7 @@ import { useSystemProxy } from './system-proxy'
 import { MobileStore } from './mobile-store'
 import { MobileService } from './mobile-service'
 import { mobileChatUpdates } from './mobile-chat-page'
+import { DeviceService } from './devices/device-service'
 import { WebAccessService } from './web-access-service'
 import { harmonyPushSender, readHarmonyPushAccount } from './harmony-push'
 import { gitTopLevel } from './workspace'
@@ -167,16 +174,18 @@ const hostId = await keepHostId(paths.hostId)
 await useSystemProxy()
 await mkdir(paths.worktrees, { recursive: true })
 // Read once chat settings are loaded (worktreeRoots.load below), which say which root is current.
-const worktreeRoots = new WorktreeRoots(paths.worktrees, { picked: () => chatSettings.current().worktreeRoot, file: paths.worktreeRoots, home: paths.home })
+const worktreeRoots = new WorktreeRoots(paths.worktrees, { picked: () => chatSettings.current().worktreeRoot, projectRoots: () => chatSettings.current().projectWorktreeRoots, file: paths.worktreeRoots, home: paths.home })
 await mkdir(paths.attachments, { recursive: true, mode: 0o700 })
 await mkdir(paths.sessions, { recursive: true, mode: 0o700 })
 await mkdir(paths.browser, { recursive: true, mode: 0o700 })
 await mkdir(paths.skills, { recursive: true, mode: 0o700 })
 
 // Before anything opens it: no database yet means this home has never run Antumi.
-const freshInstall = (await stat(paths.database).catch(() => null)) === null
+const databaseBefore = await stat(paths.database).catch(() => null)
+const freshInstall = databaseBefore === null
 // TaskStore first: its migrations create every table the other stores read.
 const store = new TaskStore(paths.database)
+const milestones = new MilestoneStore(paths.database, databaseBefore?.birthtimeMs ?? null)
 const projects = new ProjectRegistry(paths.database)
 const gitFavorites = new GitFavoriteStore(paths.database)
 const pullRequestStore = new PullRequestStore(paths.database)
@@ -208,6 +217,7 @@ let squadCalls: SquadCallService | undefined
 let taskCalls: TaskCallService | undefined
 let workNotes: WorkNotes | undefined
 let delegationDelivery: DelegationDeliveryService | undefined
+let userQuestions: UserQuestions | undefined
 let sourceFixes: SourceFixService | undefined
 let sourceInvestigations: SourceInvestigationService | undefined
 // A source run core stopped for its issue's change, in either stage: nothing core does on its own
@@ -242,9 +252,11 @@ const web = new WebAccessService({
   changed: (status) => server?.broadcast('web.changed', { status }),
   phones: () => mobile.approvingComputerId()
 })
+// Starts nothing by itself: the device process comes with the first client that asks.
+const devices = new DeviceService({ dir: paths.devices, changed: (status) => server?.broadcast('devices.changed', { status }) })
 let awake: ComputerAwakeService | null = null
 // Built with the RPC handlers, which own the Git service it reads branches through.
-const pullRequests: { current: PullRequestService | null } = { current: null }
+const pullRequests: { current: PullRequestService | null; watcher: PullRequestWatcher | null } = { current: null, watcher: null }
 const refreshAwake = () => awake?.refresh(conversations.workingCount(), schedules.openCount())
 
 const notifyChatItems = (conversationId: string, items: ChatItem[], replaceStage?: string) => {
@@ -316,22 +328,30 @@ const conversations = new ConversationService(
       schedules.conversationChanged(event.conversation)
       routines.conversationChanged(event.conversation)
       discussions.conversationChanged(event.conversation)
+      if (conversation.archivedAt != null) {
+        devices.conversationEnded(conversation.id)
+        pullRequests.watcher?.ended(conversation.taskId ?? conversation.id)
+      }
       squads.conversationChanged(event.conversation)
       profiles.tick()
       squadCalls?.tick()
       taskCalls?.tick()
       delegationDelivery?.tick()
+      userQuestions?.tick()
       refreshAwake()
     } else if (event.type === 'deleted') {
       codeReviews.current?.conversationDeleted(event.id)
       sourceInvestigations?.deleted(event.id)
       server?.broadcast('conversations.deleted', { id: event.id })
+      userQuestions?.forget(event.id)
       mobile.conversationDeleted(event.id)
       webhooks.conversationDeleted(event.id)
       smallModels.interruptConversation(event.id)
       pluginOrigins.forgetConversation(event.id)
       pluginSystem?.conversationDeleted(event.id)
       schedules.conversationDeleted(event.id)
+      pullRequests.current?.taskDeleted(event.id)
+      pullRequests.watcher?.ended(event.id)
       routines.conversationDeleted(event.id)
       sources.tasksChanged()
       todos.drop(event.id)
@@ -339,12 +359,14 @@ const conversations = new ConversationService(
       memories.forgetConversation(event.id)
       workNotes?.forget(event.id)
       void browser.closeForConversation(event.id)
+      devices.conversationEnded(event.id)
       // In the background: a command may take seconds to stop, and the conversation is gone already.
       void terminals.closeForConversation(event.id).catch((error: unknown) => console.error('[antumi-core] stopping a deleted conversation\'s terminals failed', error))
       void profiles.forgetCalls(event.id).catch((error: unknown) => console.error('[antumi-core] forgetting agent calls failed', error))
     }
     else if (event.type === 'workFailed') notifyWorkFailure(event.notice)
     else if (event.type === 'prompt') {
+      pullRequests.watcher?.turnStarted(event.conversationId)
       const helper = conversations.get(event.conversationId)
       if (helper.helperOf) smallModels.begin({
         id: `${event.stageId}/turn:${event.ref}`, kind: 'helper', agent: helper.agent,
@@ -371,7 +393,8 @@ const conversations = new ConversationService(
       routines.observe(event.conversationId, event.items)
       discussions.observe(event.conversationId, event.items)
       squads.observe(event.conversationId, event.items)
-      const ended = event.items.some((item) => item.kind === 'turn')
+      const turn = event.items.findLast((item) => item.kind === 'turn')
+      const ended = turn !== undefined
       // A turn the service refused the account's sign-in on: renewed, or the account says it is signed out, rather than only the error.
       for (const item of event.items) {
         if (item.kind !== 'turn' || item.state !== 'failed' || !item.error) continue
@@ -379,6 +402,8 @@ const conversations = new ConversationService(
         if (stage?.account && adapterOf(stage.agent).accounts?.loginRefused?.(item.error)) void accounts.chatRefused(stage.agent, stage.account).catch((error: unknown) => console.error('[antumi-core] renewing a refused sign-in failed', error))
       }
       pluginSystem?.chatItems(event.conversationId, event.items)
+      if (ended) void pullRequests.current?.discover(event.conversationId, true)
+      if (turn?.kind === 'turn') pullRequests.watcher?.turnEnded(event.conversationId, turn.state === 'completed')
       if (ended) { profiles.tick(); squadCalls?.tick(); taskCalls?.tick() }
       // A calling conversation switched to another mode takes its team along.
       else if (event.items.some((item) => item.kind === 'state')) squadCalls?.tick()
@@ -465,8 +490,11 @@ const service = new TaskService(
       squadCalls?.tick()
       taskCalls?.tick()
       pullRequests.current?.taskChanged(event.task)
+      if (isTaskOver(event.task.status)) pullRequests.watcher?.ended(event.task.id)
       sourceOwnersChanged()
       if (!event.sourceOnly) schedules.taskChanged(event.task)
+      // What its agent asked no longer matters.
+      if (isTaskOver(event.task.status) && event.task.conversationId) userQuestions?.close(event.task.conversationId)
       queueMicrotask(() => void sourceFixes?.tick())
       refreshAwake()
     } else {
@@ -476,6 +504,7 @@ const service = new TaskService(
       squadCalls?.tick()
       taskCalls?.tick()
       pullRequests.current?.taskDeleted(event.id)
+      pullRequests.watcher?.ended(event.id)
       schedules.taskDeleted(event.id)
       sources.tasksChanged()
     }
@@ -687,7 +716,7 @@ ${comments}` }, [], Infinity)
 
 // Sets the source arrival, conversation lifecycle and task creation listeners once its events exist.
 pluginSystem = await startPlugins({
-  home: paths.home, version: packageJson.version, credentials, sources, sourceConfig, sourceUpdates, browser,
+  home: paths.home, interfaceVersion: PLUGIN_INTERFACE_VERSION, credentials, sources, sourceConfig, sourceUpdates, browser,
   tasks: service, conversations, storedConversation: (id) => conversationsStore.get(id), origins: pluginOrigins,
   clients: () => server?.connections ?? [], listChanged: (plugins) => {
     const state = pluginSystem?.service.state()
@@ -760,6 +789,7 @@ const analytics = new UsageAnalytics(paths.database, {
     return source ? [{ agent: source.format, home: source.home(account.home) }] : []
   }),
   opencode: () => [process.env.OPENCODE_DB || path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'opencode', 'opencode.db')],
+  ccSwitch: () => ({ file: path.join(os.homedir(), '.cc-switch', 'cc-switch.db'), apps: AGENT_KINDS.flatMap((agent) => { const { ccSwitch } = adapterOf(agent); return ccSwitch ? [{ agent, ...ccSwitch }] : [] }) }),
   accounts: () => accounts.list(), stages: (session) => conversationsStore.usageStages(session),
   changed: () => server?.broadcast('usage.analyticsChanged', {}), cursor: cursorHistoryReader(),
   projects: () => ({ sessionsDir: paths.sessions, sessions: conversationsStore.sessionProjects(), known: projects.recent() }),
@@ -798,13 +828,16 @@ const schedules = new ScheduleService(paths.database, {
   emit: (runs) => {
     server?.broadcast('schedules.changed', { runs })
     refreshAwake()
+    // A source run may be waiting for its agent's wake-up.
+    queueMicrotask(() => { sourceInvestigations?.changed(); void sourceFixes?.tick() })
   },
   limitChanged: (conversationId, limit) => limits.announce(conversationId, limit),
   routines: {
     pass: () => routines.pass(),
     get: (id) => routines.get(id),
     pickAgent: (routine) => routines.pickAgent(routine),
-    runChanged: (run) => routines.runChanged(run)
+    runChanged: (run) => routines.runChanged(run),
+    runAsking: (id, ref) => routines.runAsking(id, ref)
   }
 })
 const automation = new UsageAutomation(paths.database, {
@@ -822,6 +855,8 @@ const automation = new UsageAutomation(paths.database, {
 })
 // Speaks for the scheduler on the usage-limit cards; built after it, called only once runs change.
 const limits = new UsageLimitResumes(schedules, conversations, standingUsage, notifyChatItems, Date.now, (agent, spent) => accounts.switchFrom(agent, spent, usage.list(), Date.now()))
+const homeRunNotes = new HomeRunNotes(paths.database, (id, note) => conversations.placeRunNote(id, note))
+conversations.setRunNotes(homeRunNotes)
 // Makes the scheduler's runs for what comes due; built after it, called only from its passes.
 const routines = new RoutineService(paths.database, {
   schedules,
@@ -835,12 +870,21 @@ const routines = new RoutineService(paths.database, {
     start: (id, unattended) => service.start(id, undefined, unattended)
   },
   unattendedMode: () => chatSettings.current().unattendedMode,
+  noteHome: (profileId, note) => {
+    const profile = profiles.saved(profileId)
+    const home = profile?.homeConversationId ? conversationsStore.get(profile.homeConversationId) : null
+    if (profile && home && isHome(home, profile)) homeRunNotes.add(home.id, note)
+  },
   squads: { get: (id) => squads.get(id) },
   // Work handed out as a board task or to a team: whose it is, and whether any of it waits on the user.
   handedOut: {
     by: (conversation) => taskCalls?.handedOutBy(conversation) ?? squadCalls?.handedOutBy(conversation) ?? null,
     ownerWaits: (id) => (taskCalls?.ownerWaits(id) ?? false) || (squadCalls?.ownerWaits(id) ?? false)
   },
+  asks: (runId, proposals) => userQuestions?.runAsks(runId, proposals) ?? false,
+  followUps: (runId) => userQuestions?.followUps(runId) ?? [],
+  answered: (ref) => userQuestions?.runAnswered(ref) ?? null,
+  precheck: (precheck, folder, signal) => runPrecheck(terminals, precheck, folder, signal),
   emit: (list) => {
     server?.broadcast('routines.changed', { routines: list })
     server?.broadcast('mobile.routinesChanged', { routines: list.map(routineSummary) })
@@ -918,7 +962,7 @@ const memories = new AgentMemoryService(memoryStore, {
   },
   squadRun: (id) => squads.runOf(id),
   teamCaller: (taskId) => squadCalls?.callerOf(taskId) ?? null,
-  changed: (profileId) => server?.broadcast('agentMemories.changed', { profileId }),
+  changed: (profileId, pending) => server?.broadcast('agentMemories.changed', { profileId, pending }),
   unreadable: (directory, reason) => console.error(`[antumi-core] agent memory: ${directory} is given no project entries: ${reason}`)
 })
 browser.onPageServed((conversationId) => memories.readOutside(conversationId))
@@ -931,6 +975,7 @@ conversations.setSquadLeader((conversation) => squads.leads(conversation))
 squads.setProfiles((id) => profiles.get(id))
 discussions.setProfiles({ saved: (id) => profiles.saved(id), heldMode: (profile) => profiles.heldMode(profile) })
 conversations.setProfiles((id) => profiles.saved(id))
+conversations.setHandedText((conversation, eventKey) => profiles.handedText(conversation, eventKey))
 conversations.setCallCleanup((id) => profiles.cancelForParent(id))
 conversations.setDelegationOpen((id) => profiles.busy(id))
 service.setDelegationBusy((id) => profiles.busy(id) || Boolean(squadCalls?.summary(id).open))
@@ -938,10 +983,12 @@ conversations.setDelegationStatus((id) => {
   const agents = profiles.summary(id)
   const teams = squadCalls?.summary(id)
   const tasks = taskCalls?.summary(id)
-  return !agents && !teams?.open && !tasks?.open ? undefined
-    : { open: (agents?.open ?? 0) + (teams?.open ?? 0) + (tasks?.open ?? 0), awaiting: (agents?.awaiting ?? 0) + (teams?.awaiting ?? 0) + (tasks?.awaiting ?? 0), writing: agents?.writing ?? false }
+  const review = (teams?.review ?? 0) + (tasks?.review ?? 0)
+  const asksCaller = (agents?.asksCaller ?? 0) + (tasks?.asksCaller ?? 0)
+  return !agents && !teams?.open && !tasks?.open && !review ? undefined
+    : { ...(review ? { review } : {}), ...(asksCaller ? { asksCaller } : {}), open: (agents?.open ?? 0) + (teams?.open ?? 0) + (tasks?.open ?? 0), awaiting: (agents?.awaiting ?? 0) + (teams?.awaiting ?? 0) + (tasks?.awaiting ?? 0), writing: agents?.writing ?? false }
 })
-conversations.setDelegationAvailable((id) => profiles.delegates(id) || Boolean(squadCalls?.targets(id).length))
+conversations.setDelegationAvailable((id, agent) => profiles.delegates(id, agent) || Boolean(squadCalls?.targets(id, agent).length))
 
 const terminals = new TerminalService(paths.database, daemon, (list) => server?.broadcast('terminals.changed', { terminals: list }), Date.now, new ShellPrompt(path.join(paths.home, 'shell')))
 // Looked for where the daemon looks: it was started with the same PATH as core.
@@ -1063,6 +1110,7 @@ const chatSettings = new ChatSettingsStore(paths.chatSettings, (settings) => {
   conversations.setTitleNaming(settings.titleNaming ?? 'off')
   conversations.setUserBrowser(settings.userBrowser ?? true)
   conversations.setUserTodos(settings.userTodos ?? true)
+  conversations.setToolsOff(antumiToolsOff(settings.antumiTools))
   conversations.setClaudeAutoCompactWindow(settings.claudeAutoCompactWindow ?? null)
   conversations.setCodexContext(settings.codexContextWindow ?? null, settings.codexAutoCompactLimit ?? null)
   conversations.setIsolatedHistory(settings.isolatedHistoryByAgent ?? {})
@@ -1071,7 +1119,7 @@ const chatSettings = new ChatSettingsStore(paths.chatSettings, (settings) => {
   conversations.setAgentDefaultModels(settings.agentDefaultModels ?? {})
   codingRules?.setEnabled(settings.codingRulesEnabled ?? false)
   plugins.setDeveloperMode(settings.pluginDeveloperMode ?? false)
-  conversations.setCapacity(settings, () => { schedules.kick(); squads.tick(); profiles.tick(); squadCalls?.tick(); taskCalls?.tick(); delegationDelivery?.tick(); channels?.tick(); sourceInvestigations?.changed(); void sourceFixes?.tick() })
+  conversations.setCapacity(settings, () => { schedules.kick(); squads.tick(); profiles.tick(); squadCalls?.tick(); taskCalls?.tick(); delegationDelivery?.tick(); userQuestions?.tick(); channels?.tick(); sourceInvestigations?.changed(); void sourceFixes?.tick() })
   wire.setEnabled(settings.wireLog ?? false)
   void autoArchive.sweep()
   void worktreeAutoClean.sweep()
@@ -1096,7 +1144,7 @@ const chatSettings = new ChatSettingsStore(paths.chatSettings, (settings) => {
       disabledAgents: nextDisabledAgents
     })
   }
-}, (root) => worktreeRoots.check(root))
+}, (root, project) => worktreeRoots.check(root, project))
 const sameAgentList = (a: readonly AgentKind[], b: readonly AgentKind[]): boolean => {
   const first = new Set(a)
   const second = new Set(b)
@@ -1149,7 +1197,7 @@ service.setHandedOut({ note: (task) => handedOutTasks.note(task), withCaller: (i
 conversations.setPlanRun((conversation) => handedOutTasks.planRun(conversation))
 conversations.setHandedOutTask((conversation) => handedOutTasks.handedOutBy(conversation) !== null)
 conversations.setHandsOutTasks(true)
-const notes = new WorkNotes(paths.database, (id) => handedOutItems({ calls: profiles.calls(id), teams: teamCalls.list(id), tasks: handedOutTasks.list(id) }))
+const notes = new WorkNotes(paths.database, (id) => handedOutItems({ calls: profiles.calls(id), teams: teamCalls.list(id), tasks: handedOutTasks.list(id), recent: [...profiles.recentlyDone(id), ...teamCalls.recentlyDone(id)] }))
 workNotes = notes
 conversations.setWorkNotes(notes)
 service.setWorkspaceStarts((id) => teamCalls.starts(id))
@@ -1163,6 +1211,31 @@ delivery.register(handedOutTasks.deliverySource())
 delivery.register(handedOutTasks.questionSource())
 conversations.setDelegationDelivery(delivery)
 delegationDelivery = delivery
+const questions = new UserQuestions(paths.database, {
+  chats: conversations,
+  ready: async ({ id, taskId }) => {
+    const conversation = conversations.get(id)
+    if (!conversation.sessionId) sourceInvestigations?.userResuming(id)
+    if (!taskId) {
+      if (!conversation.sessionId) await conversations.continue(id, undefined, undefined, false, true)
+      return
+    }
+    try { service.checkChatSend(taskId, conversation) } catch { await service.resumeChat(taskId, undefined, true) }
+  },
+  checkAnswer: ({ id, taskId }) => { if (taskId) service.checkResumeChat(taskId, id) },
+  runOf: (id, ref) => routines.runAsking(id, ref),
+  runChanged: () => routines.questionChanged(),
+  proposals: new Proposals({
+    profiles, routines,
+    squad: (id) => squads.get(id),
+    providerName: (id) => modelProviders.get(id)?.name ?? null,
+    toolsOff: () => antumiToolsOff(chatSettings.current().antumiTools),
+    unattendedMode: () => chatSettings.current().unattendedMode
+  })
+})
+conversations.setUserQuestions(questions)
+userQuestions = questions
+conversations.setWakes(schedules)
 
 const terminalCommands = new TerminalCommandStore(paths.database, (commands) => server?.broadcast('terminalCommands.changed', { commands }))
 const bookmarks = new BookmarkStore(paths.database, (list) => server?.broadcast('bookmarks.changed', { bookmarks: list }))
@@ -1205,7 +1278,11 @@ usage.onManualRefresh(() => void pluginSystem?.quotas.refresh())
 const autoArchive = new ConversationAutoArchive(
   () => chatSettings.current().autoArchiveDays,
   (before) => conversationsStore.idleSince(before),
-  (id) => conversations.setArchived(id, true)
+  // One with something left open, however long, is to go on.
+  async (id) => {
+    if (conversations.leftOpen(id) || conversations.get(id).userQuestion || pullRequests.watcher?.watches(id)) throw new Rejection('conversation-running')
+    await conversations.setArchived(id, true)
+  }
 )
 const worktreeAutoClean = new WorktreeAutoClean(
   () => chatSettings.current().worktreeCleanDays,
@@ -1254,6 +1331,7 @@ conversations.setPromptSuggestions(initialChatSettings.promptSuggestionsByAgent)
 conversations.setTitleNaming(initialChatSettings.titleNaming)
 conversations.setUserBrowser(initialChatSettings.userBrowser)
 conversations.setUserTodos(initialChatSettings.userTodos)
+conversations.setToolsOff(antumiToolsOff(initialChatSettings.antumiTools))
 conversations.setClaudeAutoCompactWindow(initialChatSettings.claudeAutoCompactWindow ?? null)
 conversations.setCodexContext(initialChatSettings.codexContextWindow, initialChatSettings.codexAutoCompactLimit)
 conversations.setIsolatedHistory(initialChatSettings.isolatedHistoryByAgent)
@@ -1262,7 +1340,7 @@ conversations.setAgentStartTimeoutSeconds(initialChatSettings.agentStartTimeoutS
 conversations.setAgentDefaultModels(initialChatSettings.agentDefaultModels)
 codingRules.setEnabled(initialChatSettings.codingRulesEnabled)
 plugins.setDeveloperMode(initialChatSettings.pluginDeveloperMode)
-conversations.setCapacity(initialChatSettings, () => { schedules.kick(); squads.tick(); profiles.tick(); squadCalls?.tick(); taskCalls?.tick(); delegationDelivery?.tick(); channels?.tick(); sourceInvestigations?.changed(); void sourceFixes?.tick() })
+conversations.setCapacity(initialChatSettings, () => { schedules.kick(); squads.tick(); profiles.tick(); squadCalls?.tick(); taskCalls?.tick(); delegationDelivery?.tick(); userQuestions?.tick(); channels?.tick(); sourceInvestigations?.changed(); void sourceFixes?.tick() })
 wire.setEnabled(initialChatSettings.wireLog)
 
 const hasAttachedClient = (sessionId: string): boolean => {
@@ -1291,6 +1369,8 @@ daemon.onEvent((event) => {
     }
   } else if (event.event === 'exit') {
     sessionStream.forget(sessionId)
+    // A routine's precheck: no agent, so it spent nothing and nothing it was is shown.
+    if (terminals.isQuiet(sessionId)) return terminals.handleExit(sessionId, event.exitCode)
     const installation = terminals.list().some((terminal) => terminal.sessionId === sessionId && !terminal.conversationId && terminal.command)
     notifyAttached(sessionId, (connection) => connection.notify('sessions.exit', { sessionId, exitCode: event.exitCode }))
     conversations.handleExit(sessionId, event.exitCode)
@@ -1322,6 +1402,7 @@ daemon.onConnect(() => {
       await squadCalls?.reconcile()
       await taskCalls?.reconcile()
       delegationDelivery?.tick()
+      userQuestions?.tick()
       await conversations.tidyDelegates()
       await profiles.forgetCalls()
       void environment.check(true).catch((error: unknown) => console.error('[antumi-core] agent discovery failed', error))
@@ -1409,7 +1490,9 @@ sourceInvestigations = new SourceInvestigationService(new SourceInvestigationSto
   },
   getConversation: (id) => { try { return conversations.get(id) } catch { return null } },
   idle: (id) => conversations.agentIdle(id),
-  pendingDelivery: (id) => delivery.hasPending(id),
+  pendingDelivery: (id) => delivery.hasPending(id) || questions.delivering(id),
+  leftOpen: (id) => conversations.leftOpen(id),
+  wakeCalledOff: (id) => conversations.wakeCalledOff(id),
   receipt: (id, ref) => {
     const state = conversations.sourceDeliveryReceipt(id, ref, sourceInvestigations?.pending(id)?.submitted ? 'submitted' : 'uncertain')?.state
     return state === 'submitted' || state === 'uncertain' ? state : null
@@ -1522,6 +1605,9 @@ sourceFixes = new SourceFixService(new SourceFixStore(paths.database), {
   checks: sourceRunChecks,
   stopTurn: async (task) => { if (task.conversationId) await stopSourceRunTurn(task.conversationId) },
   sent: (task, ref) => !!task.conversationId && sourceRunDelivered(task.conversationId, ref),
+  answering: (task) => !!task.conversationId && questions.delivering(task.conversationId),
+  leftOpen: (task) => task.conversationId ? conversations.leftOpen(task.conversationId) : null,
+  wakeCalledOff: (task) => !!task.conversationId && conversations.wakeCalledOff(task.conversationId),
   resume: async (task) => { await service.resumeChat(task.id) },
   questions: sourceQuestions,
   writebackSettled: (task) => writeback.settled(task.id),
@@ -1674,7 +1760,7 @@ const pluginRpc = pluginSystem.attachHost({
     },
     taskCaller: (id) => taskCalls?.handedOutBy({ taskId: id }) ?? squadCalls?.callerOf(id) ?? null
   },
-  pullRequests: pullRequestStore, environment, modelProviders, standingUsage, routines, smallModels, accounts, analytics,
+  pullRequests: pullRequestStore, pullRequestService: () => pullRequests.current, environment, modelProviders, standingUsage, routines, smallModels, accounts, analytics,
   defaultAgent: taskAgent, attachments, terminals, worktrees
 })
 
@@ -1697,8 +1783,8 @@ server = await startRpcServer({
     // Each client gets the links on hosts it reads (pull-request-readers).
     { store: pullRequestStore, changed: (taskId, links) => {
       server?.connections.forEach((connection) => connection.notify('pullRequests.changed', { taskId, links: linksFor(connection, links) }))
-      pluginSystem?.pullRequestsChanged(taskId, links)
-    }, ready: (service) => { pullRequests.current = service } }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web, undefined, hostId, { store: codeReviewStore, ready: (service) => { codeReviews.current = service } })
+      if (service.find(taskId)) pluginSystem?.pullRequestsChanged(taskId, links)
+    }, ready: (service, watcher) => { pullRequests.current = service; pullRequests.watcher = watcher }, followed: (id, taskId) => Boolean(sourceInvestigations?.managed(id)) || (taskId !== null && Boolean(sourceFixes?.followsPulls(taskId))) }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web, undefined, hostId, devices, milestones, { store: codeReviewStore, ready: (service) => { codeReviews.current = service } })
 })
 await writeCoreEndpoint({ port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version })
 console.log(`[antumi-core] pid ${process.pid} published endpoint after ${process.uptime().toFixed(1)}s`)
@@ -1724,6 +1810,7 @@ modelProviders.startQuotaMonitoring(quotaAlerts)
 planUsage.start()
 pluginSystem.quotas.start()
 pullRequests.current?.start()
+pullRequests.watcher?.start()
 analytics.start()
 automation.start()
 announcements.start()
@@ -1782,6 +1869,7 @@ async function shutdown(): Promise<void> {
   autoArchive.stop()
   worktreeAutoClean.stop()
   await delegationDelivery?.close()
+  await userQuestions?.stop()
   await squadCalls?.close()
   await taskCalls?.close()
   workNotes?.close()
@@ -1791,6 +1879,7 @@ async function shutdown(): Promise<void> {
   sourceUpdates?.stop()
   sourceQuestions.stop()
   pullRequests.current?.stop()
+  pullRequests.watcher?.stop()
   sourceInvestigations?.suspend()
   sources.stop()
   await pluginSystem?.close()
@@ -1802,6 +1891,7 @@ async function shutdown(): Promise<void> {
   daemon.stop()
   mobile.stop()
   await web.stop()
+  await devices.stop()
   await webhooks.stop()
   channels?.stop()
   wechat?.stop()
@@ -1815,9 +1905,11 @@ async function shutdown(): Promise<void> {
   await sourceUpdates?.close()
   sourceUpdateStore.close()
   store.close()
+  homeRunNotes.close()
   conversationsStore.close()
   runs.close()
   turns.close()
+  milestones.close()
   smallModels.close()
   pluginOrigins.close()
   projects.close()

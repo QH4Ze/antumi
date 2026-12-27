@@ -71,6 +71,7 @@ export function startDesktopPetHost(): () => void {
         next.view !== prev.view ||
         next.taskMemberConversationId !== prev.taskMemberConversationId ||
         next.settingsOpen !== prev.settingsOpen ||
+        next.marketOpen !== prev.marketOpen ||
         next.worktreesOpen !== prev.worktreesOpen ||
         next.routinesOpen !== prev.routinesOpen ||
         next.overviewOpen !== prev.overviewOpen ||

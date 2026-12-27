@@ -18,8 +18,20 @@ export interface RoutineRun {
   createdAt: number
   dueAt: number | null
   finishedAt: number | null
+  // It ended well with nothing the user needs to hear.
+  quiet: boolean
+  // What its precheck came to, on a run skipped for it; null for any other.
+  precheck: RunPrecheck | null
   // The run's last reply, in a run's history only; null in a summary.
   result: string | null
+}
+
+export interface RunPrecheck {
+  exitCode: number | null
+  timedOut: boolean
+  output: string
+  // folder-missing, command-not-found or not-started; null where it ran.
+  problem: string | null
 }
 
 export interface RoutineSummary {
@@ -27,6 +39,10 @@ export interface RoutineSummary {
   title: string
   enabled: boolean
   // new or reuse
+  // When it next runs on its own; null for never.
+  nextRunAt: number | null
+  // Its agent's patrol, which is named so.
+  patrol: boolean
   conversationMode: string
   conversationId: string | null
   lastRun: RoutineRun | null
@@ -36,6 +52,12 @@ export interface RoutineSummary {
 
 const STATUSES = ['waiting', 'starting', 'started', 'failed', 'cancelled']
 const OUTCOMES = ['completed', 'failed', 'interrupted', 'awaiting']
+
+function precheckOf(value: JsonValue | undefined): RunPrecheck | null {
+  const record = recordOrNull(value)
+  if (record === null) return null
+  return { exitCode: numberOrNull(record['exitCode']), timedOut: flagOf(record['timedOut']), output: textOf(record['output'], ''), problem: textOrNull(record['problem']) }
+}
 
 // As protocol reads them: a status it does not know is cancelled, an outcome it does not know none.
 export function parseRoutineRun(value: JsonValue | undefined): RoutineRun | null {
@@ -54,6 +76,8 @@ export function parseRoutineRun(value: JsonValue | undefined): RoutineRun | null
     createdAt: numberOf(record['createdAt'], 0),
     dueAt: numberOrNull(record['dueAt']),
     finishedAt: numberOrNull(record['finishedAt']),
+    quiet: flagOf(record['quiet']),
+    precheck: precheckOf(record['precheck']),
     result: textOrNull(record['result'])
   }
 }
@@ -77,6 +101,8 @@ export function parseRoutine(value: JsonValue | undefined): RoutineSummary | nul
     id: id,
     title: textOf(record['title'], ''),
     enabled: flagOf(record['enabled']),
+    nextRunAt: numberOrNull(record['nextRunAt']),
+    patrol: flagOf(record['patrol']),
     conversationMode: record['conversationMode'] === 'reuse' ? 'reuse' : 'new',
     conversationId: textOrNull(record['conversationId']),
     lastRun: parseRoutineRun(record['lastRun']),
@@ -100,10 +126,22 @@ export function routinesOf(routines: RoutineSummary[], profileId: string): Routi
   return routines.filter((routine: RoutineSummary) => routine.profileId === profileId)
 }
 
-// How a run stands: waiting, starting, running, completed, failed, interrupted, awaiting,
-// cancelled, or skipped (cancelled because the one before it still ran).
+// Why a run was let pass, where that is a way for it to go and not something that went wrong: the
+// one before it still ran or still waits, or its precheck did not pass or could not be run.
+const SKIPPED: Record<string, string> = {
+  'previous-running': 'skipped', 'previous-awaiting': 'skippedAwaiting', 'precheck-not-passed': 'precheckNotPassed', 'precheck-unavailable': 'precheckUnavailable'
+}
+
+function skippedAs(run: RoutineRun): string | null {
+  return run.status === 'cancelled' && run.error !== null ? SKIPPED[run.error] ?? null : null
+}
+
+// How a run stands: waiting, starting, running, completed, quiet (completed with nothing to say),
+// failed, interrupted, awaiting, cancelled, or as SKIPPED names it.
 export function runStatus(run: RoutineRun): string {
-  if (run.status === 'cancelled' && run.error === 'previous-running') return 'skipped'
+  const skipped = skippedAs(run)
+  if (skipped !== null) return skipped
+  if (run.status === 'started' && run.outcome === 'completed' && run.quiet) return 'quiet'
   return run.status === 'started' ? run.outcome ?? 'running' : run.status
 }
 
@@ -115,8 +153,12 @@ export function runStatusLabel(run: RoutineRun): string {
     case 'completed': return say('state_done')
     case 'failed': return say('state_failed')
     case 'interrupted': return say('run_interrupted')
-    case 'awaiting': return say('run_awaiting')
+    case 'awaiting': return say('run_awaiting_answer')
     case 'skipped': return say('run_skipped')
+    case 'skippedAwaiting': return say('run_skipped_awaiting')
+    case 'precheckNotPassed': return say('run_precheck_not_passed')
+    case 'precheckUnavailable': return say('run_precheck_unavailable')
+    case 'quiet': return say('run_quiet')
     default: return say('run_cancelled')
   }
 }
@@ -139,8 +181,7 @@ export function runUnderWay(run: RoutineRun | null): boolean {
 
 // Whether a run has more to show than its row: a result, an error, or a conversation of its own.
 export function runHasDetail(run: RoutineRun): boolean {
-  const status = runStatus(run)
-  return (run.result !== null && run.result.length > 0) || (run.error !== null && status !== 'skipped') ||
+  return (run.result !== null && run.result.length > 0) || run.precheck !== null || (run.error !== null && skippedAs(run) === null) ||
     (run.conversationId !== null && run.conversationId !== run.id)
 }
 
@@ -159,9 +200,23 @@ export function runTime(run: RoutineRun): string {
   return say('run_time', at.getFullYear(), at.getMonth() + 1, at.getDate(), `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`)
 }
 
+export function runErrorText(error: string | null): string | null {
+  return error === 'conversation-archived' ? say('routine_conversation_archived') : error
+}
+
 export function runError(run: RoutineRun): string | null {
-  if (run.error === 'conversation-archived') return say('routine_conversation_archived')
-  return run.error === 'previous-running' ? null : run.error
+  return skippedAs(run) !== null ? null : runErrorText(run.error)
+}
+
+// What the precheck of a skipped run came to, beyond that it did not let the run go; null where
+// there is no more to say.
+export function precheckText(run: RoutineRun): string | null {
+  const precheck = run.precheck
+  if (precheck === null) return null
+  if (precheck.problem === 'folder-missing') return say('precheck_folder_gone')
+  if (precheck.problem === 'command-not-found') return say('precheck_command_gone')
+  if (precheck.timedOut) return say('precheck_timed_out')
+  return precheck.exitCode === null ? null : say('precheck_exit', precheck.exitCode)
 }
 
 export function routineModeText(routine: RoutineSummary): string {

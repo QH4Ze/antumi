@@ -5,6 +5,7 @@ import type { ResetCreditUse, UsageSource } from '../usage-source'
 import type { QuickAnswer } from '../model-metering'
 import type { ProviderLaunch, ProviderModelsLaunch } from '../provider-launch'
 import type { TranscriptSource } from '../agent-transcripts'
+import type { ScanRoot } from '../usage-scan'
 import type { Rejection } from '../rejection'
 import type { BrowserSignInFlow } from './browser-sign-in'
 
@@ -302,7 +303,11 @@ export interface AgentAdapter {
   matchProviderModel?(model: string, offered: readonly ChatModel[]): ChatModel | undefined
   // The sessions it kept of its runs outside Antumi, which an imported conversation resumes.
   readonly transcripts?: TranscriptSource
-  readonly usageTranscripts?: { format: 'claude' | 'codex'; home(home?: string): string }
+  // Where it logs what it used, for the usage ledger: its folder, or its database.
+  readonly usageTranscripts?: { format: ScanRoot['agent']; home(home?: string): string }
+  // What CC Switch, a proxy that may sit in front of it, calls it in its own ledger, and whether
+  // the input it is recorded with holds what the cache served.
+  readonly ccSwitch?: { app: string; inputIncludesCache: boolean }
   // The probe runs where the daemon's PATH may not hold its CLI, so it is built when the warmup
   // starts rather than declared as one name.
   readonly warmup?: { probe(): QuickCommand | Promise<QuickCommand>; args(printed: string): string[] }

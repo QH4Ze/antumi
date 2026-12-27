@@ -26,6 +26,7 @@ import { AppBackend } from './app-backend'
 import { HostCalls } from './host-calls'
 import { HostKey, HostSwitch, NewServer, ServerEdit, type HostChange } from '../shared/backend-location'
 import { readNotice } from './notice'
+import { ConversationLinks } from './conversation-links'
 import { popupWindowOptions, RequestPopup } from './request-popup'
 import { defaultIslandMode, islandDisplay } from './popup-placement'
 import { keepActualSize } from './fixed-zoom'
@@ -53,6 +54,8 @@ import { WallpaperStore } from './wallpaper-store'
 import { WALLPAPER_DIALOG_EXTENSIONS, WALLPAPER_SCHEME, MAX_WALLPAPER_BYTES } from '../shared/wallpaper'
 import { VoiceApiKeySaveRequest, VoiceApiPreset, VoiceDownloadRequest, VoiceQuotaQueryRequest, VoiceTestApiRequest, VoiceTranscribeRequest } from '../shared/voice'
 import { VoiceService, isMainVoicePermissionAllowed } from './voice/voice-service'
+import { ReadAloudService } from './voice/read-aloud-service'
+import { ReadAloudInstallRequest, ReadAloudKeySaveRequest, ReadAloudLocalModel, ReadAloudPreset, ReadAloudRequest } from '../shared/read-aloud'
 
 // The built-in browser: its tabs live here, in main, so a window closing or its renderer going
 // never touches a page an agent is on. The slot puts the one on show into the window that asked.
@@ -222,16 +225,20 @@ const agentPreviewPages = new AgentPreviewPages()
 const pluginPages = new PluginPageBundles()
 const wallpaperStore = new WallpaperStore(join(app.getPath('userData'), 'wallpaper'))
 const voiceDir = join(app.getPath('userData'), 'voice')
+const voiceCipher = {
+  isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+  encryptString: (plain: string) => safeStorage.encryptString(plain),
+  decryptString: (encrypted: Buffer) => safeStorage.decryptString(encrypted)
+}
+const tellMainWindow = (channel: string, state: unknown) => {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(channel, state)
+}
 const voiceService = new VoiceService({
   voiceDir,
   secretsFile: join(voiceDir, 'secrets.json'),
   platform: process.platform,
   arch: process.arch,
-  cipher: {
-    isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
-    encryptString: (plain) => safeStorage.encryptString(plain),
-    decryptString: (encrypted) => safeStorage.decryptString(encrypted)
-  },
+  cipher: voiceCipher,
   // Uses Chromium's network stack when proxy is needed (Groq/OpenAI/GitHub), and Node's direct
   // fetch for domestic/local endpoints so audio uploads do not detour through overseas proxies.
   fetchImpl: (url, init) => net.fetch(url, init),
@@ -240,11 +247,17 @@ const voiceService = new VoiceService({
     getStatus: () => systemPreferences.getMediaAccessStatus('microphone'),
     ask: () => systemPreferences.askForMediaAccess('microphone')
   } : undefined,
-  onInstallStateChanged: (state) => {
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-      mainWindow.webContents.send('antumi:voice-install-state', state)
-    }
-  }
+  onInstallStateChanged: (state) => tellMainWindow('antumi:voice-install-state', state)
+})
+const readAloudService = new ReadAloudService({
+  voiceDir,
+  platform: process.platform,
+  arch: process.arch,
+  cipher: voiceCipher,
+  voiceSecrets: voiceService.secrets,
+  fetchImpl: (url, init) => net.fetch(url, init),
+  directFetchImpl: (url, init) => fetch(url, init),
+  onInstallStateChanged: (state) => tellMainWindow('antumi:read-aloud-install-state', state)
 })
 
 // Main stays thin: tasks, git and PTYs live in core/daemon, so the window
@@ -683,6 +696,39 @@ ipcMain.handle('antumi:voice-open-external', async (event, url: unknown) => {
   if (!validVoiceSender(event) || typeof url !== 'string' || !/^https:\/\//i.test(url)) return false
   await shell.openExternal(url)
   return true
+})
+
+// Reading replies aloud: main makes the sound, a piece at a time, and the window plays it.
+ipcMain.handle('antumi:read-aloud-install-state', (event, model: unknown) => {
+  const parsed = ReadAloudLocalModel.safeParse(model)
+  return validVoiceSender(event) && parsed.success ? readAloudService.getInstallState(parsed.data) : null
+})
+ipcMain.handle('antumi:read-aloud-install-start', (event, payload: unknown) => {
+  const parsed = ReadAloudInstallRequest.safeParse(payload)
+  return validVoiceSender(event) && parsed.success ? readAloudService.install(parsed.data.model, parsed.data.source) : null
+})
+ipcMain.handle('antumi:read-aloud-install-cancel', async (event, model: unknown) => {
+  const parsed = ReadAloudLocalModel.safeParse(model)
+  if (validVoiceSender(event) && parsed.success) await readAloudService.cancelInstall(parsed.data)
+})
+ipcMain.handle('antumi:read-aloud-uninstall', (event, model: unknown) => {
+  const parsed = ReadAloudLocalModel.safeParse(model)
+  return validVoiceSender(event) && parsed.success ? readAloudService.uninstall(parsed.data) : null
+})
+ipcMain.handle('antumi:read-aloud-secret-state', (event, preset: unknown) => {
+  const parsed = ReadAloudPreset.safeParse(preset)
+  return validVoiceSender(event) && parsed.success ? readAloudService.getSecretState(parsed.data) : null
+})
+ipcMain.handle('antumi:read-aloud-save-key', (event, payload: unknown) => {
+  const parsed = ReadAloudKeySaveRequest.safeParse(payload)
+  return validVoiceSender(event) && parsed.success ? readAloudService.saveApiKey(parsed.data.preset, parsed.data.apiKey) : null
+})
+ipcMain.handle('antumi:read-aloud-speak', (event, payload: unknown) => {
+  const parsed = ReadAloudRequest.safeParse(payload)
+  return validVoiceSender(event) && parsed.success ? readAloudService.speak(parsed.data) : null
+})
+ipcMain.handle('antumi:read-aloud-stop', (event) => {
+  if (validVoiceSender(event)) readAloudService.stop()
 })
 
 // Opens the app the user checks in in, by the link its descriptor names (Windows only): the page never gives a link.
@@ -1170,9 +1216,25 @@ const primary = !app.isPackaged || app.requestSingleInstanceLock()
 if (!primary) {
   app.quit()
 }
-app.on('second-instance', () => {
-  if (mainWindowInitialized && !appQuitting) revealMainWindow()
+// A conversation linked to from another app: macOS tells of the link, before the app is ready when the
+// link started it; elsewhere it is an argument of the launch.
+const conversationLinks = new ConversationLinks()
+function followConversationLink(args: readonly string[]): void {
+  if (!conversationLinks.receive(args) || !mainWindowInitialized) return
+  const win = bringMainWindowUp()
+  // One still loading asks for it by itself.
+  win?.webContents.send('antumi:conversation-linked')
+}
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  followConversationLink([url])
 })
+if (primary && process.platform !== 'darwin') conversationLinks.receive(process.argv)
+app.on('second-instance', (_event, argv) => {
+  if (mainWindowInitialized && !appQuitting) revealMainWindow()
+  followConversationLink(argv)
+})
+ipcMain.handle('antumi:take-linked-conversation', (event) => fromMain(event.sender) ? conversationLinks.take() : null)
 
 void app.whenReady().then(async () => {
   if (!primary) return
@@ -1281,6 +1343,7 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData()
   panelWindows.beginQuit()
   voiceService.dispose()
+  readAloudService.dispose()
   updater?.stop()
   backend.stop()
   if (shuttingDown) return

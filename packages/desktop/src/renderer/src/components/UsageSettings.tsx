@@ -135,7 +135,7 @@ export function UsageSettings() {
           <SettingsEmptyState icon={<GaugeIcon />} title={t('AgentAccounts.noUsage')} actions={accountsSupported ? <button type="button" className="button" onClick={() => setSettingsOpen(true, 'accounts')}>{t('AgentAccounts.manage')}</button> : undefined}>{connected ? t('SettingsPage.quotaEmptyHint') : t('ChatCommandSettings.connectToAntumiCoreToView')}</SettingsEmptyState>}
       </section>
       </ChosenComputersRows>
-      <details className="settings-disclosure">
+      <details className="settings-card settings-disclosure">
         <summary>{t('SettingsPage.quotaAdviceAndAlerts')}</summary>
       <ThisComputersRows>
       <SettingsRow
@@ -159,7 +159,7 @@ export function UsageSettings() {
       </ChosenComputersRows>
       </details>
       <ChosenComputersRows quiet>
-        {automation && <details className="settings-disclosure"><summary>{t('UsageAnalytics.automation')}</summary><UsageAutomationSettings embedded /></details>}
+        {automation && <details className="settings-card settings-disclosure"><summary>{t('UsageAnalytics.automation')}</summary><UsageAutomationSettings embedded /></details>}
       </ChosenComputersRows>
     </div>
   )

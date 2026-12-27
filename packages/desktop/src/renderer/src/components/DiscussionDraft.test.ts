@@ -104,7 +104,7 @@ describe('DiscussionDraft preset selection and prefill', () => {
     expect(html).toContain('Check security boundaries')
     expect(html).toContain('Architect')
     expect(html).toContain('最多修订 4 次')
-    expect(html).toContain('匿名互评：开')
+    expect(html).toContain('匿名互评<input type="checkbox" role="switch" checked=""')
     expect(html).toContain('讨论要求：自定义')
     // The preset's author is its second member, the first reviews; the flow draws the same.
     expect(html).toMatch(/Security<\/span><span class="discussion-draft-badge">评审</)
@@ -259,6 +259,17 @@ describe('DiscussionDraft preset selection and prefill', () => {
     expect(html).toMatch(/class="button primary discussion-draft-start"[^>]* disabled=""/)
   })
 
+  it('keeps the recommendation separate from the format button and the model separate from the name', () => {
+    useWindow.setState({ conversationDraftCarry: { text: '调研启动速度', projects: [], agent: 'claude', model: 'opus' } })
+    const html = renderToStaticMarkup(createElement(DiscussionDraft, { from: null }))
+    expect(html).toContain('discussion-draft-format-name">智能推荐<')
+    expect(html).toMatch(/role="status">[^<]*分工调研/)
+    expect(html).toContain('discussion-draft-card-label">Claude Code<')
+    expect(html).toContain('discussion-draft-card-sub">opus<')
+    expect(html).toContain('title="Claude Code · opus"')
+    expect(html).not.toContain('最多 3 轮')
+  })
+
   it('shows the formats as cards and draws a free chat with no chair to set', () => {
     testCore.setState({ rpc: connection(['discussion-formats', 'discussion-free']) })
     useWindow.setState({ conversationDraftCarry: { text: '随便聊聊', projects: [], agent: 'claude', model: null, format: 'free' } })
@@ -301,7 +312,8 @@ describe('DiscussionDraft preset selection and prefill', () => {
     expect(html.match(/discussion-draft-badge/g)).toHaveLength(1)
     expect(html.match(/设为主持/g)).toHaveLength(1)
     expect(html).toContain('互相回应 ×1 轮')
-    expect(html).toContain('最多 2 轮')
-    expect(html).toContain('匿名互评：关')
+    expect(html).toMatch(/讨论流程<.*?最多 2 轮.*?discussion-draft-flow"/)
+    expect(html.slice(html.indexOf('chat-dock-header'))).not.toContain('最多 2 轮')
+    expect(html).toContain('匿名互评<input type="checkbox" role="switch"/>')
   })
 })

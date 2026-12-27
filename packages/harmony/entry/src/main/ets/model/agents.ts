@@ -1,7 +1,10 @@
 import { numberOf, numberOrNull, recordOrNull, textOf, textOrNull } from '../link/json'
 import type { JsonValue } from '../link/json'
-import { conversationWorking } from './conversation'
+import { agentStanding } from './agent-standing'
+import { relativePath } from './conversation'
 import type { Conversation } from './conversation'
+import type { RoutineSummary } from './routines'
+import type { Task } from './task'
 import { requestText, waitsOnUser } from './conversation-rows'
 import type { FaceChoice } from './agent-mascots'
 import { say } from './words'
@@ -100,52 +103,77 @@ export function homeOf(profile: AgentProfile, conversations: Map<string, Convers
   return home !== undefined && isHome(home, profile) ? home : null
 }
 
-// What a saved agent is doing now, read from the conversations the phone already holds (those
-// running as it carry its id), so the list costs no request per agent. lead: the conversation the
-// sentence is about.
+// What a saved agent is doing now, in a line, read from what the phone already holds, so the list
+// costs no request per agent (model/agent-standing.ts).
 export interface AgentActivity {
-  // waiting, running or idle
+  // waiting, running, scheduled or idle
   status: string
-  lead: Conversation
-  count: number
-  at: number
+  text: string
+  // When anything of its last moved; null before anything has.
+  at: number | null
 }
 
-// null when the phone holds none of its conversations, which says nothing either way.
-export function agentActivity(profileId: string, conversations: Iterable<Conversation>): AgentActivity | null {
-  const own: Conversation[] = []
-  for (const conversation of conversations) {
-    if (conversation.profileId === profileId && !conversation.archived) own.push(conversation)
-  }
-  if (own.length === 0) return null
-  own.sort((a: Conversation, b: Conversation) => b.updatedAt - a.updatedAt)
-  const waiting = own.filter((conversation: Conversation) => waitsOnUser(conversation))
-  const running = own.filter((conversation: Conversation) => !waitsOnUser(conversation) && conversationWorking(conversation))
-  const at = own[0].updatedAt
-  if (waiting.length > 0) return { status: 'waiting', lead: waiting[0], count: waiting.length, at: at }
-  if (running.length > 0) return { status: 'running', lead: running[0], count: running.length, at: at }
-  return { status: 'idle', lead: own[0], count: 0, at: at }
+function waitingWord(asks: string, count: number): string {
+  if (asks === 'review') return say('agent_to_review', count)
+  return asks === 'answer' ? say('asks_you') : say('needs_approval')
 }
 
-// The status sentence under its name: what it asks, what it is at, or that it is idle.
-export function activityText(activity: AgentActivity): string {
-  if (activity.status === 'waiting') {
-    if (activity.count > 1) return say('agent_waiting_many', activity.count)
-    const request = activity.lead.request
-    const word = request !== null && request.kind === 'question' ? say('asks_you') : say('needs_approval')
-    return `${word} · ${requestText(activity.lead)}`
-  }
-  if (activity.status === 'running') {
-    const doing = activity.lead.doing ?? activity.lead.title
-    return doing.length > 0 ? `${say('state_working')} · ${doing}` : say('state_working')
-  }
-  return say('state_idle')
+function joined(head: string, rest: string | null): string {
+  return rest !== null && rest.length > 0 ? `${head} · ${rest}` : head
 }
 
-// The line under a saved agent's name: what it is doing, or with none of its conversations on the
-// phone, what it is for.
+function workingText(conversation: Conversation, name: string | null, count: number): string {
+  const delegating = !conversation.starting && conversation.turn !== 'running' && conversation.delegationOpen > 0
+  const head = count > 1 ? say('agent_working_many', count) : delegating ? say('state_delegating') : say('state_working')
+  return joined(head, conversation.doing ?? name)
+}
+
+function twoDigits(value: number): string {
+  return value < 10 ? `0${value}` : `${value}`
+}
+
+// A time to come: today's by the clock alone, else tomorrow's or a date's.
+function clockAhead(at: number, now: number): string {
+  const date = new Date(at)
+  const time = `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000)
+  if (days === 0) return time
+  return days === 1 ? say('tomorrow_at', time) : `${say('month_day', date.getMonth() + 1, date.getDate())}${time}`
+}
+
+// null when the phone holds nothing of its, which says nothing either way.
+export function agentActivity(profile: AgentProfile, conversations: Map<string, Conversation>, tasks: Map<string, Task>, routines: RoutineSummary[],
+  now: number): AgentActivity | null {
+  const home = homeOf(profile, conversations)
+  const standing = agentStanding(profile.id, { conversations: conversations.values(), tasks: tasks.values(), routines: routines, home: home === null ? null : home.id })
+  const lead = standing.conversation
+  if (standing.state === 'awaiting') {
+    let text = waitingWord(standing.asks, standing.count)
+    if (standing.about === 'several') text = say('agent_waiting_many', standing.count)
+    else if (standing.about === 'one' && standing.title !== null) text = joined(text, relativePath(standing.title, lead === null ? [] : lead.projectPaths))
+    return { status: 'waiting', text: text, at: standing.latest }
+  }
+  if (standing.state === 'running' && lead !== null) return { status: 'running', text: workingText(lead, standing.title, standing.count), at: standing.latest }
+  const routine = standing.routine
+  if (routine !== null) {
+    const time = clockAhead(routine.nextRunAt ?? 0, now)
+    return { status: 'scheduled', text: routine.patrol ? say('agent_patrol_at', time) : `${time} ${routine.title}`, at: standing.latest }
+  }
+  return standing.latest === null ? null : { status: 'idle', text: say('state_idle'), at: standing.latest }
+}
+
+// The same of its home conversation alone, for its row on the agent's page while it waits or works.
+export function homeText(home: Conversation): string {
+  if (!waitsOnUser(home)) return workingText(home, null, 1)
+  const request = home.request
+  const answers = request !== null && request.kind === 'question' && !request.requestId.startsWith('ask-user:proposal:')
+  return joined(answers ? say('asks_you') : say('needs_approval'), requestText(home))
+}
+
+// The line under a saved agent's name: what it is doing, or with nothing of its on the phone, what
+// it is for.
 export function agentLine(profile: AgentProfile, activity: AgentActivity | null, agentName: string): string {
-  if (activity !== null) return activityText(activity)
+  if (activity !== null) return activity.text
   const description = profile.description.trim()
   return description.length > 0 ? description : agentName
 }

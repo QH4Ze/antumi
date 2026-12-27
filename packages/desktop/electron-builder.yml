@@ -34,6 +34,11 @@ extraResources:
     to: linux-backend
 # All native code arrives prebuilt (node-pty via bundle-backend); nothing to rebuild.
 npmRebuild: false
+# The links other apps open a conversation with: in the mac app's Info.plist and the deb's desktop entry.
+# The Windows installer writes none by itself: see build/installer.nsh.
+protocols:
+  - name: Antumi
+    schemes: [antumi]
 # With no certificate the mac app would ship a broken signature and get no system notifications.
 afterPack: scripts/mac-adhoc-sign.mjs
 mac:

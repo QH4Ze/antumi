@@ -1,7 +1,7 @@
 import { noticesBetween } from './attention'
 import { describe, expect, it } from 'vitest'
 import { Squad, SquadRun, type Conversation } from '@antumi/protocol'
-import { clockText, memberProgress, membersOffMode, orderedWorks, workHeadline } from './squad-progress'
+import { clockText, memberProgress, membersOffMode, orderedWorks } from './squad-progress'
 
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 const squad = Squad.parse({ id: id(1), name: 'Delivery', leaderId: id(2), archivedAt: null, createdAt: 0, updatedAt: 0, members: [
@@ -67,11 +67,6 @@ describe('a squad run at a glance', () => {
     const { open, ended } = orderedWorks(run.works)
     expect(open.map((each) => each.id)).toEqual([id(31), id(32)])
     expect(ended.map((each) => each.id)).toEqual([id(33), id(30)])
-  })
-
-  it('reads an instruction as its first line, without Markdown marks', () => {
-    expect(workHeadline('\n## 第 1 步：实现 `overview.ts` 和 **测试**\n细节')).toBe('第 1 步：实现 overview.ts 和 测试')
-    expect(workHeadline('读 dashboard-*.ts 和 snake_case 的名字')).toBe('读 dashboard-*.ts 和 snake_case 的名字')
   })
 
   it('reads a running clock as m:ss, then h:mm:ss', () => {

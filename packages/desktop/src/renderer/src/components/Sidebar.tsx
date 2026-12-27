@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { setPreference, usePreferences } from '../preferences'
 import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH_STEP, sidebarMaxWidth } from '../sidebar-width'
-import { SidebarNavigation, useConversationListHidden } from './SidebarNavigation'
+import { SidebarNavigation, useConversationListHidden, useMenuCollapsed } from './SidebarNavigation'
 
 // The lists down the window's left. Its right edge drags to resize it between the limits in
 // sidebar-width.ts, the arrow keys nudge it, and a double-click puts it back. While dragging only
@@ -10,7 +10,7 @@ import { SidebarNavigation, useConversationListHidden } from './SidebarNavigatio
 // With the menu collapsed to icons, they stand in a column of their own beside it, with a width
 // of its own, and can be put away while the icons stay; other pages put it away too.
 export function Sidebar({ children }: { children: ReactNode }) {
-  const collapsed = usePreferences((p) => p.sidebarMenuCollapsed)
+  const collapsed = useMenuCollapsed()
   const widthKey = collapsed ? 'conversationListWidth' : 'sidebarWidth'
   const saved = usePreferences((p) => p[widthKey])
   const hidden = useConversationListHidden()

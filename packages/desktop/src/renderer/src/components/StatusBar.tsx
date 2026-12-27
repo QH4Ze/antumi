@@ -1,25 +1,26 @@
 import { localized, t, tr, useLocale } from '../i18n'
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { keepsAwake, openConversationDraft, setAwakeMode, toggleTerminalPanel, useAwakeSupported, useFilesScope, useBrowserSupported, useCore, useDashboardSupported, useSchedulesSupported, useWorktreesSupported, useProductHelpEnabled, useHostKey } from '../core-store'
 import { HostScope, useHostKeys } from '../host-scope'
 import { hostName, useSeveralHosts } from '../host-links'
 import { openHostSettings } from '../front-host'
 import type { ConnectionState } from '../host-store'
-import { openGuide, openStats, setOverviewView, setSchedulesOpen, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, togglePluginPanel, togglePortsPanel, useSchedulesOpen, useStatsOpen, useWindow } from '../window-store'
+import { openGuide, openStats, setOverviewView, setSchedulesOpen, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleDevicesPanel, toggleFilesPanel, toggleGitPanel, togglePluginPanel, togglePortsPanel, useSchedulesOpen, useStatsOpen, useWindow } from '../window-store'
 import { ALL_TABS, useBrowserTabs } from '../browser-state'
 import { formatBytes, worktreeRows, worktreeSummary } from '../worktree-groups'
 import { useWorktrees } from '../worktree-store'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useCompactToolbar } from '../toolbar-layout'
-import { BoltIcon, BookIcon, BugIcon, ChartIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, CoffeeIcon, DanmakuIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, SparkIcon, TerminalIcon } from './icons'
+import { useDevicesHere } from '../devices'
+import { BoltIcon, BookIcon, BugIcon, ChartIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, CoffeeIcon, DanmakuIcon, EmulatorIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, SparkIcon, TerminalIcon } from './icons'
 import { pluginOwnerName } from '../plugin-owner-name'
 import { PLUGIN_VIEWS_FEATURE, pluginViewEntries, viewMark } from '../plugin-view-surfaces'
 import { pluginPanelKind } from '../utility-panel-order'
 import { setPreference, usePreferences } from '../preferences'
 import { usePorts } from '../port-state'
 import { PluginButtons } from './PluginButtons'
-import { PluginMarketButton } from './PluginMarketButton'
 import { UsageBar } from './UsageBar'
 import { ProviderQuotaAlert } from './ProviderQuotaAlert'
 import { useFolderChanges } from './ConversationInspector'
@@ -219,8 +220,9 @@ function SupportButton() {
         </a>
         <MenuItem icon={<CoffeeIcon />} label={t('SupportSettings.sponsor')} onSelect={() => { closeMenu(); setSponsorOpen(true) }} />
       </ContextMenu>}
-      {communityOpen && <WechatGroupDialog onClose={() => setCommunityOpen(false)} />}
-      {sponsorOpen && <SponsorDialog onClose={() => setSponsorOpen(false)} />}
+      {/* Into the body: left in the bar, a dialog takes its one-line small type. */}
+      {communityOpen && createPortal(<WechatGroupDialog onClose={() => setCommunityOpen(false)} />, document.body)}
+      {sponsorOpen && createPortal(<SponsorDialog onClose={() => setSponsorOpen(false)} />, document.body)}
     </>
   )
 }
@@ -365,6 +367,29 @@ function PortsButton({ side }: { side?: TooltipSide }) {
   )
 }
 
+function DevicesButton({ side }: { side?: TooltipSide }) {
+  const supported = useDevicesHere()
+  const enabled = useCore((s) => s.devices?.enabled ?? false)
+  const open = useWindow((s) => s.devicesPanelOpen)
+  if (!supported || !enabled) return null
+  return (
+    <button
+      type="button"
+      className="tool-button utility-panel-button statusbar-devices"
+      data-tour-target="panels"
+      aria-label={t('DevicePanel.title')}
+      aria-pressed={open}
+      data-active={open}
+      data-tooltip={open ? t('DevicePanel.hide') : t('DevicePanel.title')}
+      data-tooltip-side={side}
+      onClick={toggleDevicesPanel}
+    >
+      <EmulatorIcon />
+      <span className="statusbar-label">{t('DevicePanel.title')}</span>
+    </button>
+  )
+}
+
 // One switch per panel a plugin's view declares, after the built-in ones.
 function PluginPanelButtons({ side }: { side?: TooltipSide }) {
   const host = useHostKey()
@@ -408,6 +433,7 @@ export function UtilityPanelButtons({ side }: { side?: TooltipSide }) {
       <BrowserButton side={side} />
       <TerminalButton side={side} />
       <PortsButton side={side} />
+      <DevicesButton side={side} />
       <PluginPanelButtons side={side} />
     </>
   )
@@ -477,7 +503,7 @@ function WorktreeButton() {
   const supported = useWorktreesSupported()
   const list = useWorktrees((s) => s.list)
   const tasks = useCore((s) => s.tasks)
-  const open = useWindow((s) => s.worktreesOpen)
+  const open = useWindow((s) => s.worktreesOpen && !s.marketOpen)
   if (!supported || !list || list.length === 0) return null
   const { count, bytes, cleanable } = worktreeSummary(worktreeRows(list, tasks))
   return (
@@ -598,7 +624,6 @@ export function StatusBar({ panelsInTitleBar }: { panelsInTitleBar: boolean }) {
       <SettingsButton />
       <HelpButton />
       <StatsButton />
-      <PluginMarketButton />
       <EachHost><ConnectionStatus /></EachHost>
       <UpdatesButton />
       <BarHostMark />

@@ -5,6 +5,7 @@ import { agentLabel } from './labels'
 import { conversationState, delegationNeedsInput } from './conversation-state'
 import { primaryProjectName, projectName } from './components/ProjectPicker'
 import { hostOf } from './hosts'
+import type { PullRequestLine } from './pull-requests'
 import type { TeamStatus } from './work-activity'
 import type { Preferences } from './preferences'
 
@@ -15,14 +16,15 @@ export type ConversationKinds = Preferences['conversationKinds']
 
 // What the sidebar's conversation list holds: conversations, group chats and started tasks side by
 // side. Each keeps its own kind, so what is done to a row goes to the right one. A task's row is
-// the task (its id, title and projects) with the chat it runs in, where its activity shows.
+// the task (its id, title and projects) with the chat it runs in, where its activity shows. pull:
+// how its pull request stands, while its agent rests (pullRequestLine).
 export type ListItem =
-  | { kind: 'conversation'; id: string; conversation: Conversation }
+  | { kind: 'conversation'; id: string; conversation: Conversation; pull?: PullRequestLine }
   | { kind: 'discussion'; id: string; discussion: Discussion }
-  | { kind: 'task'; id: string; task: Task; conversation: Conversation; team?: TeamStatus }
+  | { kind: 'task'; id: string; task: Task; conversation: Conversation; team?: TeamStatus; pull?: PullRequestLine }
 
-export function conversationItem(conversation: Conversation): ListItem {
-  return { kind: 'conversation', id: conversation.id, conversation }
+export function conversationItem(conversation: Conversation, pull?: PullRequestLine): ListItem {
+  return { kind: 'conversation', id: conversation.id, conversation, pull }
 }
 
 export function discussionItem(discussion: Discussion): ListItem {
@@ -32,13 +34,13 @@ export function discussionItem(discussion: Discussion): ListItem {
 // Whether two readings of a row would draw it the same: what a host tells is replaced where it
 // changed, and a team's standing is worked out anew each time.
 export function sameItem(a: ListItem, b: ListItem): boolean {
-  if (a.kind === 'conversation') return b.kind === 'conversation' && a.conversation === b.conversation
+  if (a.kind === 'conversation') return b.kind === 'conversation' && a.conversation === b.conversation && shallow(a.pull, b.pull)
   if (a.kind === 'discussion') return b.kind === 'discussion' && a.discussion === b.discussion
-  return b.kind === 'task' && a.task === b.task && a.conversation === b.conversation && shallow(a.team, b.team)
+  return b.kind === 'task' && a.task === b.task && a.conversation === b.conversation && shallow(a.team, b.team) && shallow(a.pull, b.pull)
 }
 
-export function taskItem(task: Task, conversation: Conversation, team?: TeamStatus): ListItem {
-  return { kind: 'task', id: task.id, task, conversation, team }
+export function taskItem(task: Task, conversation: Conversation, team?: TeamStatus, pull?: PullRequestLine): ListItem {
+  return { kind: 'task', id: task.id, task, conversation, team, pull }
 }
 
 // The chat a row's activity, unread mark and search hits come from; a group chat has none of its own.
@@ -156,7 +158,8 @@ export function groupOf(item: ListItem, by: Exclude<GroupBy, 'none'>): { label: 
         ? { label: agentLabel(item.conversation.agent), rank: AGENT_KINDS.indexOf(item.conversation.agent) }
         : { label: t('DiscussionView.groupChat_910'), rank: AGENT_KINDS.length }
     case 'status':
-      return itemRunning(item) ? { label: t('ConversationList.running'), rank: 0 } : { label: t('ConversationList.stopped'), rank: 1 }
+      // An agent waiting on its pull request's checks is not done, though its turn is.
+      return itemRunning(item) || (item.kind !== 'discussion' && item.pull?.state === 'waiting') ? { label: t('ConversationList.running'), rank: 0 } : { label: t('ConversationList.stopped'), rank: 1 }
     case 'month': {
       const { date, rank } = activityMonth(item)
       return { label: monthLabel(date), rank }

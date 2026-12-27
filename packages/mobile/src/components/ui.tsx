@@ -1,5 +1,5 @@
-import { createContext, isValidElement, memo, useContext, useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Image, Linking, Platform, Pressable, RefreshControl, StyleSheet, Text, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native'
+import { createContext, isValidElement, memo, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { ActivityIndicator, Image, Linking, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native'
 import { KeyboardAwareScrollView, KeyboardController, useKeyboardState, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,6 +10,7 @@ import { ago, t } from '../i18n'
 import { push } from '../navigation'
 import { computerOf, connect, dismissNotice, useSession } from '../session'
 import { bars, radius, space, type, useTheme } from '../theme'
+import { toastBottom } from '../toast-bottom'
 import { MascotFace, type Face } from './agent-face'
 import { AgentMark } from './agent-mark'
 
@@ -133,10 +134,22 @@ type ScreenProps = {
   bar?: ReactNode
 }
 
+// Tells the screen how tall its footer is.
+const FooterHeight = createContext<(height: number) => void>(() => {})
+
+// What a screen keeps above the keyboard at its bottom (a composer), which its toast then clears.
+export function ScreenFooter({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const report = useContext(FooterHeight)
+  // Before a composer mounted in its place reports its own.
+  useLayoutEffect(() => () => report(0), [report])
+  return <View style={style} onLayout={({ nativeEvent: { layout } }) => report(layout.height)}>{children}</View>
+}
+
 // A pushed screen: a 52pt bar with back, its title and actions, over the content.
 export function Screen({ title, subtitle, large = false, onBack, actions, children, scroll = true, onRefresh, onEndReached, linkBanner = true, bar }: ScreenProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const [footer, setFooter] = useState(0)
   const header = bar ? <View style={{ marginTop: insets.top }}>{bar}</View> : (
     <View style={[styles.bar, { marginTop: insets.top }]}>
       {onBack ? <IconButton icon={ChevronLeft} label={t('back')} onPress={onBack} /> : null}
@@ -169,10 +182,10 @@ export function Screen({ title, subtitle, large = false, onBack, actions, childr
       ) : (
         <View style={styles.fill}>
           {linkBanner ? <LinkBanner inset /> : null}
-          {children}
+          <FooterHeight.Provider value={setFooter}>{children}</FooterHeight.Provider>
         </View>
       )}
-      <NoticeToast bottom={insets.bottom + 96} />
+      <NoticeToast bottom={insets.bottom + 96} footer={footer} />
     </View>
   )
 }
@@ -446,9 +459,18 @@ export function LinkBanner({ inset = false }: { inset?: boolean }) {
   )
 }
 
-// bottom: how far above the screen's bottom edge, clear of what floats there.
-export function NoticeToast({ bottom }: { bottom: number }) {
+// Where a toast sits now: at rest, or over the keyboard while that covers the window's bottom.
+function useToastBottom(place: { rest: number; footer?: number; below?: number }): number {
+  const { top } = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  return toastBottom({ ...place, keyboard: useKeyboardHeight(), window: height, top })
+}
+
+// bottom: how far above the screen's bottom edge, clear of what floats there. footer: the height of
+// what the page keeps above the keyboard.
+export function NoticeToast({ bottom: rest, footer }: { bottom: number; footer?: number }) {
   const theme = useTheme()
+  const bottom = useToastBottom({ rest, footer })
   const notice = useSession((s) => s.notice)
   useEffect(() => {
     if (!notice) return
@@ -464,8 +486,10 @@ export function NoticeToast({ bottom }: { bottom: number }) {
 }
 
 // A capsule saying what was just done, with one way to take it back; gone after a few seconds.
-export function ActionToast({ text, action, onAction, onDone, bottom }: { text: string; action: string; onAction: () => void; onDone: () => void; bottom: number }) {
+// below: how much of the window lies below the view it is in (the tab bar).
+export function ActionToast({ text, action, onAction, onDone, bottom: rest, below }: { text: string; action: string; onAction: () => void; onDone: () => void; bottom: number; below: number }) {
   const theme = useTheme()
+  const bottom = useToastBottom({ rest, below })
   useEffect(() => {
     const timer = setTimeout(onDone, 5_000)
     return () => clearTimeout(timer)

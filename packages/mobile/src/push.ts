@@ -20,6 +20,7 @@ type Native = {
   registration(instance: string): Record<string, unknown> | null
   failurePayloadVersion?(): number
   supportsTaskReview?(): boolean
+  supportsStuck?(): boolean
   quotaAllowed?(): boolean
   quotaEnabled?(): boolean
   setQuotaEnabled?(enabled: boolean): void
@@ -117,7 +118,7 @@ export async function syncPush(link: MobileConnection, computer: Pick<Computer, 
     try {
       const version = link.welcome.features.includes('mobile-push-failure-v2') ? native.failurePayloadVersion?.() : undefined
       const taskReviewPush = link.welcome.features.includes('mobile-push-task-review') && native.supportsTaskReview?.() === true
-      const subscription = { ...current, ...(quotaNotices.enabled() && link.welcome.features.includes('quota-alerts') && { quotaPairedAt: computer.pairedAt }), ...(version === 2 && { failurePayloadVersion: version }), ...(taskReviewPush && { taskReviewPairedAt: computer.pairedAt }) }
+      const subscription = { ...current, ...(quotaNotices.enabled() && link.welcome.features.includes('quota-alerts') && { quotaPairedAt: computer.pairedAt }), ...(version === 2 && { failurePayloadVersion: version }), ...(native.supportsStuck?.() === true && { stuckAlerts: true as const }), ...(taskReviewPush && { taskReviewPairedAt: computer.pairedAt }) }
       await link.call('mobile.setPush', { subscription })
       if (active() && sameEndpoint()) usePush.setState({ state: { kind: 'on', computerKey } })
     } catch {

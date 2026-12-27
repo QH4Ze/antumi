@@ -95,6 +95,20 @@ describe('UsageService', () => {
     expect(claude).toMatchObject({ status: 'error', wallet, subscription })
   })
 
+  it('tells the source when the refresh is manual, while normal polls are not manual', async () => {
+    const manuals: Array<boolean | undefined> = []
+    let now = 1_000_000
+    const service = new UsageService(
+      { claude: async (_home, context) => { manuals.push(context?.manual); return { signedIn: true, windows: [], plan: null } } },
+      () => {},
+      () => now
+    )
+    await service.refresh()
+    now += 60_000
+    await service.requestRefresh()
+    expect(manuals).toEqual([undefined, true])
+  })
+
   it('answers bursts with the numbers it holds instead of refetching', async () => {
     let calls = 0
     const { service, advance } = setup(async () => {

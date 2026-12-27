@@ -5,6 +5,7 @@ import { setPreference, usePreferences } from '../preferences'
 import { useMarkdownThemePacks } from '../markdown-theme-choices'
 import { CheckIcon } from './icons'
 import { resolveMarkdownTheme, markdownThemeStyle, markdownThemeSelection } from '../markdown-theme-packs'
+import { ChatPicker } from './ChatPicker'
 
 export function MarkdownThemePicker({ compact = false }: { compact?: boolean }) {
   const name = useId()
@@ -13,14 +14,15 @@ export function MarkdownThemePicker({ compact = false }: { compact?: boolean }) 
   const selected = resolveMarkdownTheme(theme, packs)
   const own = packs.filter((each) => !each.plugin)
   const fromPlugins = packs.filter((each) => each.plugin)
-  if (compact) return <select className="input markdown-theme-select" aria-label={t('MarkdownTheme.title')} value={selected.pack ? theme : selected.base} onChange={(event) => {
-    const next = event.target.value
-    if (MARKDOWN_THEMES.some((each) => each === next) || packs.some((each) => markdownThemeSelection(each) === next)) setPreference('markdownTheme', next)
-  }}>
-    {MARKDOWN_THEMES.map((each) => <option key={each} value={each}>{MARKDOWN_THEME_LABEL[each].name}</option>)}
-    {own.length > 0 && <optgroup label={t('MarkdownTheme.library')}>{own.map((each) => <option key={each.id} value={markdownThemeSelection(each)}>{each.name}</option>)}</optgroup>}
-    {fromPlugins.length > 0 && <optgroup label={t('PluginLooks.pluginThemes')}>{fromPlugins.map((each) => <option key={`${each.plugin?.id}:${each.id}`} value={markdownThemeSelection(each)}>{each.name}</option>)}</optgroup>}
-  </select>
+  if (compact) return <ChatPicker label={t('MarkdownTheme.title')} value={selected.pack ? theme : selected.base} placeholder="" placement="below" align="end"
+    options={[
+      ...MARKDOWN_THEMES.map((each) => ({ value: each, label: MARKDOWN_THEME_LABEL[each].name })),
+      ...own.map((each) => ({ value: markdownThemeSelection(each), label: each.name, section: t('MarkdownTheme.library') })),
+      ...fromPlugins.map((each) => ({ value: markdownThemeSelection(each), label: each.name, section: t('PluginLooks.pluginThemes') }))
+    ]}
+    onChange={(next) => {
+      if (MARKDOWN_THEMES.some((each) => each === next) || packs.some((each) => markdownThemeSelection(each) === next)) setPreference('markdownTheme', next)
+    }} />
 
   return <fieldset className="markdown-theme-picker">
     <legend>{t('MarkdownTheme.title')}</legend>

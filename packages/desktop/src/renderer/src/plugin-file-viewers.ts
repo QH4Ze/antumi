@@ -1,4 +1,4 @@
-import { isPinnedPluginEntry, type PluginInfo, type PluginMarketEntry } from '@antumi/protocol'
+import { isPinnedPluginEntry, pluginRunsOn, type PluginInfo, type PluginMarketEntry, type PluginPlatform } from '@antumi/protocol'
 import type { FileViewerRef } from './file-tabs'
 import { pluginName } from './plugin-name'
 import { fileViewerTitle } from './plugin-pages'
@@ -27,7 +27,7 @@ export function chosenFileViewer(viewers: readonly FileViewerOption[], picked: F
 }
 
 // The market's plugin to offer for a file nothing installed opens.
-export function marketFileViewer(entries: readonly PluginMarketEntry[], installed: readonly PluginInfo[], path: string): PluginMarketEntry | null {
+export function marketFileViewer(entries: readonly PluginMarketEntry[], installed: readonly PluginInfo[], path: string, platform?: PluginPlatform): PluginMarketEntry | null {
   const extension = fileExtension(path)
-  return entries.find((entry) => isPinnedPluginEntry(entry) && entry.fileExtensions?.includes(extension) && !installed.some((plugin) => plugin.id === entry.id)) ?? null
+  return entries.find((entry) => isPinnedPluginEntry(entry) && entry.fileExtensions?.includes(extension) && pluginRunsOn(entry.platforms, platform) && !installed.some((plugin) => plugin.id === entry.id)) ?? null
 }

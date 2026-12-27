@@ -59,6 +59,7 @@ npm run check
 | `version` | 和 `package.json` 的 `version` 相同 |
 | `name`、`description` | 上架必填。英文写在 `translations.en` |
 | `engines.antumi` | 你实际试过的版本范围。用到较新的能力时，下限写成有这个能力的版本 |
+| `platforms` | 只能在部分系统上用时才写，如 `["windows"]`，见[只支持部分系统](PLUGINS.md#只支持部分系统) |
 | `access` | 如实写明读写 Antumi 的哪些数据、访问哪些站点、读写哪些文件、运行哪些程序，见[访问清单](PLUGINS.md#访问清单)。只写用得到的，安装时用户会逐项看到 |
 
 再改 `package.json` 的包名，它决定 ZIP 的文件名。模板自带的 `LICENSE` 是 MIT：填上年份和你的名字，或换成你要用的协议，并同步 `package.json` 的 `license`。

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { checkAcceptOnMerge, type Conversation, type PullRequestLink, type SourceFixInfo, type SourceReport, type SourceSnapshot, type SourceTaskProposal, type SourceTransitions, type SquadRun, type Task, type TaskSource } from '@antumi/protocol'
+import { checkAcceptOnMerge, type Conversation, type PullRequestLink, type SourceFixInfo, type SourceReport, type SourceSnapshot, type SourceTaskProposal, type SourceTransitions, type SquadRun, type Task, type TaskSource, type LeftOpen, heldByRequest } from '@antumi/protocol'
 import { Rejection } from './rejection'
 import type { InvestigationRun } from './source-investigation-store'
 import type { TaskCreationLink } from './task-store'
@@ -43,6 +43,11 @@ type Deps = {
   checks?: SourceRunChecks
   stopTurn?(task: Task): Promise<void>
   sent?(task: Task, ref: string): boolean
+  // The user's answer to what its agent left them is on its way there, its agent about to go on.
+  answering?(task: Task): boolean
+  // What its agent left open as its turn ended, and whether it was let go for a wake-up that came to nothing.
+  leftOpen?(task: Task): LeftOpen | null
+  wakeCalledOff?(task: Task): boolean
   // Starts the task's agent again where core's stop ended its process, so going on is not the user's to do.
   resume?(task: Task): Promise<void>
   // Asking on the issue when the task's agent needs input, by the report it saved.
@@ -125,6 +130,11 @@ export class SourceFixService {
     return record?.state === 'opening-pr' && run && this.deps.allowed(run) === true ? record.revision : null
   }
   taskRun(taskId: string): string | null { return this.store.forTask(taskId)?.id ?? null }
+  // Whether core advances the task by itself, and hands its pull requests back to its agent.
+  followsPulls(taskId: string): boolean {
+    const record = this.store.forTask(taskId)
+    return !!record && !record.settled && !['failed', 'skipped', 'handed-over'].includes(record.state)
+  }
   // Stopped for its issue's change: nothing is to wake the task's agent until the user goes on.
   halted(taskId: string): boolean {
     const record = this.store.forTask(taskId)
@@ -213,7 +223,7 @@ export class SourceFixService {
       const run = runs.find((each) => each.id === record.id)
       const task = record.taskId ? this.deps.task(record.taskId) : null
       const conversation = task ? this.deps.conversation(task) : null
-      if (!run || this.deps.allowed(run) !== true || !conversation || conversation.chat?.turn === 'awaiting' || conversation.chat?.request) continue
+      if (!run || this.deps.allowed(run) !== true || !conversation || conversation.chat?.turn === 'awaiting' || heldByRequest(conversation)) continue
       if (task?.squadId && this.deps.squadState?.(task) === 'paused') continue
       this.update(record, { state: 'working', awaitsAnswer: false, message: null })
     }
@@ -244,7 +254,12 @@ export class SourceFixService {
     return record
   }
   private idle(task: Task): boolean {
-    return task.squadId ? this.deps.squadState?.(task) === 'review' : this.deps.conversation(task)?.chat?.turn === 'idle'
+    return task.squadId ? this.deps.squadState?.(task) === 'review' : this.deps.conversation(task)?.chat?.turn === 'idle' || this.calledOff(task)
+  }
+  // Its agent is gone with its work as it stands, not lost: the wake-up it was let go for was cancelled.
+  private calledOff(task: Task): boolean {
+    const chat = task.squadId ? null : this.deps.conversation(task)
+    return chat?.sessionId === null && !chat.starting && (this.deps.wakeCalledOff?.(task) ?? false)
   }
   private async advance(id: string, run: InvestigationRun): Promise<void> {
     try {
@@ -294,10 +309,16 @@ export class SourceFixService {
       if (squad === 'running' && chat?.sessionId === null) return
       if (squad === 'paused') { this.update(record, { state: 'waiting-user', awaitsAnswer: true, message: '团队已暂停，请打开任务继续' }); return }
       if (squad === 'cancelled') { this.update(record, { state: 'handed-over', message: '团队运行已取消' }); return }
-      if (!chat || (chat.sessionId === null && squad !== 'review')) { this.update(record, { state: 'waiting-user', message: '任务会话已退出，请打开任务继续' }); return }
-      if (record.continueRef && this.deps.sent && !this.deps.sent(task, record.continueRef)) { await this.deps.repair(task, CONTINUE_INSTRUCTION, record.continueRef); return }
+      if (this.deps.answering?.(task)) return
+      // Something left open, its agent perhaps let go meanwhile: what it delivers waits on that.
+      const left = chat && chat.chat?.turn !== 'running' && !chat.starting && task.status === 'running' ? this.deps.leftOpen?.(task) ?? null : null
+      if (left === 'wake') return
+      if (left === 'question') { this.update(record, { state: 'waiting-user', awaitsAnswer: true, message: '任务需要你回答或批准' }); return }
+      const calledOff = this.calledOff(task)
+      if (!chat || (chat.sessionId === null && squad !== 'review' && !calledOff)) { this.update(record, { state: 'waiting-user', message: '任务会话已退出，请打开任务继续' }); return }
+      if (record.continueRef && this.deps.sent && !this.deps.sent(task, record.continueRef)) { if (calledOff) await this.deps.resume?.(task); await this.deps.repair(task, CONTINUE_INSTRUCTION, record.continueRef); return }
       if (chat.chat?.turn === 'running' || chat.starting) return
-      if (squad !== 'review' && chat.chat?.turn !== 'idle') { this.update(record, { state: 'waiting-user', awaitsAnswer: true, message: '任务需要你回答或批准' }); return }
+      if (squad !== 'review' && chat.chat?.turn !== 'idle' && !calledOff) { this.update(record, { state: 'waiting-user', awaitsAnswer: true, message: '任务需要你回答或批准' }); return }
       if (task.status !== 'running') { this.update(record, { state: 'handed-over', message: '用户已改变任务阶段' }); return }
       const report = this.deps.taskReport(task)
       const fresh = !!report && (record.reportAt === undefined || report.updatedAt > record.reportAt)
@@ -323,7 +344,7 @@ export class SourceFixService {
           const attempts = record.attempts + 1
           record = this.update(record, { attempts, reportAt: report.updatedAt, state: attempts >= 3 ? 'failed' : 'working', message: '交付检查未通过' })
           if (attempts < 3) {
-            if (task.squadId) {
+            if (task.squadId || this.calledOff(task)) {
               await this.deps.resume?.(task)
               this.live(id)
             }

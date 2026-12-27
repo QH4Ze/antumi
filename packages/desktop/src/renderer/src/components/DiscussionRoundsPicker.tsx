@@ -19,6 +19,7 @@ export function DiscussionRoundsPicker({ format, value, placement, disabled, com
   if (compact) {
     return (
       <ChatPicker
+        align="end"
         label={t('DiscussionDraft.maximumRounds')}
         value={String(value)}
         placeholder={t(reviewing ? 'DiscussionDraft.upToRevisionCount' : 'DiscussionDraft.upToRounds', { rounds: value })}

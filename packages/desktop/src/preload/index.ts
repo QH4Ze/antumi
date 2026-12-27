@@ -138,6 +138,13 @@ contextBridge.exposeInMainWorld('antumi', {
     ipcRenderer.on('antumi:notification-click', handler)
     return () => ipcRenderer.removeListener('antumi:notification-click', handler)
   },
+  // A conversation linked to from another app: told that there is one, the window takes it.
+  onConversationLinked: (listener: () => void): (() => void) => {
+    const handler = () => listener()
+    ipcRenderer.on('antumi:conversation-linked', handler)
+    return () => ipcRenderer.removeListener('antumi:conversation-linked', handler)
+  },
+  takeLinkedConversation: (): Promise<unknown> => ipcRenderer.invoke('antumi:take-linked-conversation'),
   // The card of waiting requests: the main window asks for it, the card lays itself out.
   requestPopup: (wanted: boolean): Promise<unknown> => ipcRenderer.invoke('antumi:request-popup', wanted),
   requestPopupDefaultMode: (): Promise<unknown> => ipcRenderer.invoke('antumi:request-popup-default-mode'),
@@ -245,6 +252,19 @@ contextBridge.exposeInMainWorld('antumi', {
   voiceEnsurePermission: (): Promise<unknown> => ipcRenderer.invoke('antumi:voice-permission'),
   voiceTranscribe: (request: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:voice-transcribe', request),
   voiceOpenExternal: (url: string): Promise<unknown> => ipcRenderer.invoke('antumi:voice-open-external', url),
+  readAloudInstallState: (model: string): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-install-state', model),
+  readAloudInstallStart: (request: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-install-start', request),
+  readAloudInstallCancel: (model: string): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-install-cancel', model),
+  readAloudUninstall: (model: string): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-uninstall', model),
+  readAloudSecretState: (preset: string): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-secret-state', preset),
+  readAloudSaveKey: (request: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-save-key', request),
+  readAloudSpeak: (request: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-speak', request),
+  readAloudStop: (): Promise<unknown> => ipcRenderer.invoke('antumi:read-aloud-stop'),
+  onReadAloudInstallState: (listener: (state: unknown) => void): (() => void) => {
+    const handler = (_event: IpcRendererEvent, state: unknown) => listener(state)
+    ipcRenderer.on('antumi:read-aloud-install-state', handler)
+    return () => ipcRenderer.removeListener('antumi:read-aloud-install-state', handler)
+  },
   openCheckinApp: (agent: string): Promise<unknown> => ipcRenderer.invoke('antumi:open-checkin-app', agent),
   onVoiceInstallState: (listener: (state: unknown) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, state: unknown) => listener(state)

@@ -32,6 +32,7 @@ describe('WeChat remote control', () => {
   let service: WechatRemoteService
   let conversations: Conversation[]
   let pending: Approval | Question | null
+  let said: ChatItem[]
   let tool: Extract<ChatItem, { kind: 'tool' }> | null
   let calls: Call[]
   let failure: IlinkResult | null
@@ -67,7 +68,7 @@ describe('WeChat remote control', () => {
         if (!conversation) throw Error('conversation missing')
         return conversation
       },
-      items: () => [tool, pending].filter((item) => item !== null),
+      items: () => [tool, pending, ...said].filter((item) => item !== null),
       pendingRequest: (id, stage, request) => id === FIRST && stage === pending?.stageId && request === pending?.requestId ? pending : null,
       replyOf: (_id, ref) => ref.startsWith('wechat-') ? 'private-token final text' : `reply to ${ref}`,
       sentRef: () => false,
@@ -112,6 +113,7 @@ describe('WeChat remote control', () => {
     }))
     gate = null
     pending = null
+    said = []
     tool = null
     calls = []
     failure = null
@@ -333,6 +335,18 @@ describe('WeChat remote control', () => {
     expect(actions.respond).toHaveBeenCalledExactlyOnceWith(FIRST, 'pick', { decision: 'allow', answers: { choice: ['Lint', 'Tests'] } })
   })
 
+  it('leaves a proposal to the desktop, where all of it shows', async () => {
+    await pair()
+    await publish([packet('35', '/status')], 'cursor-35')
+    pending = {
+      kind: 'question', id: 'q:ask-user:proposal:1', requestId: 'ask-user:proposal:1', stageId: STAGE, at: ++now, revision: 1, answers: null, resolution: null, async: true,
+      questions: [{ id: 'q1', header: '', question: '要创建定时任务「X」吗？', multiSelect: false, options: [{ label: '创建', description: null }, { label: '不用', description: null }] }]
+    }
+    service.observe(FIRST, [pending])
+    await vi.waitFor(() => expect(sent().some((text) => text.includes('请在 Antumi 中查看'))).toBe(true))
+    expect(sent().some((text) => text.includes('/answer'))).toBe(false)
+  })
+
   it('only approves a Codex file change when its preview still matches', async () => {
     await pair()
     const since = await publish([packet('41', '/status')], 'cursor-41')
@@ -551,6 +565,20 @@ describe('WeChat remote control', () => {
     await vi.waitFor(() => expect(sent().slice(before)).toEqual(['reply to schedule:run', 'Antumi 中的对话已完成。', 'reply to agent-result:call', '对话运行失败，请在 Antumi 中查看。']))
     await service.setNotification('completed', false)
     service.observe(home.id, [turn('schedule:muted')])
+    expect(store.nextReply(now)).toBeNull()
+  })
+
+  it('posts nothing of a turn with nothing to say', async () => {
+    await pair()
+    const bound = calls.length
+    await service.bindAgent(AGENT)
+    const home = homeOf(AGENT)
+    home.sessionId = 'session'
+    await publish([packet('111', '/status')], 'cursor-111', bound)
+    await vi.waitFor(() => expect(sent()).toContain('对话空闲，可以发送消息。'))
+    const ended = turn('schedule:run')
+    said = [{ id: 'reply', stageId: ended.stageId, revision: 2, at: now, kind: 'assistant', text: 'NO_REPLY', streaming: false, quiet: true }, ended]
+    service.observe(home.id, [ended])
     expect(store.nextReply(now)).toBeNull()
   })
 

@@ -74,10 +74,15 @@ afterEach(() => {
 })
 
 describe('WorkbenchImports', () => {
-  it('finds only the apps whose data folder is there', async () => {
+  it('finds only the apps that keep data, not a folder left behind', async () => {
+    const orca = { id: 'orca', name: 'Orca', directory: orcaDir() }
+    mkdirSync(path.join(orcaDir(), 'profiles', 'local-default'), { recursive: true })
+    mkdirSync(path.join(home, '.t3', 'userdata'), { recursive: true })
     expect(await imports.detect()).toEqual([])
-    mkdirSync(orcaDir(), { recursive: true })
-    expect(await imports.detect()).toEqual([{ id: 'orca', name: 'Orca', directory: orcaDir() }])
+    orcaDatabase([])
+    expect(await imports.detect()).toEqual([orca])
+    t3Database([], 'state.sqlite')
+    expect(await imports.detect()).toEqual([orca, { id: 't3code', name: 'T3 Code', directory: path.join(home, '.t3', 'userdata') }])
     await expect(imports.preview('nope')).rejects.toThrow('nope')
   })
 
@@ -130,6 +135,7 @@ describe('WorkbenchImports', () => {
     const app = repo('app')
     mkdirSync(orcaDir(), { recursive: true })
     writeFileSync(path.join(orcaDir(), 'orca-data.json'), JSON.stringify({ repos: [{ path: app, displayName: 'App' }] }))
+    expect((await imports.detect()).map(({ id }) => id)).toEqual(['orca'])
     expect((await imports.preview('orca')).projects.map((project) => project.name)).toEqual(['App'])
     writeFileSync(path.join(orcaDir(), 'orca-data.json'), '{broken')
     expect(await imports.preview('orca')).toEqual({ projects: [], remote: 0, unread: [orcaDir()] })

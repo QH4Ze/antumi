@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Bot } from 'lucide-react-native'
-import type { AgentKind, AgentProfile, Conversation } from '@antumi/protocol'
-import { activityText, agentActivity } from '../agent-activity'
+import { Bot, NotebookText } from 'lucide-react-native'
+import type { AgentKind, AgentProfile } from '@antumi/protocol'
+import { agentActivity, type PhoneFacts } from '../agent-activity'
 import { profileFace } from '../components/agent-face'
 import { AgentMark } from '../components/agent-mark'
 import { useReadyAgents } from '../components/pickers'
-import { RingedAvatar } from '../components/ringed-avatar'
+import { RingedAvatar, ringOf } from '../components/ringed-avatar'
 import { RoutineRow } from '../components/routine-row'
 import { TabScreen } from '../components/tab-screen'
 import { EmptyState, ListGroup, Muted, RowDivider, SectionLabel, tap } from '../components/ui'
@@ -22,18 +22,19 @@ import { radius, space, type, useTheme } from '../theme'
 export function AgentsScreen() {
   const agents = useSession((s) => s.agents)
   const conversations = useSession((s) => s.conversations)
+  const tasks = useSession((s) => s.tasks)
   const routines = useSession((s) => s.routines)
   const online = useSession((s) => s.status === 'online')
   const operates = useSession((s) => s.status === 'online' && s.welcome?.access === 'operate')
   // A computer too old to list its agents says so once it has said hello.
   const unsupported = useSession((s) => s.welcome !== null && !agentsSupported(s))
   const listed = useMemo(() => listedAgents(agents ?? []), [agents])
-  const list = useMemo(() => Object.values(conversations), [conversations])
+  const facts = useMemo(() => ({ conversations, tasks, routines }), [conversations, tasks, routines])
   const ready = useReadyAgents().agents
   return (
     <TabScreen title={t('tabAgents')} note={listed.length > 0 ? t('agentsNote', { count: listed.length }) : undefined} onRefresh={online ? refresh : undefined}>
       {unsupported ? <Muted>{t('agentsUnsupported')}</Muted> : agents === null ? <Muted>{t('loadingAgents')}</Muted> : listed.length === 0 ? <EmptyState icon={Bot} title={t('noSavedAgents')} /> : (
-        <ListGroup>{listed.map((profile) => <AgentRow key={profile.id} profile={profile} conversations={list} />)}</ListGroup>
+        <ListGroup>{listed.map((profile) => <AgentRow key={profile.id} profile={profile} facts={facts} />)}</ListGroup>
       )}
       {routines && routines.length > 0 ? (
         <ListGroup title={t('routines')} count={routines.length}>{routines.map((routine) => <RoutineRow key={routine.id} routine={routine} />)}</ListGroup>
@@ -43,23 +44,31 @@ export function AgentsScreen() {
   )
 }
 
-function AgentRow({ profile, conversations }: { profile: AgentProfile; conversations: readonly Conversation[] }) {
+function AgentRow({ profile, facts }: { profile: AgentProfile; facts: PhoneFacts }) {
   const theme = useTheme()
-  const activity = useMemo(() => agentActivity(profile.id, conversations), [profile.id, conversations])
-  // With none of its conversations on the phone, it is told by what it is for instead.
-  const line = activity ? activityText(activity) : profile.description.trim() || agentName(profile.agent)
-  const color = activity?.status === 'waiting' ? theme.waiting : activity?.status === 'running' ? theme.running : activity ? theme.text3 : theme.textMuted
+  const unconfirmed = useSession((s) => s.memoryPending?.[profile.id] ?? 0)
+  const activity = useMemo(() => agentActivity(profile, facts), [profile, facts])
+  // With nothing of its on the phone, it is told by what it is for instead.
+  const line = activity ? activity.text : profile.description.trim() || agentName(profile.agent)
+  const color = activity?.state === 'awaiting' ? theme.waiting : activity?.state === 'running' ? theme.running : activity ? theme.text3 : theme.textMuted
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${profile.name} · ${line}`} onPress={() => { tap(); push({ name: 'agent', id: profile.id }) }}
+    <Pressable accessibilityRole="button" accessibilityLabel={[profile.name, line, unconfirmed > 0 ? t('memoriesWaitingFor', { count: unconfirmed }) : null].filter(Boolean).join(' · ')} onPress={() => { tap(); push({ name: 'agent', id: profile.id }) }}
       style={({ pressed }) => [styles.agent, { backgroundColor: pressed ? theme.press : 'transparent' }]}>
       <RowDivider inset={AGENT_TEXT_INSET} />
-      <RingedAvatar agent={profile.agent} face={profileFace(profile)} status={activity?.status ?? null} />
+      <RingedAvatar agent={profile.agent} face={profileFace(profile)} status={ringOf(activity)} />
       <View style={styles.main}>
         <View style={styles.line}>
           <Text style={[type.rowTitle, styles.fill, { color: theme.text }]} numberOfLines={1}>{profile.name}</Text>
-          {activity ? <Text style={[type.meta, { color: theme.text3 }]}>{ago(activity.at)}</Text> : null}
+          {/* Quiet beside what it is doing: nothing of its waits on this. */}
+          {unconfirmed > 0 ? (
+            <View style={styles.memories}>
+              <NotebookText size={12} color={theme.text3} strokeWidth={1.9} />
+              <Text style={[type.meta, { color: theme.text3 }]}>{unconfirmed}</Text>
+            </View>
+          ) : null}
+          {activity?.at != null ? <Text style={[type.meta, { color: theme.text3 }]}>{ago(activity.at)}</Text> : null}
         </View>
-        <Text style={[type.rowSub, { color }, activity && activity.status !== 'idle' && styles.strong]} numberOfLines={1}>{line}</Text>
+        <Text style={[type.rowSub, { color }, (activity?.state === 'awaiting' || activity?.state === 'running') && styles.strong]} numberOfLines={1}>{line}</Text>
       </View>
     </Pressable>
   )
@@ -96,6 +105,7 @@ const styles = StyleSheet.create({
   agent: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, paddingLeft: 12, paddingRight: 14, minHeight: 64 },
   main: { flex: 1, minWidth: 0, gap: 2 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  memories: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   direct: { gap: 6 },
   tilesScroll: { marginHorizontal: -space.inset },
   tiles: { paddingHorizontal: space.inset, gap: TILE_GAP },

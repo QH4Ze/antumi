@@ -1570,7 +1570,10 @@ function claimedState(reason: Extract<CheckinClaim, { claimed: false }>['reason'
 
 function checkinFailure(error: unknown, timezone: string | null, at: number): AccountCheckin {
   const failure = error instanceof UsageFetchError ? error : null
-  return { ...checkinState('error', null, timezone, at), error: failure?.code ?? 'request-failed', ...failure?.details }
+  // What a check-in can answer: a key refused or a request failed. A code from another service
+  // (a plan without a subscription, say) is here only a failure.
+  const code: 'auth-expired' | 'request-failed' = failure?.code === 'auth-expired' ? 'auth-expired' : 'request-failed'
+  return { ...checkinState('error', null, timezone, at), error: code, ...failure?.details }
 }
 
 function key(agent: AgentKind, id: string): string {

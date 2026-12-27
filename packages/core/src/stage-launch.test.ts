@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -38,26 +38,45 @@ describe('a stage launch folder', () => {
   it('on Windows, takes inheritance off and grants the user alone, or refuses', async () => {
     const dir = path.join(root, 'w')
     const calls: string[][] = []
-    const listing = (who: string) => `${dir} ${who}:(OI)(CI)(F)\n\nSuccessfully processed 1 files; Failed processing 0 files\n`
-    const run = (printed: string) => async (file: string, args: readonly string[]) => {
+    const sid = 'S-1-5-21-1-2-3-1001'
+    const run = (sddl: string) => async (file: string, args: readonly string[]) => {
       calls.push([file, ...args])
       if (file === 'whoami') return '"desktop-1\\ann","S-1-5-21-1-2-3-1001"\r\n'
-      return args.length === 1 ? printed : 'processed file'
+      if (args[1] === '/save' && args[2]) writeFileSync(args[2], `w\r\n${sddl}\r\n`, 'utf16le')
+      return 'processed file'
     }
-    await privateDir(dir, 'win32', run(listing('DESKTOP-1\\ann')))
-    expect(calls).toContainEqual(['icacls', dir, '/inheritance:r', '/grant:r', '*S-1-5-21-1-2-3-1001:(OI)(CI)F'])
-    await expect(privateDir(dir, 'win32', run(`${listing('DESKTOP-1\\ann')}${dir} BUILTIN\\Users:(RX)\n`))).rejects.toThrow(/只有当前用户/)
+    await privateDir(dir, 'win32', run(`D:PAI(A;OICI;FA;;;${sid})`))
+    expect(calls).toContainEqual(['icacls', dir, '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`])
+    const saved = calls.find((call) => call[2] === '/save')?.[3]
+    if (!saved) throw new Error('icacls /save was not called')
+    expect(existsSync(saved)).toBe(false)
+    await expect(privateDir(dir, 'win32', run(`D:PAI(A;OICI;FA;;;${sid})(A;OICI;FA;;;S-1-5-32-545)`))).rejects.toThrow(/只有当前用户/)
     await expect(privateDir(dir, 'win32', async () => { throw new Error('no whoami') })).rejects.toThrow(/读不到当前 Windows 用户/)
   })
 
-  it('reads the account and icacls listings', () => {
+  it.skipIf(process.platform !== 'win32')('protects a folder whose name is outside the Windows console code page', async () => {
+    const dir = path.join(root, '启动-文件夹')
+    await privateDir(dir, 'win32')
+    expect(statSync(dir).isDirectory()).toBe(true)
+  })
+
+  it('reads the account and saved icacls ACLs', () => {
     expect(parseWhoami('"pc\\ann","S-1-5-21-9-1001"\r\n')).toEqual({ name: 'pc\\ann', sid: 'S-1-5-21-9-1001' })
     expect(parseWhoami('')).toBeNull()
-    const account = { name: 'pc\\ann', sid: 'S-1-5-21-9-1001' }
-    expect(onlyGrantedTo('C:\\x PC\\ann:(OI)(CI)(F)\n', 'C:\\x', account)).toBe(true)
-    expect(onlyGrantedTo('C:\\x S-1-5-21-9-1001:(OI)(CI)(F)\n', 'C:\\x', account)).toBe(true)
-    expect(onlyGrantedTo('C:\\x PC\\ann:(F)\n    NT AUTHORITY\\SYSTEM:(F)\n', 'C:\\x', account)).toBe(false)
-    expect(onlyGrantedTo('Successfully processed 0 files', 'C:\\x', account)).toBe(false)
+    const sid = 'S-1-5-21-9-1001'
+    const saved = (sddl: string) => `C:\\文件夹\r\n${sddl}\r\n`
+    expect(onlyGrantedTo('\uFEFF' + saved(`D:PAI(A;OICI;FA;;;${sid})`), sid)).toBe(true)
+    expect(onlyGrantedTo(saved(`D:AI(A;OICI;FA;;;${sid})`), sid)).toBe(false)
+    expect(onlyGrantedTo(saved(`D:PAI(A;OICI;FA;;;${sid})(A;OICI;FA;;;S-1-5-32-545)`), sid)).toBe(false)
+    expect(onlyGrantedTo(saved(`D:PAI(D;OICI;FA;;;${sid})`), sid)).toBe(false)
+    expect(onlyGrantedTo(saved(`D:PAI(A;OICI;FR;;;${sid})`), sid)).toBe(false)
+    expect(onlyGrantedTo(saved(`D:PAI(A;FA;;;${sid})`), sid)).toBe(false)
+    expect(onlyGrantedTo('Successfully processed 0 files', sid)).toBe(false)
+    // The built-in Administrator and SYSTEM are saved by their SDDL names, and only theirs.
+    expect(onlyGrantedTo(saved('D:PAI(A;OICI;FA;;;LA)'), 'S-1-5-21-9-500')).toBe(true)
+    expect(onlyGrantedTo(saved('D:PAI(A;OICI;FA;;;SY)'), 'S-1-5-18')).toBe(true)
+    expect(onlyGrantedTo(saved('D:PAI(A;OICI;FA;;;LA)'), sid)).toBe(false)
+    expect(onlyGrantedTo(saved('D:PAI(A;OICI;FA;;;SY)'), 'S-1-5-21-9-500')).toBe(false)
   })
 
   it('lists what stages left, and removes one', async () => {

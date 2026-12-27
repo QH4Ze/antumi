@@ -41,6 +41,7 @@ import {
 import type { AttachmentStore } from './attachment-store'
 import { FREED_ATTACHMENT_GRACE_MS, type AttachmentSweeper } from './attachment-sweep'
 import type { ConversationService } from './conversation-service'
+import { openingTitle } from './conversation-titles'
 import { draftPrompt, freeIntro, freePrompt, holdsPosition, openingPrompt, replyPrompt, reportPrompt, researchPrompt, reviewPrompt, reviewVerdict, speakerName, revisePrompt, roundPrompt, skipsTurn, splitPrompt, summaryPrompt, topicPrompt } from './discussion-prompt'
 import { nextResearchStep, researchAssignments, listedResearchers } from './discussion-research'
 import { nextReviewStep, reviewLastRound } from './discussion-review'
@@ -84,7 +85,7 @@ type Ask = Pick<DiscussionPost, 'stage' | 'version'> & { visible?: (post: Discus
 
 // What a group chat is called until the user names it: its topic's first line.
 function titleOf(topic: string): string {
-  return [...(topic.split(/\r?\n/).find((line) => line.trim()) ?? '群聊').trim()].slice(0, 40).join('')
+  return openingTitle(topic) || '群聊'
 }
 
 export type DiscussionEvents = {

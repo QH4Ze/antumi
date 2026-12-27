@@ -5,8 +5,8 @@ import { messageSearchText, t } from '../i18n'
 import { SHORTCUT_PLATFORM } from '../keyboard-shortcuts'
 import { canUseShortcut } from '../panel-shortcuts'
 import { setPreference, usePreferences } from '../preferences'
-import { SettingsGroup, SettingsRow } from './SettingsControls'
-import { BoardIcon, ChatIcon, DocumentIcon, FitPanelIcon, GroupChatIcon, MonitorIcon, PencilIcon, SearchIcon, SlidersIcon } from './icons'
+import { Resettable, SettingsGroup, SettingsRow } from './SettingsControls'
+import { BoardIcon, ChatIcon, CloseCircleIcon, DocumentIcon, FitPanelIcon, GroupChatIcon, MonitorIcon, PencilIcon, SearchIcon, SlidersIcon } from './icons'
 import './keyboard-shortcut-settings.css'
 
 const GROUP_ICONS: Record<(typeof SHORTCUT_GROUPS)[number], () => ReactElement> = {
@@ -81,7 +81,6 @@ export function KeyboardShortcutSettings() {
         setError('')
       }}>{t('KeyboardShortcuts.resetAll')}</button>
     </div>
-    <p className="muted keyboard-shortcut-count">{t('KeyboardShortcuts.count', { count: usable.length })}</p>
     <p className="muted keyboard-shortcut-hint">{t('KeyboardShortcuts.hint')}</p>
     {error && !recording && <p className="keyboard-shortcut-error" role="alert">{error}</p>}
     {SHORTCUT_GROUPS.map((group) => {
@@ -91,21 +90,24 @@ export function KeyboardShortcutSettings() {
       {groupActions.map((action) => {
         const keys = shortcutLabel(settings, SHORTCUT_PLATFORM, action)
         const customized = settings[SHORTCUT_PLATFORM]?.[action] !== undefined
-        return <SettingsRow key={action} label={label(action)}
-          description={`${t(SHORTCUT_SCOPE_LABELS[SHORTCUTS[action].scope])} · ${t('KeyboardShortcuts.default', { keys: SHORTCUTS[action].defaults(SHORTCUT_PLATFORM).map((binding) => formatShortcut(binding, SHORTCUT_PLATFORM).replace(/Escape$/, 'Esc')).join(' / ') })}`}
+        return <SettingsRow key={action}
+          label={<>{label(action)}<span className="keyboard-shortcut-scope">{t(SHORTCUT_SCOPE_LABELS[SHORTCUTS[action].scope])}</span></>}
+          description={customized ? t('KeyboardShortcuts.default', { keys: SHORTCUTS[action].defaults(SHORTCUT_PLATFORM).map((binding) => formatShortcut(binding, SHORTCUT_PLATFORM).replace(/Escape$/, 'Esc')).join(' / ') }) : undefined}
           control={(labelId) => <div className="keyboard-shortcut-controls" role="group" aria-labelledby={labelId}>
-            <button type="button" className="button keyboard-shortcut-binding" aria-label={t('KeyboardShortcuts.modify', { action: label(action) })} aria-pressed={recording === action}
-              data-unbound={!keys && recording !== action ? true : undefined}
-              onClick={() => { setRecording(recording === action ? null : action); setError('') }}>
-              {recording === action ? t('KeyboardShortcuts.recording') : keys ? <kbd>{keys}</kbd> : t('KeyboardShortcuts.disabled')}
-            </button>
-            <button type="button" className="button ghost" disabled={!keys} onClick={() => apply(action, null)}>{t('KeyboardShortcuts.disable')}</button>
-            <button type="button" className="button ghost" disabled={!customized} onClick={() => apply(action, undefined)}>{t('KeyboardShortcuts.reset')}</button>
+            <Resettable changed={customized} label={label(action)} onReset={() => apply(action, undefined)}>
+              <button type="button" className="button keyboard-shortcut-binding" aria-label={t('KeyboardShortcuts.modify', { action: label(action) })} aria-pressed={recording === action}
+                data-unbound={!keys && recording !== action ? true : undefined}
+                onClick={() => { setRecording(recording === action ? null : action); setError('') }}>
+                {recording === action ? t('KeyboardShortcuts.recording') : keys ? <kbd>{keys}</kbd> : t('KeyboardShortcuts.disabled')}
+              </button>
+            </Resettable>
+            <button type="button" className="icon-button keyboard-shortcut-disable" disabled={!keys} aria-label={`${t('KeyboardShortcuts.disable')} ${label(action)}`} data-tooltip={t('KeyboardShortcuts.disable')} onClick={() => apply(action, null)}><CloseCircleIcon /></button>
           </div>} />
       })}
     </SettingsGroup>})}
     {visibleReferences.length > 0 && <SettingsGroup title={t('KeyboardShortcuts.groupEditing')} icon={<PencilIcon />}>
-      {visibleReferences.map(([key, keys]) => <SettingsRow key={key} label={t(key)} description={t('KeyboardShortcuts.nativeEditing')}
+      <p className="settings-note">{t('KeyboardShortcuts.nativeEditing')}</p>
+      {visibleReferences.map(([key, keys]) => <SettingsRow key={key} label={t(key)}
         control={() => <kbd className="keyboard-shortcut-reference">{keys}</kbd>} />)}
     </SettingsGroup>}
     {actions.length === 0 && visibleReferences.length === 0 && <p className="muted" role="status">{t('KeyboardShortcuts.noResults')}</p>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { failedRunsInARow, pausesForFailures, routineRunVerdict } from './routine-pause'
+import { failedRunsInARow, pausesForFailures, pausesForPrecheck, PRECHECKS_UNAVAILABLE_TO_PAUSE, routineRunVerdict } from './routine-pause'
 
 type Run = Parameters<typeof routineRunVerdict>[0]
 const at = (createdAt: number, run: Partial<Run>): Run => ({ status: 'started', outcome: null, finishedAt: null, error: null, createdAt, ...run })
@@ -14,6 +14,8 @@ describe('routineRunVerdict', () => {
     ['a turn that failed', failedTurn(), 'failed'],
     ['a turn that completed', completed(), 'succeeded'],
     ['a run let pass', at(10, { status: 'cancelled', error: 'previous-running' }), null],
+    ['a run its precheck held back', at(10, { status: 'cancelled', error: 'precheck-not-passed' }), null],
+    ['a run whose precheck could not be run', at(10, { status: 'cancelled', error: 'precheck-unavailable' }), null],
     ['a run waiting on the user', at(10, { finishedAt: 11, outcome: 'awaiting' }), null],
     ['a run interrupted', at(10, { finishedAt: 11, outcome: 'interrupted', error: 'agent-lost' }), null],
     ['a run under way', at(10, {}), null],
@@ -47,5 +49,21 @@ describe('pausesForFailures', () => {
   it('counts back to the latest success', () => {
     expect(failedRunsInARow([failedStart(30), completed(20), failedStart(10)], null)).toBe(1)
     expect(failedRunsInARow([], null)).toBe(0)
+  })
+})
+
+describe('pausesForPrecheck', () => {
+  const skipped = (error: string, createdAt = 10) => at(createdAt, { status: 'cancelled', error })
+  const unavailable = Array.from({ length: PRECHECKS_UNAVAILABLE_TO_PAUSE }, () => skipped('precheck-unavailable'))
+  it.each([
+    ['as many in a row as it takes', unavailable, null, true],
+    ['one short', unavailable.slice(1), null, false],
+    ['one let pass for another reason among them', [skipped('previous-running'), ...unavailable], null, true],
+    ['a precheck that ran and said no among them', [unavailable[0]!, skipped('precheck-not-passed'), ...unavailable.slice(1)], null, false],
+    ['a run among them', [unavailable[0]!, completed(), ...unavailable.slice(1)], null, false],
+    ['prechecks that only ever say no', unavailable.map(() => skipped('precheck-not-passed')), null, false],
+    ['those from before the user resumed it', unavailable, 11, false]
+  ] as const)('%s: %s', (_name, runs, since, pauses) => {
+    expect(pausesForPrecheck(scheduled, runs, since)).toBe(pauses)
   })
 })

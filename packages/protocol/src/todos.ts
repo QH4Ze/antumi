@@ -17,6 +17,11 @@ export const MAX_TODO_BATCH_ITEMS = 2000
 export const TodoTitle = z.string().trim().min(1).max(120)
 export const TodoText = z.string().trim().min(1).max(500)
 
+// What the user would say to an agent to have it done, in the user's words, sent only once they do.
+export const TodoAsk = z.string().trim().min(1).max(500)
+// The page it is about: a pull request, an issue, a thread. It is opened from the row, so web only.
+export const TodoLink = z.string().trim().max(1000).url().refine((value) => /^https?:\/\//i.test(value), 'http or https only')
+
 export const TodoItem = z.object({
   id: z.string(),
   text: TodoText,
@@ -24,9 +29,27 @@ export const TodoItem = z.object({
   owner: TodoOwner,
   done: z.boolean(),
   createdAt: z.number(),
-  doneAt: z.number().nullable()
+  doneAt: z.number().nullable(),
+  // Below need todo-asks. doneBy: agent where a routine's run ticked it on its own judgement, not at
+  // the user's word; absent otherwise.
+  ask: TodoAsk.optional(),
+  link: TodoLink.optional(),
+  doneBy: TodoOwner.optional(),
+  // When the user last put its ask into an agent's composer.
+  handedAt: z.number().optional(),
+  // The routine's run that wrote it; a conversation may hold several runs' (a reused one, a home).
+  run: z.object({ id: z.string().nullable(), routineId: z.string() }).optional()
 })
 export type TodoItem = z.infer<typeof TodoItem>
+
+// One to write down.
+export const TodoDraft = z.object({ text: TodoText, owner: TodoOwner.default('user'), ask: TodoAsk.optional(), link: TodoLink.optional() })
+
+// Why a routine's run may not write one down: its routine has it open already, the user dealt with it
+// or deleted it lately (todo-matter.ts), or the patrol has written all it may.
+export const TODO_REFUSALS = ['open', 'handled', 'removed', 'limit'] as const
+export const TodoRefusal = z.enum(TODO_REFUSALS)
+export type TodoRefusal = z.infer<typeof TodoRefusal>
 
 export const TodoGroup = z.object({
   id: z.string(),

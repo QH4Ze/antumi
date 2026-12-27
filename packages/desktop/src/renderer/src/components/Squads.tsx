@@ -4,13 +4,16 @@ import { t, tr } from '../i18n'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { agentMode, forChannels, takesWork, AgentKind, SquadFields, SquadMember, squadTakesMode, type Squad } from '@antumi/protocol'
 import { openConversationDraft, useCore, useDiscussionPresetsSupported, useReadsByInstruction, useSquadMemberModesSupported, useSquadsSupported, useHostKey, usePerform } from '../core-store'
-import { selectSquad, useWindow } from '../window-store'
+import { openNewTask, selectSquad, useWindow } from '../window-store'
 import { squadCopySeed } from '../configuration-copy'
 import { useHosts } from '../host-scope'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
 import { defaultAddedMember, defaultSquadMembers, readOnlySeat, reorderSquadMembers, resolveSquadRoster, saveSquad, squadFormMode, squadMemberModeLabel, squadReadOnlyIssueText, squadSeatIssues } from '../squads'
-import { AgentIcon, AgentsIcon, CopyIcon, ImageIcon, PencilIcon, PlusIcon, SlidersIcon, SquadIcon } from './icons'
+import { AgentIcon, AgentsIcon, BoardIcon, CopyIcon, ImageIcon, ArchiveIcon, RevertIcon, PlusIcon, SlidersIcon, SquadIcon } from './icons'
+import { SquadBadgePicker } from './SquadBadgePicker'
+import { badgeStyle, TeamBadge } from './TeamBadge'
+import { defaultBadge, randomBadge, teamBadge } from '../squad-badge'
 import { SquadPosterDialog } from './PosterDialog'
 import { ProfileAvatar } from './AgentAvatar'
 import { AgentsPageHeader } from './AgentsPageHeader'
@@ -24,7 +27,7 @@ import { ChatPicker } from './ChatPicker'
 import { MemberModePicker } from './MemberModePicker'
 import { Segmented } from './SettingsControls'
 import { ListSearch } from './ListSearch'
-import { narrowList, searchNeedle } from '../list-search'
+import { matchesListSearch, narrowList, searchNeedle } from '../list-search'
 import { withGroupSections } from '../agent-groups'
 import { askConfirm } from '../confirm-dialog'
 import { coreOf } from '../hosts'
@@ -73,7 +76,7 @@ export function SquadsEntry() {
   const supported = has('squads')
   const profilesSupported = has('agent-profiles')
   const presetsSupported = has('discussion-presets')
-  const open = useWindow((state) => state.section === 'squads' && !state.routinesOpen && !state.codeReviewOpen && !state.overviewOpen && !state.worktreesOpen)
+  const open = useWindow((state) => state.section === 'squads' && !state.marketOpen && !state.routinesOpen && !state.codeReviewOpen && !state.overviewOpen && !state.worktreesOpen)
   if (!supported && !profilesSupported && !presetsSupported) return null
   const hubTitle = profilesSupported || presetsSupported
   return (
@@ -107,13 +110,6 @@ function engineText(member: SquadMember): string {
   return [agentLabel(member.agent), member.model ?? t('ChatPicker.defaultModel'), member.effort ? effortLabel(member.effort) : null].filter(Boolean).join(' · ')
 }
 
-function rosterText(squad: Squad): string {
-  const others = squad.members.filter((member) => member.id !== squad.leaderId)
-  const developers = others.filter((member) => member.capability === 'develop').length
-  const readers = others.length - developers
-  return [t('SquadLaunchDialog.members', { value1: others.length }), developers ? t('Squads.developers', { developers: developers }) : null, readers ? t('Squads.readOnly', { readers: readers }) : null].filter(Boolean).join(' · ')
-}
-
 type Tab = 'active' | 'archived'
 
 function SquadList() {
@@ -123,20 +119,24 @@ function SquadList() {
   const [tab, setTab] = useState<Tab>('active')
   const tabsId = useId()
   const [query, setQuery] = useState('')
-  const shown = narrowList(all, tab, query)
-  const searching = searchNeedle(query) !== ''
+  const profiles = useCore((state) => state.agentProfiles)
+  const needle = searchNeedle(query)
+  const searching = needle !== ''
+  const inTab = narrowList(all, tab, '')
+  const shown = searching ? inTab.filter((squad) => matchesListSearch(squad, needle) ||
+    squad.members.some((member) => member.name.toLowerCase().includes(needle) ||
+      (member.profileId && profiles[member.profileId]?.name.toLowerCase().includes(needle)))) : inTab
   return (
     <section className="squads-section" aria-label={t('Squads.developmentSquads')}>
       <div className="squads-tabs">
         <span id={tabsId} className="visually-hidden">{t('RoutinesSection.show')}</span>
         <Segmented labelId={tabsId} value={tab} options={[{ value: 'active', label: t('Squads.inUse', { value1: all.length - archived.length }) }, { value: 'archived', label: t('Squads.archived', { value1: archived.length }) }]} onChange={setTab} />
+        <ListSearch label={t('Squads.search')} hint={t('Squads.searchHint')} value={query} onChange={setQuery} />
       </div>
-      <ListSearch label={t('Squads.search')} hint={t('ListSearch.byNameOrDescription')} value={query} onChange={setQuery} />
       {searching && shown.length === 0 ? <p className="worktrees-empty muted">{t('Squads.noSearchMatches', { query: query.trim() })}</p> : tab === 'archived' && shown.length === 0 ? <p className="worktrees-empty muted">{t('Squads.noArchivedSquads')}</p> : (
         <ul className="squad-cards squad-org-list">
           {shown.map((squad) => <SquadCard key={squad.id} squad={squad} />)}
-          {/* The header's button again, where the eye ends up: with none yet, it is the page. */}
-          {tab === 'active' && !searching && (
+          {tab === 'active' && !searching && shown.length === 0 && (
             <li>
               <button type="button" className="squad-card squad-card-new" onClick={() => selectSquad(null, true)}>{tr('Squads.newSquad', { value1: <span className="squad-card-plus"><PlusIcon /></span>, value2: <span className="squad-card-new-hint">{t('Squads.preFillLeaderDeveloperReviewerRoles')}</span> })}</button>
             </li>
@@ -153,10 +153,14 @@ const ORG_SEATS = 4
 const CHART_ROW_SEATS = 7
 
 function OrgSeat({ member, lead }: { member: SquadMember; lead?: boolean }) {
+  const leaderLabel = t('SquadWorkPanel.leader')
   return (
     <span className="squad-org-seat" data-lead={lead || undefined} title={`${member.name} · ${engineText(member)}`}>
       <span className="squad-org-face">{member.profileId ? <ProfileAvatar profile={{ id: member.profileId, agent: member.agent }} /> : <AgentIcon agent={member.agent} />}</span>
-      <span className="squad-org-name">{member.name}</span>
+      {lead ? <span className="squad-lead-info">
+        <span className="squad-org-name"><span className="squad-lead-tag">{leaderLabel}</span>{member.name === leaderLabel ? agentLabel(member.agent) : member.name}</span>
+        <small>{t('Squads.leadSummary')}</small>
+      </span> : <span className="squad-org-name">{member.name}</span>}
     </span>
   )
 }
@@ -170,30 +174,55 @@ function SquadCard({ squad }: { squad: Squad }) {
   const others = resolved.members.filter((member) => member !== leader)
   const shownOthers = others.length > ORG_SEATS ? others.slice(0, ORG_SEATS - 1) : others
   const unsupported = squadSeatIssues(resolved, useReadsByInstruction()).length > 0
+  const host = useHostKey()
+  const away = useHostAway()
+  const archived = squad.archivedAt !== null
+  const developers = others.filter((member) => member.capability === 'develop').length
+  const readers = others.length - developers
+  const badge = teamBadge(squad)
   return (
     <li>
-      <button type="button" className="squad-card" data-archived={squad.archivedAt !== null || undefined} onClick={() => selectSquad(squad.id)}>
-        <span className="squad-card-top">
-          <span className="squad-card-name">{squad.name}</span>
-          {squad.archivedAt !== null && <span className="squad-tag">{t('ConversationList.archived')}</span>}
-          {unsupported && <span className="squad-tag" data-kind="error">{t('Squads.readOnlyUnsupportedTag')}</span>}
-        </span>
-        <span className="squad-card-description" data-empty={!squad.description || undefined}>{squad.description || t('Squads.noDescription')}</span>
-        <span className="squad-org">
-          {leader && <OrgSeat member={leader} lead />}
-          {leader && shownOthers.length > 0 && <span className="squad-org-stem" aria-hidden="true" />}
-          <span className="squad-org-row">
-            {shownOthers.map((member) => <OrgSeat key={member.id} member={member} />)}
-            {others.length > shownOthers.length && <span className="squad-org-seat" title={others.slice(shownOthers.length).map((member) => member.name).join(t('labels.listSeparator'))}><span className="squad-org-face squad-org-more">+{others.length - shownOthers.length}</span></span>}
+      <article className="squad-card squad-team-card" style={badgeStyle(badge.color)} data-archived={archived || undefined}>
+        <button type="button" className="squad-team-body" onClick={() => selectSquad(squad.id)}>
+          <span className="squad-team-cap">
+            <span className="squad-card-top">
+              <TeamBadge badge={badge} />
+              <strong className="squad-card-name" title={squad.name}>{squad.name}</strong>
+              <span className="squad-team-total">{t('Squads.totalPeople', { count: resolved.members.length })}</span>
+            </span>
+            <span className="squad-card-description" data-empty={!squad.description || undefined}>{squad.description || t('Squads.noDescription')}</span>
+            {archived && <span className="squad-tag">{t('ConversationList.archived')}</span>}
+            {unsupported && <span className="squad-tag" data-kind="error">{t('Squads.readOnlyUnsupportedTag')}</span>}
           </span>
-        </span>
-        <span className="squad-card-foot"><span>{rosterText(squad)}</span></span>
-      </button>
+          <span className="squad-org">
+            {leader && <OrgSeat member={leader} lead />}
+            {leader && shownOthers.length > 0 && <span className="squad-org-stem" aria-hidden="true" />}
+            <span className="squad-org-row">
+              {shownOthers.map((member) => <OrgSeat key={member.id} member={member} />)}
+              {others.length > shownOthers.length && <span className="squad-org-seat" title={others.slice(shownOthers.length).map((member) => member.name).join(t('labels.listSeparator'))}><span className="squad-org-face squad-org-more">+{others.length - shownOthers.length}</span><span className="squad-org-name">{t('Squads.moreMembers')}</span></span>}
+            </span>
+          </span>
+          <span className="squad-team-stats">
+            {[t('Squads.oneLeader'), t('Squads.developers', { developers }), t('Squads.readOnly', { readers })].join(' · ')}
+          </span>
+        </button>
+        <footer className="squad-team-actions">
+          {!archived && <button type="button" disabled={!!away || unsupported}
+            onClick={() => openNewTask(host, { title: '', repos: [], agent: null, squadId: squad.id })}>
+            <BoardIcon />{t('SettingsPage.newTask')}
+          </button>}
+          <button type="button" className="squad-team-open" onClick={() => selectSquad(squad.id)}>
+            <SlidersIcon />{t('Squads.details')}
+          </button>
+        </footer>
+      </article>
     </li>
   )
 }
 
-function OverviewActions({ squad, onEdit, onCopy }: { squad: Squad; onEdit: () => void; onCopy: () => void }) {
+function SquadActions({ squad, onCopy, locked = false, unsupported = false }: { squad: Squad; onCopy: () => void; locked?: boolean; unsupported?: boolean }) {
+  const away = useHostAway() !== null
+  const archiveLabel = squad.archivedAt !== null ? t('Squads.restoreSquad') : t('Squads.archiveSquad')
   const host = useHostKey()
   const perform = usePerform()
   const [busy, setBusy] = useState(false)
@@ -208,17 +237,20 @@ function OverviewActions({ squad, onEdit, onCopy }: { squad: Squad; onEdit: () =
   return (
     <div className="squad-header-actions">
       {archived && <span className="squad-tag">{t('ConversationList.archived')}</span>}
-      <button type="button" className="button ghost" disabled={busy} onClick={() => void archive()}>{archived ? t('Squads.restoreSquad') : t('Squads.archiveSquad')}</button>
-      {!archived && <button type="button" className="button" onClick={onEdit}>{tr('Squads.edit', { value1: <PencilIcon /> })}</button>}
-      <button type="button" className="button" onClick={onCopy}><CopyIcon />{t('CopyButton.copy')}</button>
-      <button type="button" className="button" onClick={() => setPoster(true)}><ImageIcon />{t('Poster.make')}</button>
+      {!archived && <button type="button" className="button primary" disabled={busy || locked || away || unsupported}
+        onClick={() => openNewTask(host, { title: '', repos: [], agent: null, squadId: squad.id })}>
+        <BoardIcon />{t('SettingsPage.newTask')}
+      </button>}
+      <button type="button" className="tool-button" disabled={busy || locked} aria-label={t('CopyButton.copy')} data-tooltip={t('CopyButton.copy')} onClick={onCopy}><CopyIcon /></button>
+      <button type="button" className="tool-button" disabled={busy || locked} aria-label={t('Poster.make')} data-tooltip={t('Poster.make')} onClick={() => setPoster(true)}><ImageIcon /></button>
+      <button type="button" className="tool-button" disabled={busy || locked || away} aria-label={archiveLabel} data-tooltip={archiveLabel} onClick={() => void archive()}>{archived ? <RevertIcon /> : <ArchiveIcon />}</button>
       {poster && <SquadPosterDialog squad={squad} onClose={() => setPoster(false)} />}
     </div>
   )
 }
 
 // The chart as the editor draws it; a seat's engine and duties are its tooltip.
-function SquadOverview({ squad }: { squad: Squad }) {
+function ArchivedSquad({ squad }: { squad: Squad }) {
   const profiles = useCore((state) => state.agentProfiles)
   const resolved = { ...squad, members: resolveSquadRoster(squad, profiles) }
   const leader = leaderOf(resolved)
@@ -230,7 +262,7 @@ function SquadOverview({ squad }: { squad: Squad }) {
     <div className="squad-page-body">
       {readOnlyIssue && <p className="modal-error" role="alert">{squadReadOnlyIssueText(readOnlyIssue)}</p>}
       <section className="squad-block" aria-label={t('Squads.teamMembers')}>
-        <h3>{t('Squads.teamMembers')} <span className="muted">{others.length}</span></h3>
+        <h3>{t('Squads.teamMembers')} <span className="muted">{resolved.members.length}</span></h3>
         <p className="muted squad-block-hint">{LEADER_DUTY()} {t('Squads.whoRunsAtOnce')}</p>
         <div className="squad-org squad-chart">
           {leader && seat(leader, true)}
@@ -333,7 +365,7 @@ function MemberEditor({ member, leader, agents, disabled, onChange, onLead, onRe
                 onChange={(permissionMode) => onChange({ ...member, permissionMode })} /> })}</div>}
           </div>
           {readOnlyUnsupported && <p className="modal-error" role="alert">{t('Squads.capabilityReadOnlyUnsupported', { agent: agentLabel(effectiveAgent) })}</p>}
-          <label className="squad-field">{tr('Squads.roleDescription', { value1: <textarea className="input" value={member.role} maxLength={2000} rows={2} placeholder={t('Squads.responsibilitiesExpertiseAndDeliveryRequirements')} onChange={(event) => onChange({ ...member, role: event.target.value })} /> })}</label>
+          <label className="squad-field">{tr('Squads.roleDescription', { value1: <textarea className="input" value={member.role} maxLength={2000} rows={5} placeholder={t('Squads.responsibilitiesExpertiseAndDeliveryRequirements')} onChange={(event) => onChange({ ...member, role: event.target.value })} /> })}</label>
         </fieldset>
     </section>
   )
@@ -391,7 +423,11 @@ function ChartSeat({ member, lead, selected, flagged, onSelect, drag }: { member
   )
 }
 
-function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: SquadFields; onDone: (saved: boolean) => void }) {
+type SquadEditorProps =
+  | { squad: Squad; onCopy: () => void; seed?: never; onDone?: never }
+  | { squad: null; seed?: SquadFields; onDone: (saved: boolean) => void; onCopy?: never }
+
+function SquadEditor({ squad, seed, onCopy, onDone }: SquadEditorProps) {
   const host = useHostKey()
   const away = useHostAway() !== null
   useKeepsInView()
@@ -402,6 +438,9 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
   const unsaved = useUnsavedSquad()
   const [kept] = useState(() => unsaved?.squadId === (squad?.id ?? null) ? unsaved : null)
   const baseline = kept?.fields ?? squad ?? seed
+  const crests = useLastReached(useCore((state) => state.rpc?.features.includes('squad-crests') ?? false))
+  const [initialBadge] = useState(() => squad ? defaultBadge(squad.id) : baseline?.badge ?? randomBadge(undefined, crests))
+  const [badge, setBadge] = useState(baseline?.badge ?? initialBadge)
   const [name, setName] = useState(baseline?.name ?? '')
   const [description, setDescription] = useState(baseline?.description ?? '')
   const [instructions, setInstructions] = useState(baseline?.instructions ?? '')
@@ -411,10 +450,10 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
     reviewer: t('ConversationChat.review'), reviewerRole: t('Squads.reviewCorrectnessEdgeCasesAndCodeQualityReport')
   }))
   const [leaderId, setLeaderId] = useState(baseline?.leaderId ?? members[0]!.id)
+  const formId = useId()
   const form = useRef<HTMLFormElement>(null)
   const saving = useRef(false)
-  // The seat being edited below the chart.
-  const [opened, setOpened] = useState<string | null>(null)
+  const [opened, setOpened] = useState(leaderId)
   const [busy, setBusy] = useState(false)
   const leader = members.find((member) => member.id === leaderId) ?? null
   const others = members.filter((member) => member.id !== leaderId)
@@ -425,7 +464,7 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
   const editor = (member: SquadMember) => (
     <MemberEditor key={member.id} member={member} leader={member.id === leaderId} agents={installed} disabled={busy} onChange={change}
       onLead={() => setLeaderId(member.id)}
-      onRemove={() => { setMembers(members.filter((each) => each.id !== member.id)); setOpened(null) }} />
+      onRemove={() => { setMembers(members.filter((each) => each.id !== member.id)); setOpened(leaderId) }} />
   )
   const add = () => {
     const member = defaultAddedMember(installed, defaultProvider, t('Squads.member', { value1: members.length }))
@@ -494,8 +533,8 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
   // one is created on purpose.
   const autosave = squad !== null
   const [status, setStatus] = useState<{ state: 'saved' | 'saving' } | { state: 'error'; message: string }>({ state: 'saved' })
-  const latest = useRef({ name, description, instructions, members, leaderId })
-  latest.current = { name, description, instructions, members, leaderId }
+  const latest = useRef({ name, description, instructions, members, leaderId, badge })
+  latest.current = { name, description, instructions, members, leaderId, badge }
   const lastSaved = useRef(kept?.saved ?? JSON.stringify(latest.current))
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const changed = () => JSON.stringify(latest.current) !== lastSaved.current
@@ -546,7 +585,7 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
     if (away) return
     setStatus({ state: 'saving' })
     timer.current = setTimeout(() => void persistRef.current(), 600)
-  }, [name, description, instructions, members, leaderId, away])
+  }, [name, description, instructions, members, leaderId, badge, away])
   // Leaving the page keeps what was typed last; with its computer out of reach that takes asking.
   const leaving = useRef(() => {})
   leaving.current = () => {
@@ -571,7 +610,7 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
       showSaveError(squadReadOnlyIssueText(readOnlyIssue))
       return
     }
-    const parsed = SquadFields.safeParse({ name, description, instructions, members, leaderId })
+    const parsed = SquadFields.safeParse({ name, description, instructions, members, leaderId, badge })
     if (!parsed.success) {
       const first = parsed.error.issues[0]
       const member = first?.path[0] === 'members' && typeof first.path[1] === 'number' ? members[first.path[1]] : undefined
@@ -587,76 +626,62 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
     saving.current = false
     if (!form.current) return
     setBusy(false)
-    if (saved) onDone(true)
+    if (saved) onDone?.(true)
   }
+  const picked = members.find((member) => member.id === opened)
+  const nameField = <input aria-label={t('Squads.squadName', { value1: '' })} className="squad-inline" form={formId} disabled={busy} autoFocus={!squad} value={name} maxLength={200} required placeholder={t('Squads.forExampleWebsiteTeam')} onChange={(event) => setName(event.target.value)} />
+  const descriptionField = <input aria-label={t('Squads.shortDescription', { value1: '' })} className="squad-inline" form={formId} disabled={busy} value={description} maxLength={2000} placeholder={t('Squads.whatThisSquadDoesShownInTheSquad')} onChange={(event) => setDescription(event.target.value)} />
   return (
-    <form ref={form} className="squad-page-body squad-editor-form" onSubmit={(event) => { event.preventDefault(); void (autosave ? persistRef.current() : save()) }}>
-      <EditorAway />
-      {autosave && !(away && changed()) && (
-        <p className="squad-save-status" role="status" data-error={status.state === 'error' || undefined}>
-          {status.state === 'error' ? t('Squads.notSaved', { message: status.message }) : status.state === 'saving' ? t('SourceSettingsSection.saving') : t('Squads.autosaved')}
-        </p>
-      )}
-      <fieldset className="squad-fields" disabled={busy}>
-        {!baseline && <p className="squad-block-hint muted">{t('Squads.createWithAgentHint')}<button type="button" className="link-button" onClick={() => openConversationDraft(host)}>{t('AgentsPageHeader.openNewConversation')}</button></p>}
-        <div className="squad-fields-row">
-        <label className="squad-field squad-field-name">{tr('Squads.squadName', { value1: <input className="input" autoFocus={!squad} value={name} maxLength={200} required placeholder={t('Squads.forExampleWebsiteTeam')} onChange={(event) => setName(event.target.value)} /> })}</label>
-        <label className="squad-field squad-field-description">{tr('Squads.shortDescription', { value1: <input className="input" value={description} maxLength={2000} placeholder={t('Squads.whatThisSquadDoesShownInTheSquad')} onChange={(event) => setDescription(event.target.value)} /> })}</label>
+    <div className="squad-detail" aria-label={squad ? undefined : t('Squads.newDevelopmentSquad')} role="group">
+      <AgentsPageHeader mark={<SquadBadgePicker crests={crests} badge={badge} initial={initialBadge} disabled={busy} onChange={setBadge} />}
+        title={nameField} description={descriptionField} hosted="named" closeDisabled={busy}
+        back={squad ? { label: t('Squads.backToSquadList'), onClick: () => selectSquad(null) }
+          : { label: t('ChatCommandSettings.cancel'), disabled: busy, onClick: () => onDone(false) }}
+        actions={squad
+          ? <SquadActions squad={squad} onCopy={onCopy} locked={changed() || status.state === 'saving'} unsupported={!!readOnlyIssue} />
+          : <button className="button primary" type="submit" form={formId} disabled={busy || away || Boolean(readOnlyIssue)}>{busy ? t('SourceSettingsSection.saving') : t('Squads.createSquad')}</button>} />
+      <form id={formId} ref={form} className="squad-page-body squad-editor-form" onSubmit={(event) => { event.preventDefault(); void (autosave ? persistRef.current() : save()) }}>
+        <EditorAway />
+        {autosave && !(away && changed()) && (
+          <p className="squad-save-status" role="status" data-error={status.state === 'error' || undefined}>
+            {status.state === 'error' ? t('Squads.notSaved', { message: status.message }) : status.state === 'saving' ? t('SourceSettingsSection.saving') : t('Squads.autosaved')}
+          </p>
+        )}
+        <div className="squad-layout">
+          <section className="squad-block" aria-label={t('Squads.teamMembers')}>
+            <h3>{t('Squads.teamMembers')} <span className="muted">{members.length}</span></h3>
+            <p className="muted squad-block-hint">{LEADER_DUTY()} {t('Squads.whoRunsAtOnce')}</p>
+            <div ref={chart} className="squad-org squad-chart">
+              {leader && <ChartSeat member={leader} lead selected={opened === leader.id} flagged={seatIssues.some((issue) => issue.memberId === leader.id)} onSelect={() => setOpened(leader.id)} />}
+              <span className="squad-org-stem" aria-hidden="true" />
+              <div className="squad-org-row" data-wrap={others.length + 1 > 4 || undefined}>
+                {others.map((member) => <ChartSeat key={member.id} member={member} selected={opened === member.id} flagged={seatIssues.some((issue) => issue.memberId === member.id)} drag={seatDragOf(member)} onSelect={() => setOpened(member.id)} />)}
+                <span className="squad-org-slot">
+                  <button type="button" className="squad-org-seat squad-chart-add" disabled={busy} onClick={add}>
+                    <span className="squad-org-face"><PlusIcon /></span>
+                    <span className="squad-org-name">{t('Squads.addMember')}</span>
+                  </button>
+                </span>
+              </div>
+            </div>
+          </section>
+          {picked && editor(picked)}
+          <section className="squad-block" aria-label={t('Squads.instructionsForTheLeader')}>
+            <label className="squad-field"><span><b>{t('Squads.instructionsForTheLeader')}</b> <span className="muted">{t('Squads.optional')}</span></span>
+              <textarea className="input" value={instructions} maxLength={10000} rows={3} disabled={busy} placeholder={t('Squads.assignmentRulesCollaborationAndAcceptanceCriteriaReadBy')} onChange={(event) => setInstructions(event.target.value)} />
+            </label>
+          </section>
         </div>
-      </fieldset>
-      <section className="squad-block" aria-label={t('Squads.teamMembers')}>
-        <h3>{t('Squads.teamMembers')} <span className="muted">{others.length}</span></h3>
-        <p className="muted squad-block-hint">{LEADER_DUTY()} {t('Squads.whoRunsAtOnce')}</p>
-        <div ref={chart} className="squad-org squad-chart">
-          {leader && <ChartSeat member={leader} lead selected={opened === leader.id} flagged={seatIssues.some((issue) => issue.memberId === leader.id)} onSelect={() => setOpened(opened === leader.id ? null : leader.id)} />}
-          <span className="squad-org-stem" aria-hidden="true" />
-          <div className="squad-org-row" data-wrap={others.length + 1 > CHART_ROW_SEATS || undefined}>
-            {others.map((member) => <ChartSeat key={member.id} member={member} selected={opened === member.id} flagged={seatIssues.some((issue) => issue.memberId === member.id)} drag={seatDragOf(member)} onSelect={() => setOpened(opened === member.id ? null : member.id)} />)}
-            <span className="squad-org-slot">
-              <button type="button" className="squad-org-seat squad-chart-add" disabled={busy} onClick={add}>
-                <span className="squad-org-face"><PlusIcon /></span>
-                <span className="squad-org-name">{t('Squads.addMember')}</span>
-              </button>
-            </span>
-          </div>
-        </div>
-        {(() => { const picked = members.find((member) => member.id === opened); return picked ? editor(picked) : <p className="muted squad-block-hint squad-seat-empty">{t('Squads.pickSeatToEdit')}</p> })()}
-      </section>
-      <section className="squad-block" aria-label={t('Squads.instructionsForTheLeader')}>
-        <label className="squad-field"><span><b>{t('Squads.instructionsForTheLeader')}</b> <span className="muted">{t('Squads.optional')}</span></span>
-          <textarea className="input" value={instructions} maxLength={10000} rows={3} disabled={busy} placeholder={t('Squads.assignmentRulesCollaborationAndAcceptanceCriteriaReadBy')} onChange={(event) => setInstructions(event.target.value)} />
-        </label>
-      </section>
-      {readOnlyIssue && <p className="modal-error" role="alert">{squadReadOnlyIssueText(readOnlyIssue)}</p>}
-      {!autosave && (
-        <footer className="squad-editor-footer">
-          <button type="button" className="button ghost" disabled={busy} onClick={() => onDone(false)}>{t('ChatCommandSettings.cancel')}</button>
-          <button className="button primary" type="submit" disabled={busy || away || Boolean(readOnlyIssue)}>{busy ? t('SourceSettingsSection.saving') : t('Squads.createSquad')}</button>
-        </footer>
-      )}
-    </form>
+        {readOnlyIssue && <p className="modal-error" role="alert">{squadReadOnlyIssueText(readOnlyIssue)}</p>}
+        {squad && <p className="muted squad-footnote">{t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere')}</p>}
+        {!baseline && <p className="squad-block-hint muted">{t('Squads.createWithAgentHint')}<button type="button" disabled={busy} className="link-button" onClick={() => openConversationDraft(host)}>{t('AgentsPageHeader.openNewConversation')}</button></p>}
+      </form>
+    </div>
   )
 }
 
-function SquadPage({ squad, onCopy }: { squad: Squad; onCopy: () => void }) {
-  const reopened = useUnsavedSquad()?.squadId === squad.id
-  const [opened, setOpened] = useState(false)
-  const editing = opened || reopened
-  const setEditing = (editing: boolean) => {
-    if (!editing) forgetUnsavedSquad()
-    setOpened(editing)
-  }
-  return (
-    <>
-      <PageHeader title={editing ? t('Squads.edit_1926', { value1: squad.name }) : squad.name} description={editing ? null : squad.description || null} back={editing ? { label: t('Squads.backToSquad', { name: squad.name }), onClick: () => setEditing(false) } : true}
-        actions={editing ? null : <OverviewActions squad={squad} onCopy={onCopy} onEdit={() => setEditing(true)} />} />
-      {editing ? <SquadEditor squad={squad} onDone={() => setEditing(false)} /> : <SquadOverview squad={squad} />}
-    </>
-  )
-}
-
-function PageHeader({ title, description, back, actions = null }: { title: string; description: string | null; back: boolean | { label: string; onClick(): void }; actions?: ReactNode }) {
-  return <AgentsPageHeader title={title} description={description} hosted={back ? 'named' : 'choose'} back={!back ? undefined : back === true ? { label: t('Squads.backToSquadList'), onClick: () => selectSquad(null) } : back} actions={actions} />
+function PageHeader({ mark, title, description, back, actions }: { mark?: ReactNode; title: ReactNode; description: ReactNode; back: boolean; actions?: ReactNode }) {
+  return <AgentsPageHeader mark={mark} title={title} description={description} hosted={back ? 'named' : 'choose'} back={back ? { label: t('Squads.backToSquadList'), onClick: () => selectSquad(null) } : undefined} actions={actions} />
 }
 
 export function SquadsView() {
@@ -665,21 +690,22 @@ export function SquadsView() {
   const squads = useCore((state) => state.squads)
   const squad = selected ? squads[selected] ?? null : null
   const [copy, setCopy] = useState<{ sourceId: string; fields: SquadFields } | null>(null)
-  const cancelCopy = () => setCopy(null)
+  const onCopy = () => {
+    if (squad) setCopy({ sourceId: squad.id, fields: squadCopySeed(squad, Object.values(squads)) })
+  }
   return (
     <section className="worktrees-page agents-page squads-page" aria-label={t('Squads.developmentSquads')}>
       {copy && squad?.id === copy.sourceId ? (
-        <>
-          <AgentsPageHeader title={t('Squads.newDevelopmentSquad')} hosted="named" back={{ label: t('ChatCommandSettings.cancel'), onClick: cancelCopy }} />
-          <SquadEditor key="copy" squad={null} seed={copy.fields} onDone={cancelCopy} />
-        </>
+        <SquadEditor key="copy" squad={null} seed={copy.fields} onDone={() => setCopy(null)} />
       ) : draft ? (
-        <>
-          <PageHeader title={t('Squads.newDevelopmentSquad')} description={t('Squads.preFilledWithLeaderDeveloperAndReviewerChange')} back />
-          <SquadEditor key="new" squad={null} onDone={(saved) => { if (!saved) selectSquad(null) }} />
-        </>
+        <SquadEditor key="new" squad={null} onDone={(saved) => { if (!saved) selectSquad(null) }} />
       ) : squad ? (
-        <SquadPage key={squad.id} squad={squad} onCopy={() => setCopy({ sourceId: squad.id, fields: squadCopySeed(squad, Object.values(squads)) })} />
+        squad.archivedAt === null ? <SquadEditor key={squad.id} squad={squad} onCopy={onCopy} /> : (
+          <div className="squad-detail" key={squad.id}>
+            <PageHeader mark={<TeamBadge badge={teamBadge(squad)} />} title={squad.name} description={squad.description} back actions={<SquadActions squad={squad} onCopy={onCopy} />} />
+            <ArchivedSquad squad={squad} />
+          </div>
+        )
       ) : (
         <>
           <PageHeader title={t('Squads.developmentSquads')} description={t('Squads.aReadOnlyLeaderCoordinatesMembersBreaksDown')} back={false}

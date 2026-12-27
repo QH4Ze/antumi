@@ -69,6 +69,11 @@ export async function showChatFile(host: HostKey, scope: FileScope, reference: F
   }
 }
 
+export async function revealChatFile(host: HostKey, scope: FileScope, path: string): Promise<void> {
+  const found = await resolveChatFile(host, scope, { path, line: null })
+  if (found) await revealResolvedFile(host, found)
+}
+
 export async function revealResolvedFile(host: HostKey, file: ResolvedFile): Promise<void> {
   if (!await revealFile(host, [file.path])) showError(t('fileActions.cannotShowIn', { FILE_MANAGER: FILE_MANAGER(), value2: file.path }))
 }

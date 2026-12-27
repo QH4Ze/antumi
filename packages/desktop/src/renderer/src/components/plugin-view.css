@@ -1,6 +1,6 @@
 /* A plugin's declared view, drawn with the app's own pieces (PluginViewNodes). Only tokens from
    :root; the plugin supplies text, never a class, a colour or a size. */
-.pv { display: flex; flex-direction: column; gap: 16px; min-width: 0; font-size: 13px; line-height: 1.5; }
+.pv { display: flex; flex-direction: column; gap: 16px; min-width: 0; font-size: 14px; line-height: 1.5; }
 .pv[data-compact] { gap: 12px; }
 .pv-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .pv-heading { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-muted); }
@@ -11,14 +11,14 @@
 .pv-surface[data-loading] .pv { opacity: 0.65; transition: opacity 0.12s; }
 
 /* Chips: a badge on a task or a list item, in the family of the board's tags. */
-.pv-chip { display: inline-flex; align-items: center; flex-shrink: 1; min-width: 0; max-width: 14em; overflow: hidden; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-muted); font-size: 11px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
+.pv-chip { display: inline-flex; align-items: center; flex-shrink: 1; min-width: 0; max-width: 14em; overflow: hidden; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-muted); font-size: 12px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
 .pv-chip[data-tone='success'] { background: color-mix(in srgb, var(--status-done) 14%, transparent); color: var(--status-done); }
 .pv-chip[data-tone='warning'] { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning-text); }
 .pv-chip[data-tone='danger'] { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .pv-chip-more { flex-shrink: 0; background: transparent; padding: 0 2px; color: var(--text-3); }
 /* Beside a title, never pushing it out: the title truncates first. */
 .pv-badges { display: inline-flex; align-items: center; flex-shrink: 1; min-width: 0; max-width: 100%; gap: 4px; }
-.task-card-tags .pv-chip, .task-card-tags .pv-chip[data-tone] { font-size: 11px; }
+.task-card-tags .pv-chip, .task-card-tags .pv-chip[data-tone] { font-size: 12px; }
 .conversation-row-title .pv-badges { margin-left: -2px; }
 .header-meta .pv-badges { align-self: center; }
 
@@ -108,7 +108,7 @@
 .plugin-view-panel-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .plugin-view-panel-plugin { flex: 1; min-width: 0; overflow: hidden; font-weight: 400; color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
 .plugin-view-panel-body { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
-.plugin-view-panel-empty { padding: 4px 0; font-size: 13px; line-height: 1.6; }
+.plugin-view-panel-empty { padding: 4px 0; font-size: 14px; line-height: 1.6; }
 .plugin-view-panel > .plugin-page { flex: 1; }
 
 /* An overview card is a dashboard panel. */

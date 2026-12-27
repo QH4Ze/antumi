@@ -1,38 +1,54 @@
 import { t } from '../i18n'
-import { cardDownloads, statusText, updatedText, type MarketRow } from '../plugin-market-view'
+import type { MarketCategory, MarketRow } from '../plugin-market-view'
+import { BoltIcon, BrainIcon, CalendarCheckIcon, CheckIcon, PullRequestIcon } from './icons'
+import { PluginAuthorAvatar } from './PluginAuthorAvatar'
 import { PluginIconMark } from './PluginIconMark'
 
-// One entry as the grid shows it. Everything on it is a fact about the entry; nothing ranks it, so
-// there is no badge vouching for it beyond the scan's own mark. The name opens the details and
-// stretches over the whole card; install sits above that and goes through the same confirm.
-export function PluginMarketCard({ row, busy, installing, onOpen, onInstall }: {
+export function categoryLabel(category: MarketCategory): string {
+  if (category === 'tasks') return t('PluginMarket.categoryTasks')
+  if (category === 'memory') return t('PluginMarket.categoryMemory')
+  if (category === 'checkins') return t('PluginMarket.categoryCheckins')
+  return t('PluginMarket.categoryTools')
+}
+
+export function CategoryIcon({ category }: { category: MarketCategory }) {
+  if (category === 'tasks') return <PullRequestIcon />
+  if (category === 'memory') return <BrainIcon />
+  if (category === 'checkins') return <CalendarCheckIcon />
+  return <BoltIcon />
+}
+
+// One entry as the grid shows it: what it is, what it is for and its one action. What it reaches and
+// whether it was scanned are in the details, and in what installing asks; only what sets it apart
+// from the others (not scanned, some systems only) is said here too. The name opens the details and
+// stretches over the whole card; the action sits above that.
+export function PluginMarketCard({ row, busy, working, onOpen, onInstall, onUpdate }: {
   row: MarketRow
   busy: boolean
-  installing: boolean
+  working: boolean
   onOpen: () => void
   onInstall: () => void
+  onUpdate: () => void
 }) {
-  const downloads = cardDownloads(row)
-  return <div className="plugin-card">
-    <div className="plugin-card-head">
-      <span className="plugin-mark"><PluginIconMark icon={row.icon} /></span>
-      <span className="plugin-card-who">
-        <button type="button" className="plugin-card-name" onClick={onOpen}>{row.name}</button>
-        <span className="plugin-card-author">{t('PluginMarket.by', { author: row.author })}</span>
+  const { icon } = row
+  return <div className="market-card">
+    <div className="market-card-head">
+      <span className="market-logo" data-image={icon && 'data' in icon ? '' : undefined}><PluginIconMark icon={icon} /></span>
+      <span className="market-card-who">
+        <button type="button" className="market-card-name" aria-haspopup="dialog" onClick={onOpen}>{row.name}</button>
+        <span className="market-card-author"><PluginAuthorAvatar author={row.author} /><span className="market-card-author-name">{row.author}</span></span>
       </span>
-      <button type="button" className="button plugin-card-install" disabled={busy || row.installed} onClick={onInstall}>
-        {row.installed ? t('PluginSettings.installed') : installing ? t('PluginSettings.processing') : t('PluginMarket.install')}
-      </button>
+      {row.update !== null
+        ? <button type="button" className="market-get" disabled={busy} aria-label={t('PluginMarket.actionOn', { action: t('PluginMarket.update'), name: row.name })} onClick={onUpdate}>{working ? t('PluginSettings.processing') : t('PluginMarket.update')}</button>
+        : row.installed ? <span className="market-got"><CheckIcon />{t('PluginSettings.installed')}</span>
+        : row.unsupportedOn !== null ? <span className="market-got">{t('PluginMarket.unsupported')}</span>
+        : <button type="button" className="market-get" disabled={busy} aria-label={t('PluginMarket.actionOn', { action: t('PluginMarket.install'), name: row.name })} onClick={onInstall}>{working ? t('PluginSettings.processing') : t('PluginMarket.install')}</button>}
     </div>
-    <span className="plugin-card-description">{row.description}</span>
-    <span className="plugin-card-marks">
-      <span className="plugin-tag" data-scanned={row.status.kind === 'scanned' ? '' : undefined}>{statusText(row.status)}</span>
-      {row.code !== null && <span className="plugin-tag">{row.code ? t('PluginAccess.hasCode') : t('PluginAccess.noCode')}</span>}
-      {row.kinds.map((kind) => <span className="plugin-tag" key={kind}>{kind}</span>)}
-    </span>
-    {(row.updatedAt !== null || downloads !== null) && <span className="plugin-card-facts">
-      {row.updatedAt !== null && <span>{updatedText(row.updatedAt)}</span>}
-      {downloads !== null && <span>{t('PluginMarket.downloads', { count: downloads })}</span>}
-    </span>}
+    <p className="market-card-description">{row.description}</p>
+    <div className="market-card-foot">
+      {row.category !== null && <span className="market-card-category"><CategoryIcon category={row.category} />{categoryLabel(row.category)}</span>}
+      {row.platforms !== null && <span className="plugin-tag" data-warn={row.unsupportedOn !== null ? '' : undefined}>{t('PluginMarket.platformsOnly', { platforms: row.platforms })}</span>}
+      <span className="market-card-version">{row.version === null ? t('PluginMarket.unscanned') : `v${row.version}`}</span>
+    </div>
   </div>
 }

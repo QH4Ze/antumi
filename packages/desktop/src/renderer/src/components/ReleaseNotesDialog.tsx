@@ -78,7 +78,7 @@ function ReleaseDialog() {
         <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={close}><CloseIcon /></button>
       </header>
       <div className="release-notes-content">
-        {currentRelease.notes ? <ChatMarkdown text={full || highlights.length === 0 ? currentRelease.notes : highlights.map((line) => `- ${line}`).join('\n')} highlight={false} /> : <p className="muted">{t('Updates.noNotes')}</p>}
+        {currentRelease.notes ? <ChatMarkdown text={full || !highlights ? currentRelease.notes : highlights} highlight={false} /> : <p className="muted">{t('Updates.noNotes')}</p>}
       </div>
       <div className="update-actions">
         <button type="button" className="button ghost" onClick={() => setFull(!full)}>{full ? t('Updates.highlights') : t('Updates.fullChangelog')}</button>

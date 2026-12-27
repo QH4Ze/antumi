@@ -5,6 +5,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitChanges from './git-changes'
+import { clearGitVersionCache } from './git-workspaces'
 import { ProjectKeys } from './project-keys'
 import { ProjectRegistry } from './project-registry'
 import { TaskStore } from './task-store'
@@ -43,6 +44,7 @@ describe('project keys', () => {
     // Creates the tables the registry reads.
     tasks = new TaskStore(database)
     resolveSsh.mockReset().mockResolvedValue(null)
+    clearGitVersionCache()
     projects = open()
     calls.mockClear()
   })
@@ -143,8 +145,8 @@ describe('project keys', () => {
     git(app, 'remote', 'set-url', 'origin', 'https://github.com/owner/renamed')
     calls.mockClear()
     expect(await keys(...copies)).toEqual(['github.com/owner/renamed', 'github.com/owner/renamed'])
-    // Two for each worktree as before.
-    expect(calls.mock.calls.filter(([, args]) => args[0] !== 'config')).toHaveLength(4)
+    // One worktree list for each worktree; git --version is probed once outside gitChanges.git.
+    expect(calls.mock.calls.filter(([, args]) => args[0] !== 'config')).toHaveLength(2)
     calls.mockClear()
     expect(await keys(app)).toEqual(['github.com/owner/renamed'])
     expect(calls).not.toHaveBeenCalled()

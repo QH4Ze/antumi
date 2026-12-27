@@ -7,6 +7,7 @@ import { showChatFile } from '../file-actions'
 import { t } from '../i18n'
 import { agentLabel, chatDayAndTime, dayAndTime } from '../labels'
 import './coding-rules.css'
+import { ChatPicker } from './ChatPicker'
 
 function stageAgentName(agent: string): string {
   const known = AGENT_KINDS.find((each) => each === agent)
@@ -43,20 +44,12 @@ export function RulesInspector({ conversation }: { conversation: Conversation })
     <div className="rules-inspector">
       <div className="rules-inspector-head">
         {stages.length > 1 ? (
-          <label className="rules-inspector-stage-picker">
+          <div className="rules-inspector-stage-picker">
             <span className="muted">{t('CodingRules.inspectorStage')}</span>
-            <select
-              className="input"
-              value={activeStage?.stageId ?? ''}
-              onChange={(event) => setPickedStageId(event.target.value || null)}
-            >
-              {[...stages].reverse().map((stage, index) => (
-                <option key={stage.stageId} value={stage.stageId}>
-                  #{stages.length - index} · {stageAgentName(stage.agent)} · {chatDayAndTime(stage.builtAt)}
-                </option>
-              ))}
-            </select>
-          </label>
+            <ChatPicker label={t('CodingRules.inspectorStage')} value={activeStage?.stageId ?? ''} placeholder="" size="large" placement="below"
+              options={[...stages].reverse().map((stage, index) => ({ value: stage.stageId, label: `#${stages.length - index} · ${stageAgentName(stage.agent)} · ${chatDayAndTime(stage.builtAt)}` }))}
+              onChange={(value) => setPickedStageId(value || null)} />
+          </div>
         ) : (
           <span className="muted">
             {activeStage ? `${stageAgentName(activeStage.agent)} · ${dayAndTime(activeStage.builtAt)}` : t('CodingRules.title')}

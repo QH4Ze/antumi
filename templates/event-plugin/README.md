@@ -44,7 +44,7 @@ createServer((request, response) => {
 ## 改成你自己的
 
 - 消息格式是 `{"text": "…"}`，Slack 的 incoming webhook 直接可用；其他平台改 `src/notify.ts` 里的请求体。
-- 改 `manifest.json` 的插件 ID、名称和版本（`package.json` 的版本要相同），`engines.antumi` 写成你验证过、带这些功能的 Antumi 版本范围。
+- 改 `manifest.json` 的插件 ID、名称和版本（`package.json` 的版本要相同），`engines.antumi` 写成你验证过、带这些功能的插件接口版本范围（不是 Antumi 自己的版本号）。
 - 事件是尽力投递的：Antumi 重启时排队中的事件会丢，所以需要一条不漏的提醒，应该再声明一个 `schedules` 定时触发，去查任务列表对账。
 
 从开发到上架插件市场的完整步骤见[插件开发入门](https://github.com/flyhero/antumi/blob/main/docs/PLUGIN-DEVELOPMENT.md)。

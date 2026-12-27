@@ -52,6 +52,7 @@ export function profileFieldsEqual(a: AgentProfileFields, b: AgentProfileFields)
 }
 
 export const profileCopyDraftKey = (sourceId: string): string => `copy:${sourceId}`
+export const profileProposalDraftKey = (requestId: string): string => `proposal:${requestId}`
 export const PROFILE_IMPORT_DRAFT_KEY = 'import'
 export const PROFILE_DRAFTED_KEY = 'drafted'
 

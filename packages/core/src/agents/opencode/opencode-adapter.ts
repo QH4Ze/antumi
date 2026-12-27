@@ -12,6 +12,7 @@ import { opencodeMcpToolName } from './opencode-dialect'
 import { prepareIsolatedHistoryHome } from '../isolated-history'
 import { opencodeHistoryEnv } from './opencode-history'
 import { opencodeRewind } from './opencode-rewind'
+import { readOpenCodeUsage } from './opencode-usage'
 
 const readyFile = (stage: AgentStage) => mcpReadyFile(stage, 'opencode')
 // It starts the server with its own, after loading its config and providers.
@@ -83,6 +84,7 @@ export const opencode: AgentAdapter = {
   mcpToolName: opencodeMcpToolName,
   catalog: opencodeCatalog,
   catalogConfigFiles: opencodeCatalogConfigFiles,
+  usage: readOpenCodeUsage,
   detect: detectOpenCode,
   installation: opencodeInstallation,
   // Antumi's server rides in its config, where OpenCode loads it beside the session, not before

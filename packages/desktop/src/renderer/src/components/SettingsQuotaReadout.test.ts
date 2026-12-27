@@ -41,6 +41,14 @@ describe('settings quota readings', () => {
     expect(html).not.toContain('登录已过期')
     expect(html).toContain('<meter')
   })
+  it('says a plan without a subscription apart from a refused key and a failed refresh', () => {
+    const plan: ProviderPlanUsage = { status: 'error', error: 'no-subscription', plan: null, updatedAt: now, windows: usage.windows }
+    const html = renderToStaticMarkup(createElement(SettingsQuotaReadout, { usage: plan }))
+    expect(html).toContain('没有生效的套餐订阅')
+    expect(html).not.toContain('登录已过期')
+    expect(html).not.toContain('刷新失败')
+    expect(html).toContain('<meter')
+  })
   it('shows a wallet and a subscription even when the service reports no windows', () => {
     const html = render({ ...usage, windows: [], wallet: { balance: '12.5', hasCredits: true, unlimited: false }, subscription: { status: 'none', remainingPercent: null, endsAt: null } })
     expect(html).toContain('额度余额')
@@ -55,6 +63,24 @@ describe('settings quota readings', () => {
     expect(render({ ...usage, windows: [], wallet: { balance: null, hasCredits: true, unlimited: false } })).toContain('服务未提供余额')
     expect(render({ ...usage, windows: [], wallet: { balance: null, hasCredits: false, unlimited: true } })).toContain('无限')
   })
+  it('omits a model shared by every window so the rows show only their periods', () => {
+    const go: AgentUsage = {
+      ...usage,
+      agent: 'opencode',
+      plan: 'Go',
+      windows: [
+        { kind: 'session', model: 'opencode-go/', usedPercent: 0, windowMinutes: 300, resetsAt: null },
+        { kind: 'weekly', model: 'opencode-go/', usedPercent: 3, windowMinutes: 10_080, resetsAt: null },
+        { kind: 'monthly', model: 'opencode-go/', usedPercent: 2, windowMinutes: 43_200, resetsAt: null }
+      ]
+    }
+    const html = render(go)
+    expect(html).toContain('>5h<')
+    expect(html).toContain('本周')
+    expect(html).toContain('本月')
+    expect(html).not.toContain('opencode-go')
+  })
+
   it('does not show a spent meter once the window is past its reset time', () => {
     const html = render({ ...usage, windows: [{ kind: 'session', model: null, usedPercent: 90, windowMinutes: 300, resetsAt: now - 1 }] })
     expect(html).toContain('即将重置')

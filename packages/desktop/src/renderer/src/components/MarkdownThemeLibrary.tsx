@@ -9,6 +9,7 @@ import { askConfirm } from '../confirm-dialog'
 import { refusalText, usePluginLooks } from '../plugin-looks'
 import { useMarkdownThemePacks } from '../markdown-theme-choices'
 import { communityThemeUpdate, installCommunityTheme, type CommunityTheme } from '../community-theme-catalog'
+import { ChatPicker } from './ChatPicker'
 
 function download(pack: MarkdownThemePack) {
   const url = URL.createObjectURL(new Blob([exportMarkdownTheme(pack)], { type: 'application/json' }))
@@ -131,10 +132,12 @@ export function MarkdownThemeLibrary({ onPreview }: { onPreview: (pack: Markdown
       <label>{t('MarkdownTheme.name')}<input className="input" value={draft.name} maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
       <label>{t('MarkdownTheme.author')}<input className="input" value={draft.author} maxLength={80} onChange={(event) => setDraft({ ...draft, author: event.target.value })} /></label>
       <label>{t('MarkdownTheme.summary')}<input className="input" value={draft.description} maxLength={240} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-      <label>{t('MarkdownTheme.base')}<select className="input" value={draft.base} onChange={(event) => {
-        const base = MARKDOWN_THEMES.find((each) => each === event.target.value)
-        if (base) setDraft({ ...draft, base })
-      }}>{MARKDOWN_THEMES.map((each) => <option key={each} value={each}>{MARKDOWN_THEME_LABEL[each].name}</option>)}</select></label>
+      <div className="markdown-theme-field">{t('MarkdownTheme.base')}<ChatPicker label={t('MarkdownTheme.base')} value={draft.base} placeholder="" size="field" placement="below"
+        options={MARKDOWN_THEMES.map((each) => ({ value: each, label: MARKDOWN_THEME_LABEL[each].name }))}
+        onChange={(value) => {
+          const base = MARKDOWN_THEMES.find((each) => each === value)
+          if (base) setDraft({ ...draft, base })
+        }} /></div>
       <label className="markdown-theme-override"><input type="checkbox" checked={Boolean(draft.primary)} onChange={(event) => setDraft({ ...draft, primary: event.target.checked ? palettePair() : undefined })} />{t('MarkdownTheme.primary')}</label>
       {draft.primary && <div className="markdown-theme-fields">
         <label>{t('SettingsPage.light')}<input type="color" value={draft.primary.light} onChange={(event) => setDraft({ ...draft, primary: { light: event.target.value, dark: draft.primary?.dark ?? event.target.value } })} /></label>

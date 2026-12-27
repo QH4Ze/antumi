@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
-import { USAGE_WINDOW_KINDS } from './usage'
+import { USAGE_WINDOW_KINDS, usageModelLabel } from './usage'
 import type { NewApiQuota } from './model-provider'
 
 export const QuotaAlert = z.object({
@@ -52,5 +52,6 @@ export function quotaAlertText(alert: QuotaAlert, chinese: boolean) {
   const reset = at && (chinese
     ? `${at.getMonth() + 1}月${at.getDate()}日 ${pad(at.getHours())}:${pad(at.getMinutes())} 重置`
     : `Resets ${at.getMonth() + 1}/${at.getDate()} ${pad(at.getHours())}:${pad(at.getMinutes())}`)
-  return { title: alert.subject, body: [alert.model, periods[alert.window][i], levels[alert.level][i], reset].filter(Boolean).join(' · ') }
+  const model = alert.model ? usageModelLabel(alert.model) : null
+  return { title: alert.subject, body: [model, periods[alert.window][i], levels[alert.level][i], reset].filter(Boolean).join(' · ') }
 }

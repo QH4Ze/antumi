@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { lastHandshake, obtainWireproxy, tarEntry } from './wireproxy'
+import { lastHandshake, obtainWireproxy } from './wireproxy'
 
 // A tar archive as `tar` writes one: a 512-byte header per file, the file padded to 512, two empty
 // blocks at the end.
@@ -31,12 +31,6 @@ describe('wireproxy', () => {
   afterEach(() => {
     dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
     servers.splice(0).forEach((server) => server.close())
-  })
-
-  it('takes one file out of a tar archive', () => {
-    const archive = tar({ 'LICENSE': 'ISC', './wireproxy': 'program'.repeat(100) })
-    expect(Buffer.from(tarEntry(archive, 'wireproxy') ?? []).toString()).toBe('program'.repeat(100))
-    expect(tarEntry(archive, 'wireproxy.exe')).toBeNull()
   })
 
   it('says when there is no build for this system, and fetches nothing', async () => {

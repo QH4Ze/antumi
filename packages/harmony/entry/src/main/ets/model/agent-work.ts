@@ -91,7 +91,7 @@ function callEntry(call: JsonRecord): WorkEntry | null {
 }
 
 // How a routine's run of it went, in a word, as the computer says it.
-export function workRunText(status: string, outcome: string | null): string {
+export function workRunText(status: string, outcome: string | null, error: string | null = null, quiet: boolean = false): string {
   switch (status) {
     case 'waiting':
     case 'starting':
@@ -99,12 +99,12 @@ export function workRunText(status: string, outcome: string | null): string {
     case 'failed':
       return say('work_run_not_started')
     case 'cancelled':
-      return say('work_run_skipped')
+      return error === 'precheck-not-passed' ? say('run_precheck_not_passed') : error === 'precheck-unavailable' ? say('run_precheck_unavailable') : say('work_run_skipped')
   }
-  if (outcome === 'completed') return say('state_done')
+  if (outcome === 'completed') return quiet ? say('run_quiet') : say('state_done')
   if (outcome === 'failed') return say('state_failed')
   if (outcome === 'interrupted') return say('work_run_interrupted')
-  if (outcome === 'awaiting') return say('run_awaiting')
+  if (outcome === 'awaiting') return say('run_awaiting_answer')
   return say('run_running')
 }
 
@@ -122,7 +122,11 @@ function runEntry(run: JsonRecord): WorkEntry | null {
   const waits = status === 'started' && outcome === 'awaiting'
   const active = waits ? 'waiting' : status === 'started' && outcome === null ? 'running' : ''
   const settled = outcome === 'completed' ? 'done' : outcome === 'failed' || status === 'failed' ? 'failed' : 'idle'
-  const made = entry('run', `run:${id}`, textOf(run['title'], ''), workRunText(status, outcome), active, active.length > 0 ? active : settled, numberOf(run['at'], 0))
+  const quiet = flagOf(run['quiet'])
+  const said = workRunText(status, outcome, textOrNull(run['error']), quiet)
+  // How its result begins follows how it went.
+  const result = quiet ? '' : textOf(run['result'], '').trim().split('\n')[0]
+  const made = entry('run', `run:${id}`, textOf(run['title'], ''), result.length > 0 ? `${said} · ${result}` : said, active, active.length > 0 ? active : settled, numberOf(run['at'], 0))
   made.conversationId = textOrNull(run['conversationId'])
   return made
 }

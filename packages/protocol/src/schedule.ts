@@ -3,6 +3,7 @@ import { ChatReference } from './chat-reference'
 import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
 import { AgentKind, checkStart, startKind, type StartBlocker, type Task } from './task'
 import { agentDescriptor } from './agents'
+import { RoutinePrecheckResult } from './routine-precheck'
 
 // The usageLimit chat item a run answers: the one whose turn the limit stopped.
 export const LimitRef = z.object({ stageId: z.string(), itemId: z.string() })
@@ -27,7 +28,14 @@ const ConversationTarget = z.object({
   references: z.array(ChatReference).max(1000).optional(),
   // An empty message made while a plan waited: the plan approval it is to give, by its request id.
   // Core sets it; the plan answered some other way first, the run is dropped.
-  plan: z.string().optional()
+  plan: z.string().optional(),
+  // Booked by the conversation's own agent (agent-wake.ts), not the user. Core sets it; an older
+  // client shows an ordinary schedule.
+  wake: z.boolean().optional(),
+  // Of a wake-up: how many in a row it makes with nothing done by the user (nextWake; 0 once they
+  // did something), and the routine's run it was booked for.
+  nth: z.number().int().nonnegative().optional(),
+  routineRunId: z.string().optional()
 })
 // switchedTo: the account core moved the agent to when the limit came, to go on at once (AgentAccount.id).
 const ResumeTarget = z.object({ kind: z.literal('resume'), conversationId: z.string().uuid(), stageId: z.string(), itemId: z.string(), switchedTo: z.string().optional() })
@@ -89,7 +97,12 @@ export const ScheduledRun = z.object({
   outcome: RoutineOutcome.nullable().catch(null).optional(),
   seenAt: z.number().nullable().optional(),
   // The last reply in this run, for its history when the conversation holds many runs.
-  result: z.string().nullable().optional()
+  result: z.string().nullable().optional(),
+  // It ended well with nothing the user needs to hear (feature quiet-runs): not told of, nor handed
+  // on. False once a wake-up its agent booked had something to say after all.
+  quiet: z.boolean().optional(),
+  // What its precheck came to, on a run skipped for it (feature routine-precheck).
+  precheck: RoutinePrecheckResult.nullable().catch(null).optional()
 })
 export type ScheduledRun = z.infer<typeof ScheduledRun>
 

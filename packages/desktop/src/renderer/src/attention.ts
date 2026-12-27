@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import { conversationAlert, conversationAsking, conversationCrashed, conversationWaiting, conversationWorking, isHelper, plainTeamMentions } from '@antumi/protocol'
+import { conversationAlert, conversationAsking, conversationCrashed, conversationWaiting, conversationWorking, isHelper, openRequestOf, plainTeamMentions } from '@antumi/protocol'
 import { isScheduleOpen, limitOf, PLAN_TOOLS, type AgentKind, type Conversation, type ConversationRequest, type Routine, type ScheduledRun, type SquadRun, type Task } from '@antumi/protocol'
 
 // What waits on the user: a task or a conversation.
@@ -53,7 +53,7 @@ export function quickApproval(request: ConversationRequest | null): request is C
 }
 
 const requestOf = (conversation: Conversation | undefined, reasons: readonly ActionableReason[]) =>
-  reasons[0] === 'awaiting' || reasons[0] === 'reply' ? conversation?.chat?.request ?? null : null
+  reasons[0] === 'awaiting' || reasons[0] === 'reply' ? conversation ? openRequestOf(conversation) : null : null
 
 const REASON_PRIORITY: Record<ActionableReason, number> = { awaiting: 0, crashed: 1, review: 2, reply: 3 }
 
@@ -243,6 +243,8 @@ export function noticesBetween(prev: Snapshot, next: Snapshot, tellWaiting = tru
         notices.push(run
           ? { title: run.squad.name, body: t('attention.teamMemberNeedsYourApprovalOrAnswer'), target: memberRun ? { kind: 'conversation', id: conversation.id } : target }
           : { title, body: t('attention.agentNeedsYourApprovalOrAnswer'), target })
+      } else if (alert === 'stuck') {
+        notices.push({ title, body: t('attention.agentStoppedResponding'), target })
       } else if (tellFinished) {
         const turn = conversation.lastTurn
         notices.push({

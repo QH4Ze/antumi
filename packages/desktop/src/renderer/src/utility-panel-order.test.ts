@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isPluginPanel, normalizeUtilityPanelOrder, openUtilityPanel, parsePluginPanelKind, pluginPanelKind, updateUtilityPanelOrder, utilityPanelName, visibleUtilityPanelOrder, type UtilityPanelsOpen } from './utility-panel-order'
 
-const none: UtilityPanelsOpen = { browser: false, terminal: false, ports: false, files: false, git: false }
+const none: UtilityPanelsOpen = { browser: false, terminal: false, ports: false, files: false, git: false, devices: false }
 
 describe('utility panel order', () => {
   it('puts a newly opened panel below one already open', () => {

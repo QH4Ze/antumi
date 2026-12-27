@@ -6,12 +6,10 @@ import { openOverview, useWindow } from '../window-store'
 import {
   endFeatureTour,
   featureTourTargetFound,
-  markFeatureTourSeen,
   nextFeatureTour,
   passFeatureTourStep,
   previousFeatureTour,
   startFeatureTour,
-  startFeatureTourIfNew,
   useFeatureTour
 } from '../feature-tour-controller'
 import { TOUR_STEPS } from '../feature-tour'
@@ -169,23 +167,5 @@ describe('FeatureTour', () => {
     selectConversation('conversation-1')
     previousFeatureTour(TEST_HOST)
     expect(page()).toEqual({ overview: false, conversation: true, tasks: false, agents: false })
-  })
-
-  it('is marked seen once a step has shown, so it does not start by itself again', () => {
-    expect(usePreferences.getState().featureTourSeen).toBe(false)
-    markFeatureTourSeen()
-    expect(usePreferences.getState().featureTourSeen).toBe(true)
-  })
-
-  it('comes first to whoever is new, before the setup check, and to nobody else', () => {
-    startFeatureTourIfNew(TEST_HOST, 'dismissed', false)
-    expect(useFeatureTour.getState().step).toBeNull()
-    startFeatureTourIfNew(TEST_HOST, 'complete', false)
-    expect(useFeatureTour.getState().step).toBeNull()
-    startFeatureTourIfNew(TEST_HOST, 'active', true)
-    expect(useFeatureTour.getState().step).toBeNull()
-    expect(page().overview).toBe(true)
-    startFeatureTourIfNew(TEST_HOST, 'active', false)
-    expect(useFeatureTour.getState().step).toBe(0)
   })
 })

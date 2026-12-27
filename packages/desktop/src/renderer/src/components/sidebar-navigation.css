@@ -8,6 +8,10 @@
 .sidebar-navigation .inbox-entry[aria-current='true'] { color: var(--accent); background: var(--accent-bg); border-color: transparent; box-shadow: none; }
 .sidebar-navigation .inbox-entry > svg { width: 20px; height: 20px; }
 .sidebar-navigation .inbox-entry[aria-current='true'] > svg { color: inherit; }
+/* The open page's icon turns solid, its details cut out of it. A plugin's icon stays as drawn. */
+.sidebar-navigation .inbox-entry[aria-current='true'] .nav-solid { fill: currentColor; }
+.sidebar-navigation .inbox-entry[aria-current='true'] .nav-cut { stroke: var(--surface); }
+.sidebar-navigation .inbox-entry[aria-current='true'] circle.nav-cut { fill: var(--surface); }
 .sidebar-navigation .sidebar-navigation-label { display: none; }
 .sidebar-navigation :is(.inbox-entry-count, .inbox-entry-alert) { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; line-height: 16px; font-size: 12px; }
 .sidebar-navigation .sidebar-tasks-entry .inbox-entry { padding: 8px; }
@@ -15,6 +19,22 @@
 .sidebar-navigation .overview-entry { margin-top: 0; }
 .sidebar-navigation [data-tooltip-side='right']::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
 .sidebar-navigation-footer [data-tooltip][aria-expanded='true']::after { display: block; }
+
+/* With its names, as the market shows it. A small window keeps to the icons. */
+@media (min-width: 721px) {
+  .sidebar-navigation[data-named] :is(.inbox-entry, .sidebar-tasks-entry .inbox-entry) { justify-content: flex-start; gap: 12px; padding: 8px 12px; }
+  .sidebar-navigation[data-named] .sidebar-navigation-label { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar-navigation[data-named] :is(.inbox-entry-count, .inbox-entry-alert) { position: static; }
+}
+@media (max-width: 720px) {
+  .sidebar-navigation[data-named] { width: 56px; }
+}
+
+/* The menu's foot under the lists, over the status bar's settings. */
+.sidebar-conversations > .sidebar-market { flex-shrink: 0; margin: 8px; }
+
+/* The market with the whole window: the sidebar stays mounted, its lists as they were left. */
+.app[data-focused] .sidebar { display: none; }
 
 /* Scrollable menus clip CSS tooltips; native titles keep names available there. */
 .sidebar-navigation-items [data-tooltip]::after { display: none; }

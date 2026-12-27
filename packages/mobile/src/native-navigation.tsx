@@ -14,6 +14,7 @@ import { DiscussionScreen } from './screens/DiscussionScreen'
 import { DelegationsScreen } from './screens/DelegationsScreen'
 import { HandoffScreen } from './screens/HandoffScreen'
 import { HomeScreen } from './screens/HomeScreen'
+import { MemoriesScreen } from './screens/MemoriesScreen'
 import { NewScreen } from './screens/NewScreen'
 import { PairScreen } from './screens/PairScreen'
 import { PreviewScreen } from './screens/PreviewScreen'
@@ -54,6 +55,7 @@ function DiscussionRoute({ route }: Props<'discussion'>) { return <DiscussionScr
 function DelegationsRoute({ route }: Props<'delegations'>) { return <DelegationsScreen id={route.params.id} /> }
 function PreviewRoute({ route }: Props<'preview'>) { return <PreviewScreen {...route.params} /> }
 function AgentRoute({ route }: Props<'agent'>) { return <AgentScreen id={route.params.id} /> }
+function MemoriesRoute({ route }: Props<'memories'>) { return <MemoriesScreen id={route.params.id} /> }
 function HandoffRoute({ route }: Props<'handoff'>) { return <HandoffScreen id={route.params.id} /> }
 function QuotaRoute({ route }: Props<'quota'>) { return <QuotaScreen target={route.params.target} /> }
 function TaskRoute({ route }: Props<'task'>) { return <TaskScreen id={route.params.id} sendBack={route.params.sendBack ?? false} /> }
@@ -108,6 +110,7 @@ export function NativeNavigator() {
         <Stack.Screen name="delegations" component={DelegationsRoute} />
         <Stack.Screen name="preview" component={PreviewRoute} />
         <Stack.Screen name="agent" component={AgentRoute} />
+        <Stack.Screen name="memories" component={MemoriesRoute} />
         <Stack.Screen name="handoff" component={HandoffRoute} />
         <Stack.Screen name="new" component={NewConversationRoute} options={SHEET} />
         <Stack.Screen name="quota" component={QuotaRoute} />

@@ -1,3 +1,4 @@
+import { AgentProxyService, setActiveAgentProxy } from './agent-proxy'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -23,6 +24,7 @@ import { hermes } from './agents/hermes/hermes-adapter'
 import { hermesProviderEnv } from './agents/hermes/hermes-provider'
 import { providerRoute } from './conversation-route'
 import { claudeEditDenials, claudeReadRules } from './agents/claude/claude-command'
+import { ChatHost } from './chat-host'
 import { ChatLog } from './chat-log'
 import { Rejection } from './rejection'
 import { AttachmentStore } from './attachment-store'
@@ -126,6 +128,27 @@ describe('ConversationService', () => {
       await schedules.stop()
     }
   }
+
+  it('deletes an investigation with the task that only stands for it, but not one a repair task took over', async () => {
+    await withLimits(async (limits) => {
+      const rpc = chatRpc(limits)
+      const open = (id: string, key: string) => {
+        const source = { provider: 'demo', instance: 'default', key, name: 'Demo', url: `https://demo.test/${key}` }
+        return service.openInvestigation('claude', [], false, { readOnly: true, permissionMode: 'ask' }, { source, title: key, automaticId: id })
+      }
+      const plain = await open(randomUUID(), 'D-1')
+      const only = tasks.create('D-1', { source: plain.source }, { id: randomUUID(), investigationId: plain.id, investigationOnly: true, write() {} })
+      expect(await rpc['conversations.delete']({ id: plain.id }, connection)).toEqual({ ok: true })
+      expect(() => service.get(plain.id)).toThrow()
+      expect(tasks.get(only.id)).toBeNull()
+
+      const taken = await open(randomUUID(), 'D-2')
+      const repair = tasks.create('D-2', { source: taken.source }, { id: randomUUID(), investigationId: taken.id, write() {} })
+      await expect((async () => rpc['conversations.delete']({ id: taken.id }, connection))()).rejects.toMatchObject({ reason: 'task-conversation' })
+      expect(service.get(taken.id).id).toBe(taken.id)
+      expect(tasks.get(repair.id)).not.toBeNull()
+    })
+  })
   const sessionArg = (args: readonly string[]) => args[args.indexOf('--session-id') + 1]
 
   // Answers the next Codex start like app-server: the handshake, then the thread it asks for.
@@ -767,6 +790,22 @@ describe('ConversationService', () => {
     expect(await Promise.race([asked, new Promise((resolve) => setTimeout(() => resolve('waiting'), 20))])).toBe('waiting')
     await service.stop(running.id)
     await expect(service.askHost(running.id, 'mp.csdn.net', 'https://mp.csdn.net/')).resolves.toBe('allow')
+  })
+
+  it('refuses a new site in a run nobody watches, even one allowed everything', async () => {
+    const running = await service.create('claude', [])
+    await settle()
+    service.markUnattended(running.id, 'bypass', 'bypass')
+    await expect(service.askHost(running.id, 'mp.csdn.net', 'https://mp.csdn.net/')).resolves.toBe('deny')
+  })
+
+  it('hears the answer given at once in a run nobody watches', async () => {
+    const running = await service.create('claude', [])
+    await settle()
+    service.markUnattended(running.id, 'bypass', 'bypass')
+    await expect(service.askTerminal(running.id, 'pnpm test', '/code/app')).resolves.toBe('allow')
+    service.markUnattended(running.id, 'acceptEdits', 'acceptEdits')
+    await expect(service.askTerminal(running.id, 'pnpm test', '/code/app')).resolves.toBe('deny')
   })
 
   it('offers to allow a site always, and hands that answer to the browser', async () => {
@@ -1501,6 +1540,15 @@ describe('ConversationService', () => {
       expect(service.isUnattended(chat.id)).toBe(true)
     })
 
+    it('sends news of a watched pull request as it is', async () => {
+      const chat = await service.create('claude', [], undefined, { permissionMode: 'ask' })
+      await service.runScheduled(chat.id, 'PR #7 有新情况', [], 'acceptEdits', async () => {}, 'pr-watch:1', undefined, false, { permission: 'ask', waits: true, wake: true, told: true })
+      await settle()
+      expect(service.chatPage(chat.id).items.find((item) => item.id === 'u:pr-watch:1')).toMatchObject({ kind: 'user', text: 'PR #7 有新情况' })
+      service.placePullRequestNote(chat.id, 'n', { number: 7, host: 'github', url: 'https://github.com/o/r/pull/7', event: 'checks-failed', count: 1, names: ['unit'] })
+      expect(service.chatPage(chat.id).items.find((item) => item.id === 'n')).toMatchObject({ kind: 'notice', level: 'warning', text: '#7 有 1 项检查没通过：unit', pullRequest: { event: 'checks-failed' } })
+    })
+
     it('installs the queued run only when its prompt starts, before an immediate approval', async () => {
       const chat = await service.create('claude', [], true, { permissionMode: 'bypass' })
       await service.setOption(chat.id, 'permissionMode', 'bypass')
@@ -1849,6 +1897,87 @@ describe('ConversationService', () => {
     expect(service.chatPage(first.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [{ ref: 'crash-queue', held: true }] })
   })
 
+  const queueOf = (id: string) => {
+    const state = service.chatPage(id).items.findLast((item) => item.kind === 'state')
+    return state?.kind === 'state' ? state.queue.map((entry) => entry.ref) : []
+  }
+  async function bypassWithWaiting(): Promise<Conversation> {
+    const chat = await service.create('claude', [], true, { permissionMode: 'bypass' })
+    await service.setOption(chat.id, 'permissionMode', 'bypass')
+    await settle()
+    daemon.reply = () => {}
+    await service.send(chat.id, 'first')
+    await service.send(chat.id, 'waited', [], true, false, 'waited')
+    expect(queueOf(chat.id)).toEqual(['waited'])
+    return chat
+  }
+
+  it('keeps the mode picked since the stop when what waited is cancelled', async () => {
+    const chat = await bypassWithWaiting()
+    await service.stop(chat.id)
+    await service.setOption(chat.id, 'permissionMode', 'ask')
+    service.cancelQueued(chat.id, 'waited')
+    expect(queueOf(chat.id)).toEqual([])
+    expect(service.get(chat.id).chatOptions?.permissionMode).toBe('ask')
+    await service.continue(chat.id)
+    const args = daemon.spawns.at(-1)!.args
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('default')
+  })
+
+  it('keeps the mode of the agent taking over when what waited is cancelled as it starts', async () => {
+    const chat = await bypassWithWaiting()
+    daemon.exit(chat.sessionId!, 137)
+    await settle()
+    // Held once the new stage is open, before it takes over what waited.
+    const { open } = ChatHost.prototype
+    let go = () => {}
+    const held = new Promise<void>((resolve) => { go = resolve })
+    let ready = false
+    const opening = vi.spyOn(ChatHost.prototype, 'open').mockImplementation(async function (this: ChatHost, ...args) {
+      await open.apply(this, args)
+      ready = true
+      await held
+    })
+    try {
+      const handed = codexOpens(service.handoff(chat.id, 'codex', 'go on', true, undefined, { permissionMode: 'ask' }))
+      while (!ready) await settle()
+      service.cancelQueued(chat.id, 'waited')
+      expect(service.get(chat.id).chatOptions?.permissionMode).toBe('ask')
+      go()
+      await handed
+    } finally { go(); opening.mockRestore() }
+    expect(queueOf(chat.id)).toEqual([])
+    expect(service.get(chat.id)).toMatchObject({ agent: 'codex', chatOptions: { permissionMode: 'ask' } })
+  })
+
+  it('cancels what waited while a start that failed is being cleared away', async () => {
+    const chat = await bypassWithWaiting()
+    daemon.exit(chat.sessionId!, 137)
+    await settle()
+    const [kept] = service.stages(chat.id)
+    daemon.answerInit = false
+    const { request } = daemon
+    let go = () => {}
+    const held = new Promise<void>((resolve) => { go = resolve })
+    const releasing = vi.spyOn(daemon, 'request').mockImplementation(async (method, params) => {
+      if (method === 'release') await held
+      return request(method, params)
+    })
+    try {
+      const failed = expect(service.continue(chat.id)).rejects.toMatchObject({ reason: 'chat-start-failed' })
+      while (daemon.written('pipe-2').length === 0) await settle()
+      daemon.exit('pipe-2', 1)
+      while (!releasing.mock.calls.some(([method]) => method === 'release')) await settle()
+      expect(service.stages(chat.id)).toHaveLength(2)
+      expect(service.stages(chat.id)[1]?.endedAt).not.toBeNull()
+      service.cancelQueued(chat.id, 'waited')
+      go()
+      await failed
+    } finally { go(); releasing.mockRestore() }
+    expect(service.stages(chat.id).map((stage) => stage.id)).toEqual([kept!.id])
+    expect(queueOf(chat.id)).toEqual([])
+  })
+
   it('leaves nothing to restore after a clean exit', async () => {
     const first = await service.create('claude', [])
     daemon.exit(first.sessionId!, 0)
@@ -1918,6 +2047,29 @@ describe('ConversationService', () => {
     expect(daemon.written(next.sessionId!).some((frame) => JSON.stringify(frame).includes('"method":"thread/start"'))).toBe(true)
     await service.send(first.id, 'retry', [], false, false, 'retry')
     expect(daemon.written(next.sessionId!).filter((frame) => JSON.stringify(frame).includes('"method":"turn/start"'))).toHaveLength(1)
+  })
+
+  it('starts afresh once the process that lost its session is gone, not while it is still exiting', async () => {
+    const first = await codexOpens(service.create('codex', []), 'unsaved')
+    await service.stop(first.id)
+    const resuming = `pipe-${daemon.spawns.length + 1}`
+    const { request } = daemon
+    // The daemon acknowledges a kill before the process has exited.
+    vi.spyOn(daemon, 'request').mockImplementation(async (method, params) => {
+      if (method === 'kill' && 'sessionId' in params && params.sessionId === resuming) {
+        setTimeout(() => daemon.exit(resuming, 143), 20)
+        return request('awakeStatus', {})
+      }
+      return request(method, params)
+    })
+    const starting = service.continue(first.id)
+    const asked = (method: string) => daemon.written(resuming).some((frame) => JSON.stringify(frame).includes(`"method":"${method}"`))
+    while (!asked('initialize')) await settle()
+    daemon.emit(resuming, { id: 'antumi-init', result: {} })
+    while (!asked('thread/resume')) await settle()
+    daemon.emit(resuming, { id: 'antumi-thread', error: { code: -32600, message: 'no rollout found for thread id unsaved' } })
+    const next = await codexOpens(starting, 'saved')
+    expect(daemon.written(next.sessionId!).some((frame) => JSON.stringify(frame).includes('"method":"thread/start"'))).toBe(true)
   })
 
   it('keeps the old queue when a handoff fails before the new stage commits', async () => {
@@ -2273,6 +2425,60 @@ describe('ConversationService', () => {
       for (const session of live()) daemon.exit(session, 137)
       await settle()
     }
+  })
+
+  describe('with a plugin opening a conversation whose agent cannot start', () => {
+    const manifest = { id: 'acme.board', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
+    const open = (projectPaths: string[] = []) => pluginConversationMethods({
+      chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
+      settings: () => ({}), recentProjects: () => projectPaths, limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+    })['conversations.create']!({ projects: projectPaths, agent: 'codex' }, { manifest, signal: AbortSignal.timeout(5000) })
+    const refuseSignIn = async () => {
+      await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ method: 'initialize' })))
+      daemon.emit('pipe-1', { id: 'antumi-init', error: { code: -32603, message: 'not signed in' } })
+    }
+    const sessionFolders = () => existsSync(path.join(root, 'sessions')) ? readdirSync(path.join(root, 'sessions')) : []
+
+    it.each(['exits at once', 'exits later'])('leaves no conversation or folder behind, and tells clients (its process %s)', async (exit) => {
+      const events: ConversationEvent[] = []
+      service = serve((event) => events.push(event))
+      daemon.exitOnKill = exit === 'exits at once'
+      const opening = open()
+      await refuseSignIn()
+      if (exit === 'exits later') {
+        await vi.waitFor(() => expect(daemon.killed.length).toBeGreaterThan(0))
+        await settle()
+        daemon.exit('pipe-1', 137)
+      }
+      expect(await opening).toMatchObject({ ok: false, reason: 'chat-start-failed' })
+      expect(service.list(true)).toEqual([])
+      const id = events.flatMap((event) => (event.type === 'changed' ? [event.conversation.id] : []))[0]
+      expect(events.at(-1)).toEqual({ type: 'deleted', id })
+      expect(sessionFolders()).toEqual([])
+    })
+
+    it('leaves the project as it was', async () => {
+      const app = path.join(root, 'app')
+      mkdirSync(app)
+      writeFileSync(path.join(app, 'kept.txt'), 'mine')
+      const opening = open([app])
+      await refuseSignIn()
+      expect(await opening).toMatchObject({ ok: false })
+      expect(service.list(true)).toEqual([])
+      expect(readdirSync(app)).toEqual(['kept.txt'])
+    })
+
+    it('never takes back one that runs, and keeps the user\'s own to try again', async () => {
+      const running = await codexOpens(open())
+      const [conversation] = service.list(true)
+      expect(running).toMatchObject({ ok: true, conversation: { id: conversation!.id } })
+      await service.discardFailed(conversation!.id)
+      expect(service.get(conversation!.id).sessionId).toBe('pipe-1')
+      vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Rejection('chat-start-failed'))
+      await expect(service.create('claude', [])).rejects.toMatchObject({ reason: 'chat-start-failed' })
+      expect(service.list(true)).toHaveLength(2)
+      vi.mocked(daemon.request).mockRestore()
+    })
   })
 
   it('claims a spawned agent whose spawn reply was lost before assigning its session ID', async () => {
@@ -3839,6 +4045,17 @@ describe('ConversationService', () => {
     expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--permission-mode', 'acceptEdits']))
   })
 
+  it('remembers the mode a stage taken back after a restart goes on to', async () => {
+    const created = await service.create('claude', [])
+    await service.setOption(created.id, 'permissionMode', 'plan')
+    await settle()
+    service = serve()
+    await service.reconcile((await daemon.request('list', {})).sessions)
+    daemon.emit(created.sessionId!, { type: 'system', subtype: 'status', status: null, permissionMode: 'acceptEdits' })
+    await settle()
+    expect(service.get(created.id).chatOptions?.permissionMode).toBe('acceptEdits')
+  })
+
   it('starts a new chat in the permission mode picked for it, one the agent has', async () => {
     const created = await service.create('claude', [], false, { permissionMode: 'plan' })
     expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--permission-mode', 'plan']))
@@ -5401,6 +5618,39 @@ describe('ConversationService', () => {
     expect(daemon.spawns).toHaveLength(2)
     expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--resume', sessionArg(first), '--add-dir', realpathSync(web)]))
     expect(JSON.stringify(daemon.written(service.get(started.id).sessionId!))).not.toContain('请先阅读 Antumi 移交文件')
+  })
+
+  it('resumes an idle session after system proxy changes, including scheduled turns, without interrupting work', async () => {
+    let port = 7897
+    const proxy = new AgentProxyService(undefined, { platform: 'darwin', env: {}, run: async () =>
+      port ? `HTTPSEnable : 1\nHTTPSProxy : 127.0.0.1\nHTTPSPort : ${port}` : 'HTTPSEnable : 0' })
+    setActiveAgentProxy(proxy)
+    try {
+      const { id } = await service.create('claude', [root])
+      const first = daemon.spawns[0]!
+      expect(first.env?.HTTPS_PROXY).toContain('127.0.0.1:7897')
+      await service.send(id, 'hello')
+      await settle()
+      expect(daemon.spawns).toHaveLength(1)
+      port = 0
+      await service.runScheduled(id, 'later', [], 'acceptEdits', () => service.continue(id), 'scheduled')
+      await settle()
+      expect(daemon.spawns).toHaveLength(2)
+      expect(daemon.spawns[1]?.env?.HTTPS_PROXY).toBeUndefined()
+      expect(daemon.spawns[1]?.args).toEqual(expect.arrayContaining(['--resume', sessionArg(first.args)]))
+      port = 7898
+      daemon.reply = () => {}
+      await service.send(id, 'still going')
+      await settle()
+      expect(daemon.spawns).toHaveLength(3)
+      expect(daemon.spawns[2]?.env?.HTTPS_PROXY).toContain('127.0.0.1:7898')
+      port = 0
+      expect(await service.leaveStaleLaunch(id)).toBe(false)
+      expect(service.get(id).sessionId).not.toBeNull()
+    } finally {
+      setActiveAgentProxy(null)
+      await proxy.close()
+    }
   })
 
   it('restarts an idle chat agent on its session to give it the additional projects, the primary kept', async () => {
@@ -7212,6 +7462,19 @@ describe('ConversationService', () => {
     const reader = AgentProfile.parse({ id: randomUUID(), name: 'Reader', agent: 'gemini', capability: 'readOnly', archivedAt: null, createdAt: 0, updatedAt: 0 })
     const created = await service.create('gemini', [], false, { profile: reader, permissionMode: 'ask', deferStart: true, deferWorkspace: true })
     expect(service.get(created.id)).toMatchObject({ workspaceReadOnly: true, readOnlyByInstruction: true, chatOptions: { permissionMode: 'ask' } })
+    // One a plugin opened to only read is told so as well; one it opened as any other is not.
+    const asked = await service.create('claude', [], false, { readOnly: true, readOnlyByInstruction: true, plugin: 'acme.board' })
+    expect(service.get(asked.id)).toMatchObject({ workspaceReadOnly: true, readOnlyByInstruction: true, plugin: 'acme.board' })
+    expect(JSON.stringify(daemon.spawns.at(-1)!.args)).toContain('你只读，不改文件')
+    await service.create('claude', [], false, { plugin: 'acme.board' })
+    expect(JSON.stringify(daemon.spawns.at(-1)!.args)).not.toContain('你只读，不改文件')
+    // The user's own choice of a mode outranks the plugin's: it reads only no longer, and is told so no more.
+    await service.setOption(asked.id, 'permissionMode', 'acceptEdits')
+    expect(service.get(asked.id).workspaceReadOnly ?? false).toBe(false)
+    const started = daemon.spawns.length
+    await service.continue(asked.id)
+    expect(daemon.spawns.length).toBe(started + 1)
+    expect(JSON.stringify(daemon.spawns.at(-1)!.args)).not.toContain('你只读，不改文件')
   })
 
   it('starts whoever runs as an agent without the CLI\'s own memory, and leaves it to the user\'s own conversations', async () => {

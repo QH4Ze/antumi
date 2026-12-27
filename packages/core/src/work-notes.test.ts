@@ -80,4 +80,13 @@ describe('the note a caller\'s message carries of what it handed out', () => {
     expect(JSON.stringify(daemon.spawns.at(-1))).toContain('antumi_task_dispatch')
     expect(JSON.stringify(daemon.spawns.at(-1))).toContain('antumi_work_list')
   })
+
+  it('names neither teams nor tasks where the user turned their tools off, and says so of a team asked for', async () => {
+    chats.setToolsOff(['squadCalls', 'taskCalls'])
+    await chats.create('claude', [])
+    const started = JSON.stringify(daemon.spawns.at(-1))
+    expect(started).not.toMatch(/antumi_(?:team|task)_/)
+    expect(started).toContain('打开「派给团队」')
+    expect(started).toContain('antumi_work_list')
+  })
 })

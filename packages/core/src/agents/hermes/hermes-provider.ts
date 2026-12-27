@@ -19,15 +19,20 @@ function opencode(baseUrl: string): HermesProvider | null {
     return null
   }
   if (url.hostname !== 'opencode.ai' && !url.hostname.endsWith('.opencode.ai')) return null
-  const go = url.pathname === '/zen/go' || url.pathname.startsWith('/zen/go/')
+  const inferenceGo = url.pathname === '/inference/go' || url.pathname.startsWith('/inference/go/')
+  const zenGo = url.pathname === '/zen/go' || url.pathname.startsWith('/zen/go/')
+  const go = inferenceGo || zenGo
   const zen = url.pathname === '/zen' || url.pathname.startsWith('/zen/')
   if (!go && !zen) return null
   return {
     id: go ? 'opencode-go' : 'opencode-zen',
     keyEnv: go ? 'OPENCODE_GO_API_KEY' : 'OPENCODE_ZEN_API_KEY',
     baseUrlEnv: go ? 'OPENCODE_GO_BASE_URL' : 'OPENCODE_ZEN_BASE_URL',
-    // Hermes keeps it under /v1 and chooses chat or messages by model.
-    baseUrl: (value) => /\/v1$/.test(trimmed(value)) ? trimmed(value) : `${trimmed(value)}/v1`
+    // Hermes keeps it under /v1 and chooses chat or messages by model. Under /inference/go, both
+    // wires live at /inference/go/v1 whereas /openai/v1 and /anthropic only answer their own wire.
+    baseUrl: (value) => inferenceGo
+      ? `${url.origin}/inference/go/v1`
+      : /\/v1$/.test(trimmed(value)) ? trimmed(value) : `${trimmed(value)}/v1`
   }
 }
 

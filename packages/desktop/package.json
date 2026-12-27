@@ -1,7 +1,7 @@
 {
   "name": "@antumi/desktop",
   "productName": "Antumi",
-  "version": "0.23.4-beta.3",
+  "version": "0.24.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Antumi desktop client",
@@ -46,6 +46,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@types/ws": "catalog:",
+    "@types/yauzl": "^3.4.0",
     "@vitejs/plugin-react": "5.2.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-webgl": "0.19.0",
@@ -77,6 +78,7 @@
     "vite": "^7.3.0",
     "ws": "catalog:",
     "yaml": "^2.9.1",
+    "yauzl": "3.2.0",
     "zod": "catalog:",
     "zustand": "5.0.15"
   }

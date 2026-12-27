@@ -1,0 +1,126 @@
+/* What stands on the new conversation's input on a festival or a day a letter comes, and the letter.
+   Pictures and paper keep their own colours in every palette and theme (DESIGN.md). */
+.chat-draft-projects { position: relative; }
+/* Out of the row's flow, down over the gap to stand on the input's border. */
+.occasion-ornament { position: absolute; right: 24px; bottom: -9px; line-height: 0; pointer-events: none; }
+.occasion-ornament img, .occasion-scene svg { display: block; user-select: none; }
+/* Only what is drawn answers the pointer; the clear parts let it through. */
+.occasion-scene svg * { pointer-events: auto; }
+
+/* One short movement each, then still. */
+@media (prefers-reduced-motion: no-preference) {
+  .occasion-sway { transform-origin: 40px 3px; animation: occasion-sway 2s 0.4s ease-in-out; }
+  .occasion-wave { transform-origin: 57px 50px; animation: occasion-wave 1.6s 0.4s ease-in-out; }
+  .occasion-bob { transform-origin: 82px 62px; animation: occasion-bob 2s 0.4s ease-in-out; }
+  .occasion-row { transform-origin: 76px 57px; animation: occasion-row 2s 0.4s ease-in-out; }
+}
+@keyframes occasion-sway { 20% { transform: rotate(9deg); } 45% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } 88% { transform: rotate(-1.5deg); } }
+@keyframes occasion-wave { 15%, 45%, 75% { transform: rotate(-26deg); } 30%, 60% { transform: rotate(8deg); } }
+@keyframes occasion-bob { 25%, 75% { transform: translateY(-2.5px) rotate(-2deg); } 50% { transform: translateY(1px) rotate(1.5deg); } }
+@keyframes occasion-row { 25%, 75% { transform: skewX(-22deg); } 50% { transform: skewX(12deg); } }
+
+.occasion-letter { display: flex; align-items: flex-end; gap: 4px; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; pointer-events: auto; }
+.occasion-letter:hover, .occasion-letter:focus-visible { color: var(--text); }
+.occasion-letter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Level with the row the ornament stands in. */
+.occasion-letter-words { padding-bottom: 13px; line-height: 20px; white-space: nowrap; }
+/* Cut off at the input's edge, as if tucked in behind it. */
+.occasion-envelope { display: block; height: 62px; overflow: hidden; }
+.occasion-envelope img { transform: translateY(4px); transition: transform 0.2s ease; }
+.occasion-letter:hover img, .occasion-letter:focus-visible img { transform: none; }
+/* Comes up from behind the input and stirs once. */
+@media (prefers-reduced-motion: no-preference) {
+  .occasion-envelope { animation: occasion-stir 0.7s 1s ease-in-out; transform-origin: 50% 100%; }
+  .occasion-envelope img { animation: occasion-rise 0.6s 0.3s cubic-bezier(0.22, 0.8, 0.3, 1) backwards; }
+  .occasion-letter-words { animation: letter-under 0.3s 0.7s backwards; }
+}
+@keyframes occasion-rise { from { transform: translateY(66px); } }
+@keyframes occasion-stir { 20%, 60% { transform: rotate(-4deg); } 40%, 80% { transform: rotate(4deg); } }
+
+.letter {
+  --letter-paper: #faf4e6;
+  --letter-ink: #3a3128;
+  --letter-ink-soft: #7d6f5c;
+  --letter-rule: rgb(168 96 66 / 24%);
+  --letter-stamp: #b23a24;
+  /* Room round the sheet for its shadow, which the dialog would clip. */
+  width: min(640px, 100vw);
+  max-height: 100vh;
+  padding: 24px 40px 8px;
+  border: 0;
+  background: none;
+  color: var(--letter-ink);
+  outline: 0;
+  /* It is drawn inside the ornament, which lets the pointer through. */
+  line-height: normal;
+  pointer-events: auto;
+}
+.letter::backdrop { background: rgb(24 18 10 / 52%); }
+
+.letter-sheet {
+  position: relative;
+  padding: 58px 62px 50px;
+  border-radius: 1px;
+  background: var(--letter-paper);
+  box-shadow: 0 1px 1px rgb(60 40 10 / 22%), 0 10px 20px -6px rgb(30 18 0 / 40%);
+  font: 19px/36px 'Kaiti SC', STKaiti, KaiTi, '楷体', Georgia, serif;
+}
+.letter-sheet:lang(en), .letter-sheet:lang(pt) { font-family: Georgia, 'Times New Roman', serif; font-size: 17px; }
+.letter-sheet::before, .letter-sheet::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+/* Folded in three to fit the envelope: two soft creases, and edges a little darker. */
+.letter-sheet::before {
+  background:
+    linear-gradient(180deg, transparent calc(33.3% - 5px), rgb(110 80 35 / 9%) 33.3%, rgb(255 255 255 / 55%) calc(33.3% + 1.5px), transparent calc(33.3% + 8px)),
+    linear-gradient(180deg, transparent calc(66.6% - 8px), rgb(255 255 255 / 55%) calc(66.6% - 1.5px), rgb(110 80 35 / 9%) 66.6%, transparent calc(66.6% + 6px)),
+    linear-gradient(90deg, rgb(120 85 35 / 7%), transparent 6%, transparent 95%, rgb(120 85 35 / 8%));
+}
+.letter-sheet::after { background: url('../assets/occasions/paper-grain.svg'); mix-blend-mode: multiply; opacity: 0.5; }
+
+/* Ruled a line apart, the writing sitting on the rules. */
+.letter-lines { position: relative; z-index: 1; background: repeating-linear-gradient(180deg, transparent 0 34px, var(--letter-rule) 34px 35px, transparent 35px 36px); }
+.letter-lines p { margin: 0; overflow-wrap: anywhere; }
+.letter-lines[data-indent] p { text-indent: 2em; }
+.letter-lines .letter-blank { height: 36px; }
+.letter-lines[data-indent] .letter-hello { text-indent: 0; }
+.letter-lines .letter-hello { padding-right: 72px; }
+.letter-lines[data-indent] .letter-end { text-indent: 0; }
+.letter-end { padding-right: 8px; text-align: right; }
+.letter-role { color: var(--letter-ink-soft); font-size: 16px; }
+
+.letter-postmark { position: absolute; top: 22px; right: 30px; width: 104px; height: 104px; fill: none; stroke: var(--letter-stamp); mix-blend-mode: multiply; opacity: 0.72; transform: rotate(11deg); }
+.letter-postmark text { fill: var(--letter-stamp); stroke: none; text-anchor: middle; }
+.letter-postmark-name { font: 10px Georgia, serif; letter-spacing: 3.5px; }
+.letter-postmark-day { font-size: 15px; }
+.letter-postmark-date { font: 10px Georgia, serif; }
+
+.letter-under { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 16px; padding: 16px 0 8px; color: rgb(255 255 255 / 72%); font-size: 12px; line-height: 20px; }
+.letter-under button:not(.letter-review) { padding: 0; border: 0; background: none; color: rgb(255 255 255); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* On a line of its own, in the red of the seal: what the letter leads to. */
+.letter-review { display: flex; align-items: center; gap: 8px; padding: 9px 20px 9px 24px; border: 0; border-radius: 999px; background: var(--letter-stamp); box-shadow: 0 4px 14px rgb(0 0 0 / 28%); color: #ffffff; font: inherit; font-size: 15px; font-weight: 600; line-height: 22px; white-space: nowrap; cursor: pointer; }
+.letter-under:has(.letter-review)::before { content: ''; order: 1; flex-basis: 100%; }
+.letter-under > :not(.letter-review) { order: 2; }
+.letter-review svg { width: 17px; height: 17px; }
+.letter-review:hover { background: color-mix(in srgb, var(--letter-stamp) 88%, #ffffff); }
+.letter-under button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: var(--radius-xs); }
+.letter-under .letter-review:focus-visible { outline-offset: 3px; border-radius: 999px; }
+
+/* A low window: less margin, so what is under the letter stays in sight. */
+@media (max-height: 840px) {
+  .letter { padding-top: 12px; }
+  .letter-sheet { padding-top: 36px; padding-bottom: 24px; }
+  .letter-under { padding-top: 12px; }
+}
+
+@media (max-width: 640px) { .letter { padding-inline: 16px; } .letter-sheet { padding-inline: 32px; } }
+
+/* Out of the envelope still folded, then opened. */
+@media (prefers-reduced-motion: no-preference) {
+  .letter-sheet { animation: letter-open 0.7s cubic-bezier(0.22, 0.8, 0.3, 1); }
+  .letter-under { animation: letter-under 0.3s 0.5s backwards; }
+}
+@keyframes letter-open {
+  from { clip-path: inset(33.3% 0); opacity: 0; transform: translateY(90px) scale(0.9); }
+  40% { clip-path: inset(33.3% 0); opacity: 1; transform: none; }
+  to { clip-path: inset(0); }
+}
+@keyframes letter-under { from { opacity: 0; } }

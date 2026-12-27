@@ -1197,6 +1197,17 @@ describe('TaskService', () => {
       expect(after.repos[0]?.worktreePath).toBe(path.join(elsewhere, after.id.slice(0, 8), 'api'))
     })
 
+    it('lays a task out under its project\'s own root when the project has one', async () => {
+      const repo = initRepo('web')
+      const own = path.join(dir, 'project-picked')
+      mkdirSync(own)
+      const roots = new WorktreeRoots(path.join(dir, 'worktrees'), { picked: () => picked, projectRoots: () => ({ [repo]: own }) })
+      service = new TaskService(store, projects, roots, (event) => events.push(event), attachments, conversations, runs)
+      const task = readyTask('Per project', [repo])
+      const started = await service.start(task.id)
+      expect(started.repos[0]?.worktreePath).toBe(path.join(own, task.id.slice(0, 8), 'web'))
+    })
+
     it('refuses to lay a task out under a root that is not there, making nothing', async () => {
       picked = path.join(dir, 'unmounted', 'worktrees')
       const task = readyTask('Nowhere', [initRepo('app')])

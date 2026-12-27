@@ -13,6 +13,7 @@ import { chatDayAndTime, timeOfDay } from '../labels'
 import { ProfileAvatar } from './AgentAvatar'
 import { ChevronRightIcon } from './icons'
 import { callDoingText, openAgentCall, useAgentCalls } from '../agent-calls'
+import { AgentCallFollowUp } from './AgentCallFollowUp'
 import { AgentCallMemoryCount, AgentCallMemoryNote } from './AgentCallMemory'
 import { AgentCallQuestions, useCallQuestions } from './AgentCallQuestions'
 import { DelegationDelivery } from './DelegationDelivery'
@@ -160,6 +161,7 @@ function AgentCallRecord({ call, conversation, shorten, expanded, deliveryPendin
           ? <p className="agent-call-waiting-note">{t('AgentProfiles.silenceHint', { time: timeOfDay(silentSince) })}</p>
           : activity && <p className="agent-call-doing" title={activity}>{activity}</p>}
         <details className="delegation-result"><summary>{t('AgentProfiles.instructions')}</summary><p>{instruction}</p></details>
+        {call.followUps?.map((asked, index) => <p key={asked.attempt} className="delegation-worktree"><span className="delegation-badge">{t('AgentProfiles.followUp', { count: index + 1 })}</span><span>{asked.text}</span></p>)}
         {worktree && <p className="delegation-worktree" data-warn={worktree.warn || undefined}><span className="delegation-badge">{t('AgentProfiles.worktreeBadge')}</span>{branch && <span className="mono" title={call.worktree?.dir}>{branch}</span>}{worktree.text && <span>{worktree.text}</span>}</p>}
         {scope && <p className="delegation-worktree"><span className="delegation-badge">{t('AgentProfiles.scopeBadge')}</span><span className="mono" title={call.scope?.join('\n')}>{scope.join(' · ')}</span></p>}
         {call.result && <details key={String(focused)} className="delegation-result" open={focused || undefined}><summary>{t('AgentProfiles.result')}</summary><p>{call.result}</p></details>}
@@ -170,6 +172,7 @@ function AgentCallRecord({ call, conversation, shorten, expanded, deliveryPendin
         {call.error && <p className="modal-error" role="status">{call.error}</p>}
         <footer className="delegation-record-actions">
           {call.state !== 'queued' && call.state !== 'starting' && <button type="button" className="link-button" onClick={() => void openAgentCall(call)}>{t('AgentProfiles.openConversation')}</button>}
+          <AgentCallFollowUp call={call} />
           {branch && <button type="button" className="link-button" onClick={() => void copyBranch(branch)}>{copied ? t('AgentProfiles.branchCopied') : t('AgentProfiles.copyBranch')}</button>}
           {call.worktree && gitProjects && <button type="button" className="link-button" onClick={() => openGit(host, call.worktree?.source)}>{t('GitPage.openInGit')}</button>}
           {agentCallOpen(call) && <button type="button" className="link-button" disabled={cancelling} onClick={() => void cancel()}>{t('AgentProfiles.cancelCall')}</button>}

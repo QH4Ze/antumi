@@ -77,6 +77,7 @@ object PushNotifications {
     "waiting" -> if (chinese) "在等你确认或回答" else "Waiting for your answer"
     "crashed" -> if (chinese) "Agent 意外退出了" else "The agent exited unexpectedly"
     "finishedAsking" -> if (chinese) "本轮结束，留了一个问题" else "Turn finished, with a question for you"
+    "stuck" -> if (chinese) "长时间没有响应" else "Not responding for a while"
     else -> if (chinese) "本轮结束了" else "Turn finished"
   }
 

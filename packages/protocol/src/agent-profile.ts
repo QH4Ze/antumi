@@ -4,7 +4,7 @@ import { SkillRef } from './skills'
 import { ModelProviderId } from './model-provider'
 import { MAX_TASK_REPOS } from './task'
 import { UsageWindow } from './usage'
-import { CallerQuestion, MAX_CALLER_QUESTIONS } from './caller-question'
+import { CallerQuestion, CallerQuestionAnswerer, MAX_CALLER_QUESTIONS } from './caller-question'
 import { ChatServiceTierId } from './chat'
 
 // The modes a developing profile may be set to work in when delegated to, least to most left to it.
@@ -191,6 +191,11 @@ export type AgentCallWorktree = z.infer<typeof AgentCallWorktree>
 
 export const AgentCallModeSource = z.enum(['agent', 'picked', 'caller', 'fenced'])
 export type AgentCallModeSource = z.infer<typeof AgentCallModeSource>
+// A done call is asked for more at most this many times; past that a new member reads the work afresh.
+export const MAX_AGENT_CALL_FOLLOW_UPS = 10
+// by: 'user' where the user asked for it themselves; left out for the caller, as older cores do.
+export const AgentCallFollowUp = z.object({ text: z.string(), at: z.number(), attempt: z.number().int().positive(), by: CallerQuestionAnswerer.optional() })
+export type AgentCallFollowUp = z.infer<typeof AgentCallFollowUp>
 export const AgentCall = z.object({
   id: z.string().uuid(), parentId: z.string().uuid(), conversationId: z.string().uuid(),
   profile: AgentProfile, instruction: z.string().trim().min(1).max(20000),
@@ -228,9 +233,16 @@ export const AgentCall = z.object({
     // Recorded as cancelled, which is how a core without the feature reads it.
     redirected: z.boolean().optional()
   }).nullable().default(null),
-  // How many of its attempts were the user redirecting it, which do not count against
-  // MAX_AGENT_CALL_RESUMES. Older cores leave it out, and count them.
+  // How many of its attempts were the user redirecting it, since it was last asked for more
+  // (followUps); they do not count against MAX_AGENT_CALL_RESUMES. Older cores leave it out, and
+  // count them.
   redirects: z.number().int().nonnegative().optional(),
+  // The mode the caller named for it, before what its agent offers or the caller's own narrowed it:
+  // read again when it is asked for more. Older cores leave it out.
+  pickedMode: DelegationMode.optional(),
+  // What the caller asked for after it was done, oldest first (feature agent-call-follow-up): each
+  // took it up again in its own conversation, as the attempt named. Older cores leave it out.
+  followUps: z.array(AgentCallFollowUp).max(MAX_AGENT_CALL_FOLLOW_UPS).optional(),
   // What the member asked its caller, and the answers (feature agent-call-questions): the call is
   // awaiting while one is open. Older cores leave it out.
   questions: z.array(CallerQuestion).max(MAX_CALLER_QUESTIONS).optional(),
@@ -241,7 +253,16 @@ export function agentCallOpen(call: Pick<AgentCall, 'state'>): boolean {
   return ['queued', 'starting', 'running', 'awaiting'].includes(call.state)
 }
 
-// A call is taken up again at most this many times, so a caller cannot retry it without end.
+// What it is doing now, or last did, was asked for after it was done; null where it is on its first task.
+export function latestFollowUp(call: Pick<AgentCall, 'followUps'>): AgentCallFollowUp | null {
+  return call.followUps?.at(-1) ?? null
+}
+// How many times it was taken up again on what it was last asked for, its first task or a follow-up.
+export function goesSinceAsked(call: Pick<AgentCall, 'attempt' | 'followUps'>): number {
+  return call.attempt - (latestFollowUp(call)?.attempt ?? 0)
+}
+
+// A call is taken up again at most this many times on what it was last asked for, so a caller cannot retry it without end.
 export const MAX_AGENT_CALL_RESUMES = 3
 // The reason a call never got its own conversation, which leaves nothing to go on from.
 export const AGENT_CALL_NOT_STARTED = '成员启动中断，请重新委派'
@@ -252,11 +273,11 @@ export type AgentCallResumeBlocker = 'open' | 'completed' | 'not-started' | 'lim
 // at work, or done, has nothing to go on with; one whose conversation never started has nowhere to.
 // A call that edits goes on only while the caller may still edit: going on never widens what the
 // user allowed. `caller`: null when the conversation that sent it is gone or archived.
-export function checkResumeAgentCall(call: Pick<AgentCall, 'state' | 'error' | 'attempt' | 'readOnly' | 'redirects'>, caller: { readOnly: boolean } | null): AgentCallResumeBlocker | null {
+export function checkResumeAgentCall(call: Pick<AgentCall, 'state' | 'error' | 'attempt' | 'readOnly' | 'redirects' | 'followUps'>, caller: { readOnly: boolean } | null): AgentCallResumeBlocker | null {
   if (agentCallOpen(call)) return 'open'
   if (call.state === 'completed') return 'completed'
   if (call.error === AGENT_CALL_NOT_STARTED) return 'not-started'
-  if (call.attempt - (call.redirects ?? 0) >= MAX_AGENT_CALL_RESUMES) return 'limit'
+  if (goesSinceAsked(call) - (call.redirects ?? 0) >= MAX_AGENT_CALL_RESUMES) return 'limit'
   if (!caller) return 'parent-gone'
   return !call.readOnly && caller.readOnly ? 'read-only' : null
 }

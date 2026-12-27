@@ -5,7 +5,7 @@ import { say } from '../model/words';
 import { sessionFor } from '../common/SessionPage';
 import { AgentChips, StartOptionsGroup, StartPick, loadModels } from '../common/StartOptions';
 import { PALETTE_KEY, Radius, Space, Type, currentColors } from '../common/Theme';
-import { ActionButton, SectionLabel } from '../common/Ui';
+import { ActionButton, NoticeToast, SectionLabel } from '../common/Ui';
 import { PaletteColors } from '../model/palettes';
 import { confirmTap } from '../platform/Haptics';
 
@@ -25,6 +25,8 @@ struct HandoffPage {
   @State agentsFailed: boolean = false;
   @State pick: StartPick = new StartPick();
   @State busy: boolean = false;
+  // Why the last try did not go through.
+  @State notice: string = '';
   private session: Session | null = null;
   private pathStack: NavPathStack | null = null;
 
@@ -72,12 +74,14 @@ struct HandoffPage {
     if (session === null || agent === null || current === null) return;
     confirmTap();
     this.busy = true;
+    this.notice = '';
     const done = await session.handOff(this.conversationId, {
       agent: agent, note: this.note.trim(), stopRunning: stopRunning, permissionMode: this.pick.shownMode(),
       modelProvider: this.pick.provider, model: this.pick.pickedModel(), effort: this.pick.pickedEffort()
     });
     this.busy = false;
-    if (done && this.pathStack !== null) this.pathStack.pop();
+    if (!done) this.notice = session.notice ?? '';
+    else if (this.pathStack !== null) this.pathStack.pop();
   }
 
   private submit(): void {
@@ -151,6 +155,12 @@ struct HandoffPage {
             .borderRadius(Radius.xl)
             .backgroundColor(this.colors.surface)
             .border({ width: 0.5, color: this.colors.border })
+            if (this.notice.length > 0) {
+              NoticeToast({ text: this.notice, onDismiss: () => {
+                this.notice = '';
+                this.session?.dismissNotice();
+              } })
+            }
             Text(say('handoff_hint', agentName(this.conversation()!.agent)))
               .fontSize(Type.rowSub.size)
               .lineHeight(Type.rowSub.line)

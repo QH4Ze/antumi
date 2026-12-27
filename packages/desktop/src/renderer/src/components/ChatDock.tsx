@@ -6,7 +6,7 @@ import { setSchedulesOpen } from '../window-store'
 import { composerDraft } from '../composer-drafts'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { approvesPlan, cancelSchedule, openRunsForConversation, runAction, scheduleState } from '../schedules'
-import { helperAllowsMode, isHelper, isLocked, isPlanApproval, type ChatItem, type Conversation, type ScheduledRun } from '@antumi/protocol'
+import { helperAllowsMode, isHelper, isLocked, isPlanApproval, isWake, proposalName, proposalOf, type ChatItem, type Conversation, type ScheduledRun } from '@antumi/protocol'
 import { itemKey } from '../chat-state'
 import { toolLabel } from '../chat-tools'
 import { useChatSurface } from './chat-surface'
@@ -14,11 +14,16 @@ import { ArchivedBar } from './ArchivedBar'
 import { ChatComposer } from './ChatComposer'
 import type { RepairPermission } from './ChatOptionsBar'
 import { ManagedComposer } from './ManagedComposer'
+import { useAgentCalls } from '../agent-calls'
 import { managedInput } from '../managed-input'
 import { archiveConversation } from './ConversationActions'
 import { ChatPinnedCommands } from './ChatPinnedCommands'
+import { PluginButtons } from './PluginButtons'
+import { ConversationPullRequests } from './PullRequestStatus'
 import { ChatPlanCard } from './ChatPlan'
 import { ChatProjects } from './ChatProjects'
+import { dockRequests } from '../dock-requests'
+import { ProposalCard } from './ProposalCard'
 import { ChatApprovalCard, ChatQuestionCard, type RequestItem } from './ChatRequestCards'
 import { ChatPaths } from './ChatToolCard'
 import { ChatTodosChip } from './ChatTodos'
@@ -62,14 +67,17 @@ function ChangesChip({ conversation, finishedCalls }: { conversation: Conversati
 // What a waiting request is called on its tab: the call it asks about, or what it asks.
 function RequestTabLabel({ item }: { item: RequestItem }) {
   const shorten = useContext(ChatPaths)
+  const proposal = item.kind === 'question' ? proposalOf(item) : null
+  if (proposal) return <>{t('ProposalCard.tab', { name: proposalName(proposal) })}</>
   if (item.kind === 'question') return <>{tr('ChatDock.question', { value1: item.questions[0]?.header ? ` · ${item.questions[0].header}` : '' })}</>
   if (isPlanApproval(item)) return <>{t('chatTools.plan')}</>
   return <>{toolLabel(item.tool)} <span className="mono">{shorten(item.title)}</span></>
 }
 
 // The requests waiting on the user, in the composer's place: one at a time, behind a tab each when
-// there are several, so the newest cannot push the rest out of reach.
-export function PendingRequests({ conversation, pending, tools, modes, escapeToSkip = true, autoFocus = true }: { conversation: Conversation; pending: readonly RequestItem[]; tools: ReadonlyMap<string, ToolItem>; modes: readonly string[]; escapeToSkip?: boolean; autoFocus?: boolean }) {
+// there are several, so the newest cannot push the rest out of reach. editable: whether a proposal may
+// be changed first, in the main window's own forms.
+export function PendingRequests({ conversation, pending, tools, modes, escapeToSkip = true, autoFocus = true, editable = false }: { conversation: Conversation; pending: readonly RequestItem[]; tools: ReadonlyMap<string, ToolItem>; modes: readonly string[]; escapeToSkip?: boolean; autoFocus?: boolean; editable?: boolean }) {
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const shown = pending.find((item) => itemKey(item) === activeKey) ?? pending[0]
   const resultHeld = useCore((state) => {
@@ -78,6 +86,7 @@ export function PendingRequests({ conversation, pending, tools, modes, escapeToS
   })
   if (!shown) return null
   const at = pending.indexOf(shown)
+  const proposal = shown.kind === 'question' ? proposalOf(shown) : null
   return (
     <div className="chat-intervention" data-pending-hotkey-scope>
       {pending.length > 1 && (
@@ -98,7 +107,8 @@ export function PendingRequests({ conversation, pending, tools, modes, escapeToS
         </div>
       )}
       {shown.kind === 'question'
-        ? <ChatQuestionCard resultHeld={resultHeld} key={itemKey(shown)} conversationId={conversation.id} item={shown} escapeToSkip={escapeToSkip} autoFocus={autoFocus} />
+        ? proposal ? <ProposalCard key={itemKey(shown)} conversationId={conversation.id} item={shown} proposal={proposal} editable={editable} />
+        : <ChatQuestionCard resultHeld={resultHeld} key={itemKey(shown)} conversationId={conversation.id} item={shown} escapeToSkip={escapeToSkip} autoFocus={autoFocus} />
         : isPlanApproval(shown)
           ? <ChatPlanCard key={itemKey(shown)} conversationId={conversation.id} item={shown} modes={modes} />
           : <ChatApprovalCard singleApproval={Boolean(conversation.helperOf)} key={itemKey(shown)} conversationId={conversation.id} item={shown} tool={shown.toolItemId ? tools.get(shown.toolItemId) : undefined} autoFocus={autoFocus} conversation={conversation} />}
@@ -116,7 +126,7 @@ function ChatSchedules({ runs, planWaiting }: { runs: readonly ScheduledRun[]; p
     <>
       {runs.map((run) => (
         <div key={run.id} className="chat-queue chat-queue-one chat-queued chat-scheduled">
-          <span className="chat-queue-label">{tr('ChatDock.scheduled', { value1: scheduleState(run, now) })}</span>
+          <span className="chat-queue-label">{tr(isWake(run) ? 'ChatDock.wake' : 'ChatDock.scheduled', { value1: scheduleState(run, now) })}</span>
           <span className="chat-queued-text" title={runAction(run)}>{runAction(run)}</span>
           <span className="chat-queued-actions">
             {planWaiting && approvesPlan(run) && (
@@ -164,18 +174,21 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   const inspectable = surface.changes !== null
   const runs = openRunsForConversation(useCore((s) => s.schedules), conversation.id)
   const running = conversation.sessionId !== null
-  const waiting = running && pending.length > 0
+  const { shown: offered, holdsComposer: waiting } = dockRequests(pending, running)
   const planWaiting = pending.some(isPlanApproval)
   // A plan whose approval is scheduled waits on that, not on the user: its card steps aside.
-  const answerable = runs.some(approvesPlan) ? pending.filter((item) => !isPlanApproval(item)) : pending
+  const answerable = runs.some(approvesPlan) ? offered.filter((item) => !isPlanApproval(item)) : offered
   const archived = conversation.archivedAt != null
   // The column not in front keeps its composer, draft and all, behind a one-line way back to it.
   const pane = useConversationPane()
   const resting = pane !== null && !pane.active
   const delegated = Boolean(conversation.parentConversationId)
   // A member at work for another conversation takes a message into its turn, or an interruption
-  // to go on from, and nothing else.
-  const managed = managedInput(conversation, Boolean(state?.steerable), useCore((s) => s.rpc?.features) ?? [])
+  // to go on from; one that is done, what else the user wants of it; and nothing else.
+  const call = useAgentCalls(conversation.agentCallId ? conversation.parentConversationId ?? null : null).calls?.find((each) => each.id === conversation.agentCallId) ?? null
+  const managed = managedInput(conversation, Boolean(state?.steerable), useCore((s) => s.rpc?.features) ?? [], call)
+  // What the header offers to do with the chat goes with the composer.
+  const commandsShown = !waiting && !archived && !resting && !delegated
   const composerHidden = waiting || archived || resting || managed !== null
   // Locked down for a chat platform's asker: core speaks in it, the user only reads it.
   if (isLocked(conversation)) return <div className="chat-dock">
@@ -186,8 +199,10 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
       {!compact && <div className="chat-dock-header">
         <ChatProjects conversation={conversation} />
         {running && state && <ChatTodosChip todos={state.todos} />}
+        <ConversationPullRequests conversation={conversation} />
         {inspectable && <ChangesChip conversation={conversation} finishedCalls={finishedCalls} />}
-        <ChatPinnedCommands conversation={conversation} shown={!waiting && !archived && !resting && !delegated} />
+        <ChatPinnedCommands conversation={conversation} shown={commandsShown} />
+        {commandsShown && <PluginButtons place="composerHeader" target={{ kind: 'conversation', id: conversation.id }} composer={conversation.id} side="top-end" />}
         {surface.sourceUpdates && <SourceUpdatesButton target={surface.sourceUpdates} />}
         <button type="button" className="tool-button" aria-label={t('ChatDock.previousMessage')} data-tooltip={t('ChatDock.previousMessage')} onClick={onPrevious}>
           <ArrowUpIcon />
@@ -196,7 +211,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
       <ChatSchedules runs={runs} planWaiting={planWaiting} />
       {!archived && <DelegationDeliveryWaiting conversation={conversation} />}
       {!archived && others}
-      {waiting && answerable.length > 0 && <PendingRequests conversation={conversation} pending={answerable} tools={tools} modes={(state?.permissionModes ?? []).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))} />}
+      {!archived && answerable.length > 0 && <PendingRequests editable escapeToSkip={waiting} autoFocus={waiting} conversation={conversation} pending={answerable} tools={tools} modes={(state?.permissionModes ?? []).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))} />}
       {archived && <ArchivedBar kind="conversation" onRestore={() => archiveConversation(conversation.id, false)} />}
       {/* The composer stays mounted while a request or the archive takes its place, so a draft is not lost. */}
       {!delegated && (

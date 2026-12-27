@@ -60,6 +60,7 @@ export type TourView = {
   section: string
   overviewOpen: boolean
   settingsOpen: boolean
+  marketOpen: boolean
   inboxOpen: boolean
   worktreesOpen: boolean
   routinesOpen: boolean
@@ -71,7 +72,7 @@ export type TourView = {
 }
 
 export function onTourPage(page: TourPage, view: TourView): boolean {
-  if (view.settingsOpen) return false
+  if (view.settingsOpen || view.marketOpen) return false
   if (page === 'overview') return view.overviewOpen
   if (view.overviewOpen || view.inboxOpen || view.worktreesOpen || view.routinesOpen) return false
   if (page === 'conversation') return view.section === 'conversations' && view.conversationDraft

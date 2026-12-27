@@ -1,4 +1,5 @@
-import type { PullRequestHostKind, PullRequestLink, PullRequestStatus } from '@antumi/protocol'
+import type { Conversation, PullRequestHostKind, PullRequestLink, PullRequestStatus } from '@antumi/protocol'
+import { useEffect, useState } from 'react'
 import { perform, useCore } from './core-store'
 import { coreOf, hostOf } from './hosts'
 import type { HostKey } from '../../shared/backend-location'
@@ -22,7 +23,17 @@ export function pullRequestsHost(links: readonly Pick<PullRequestLink, 'repo'>[]
   return hosts.size === 1 && only ? only : null
 }
 
-// The task's pull requests as core last told, every repo's; core announces each change.
+// Whether core keeps pull requests for plain conversations too.
+export function useConversationPullRequestsSupported(): boolean {
+  return useCore((state) => state.rpc?.features.includes('pull-request-conversations') ?? false)
+}
+
+// Whether core can watch one for the agent.
+export function usePullRequestWatchSupported(): boolean {
+  return useCore((state) => state.rpc?.features.includes('pull-request-watch') ?? false)
+}
+
+// A task's or plain conversation's pull requests as core last told, every repo's; core announces each change.
 export function usePullRequests(taskId: string | null): readonly PullRequestLink[] {
   return useCore((state) => (taskId ? state.pullRequests[taskId] : undefined) ?? NONE)
 }
@@ -37,10 +48,36 @@ export function receiveAllPullRequests(host: HostKey, links: readonly PullReques
   coreOf(host).setState({ pullRequests: byTask })
 }
 
+export async function addPullRequest(ownerId: string, url: string, onError: (message: string) => void): Promise<boolean> {
+  return await perform(hostOf(ownerId), async (rpc) => {
+    await rpc.call('pullRequests.add', { taskId: ownerId, url })
+    return true
+  }, onError) ?? false
+}
+
+// How many commits the pull request's branch has here that its host does not; 0 while another
+// branch is checked out. movedAt: when its owner last changed, as a turn's end does.
+export function useUnpushed(link: PullRequestLink, movedAt: number): number {
+  const rpc = useCore((state) => state.rpc)
+  const gitRevision = useCore((state) => state.gitRevision)
+  const [count, setCount] = useState(0)
+  const { taskId, repoPath, headBranch, of } = link
+  const open = link.status?.state === 'open' && !link.fork
+  useEffect(() => {
+    if (!rpc || !open) return setCount(0)
+    let live = true
+    void rpc.call('git.status', { kind: of ?? 'task', id: taskId, project: repoPath }).then(
+      (status) => { if (live) setCount(status.branch === headBranch && status.upstream ? status.ahead : 0) },
+      () => { if (live) setCount(0) }
+    )
+    return () => { live = false }
+  }, [rpc, open, of, taskId, movedAt, repoPath, headBranch, link.status?.headSha, gitRevision])
+  return count
+}
+
+// What core finds comes as pullRequests.changed; the answer may be older than the last of those.
 export async function refreshPullRequests(taskId: string): Promise<void> {
-  const host = hostOf(taskId)
-  const links = await perform(host, (rpc) => rpc.call('pullRequests.refresh', { taskId }))
-  if (links) receivePullRequests(host, taskId, links)
+  await perform(hostOf(taskId), (rpc) => rpc.call('pullRequests.refresh', { taskId }))
 }
 
 export async function unlinkPullRequests(taskId: string, repoPaths: readonly string[]): Promise<void> {
@@ -74,4 +111,36 @@ export function checksSummary(status: Pick<PullRequestStatus, 'checks'> | null):
 // The pull requests still standing: a closed one is history, which the task may open anew.
 export function livePullRequests(links: readonly PullRequestLink[]): PullRequestLink[] {
   return links.filter((link) => link.status?.state !== 'closed')
+}
+
+// GitLab's are called by !, the others' by #.
+export function pullRequestName(link: Pick<PullRequestLink, 'repo' | 'number'>): string {
+  return `${link.repo.host === 'gitlab' ? '!' : '#'}${link.number}`
+}
+
+// How far its checks are; those skipped are no part of it.
+export function checksProgress(status: Pick<PullRequestStatus, 'checks'> | null): { done: number; total: number; failed: number } {
+  const counted = status?.checks.filter((check) => check.state !== 'skipped' && check.state !== 'neutral') ?? []
+  return {
+    total: counted.length,
+    done: counted.filter((check) => check.state === 'success' || check.state === 'failure').length,
+    failed: counted.filter((check) => check.state === 'failure').length
+  }
+}
+
+// What a row of the conversation list says of an agent at rest whose work stands with the host: the
+// checks it waits on, or that it was merged. One merely found on the branch several chats may share
+// is nobody's to wait for, unless it is watched here.
+export type PullRequestLine = { state: 'waiting'; name: string; done: number; total: number } | { state: 'merged'; name: string }
+
+export function pullRequestLine(links: readonly PullRequestLink[], conversation: Pick<Conversation, 'chat' | 'starting' | 'preparing'>): PullRequestLine | undefined {
+  if (conversation.starting || conversation.preparing || (conversation.chat && conversation.chat.turn !== 'idle')) return
+  const own = links.filter((link) => !link.found || link.watch)
+  const waiting = own.find((link) => link.status?.state === 'open' && checksSummary(link.status) !== 'none' && checksProgress(link.status).done < checksProgress(link.status).total)
+  if (waiting) {
+    const { done, total } = checksProgress(waiting.status)
+    return { state: 'waiting', name: pullRequestName(waiting), done, total }
+  }
+  const merged = own.length > 0 && own.every((link) => link.status?.state === 'merged') ? own[0] : undefined
+  return merged && { state: 'merged', name: pullRequestName(merged) }
 }

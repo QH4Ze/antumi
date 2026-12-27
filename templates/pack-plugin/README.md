@@ -14,6 +14,6 @@ npm run check
 
 首次安装生成的 package-lock.json 一起提交，CI 用 `npm ci`。模板自带的 `LICENSE` 是 MIT，填上年份和你的名字，或换成你要用的协议，并同步 `package.json` 的 `license`。
 
-SDK 只在构建时用来校验 manifest。构建生成 dist/plugin/ 和 dist 下带版本号的 ZIP；在 Antumi「设置 → 插件」安装其中任一个，或打开开发者模式直接加载源码目录。发布前把 engines.antumi 改为实际验证过的宿主版本范围。
+SDK 只在构建时用来校验 manifest。构建生成 dist/plugin/ 和 dist 下带版本号的 ZIP；在 Antumi「设置 → 插件」安装其中任一个，或打开开发者模式直接加载源码目录。发布前把 engines.antumi 改为实际验证过的插件接口版本范围（不是 Antumi 自己的版本号）。
 
 从开发到上架插件市场的完整步骤见[插件开发入门](https://github.com/flyhero/antumi/blob/main/docs/PLUGIN-DEVELOPMENT.md)。

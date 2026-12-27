@@ -1,6 +1,6 @@
 {
   "name": "antumi",
-  "version": "0.23.4-beta.3",
+  "version": "0.24.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -17,6 +17,7 @@
     "build": "pnpm --filter @antumi/desktop run build",
     "typecheck": "pnpm --filter @antumi/plugin-sdk build && pnpm -r run typecheck",
     "test": "pnpm --filter @antumi/plugin-sdk build && vitest run",
+    "eval:agents": "tsx packages/core/src/agent-evals/main.ts",
     "verify:plugin-sdk": "node scripts/verify-plugin-sdk.mjs",
     "test:dsh-runtime": "node --import tsx scripts/smoke-dsh-runtime.mjs",
     "test:plugin-sessions": "node scripts/smoke-plugin-sessions.mjs",

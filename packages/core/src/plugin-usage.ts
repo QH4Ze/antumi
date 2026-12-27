@@ -6,7 +6,7 @@ export function pluginUsage(readings: readonly AgentUsage[]): PluginUsage {
   return {
     agents: readings.map((reading) => ({
       agent: reading.agent, status: reading.status, plan: reading.plan,
-      windows: reading.windows.map((window) => ({ kind: window.kind, model: window.model, usedPercent: window.usedPercent, windowMinutes: window.windowMinutes, resetsAt: window.resetsAt })),
+      windows: reading.windows.map((window) => ({ kind: window.kind, model: window.model, usedPercent: window.usedPercent, windowMinutes: window.windowMinutes, resetsAt: window.resetsAt, ...(window.limited !== undefined ? { limited: window.limited } : {}) })),
       updatedAt: reading.updatedAt
     }))
   }

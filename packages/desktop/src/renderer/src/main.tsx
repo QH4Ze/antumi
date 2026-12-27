@@ -15,15 +15,18 @@ import { startHostConnection } from './core-store'
 import { useWindow } from './window-store'
 import { startDesktopPetHost } from './desktop-pet-host'
 import { startPanelWindowHost } from './panel-window-host'
+import { startPluginPanels } from './plugin-panel-arrivals'
 import { startPanelWindowPage, thisPanelKind } from './panel-window-page'
 import { PanelWindow } from './components/PanelWindow'
 import { CloseConfirmDialog } from './components/CloseConfirmDialog'
+import { AddPullRequestDialog } from './components/AddPullRequestDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ContactAuthorDialog } from './components/ContactAuthor'
 import { WindowErrorBoundary } from './components/WindowErrorBoundary'
 import { ServerFolderDialog } from './components/ServerFolderDialog'
 import { SettingsPage } from './components/SettingsPage'
-import { applyTitleBar } from './desktop-bridge'
+import { applyTitleBar, onConversationLinked } from './desktop-bridge'
+import { openLinkedConversation } from './linked-conversation'
 import { startInboxSeen } from './inbox-news'
 import { closeAllOf } from './host-leaving'
 import { startHostLinks } from './host-links'
@@ -103,8 +106,10 @@ if (playground) {
   startCloseBehavior()
   // What speaks for every host at once, told by each as it comes and goes.
   startWindowNotifications()
+  onConversationLinked(openLinkedConversation)
   startProjectKeys()
   startPanelWindowHost()
+  startPluginPanels()
   window.addEventListener('beforeunload', startDesktopPetHost(), { once: true })
   void startWindowHosts((host) => {
     const stops = [
@@ -136,6 +141,7 @@ void languageReady().then(() => createRoot(root).render(
           : (
             <>
               {settingsPreview ? <div className="app"><SettingsPage /></div> : playground ? <PetPlayground /> : popup ? <RequestPopup /> : panelKind ? <PanelWindow kind={panelKind} /> : <App />}
+              <AddPullRequestDialog />
               <ConfirmDialog />
               <CloseConfirmDialog />
               <ServerFolderDialog />

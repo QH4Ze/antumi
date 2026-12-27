@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FIRST_PATROL_PROMPT, PATROL_PROMPT, SECOND_PATROL_PROMPT } from '@antumi/protocol'
 import { MIGRATIONS, TaskStore } from './task-store'
 import { applyLegacyMigrations } from './legacy-database'
 import { ProjectRegistry } from './project-registry'
@@ -201,6 +202,63 @@ describe('TaskStore migrations', () => {
     runs.close()
     conversations.close()
     store.close()
+  })
+
+  it('gives a patrol still told an earlier prompt the one of now, once, and leaves one the user edited', () => {
+    const raw = new DatabaseSync(file)
+    const swap = MIGRATIONS.findIndex((sql) => sql.includes(FIRST_PATROL_PROMPT))
+    applyLegacyMigrations(raw, MIGRATIONS.slice(0, swap))
+    const target = (text: string) => ({ kind: 'profile', profileId: '11111111-1111-4111-8111-111111111111', into: 'new', projectPaths: ["/it's/app"], text, readOnly: true })
+    const insert = raw.prepare("INSERT INTO routines (id, title, schedule, target, patrol, created_at, updated_at) VALUES (?, '巡视', '{}', ?, ?, 0, 0)")
+    insert.run('as-was', JSON.stringify(target(FIRST_PATROL_PROMPT)), 1)
+    insert.run('as-changed', JSON.stringify(target(SECOND_PATROL_PROMPT)), 1)
+    insert.run('edited-since', JSON.stringify(target(SECOND_PATROL_PROMPT.replace('5 条', '3 条'))), 1)
+    insert.run('edited', JSON.stringify(target(`${FIRST_PATROL_PROMPT} `)), 1)
+    insert.run('not-a-patrol', JSON.stringify(target(FIRST_PATROL_PROMPT)), 0)
+    raw.close()
+
+    const read = (id: string) => {
+      const db = new DatabaseSync(file)
+      try { return JSON.parse(String(db.prepare('SELECT target FROM routines WHERE id = ?').get(id)?.target)) } finally { db.close() }
+    }
+    new TaskStore(file).close()
+    expect(read('as-was')).toEqual(target(PATROL_PROMPT))
+    expect(read('as-changed')).toEqual(target(PATROL_PROMPT))
+    expect(read('edited-since').text).toContain('最多记 3 条')
+    expect(read('edited-since').text).not.toContain('NO_REPLY')
+    expect(read('edited')).toEqual(target(`${FIRST_PATROL_PROMPT} `))
+    expect(read('not-a-patrol')).toEqual(target(FIRST_PATROL_PROMPT))
+
+    // Put back by the user, it stays.
+    const db = new DatabaseSync(file)
+    db.prepare("UPDATE routines SET target = ? WHERE id = 'as-was'").run(JSON.stringify(target(FIRST_PATROL_PROMPT)))
+    db.close()
+    new TaskStore(file).close()
+    expect(read('as-was')).toEqual(target(FIRST_PATROL_PROMPT))
+  })
+
+  it('takes the heading marks off the titles a team dispatch and a first message gave, and no others', () => {
+    const raw = new DatabaseSync(file)
+    const before = MIGRATIONS.findIndex((sql) => sql.includes("ltrim(title, '#')"))
+    applyLegacyMigrations(raw, MIGRATIONS.slice(0, before))
+    const task = raw.prepare("INSERT INTO tasks (id, title, details, status, created_at, updated_at) VALUES (?, ?, '', 'running', 0, 0)")
+    task.run('handed', '## Add agents')
+    task.run('typed', '# Mine')
+    task.run('issue', '#12 fails')
+    const call = raw.prepare("INSERT INTO squad_calls (id, parent_id, ref, task_id, data) VALUES (?, 'p', ?, ?, '{}')")
+    for (const id of ['handed', 'issue']) call.run(`call-${id}`, id, id)
+    const chat = raw.prepare("INSERT INTO conversations (id, title, title_locked, task_id, agent, workspace_path, managed_workspace, created_at, updated_at) VALUES (?, ?, ?, ?, 'claude', '/code/app', 0, 0, 0)")
+    chat.run('of-handed', '## Add agents', 1, 'handed')
+    chat.run('auto', '# Notes', 0, null)
+    chat.run('renamed', '# Keep', 1, null)
+    raw.close()
+
+    new TaskStore(file).close()
+    const db = new DatabaseSync(file)
+    const titles = (table: string) => Object.fromEntries(db.prepare(`SELECT id, title FROM ${table}`).all().map((row) => [row.id, row.title]))
+    expect(titles('tasks')).toEqual({ handed: 'Add agents', typed: '# Mine', issue: '#12 fails' })
+    expect(titles('conversations')).toEqual({ 'of-handed': 'Add agents', auto: 'Notes', renamed: '# Keep' })
+    db.close()
   })
 
   it('moves the usage-limit resumes still waiting over to scheduled runs, and drops the ones turned off', () => {

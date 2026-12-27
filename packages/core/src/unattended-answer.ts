@@ -1,9 +1,10 @@
-import { RESERVED_MCP_SERVER_NAME, isCommandTool, isPlanApproval, mcpToolParts, type ChatItem, type ReadOnlyShell, type UnattendedMode } from '@antumi/protocol'
+import { RESERVED_MCP_SERVER_NAME, isCommandTool, isHostApproval, isPlanApproval, mcpToolParts, type ChatItem, type ReadOnlyShell, type UnattendedMode } from '@antumi/protocol'
 import type { ChatAnswer } from './chat-driver'
 import { antumiReadTools } from './agent-command'
 import { readOnlyRefusal } from './command-rules'
 
 export const UNATTENDED_DENIAL = '这是无人值守运行，当前模式不允许这一步，已自动拒绝。换一种在项目内完成的做法；做不到就跳过，并在最后的总结里写清楚需要我做什么。'
+export const UNATTENDED_SITE_DENIAL = '这是无人值守运行，只能打开用户始终允许的网站，已自动拒绝。'
 export const READ_ONLY_PLAN_DENIAL = '这是只读的自动分析，不会执行计划，已自动拒绝。把结论和方案写进最后的报告，后续执行由 Antumi 另行安排。'
 export const READ_ONLY_DENIAL = '这条自动分析会话只会放行能确认只读的操作，联网也不放行。管道和组合命令的每一段都要通过检查。这次无法确认整条命令只读，已自动拒绝。请拆开命令，或先读取原始结果，再用已允许的工具筛选。'
 // Tools that only read, by the names the agents give them (Claude's, and ACP's kinds). Fetching and
@@ -31,7 +32,7 @@ export const UNATTENDED_QUESTION = '这是无人值守运行，等了 10 分钟�
 // What Antumi answers for the user in a run nobody watches, so the run never waits on them for
 // long: a question goes unanswered (once it has waited, see ConversationService), with word to
 // assume and go on; a plan is approved, as a scheduled run
-// approves the one it finds; anything else is allowed where the run allows everything, and denied
+// approves the one it finds; a site new to the browser is refused; anything else is allowed where the run allows everything, and denied
 // otherwise, with word to work around it. Null for what needs no answer: one already answered,
 // and a question asked in passing, which does not hold the agent up.
 // reads: 'allow' lets what only reads through whatever the mode; 'only' also refuses a plan, as
@@ -42,6 +43,9 @@ export function unattendedAnswer(item: ChatItem, mode: UnattendedMode | undefine
   if (item.kind === 'question') return item.resolution === null && !item.async ? { decision: 'deny', message: UNATTENDED_QUESTION } : null
   if (item.kind !== 'approval' || item.resolution !== null || mode === undefined) return null
   if (isPlanApproval(item)) return reads === 'only' ? refusal(item, READ_ONLY_PLAN_DENIAL) : { decision: 'allowForSession' }
+  // Whatever the mode: on a site the user is signed in to, the agent acts as them. The sites they
+  // always allow never get here.
+  if (isHostApproval(item)) return refusal(item, UNATTENDED_SITE_DENIAL)
   // The part of a command that kept it from passing; empty where the command is not known.
   const part = reads && isCommandTool(item.tool) ? command === null ? '' : readOnlyRefusal(command, shell) : undefined
   // Yes this once: a yes for the session can outlast the run (OpenCode keeps "always" for the

@@ -107,6 +107,13 @@ describe('plugin market index', () => {
     expect(update).toEqual({ ...expected, checkedAt: 5, error: null })
   })
 
+  it('offers no update made for other systems than the one core runs on', () => {
+    const update = (platform?: 'windows' | 'macos') => marketUpdate({ id: 'antumi.github', version: '1.0.0', access: access({ network: ['https://api.github.com'] }), ...coded }, [], indexEntry({ version: '1.1.0', platforms: ['windows'] }), [], 5, platform)
+    expect(update('windows').availability).toBe('available')
+    expect(update('macos')).toMatchObject({ availability: 'current', latestVersion: '1.0.0' })
+    expect(update().availability).toBe('available')
+  })
+
   it('says what a listed update adds to the access list', () => {
     const update = marketUpdate({ id: 'antumi.github', version: '1.0.0', access: access({ network: ['https://api.github.com'] }), ...coded }, [], indexEntry({ version: '1.1.0', access: access({ antumi: [{ scope: 'tasks:read' }], network: ['https://api.github.com'] }) }), [], 5)
     expect(update.accessAdded).toEqual({ antumi: [{ scope: 'tasks:read' }], network: [], files: [], processes: [] })

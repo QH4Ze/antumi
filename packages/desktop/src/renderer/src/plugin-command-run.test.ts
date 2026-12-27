@@ -17,6 +17,10 @@ describe('plugin command results', () => {
     expect(commandOutcome({}, '同步')).toEqual({ notice: '已运行「同步」', open: null })
   })
 
+  it('leaves saying that a draft was rewritten to the input it was put in', () => {
+    expect(commandOutcome({ draft: '改好的', notice: '已翻译' }, '翻译')).toEqual({ notice: null, open: null })
+  })
+
   it('builds args from what was acted on and what was typed, or none', () => {
     expect(commandArgs()).toBeUndefined()
     expect(commandArgs(undefined, '  ')).toBeUndefined()

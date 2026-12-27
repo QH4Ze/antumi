@@ -6,6 +6,7 @@ import deepseekLogo from '../assets/deepseek.svg'
 import minimaxLogo from '../assets/providers/minimax.svg'
 import volcengineLogo from '../assets/providers/volcengine.svg'
 import zhipuLogo from '../assets/providers/zhipu.svg'
+import { CloudIcon } from './icons'
 
 // The vendors' logos from LobeHub's icon set (lobehub/lobe-icons, @lobehub/icons-static-svg, MIT);
 // each logo is its vendor's trademark. Multicolour ones are files, so each keeps its gradient ids to
@@ -29,6 +30,17 @@ function ZaiLogo() {
   )
 }
 
+// OpenCode's mark, the two paths of its brand logo as icons.tsx draws the agent's, in one colour
+// so it follows the theme.
+function OpenCodeLogo() {
+  return (
+    <svg className="provider-logo" viewBox="-30 0 300 300" fill="currentColor" aria-hidden="true">
+      <path d="M180 240H60V120H180V240Z" opacity="0.45" />
+      <path fillRule="evenodd" d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" />
+    </svg>
+  )
+}
+
 const LOGOS = {
   volcengine: image(volcengineLogo),
   zhipu: image(zhipuLogo),
@@ -36,13 +48,14 @@ const LOGOS = {
   kimi: KimiLogo,
   minimax: image(minimaxLogo),
   bailian: image(bailianLogo),
-  deepseek: image(deepseekLogo)
+  deepseek: image(deepseekLogo),
+  opencode: OpenCodeLogo
 } satisfies Record<ProviderLogo, () => ReactElement>
 
-// A preset's mark is its vendor's logo. A custom provider has a + and a local proxy its initial, as
-// there is no vendor to show.
+// A preset's mark is its vendor's logo. A custom provider has a cloud and a local proxy its initial,
+// as there is no vendor to show.
 export function ProviderMark({ preset }: { preset: ModelProviderPreset | 'local' }) {
-  if (preset === 'custom') return <span className="provider-mark" data-vendor="custom" aria-hidden="true">+</span>
+  if (preset === 'custom') return <span className="provider-mark" data-vendor="custom" aria-hidden="true"><CloudIcon /></span>
   if (preset === 'local') return <span className="provider-mark" data-vendor="local" aria-hidden="true">C</span>
   const { vendor, logo } = PRESET_VENDOR[preset]
   const Logo = LOGOS[logo]

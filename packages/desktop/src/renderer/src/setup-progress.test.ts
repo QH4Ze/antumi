@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { agentSetupIdentity, type AgentKind, type EnvironmentCheck, type ExternalSession, type SourceDescriptor } from '@antumi/protocol'
-import { configuredSources, initialSetupStatus, preferredSetupAgent, SetupProgress, setupResumable, setupStep, type SetupSituation } from './setup-progress'
+import { agentSetupIdentity, type EnvironmentCheck, type EnvironmentTool, type SourceDescriptor } from '@antumi/protocol'
+import { configuredSources, initialSetupStatus, preferredSetupAgent, SetupProgress, setupPosition, setupStep, type SetupSituation } from './setup-progress'
 
-const check = (tool: AgentKind, signedIn: boolean | null, status: EnvironmentCheck['status'] = 'ok'): EnvironmentCheck => ({ tool, status, signedIn, version: '1.0.0', path: `/bin/${tool}` })
-const situation = (...checks: EnvironmentCheck[]): SetupSituation => ({ environment: { checks, checkedAt: 0, searchPath: [] }, disabled: [], providers: [], sources: [], sessions: [] })
+const check = (tool: EnvironmentTool, signedIn: boolean | null, status: EnvironmentCheck['status'] = 'ok'): EnvironmentCheck => ({ tool, status, signedIn, version: '1.0.0', path: `/bin/${tool}` })
+const situation = (...checks: EnvironmentCheck[]): SetupSituation => ({ environment: { checks, checkedAt: 0, searchPath: [] }, disabled: [], providers: [], sources: [], bring: 'none' })
 const active = SetupProgress.parse({ status: 'active' })
-const session = (agent: AgentKind, sessionId: string, cwd: string, updatedAt: number, change: Partial<ExternalSession> = {}): ExternalSession => ({ agent, sessionId, cwd, title: sessionId, firstPrompt: '', startedAt: 0, updatedAt, status: 'new', conversationId: null, problem: null, ...change })
 const source: SourceDescriptor = { provider: 'jira', name: 'Jira', settings: [{ key: 'site', type: 'url', label: 'Site', required: true }], instances: [{ instance: 'default', enabled: false, settings: { site: 'https://example.com' }, credential: { configured: true, source: 'store', account: 'user' } }] }
 
 describe('first-run setup', () => {
@@ -63,34 +62,28 @@ describe('first-run setup', () => {
     expect(configuredSources([source])).toEqual([source])
   })
 
-  it('offers sessions run in a terminal once an agent can go on with them, before task sources', () => {
-    const s = { ...situation(check('claude', true)), sessions: [session('claude', 'a', '/work/app', 1)] }
-    expect(setupStep(active, { ...s, sessions: null })).toBe('sessions')
-    expect(setupStep(active, s)).toBe('sessions')
+  it('asks about earlier work once an agent can go on with it, before task sources', () => {
+    const s = { ...situation(check('claude', true)), bring: 'offered' as const }
+    expect(setupStep(active, { ...s, bring: 'finding' })).toBe('bring')
+    expect(setupStep(active, s)).toBe('bring')
     expect(setupStep({ ...active, sessionChoice: 'skip' }, s)).toBe('sources')
-    expect(setupStep({ ...active, sessionChoice: 'resumed' }, s)).toBe('sources')
     expect(setupStep(active, situation(check('claude', true)))).toBe('sources')
-    expect(setupStep(active, { ...situation(check('claude', false)), sessions: s.sessions })).toBe('agent')
+    expect(setupStep(active, { ...situation(check('claude', false)), bring: 'offered' })).toBe('agent')
   })
 
-  it('skips the sessions step when none can be taken up here', () => {
-    const s = situation(check('claude', true), check('codex', null, 'missing'))
-    for (const sessions of [
-      [session('codex', 'a', '/work/app', 1)],
-      [session('claude', 'a', '/work/app', 1, { status: 'imported', conversationId: 'c1' })],
-      [session('claude', 'a', '/gone', 1, { problem: 'missing-cwd' })]
-    ]) expect(setupStep(active, { ...s, sessions })).toBe('sources')
+  it('tells what came in until the user goes on', () => {
+    const s = situation(check('claude', true))
+    const brought = { ...active, sessionChoice: 'resumed' as const }
+    expect(setupStep(brought, { ...s, bring: 'brought' })).toBe('result')
+    expect(setupStep(brought, s)).toBe('sources')
   })
 
-  it('offers the newest session of each folder, counting them all', () => {
-    const s = { ...situation(check('claude', true), check('codex', true)), sessions: [
-      session('claude', 'old', '/work/app', 1), session('codex', 'new', '/work/app', 5), session('claude', 'api', '/work/api', 3),
-      session('claude', 'cli', '/work/cli', 2), session('claude', 'web', '/work/web', 4)
-    ] }
-    const { count, agents, shown } = setupResumable(s)
-    expect(count).toBe(5)
-    expect(agents).toEqual(['claude', 'codex'])
-    expect(shown.map((each) => each.sessionId)).toEqual(['new', 'web', 'api'])
+  it('counts only the steps this visit has', () => {
+    expect(setupPosition('sources', new Set(['sources']))).toBeNull()
+    expect(setupPosition('agent', new Set(['agent']))).toEqual({ current: 1, total: 2 })
+    expect(setupPosition('bring', new Set(['bring']))).toEqual({ current: 1, total: 3 })
+    expect(setupPosition('sources', new Set(['agent', 'bring', 'result', 'sources']))).toEqual({ current: 4, total: 4 })
+    expect(setupPosition('done', new Set(['sources', 'done']))).toBeNull()
   })
 
   it('returns to the broken agent before completion, even after skipping sources', () => {

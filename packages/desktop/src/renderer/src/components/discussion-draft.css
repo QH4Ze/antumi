@@ -1,6 +1,11 @@
-/* The new group chat page (DiscussionDraft): formats and members as cards, how it goes as a strip
-   of steps with the members' faces, and the settings as pills under it. */
-.chat-draft-start.discussion-draft-start { gap: 20px; }
+/* Keep the form and composer on the same measure, even with wide chat messages. */
+.discussion-draft-view.chat-view:not([data-width='narrow']) { --chat-width: var(--page-form); }
+.discussion-draft-view .chat-list.chat-draft { padding-inline: 0; scrollbar-gutter: stable both-edges; }
+.discussion-draft-view.chat-draft-view .chat-dock { min-height: auto; gap: 12px; }
+.discussion-draft-view .chat-input { min-height: 64px; padding: 12px 16px 4px; }
+.discussion-draft-view .chat-options { padding: 0 12px 10px; gap: 6px; }
+.discussion-draft-view .chat-options .discussion-draft-start { padding: 0 16px; gap: 8px; }
+.chat-draft-start.discussion-draft-start { gap: clamp(20px, 4vh, 36px); }
 
 .discussion-draft-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
 .discussion-draft-presets { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
@@ -10,7 +15,7 @@
   height: 24px;
   padding: 0 12px;
   border: 1px solid var(--border-2);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-muted);
   font: inherit;
@@ -23,13 +28,14 @@
 }
 .discussion-draft-chip:hover:not(:disabled) { background: var(--fill); color: var(--text); }
 .discussion-draft-chip[aria-pressed='true'] { border-color: transparent; background: var(--fill-2); color: var(--text); font-weight: 600; }
-.discussion-draft-chip[data-dashed] { border-style: dashed; }
+.discussion-draft-chip.discussion-draft-manage { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; border: 0; background: transparent; }
+.discussion-draft-manage svg { width: 16px; height: 16px; }
 .discussion-draft-chip:disabled { cursor: default; opacity: 0.6; }
-.discussion-draft-presets > .chat-picker { height: 24px; padding: 0 8px 0 12px; border: 1px solid var(--border-2); border-radius: 999px; background: var(--surface); }
+.discussion-draft-presets > .chat-picker { height: 24px; padding: 0 8px 0 12px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--surface); }
 
-.discussion-draft-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.discussion-draft-section-label { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--text-muted); font-size: 12px; font-weight: 600; }
-.discussion-draft-count { color: var(--text-3); font-weight: 400; }
+.discussion-draft-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.discussion-draft-section-label { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
+.discussion-draft-count { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .discussion-draft-about { color: var(--text-muted); font-size: 12px; }
 
 /* One row of compact tiles; the picked one on the accent's tint. What each does shows in a tooltip and,
@@ -40,8 +46,8 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 36px;
-  padding: 0 14px 0 12px;
+  height: 40px;
+  padding: 0 16px;
   border: 1px solid var(--border-2);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -52,20 +58,20 @@
   transition: background 0.12s, border-color 0.12s;
 }
 .discussion-draft-format-card:hover:not(:disabled) { border-color: var(--text-3); }
-.discussion-draft-format-card[aria-checked='true'] { border-color: transparent; background: var(--accent-bg); }
+.discussion-draft-format-card[aria-checked='true'] { border-color: transparent; background: var(--accent-bg); color: var(--accent); }
 .discussion-draft-format-card:disabled { cursor: default; opacity: 0.6; }
 .discussion-draft-format-icon { display: inline-grid; place-items: center; color: var(--text-muted); }
 .discussion-draft-format-icon svg { width: 16px; height: 16px; }
 .discussion-draft-format-card[aria-checked='true'] .discussion-draft-format-icon { color: var(--accent); }
-.discussion-draft-format-name { font-size: 13px; font-weight: 600; }
+.discussion-draft-format-name { font-size: 14px; font-weight: 600; }
 
 /* A face on a light disc, opaque so faces can overlap. */
 .discussion-draft-face {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: linear-gradient(var(--fill-2), var(--fill-2)), var(--surface);
   overflow: hidden;
@@ -73,17 +79,17 @@
 .discussion-draft-face > .agent-avatar { width: 100%; height: 100%; }
 .discussion-draft-face > svg { width: 60%; height: 60%; }
 
-.discussion-draft-cards { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.discussion-draft-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .discussion-draft-cards > li { display: flex; min-width: 0; max-width: 100%; }
 .discussion-draft-card { position: relative; }
 .discussion-draft-card-main {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
-  min-width: min(168px, 100%);
-  max-width: 240px;
-  padding: 8px 12px 8px 8px;
+  min-width: 0;
+  min-height: 80px;
+  padding: 12px 16px;
   border: 1px solid var(--border-2);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -97,11 +103,14 @@
 .discussion-draft-card-main[aria-expanded='true'] { border-color: var(--text-3); }
 .discussion-draft-card-main:disabled { cursor: default; opacity: 0.6; }
 .discussion-draft-card[data-unavailable] .discussion-draft-card-main { border-color: var(--danger); }
-.discussion-draft-card-text { display: flex; flex-direction: column; min-width: 0; }
-.discussion-draft-card-name { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; }
+.discussion-draft-edit { position: absolute; bottom: 8px; right: 8px; display: flex; color: var(--text-muted); opacity: 0; }
+.discussion-draft-edit svg { width: 14px; height: 14px; }
+.discussion-draft-card-main:is(:hover, :focus-visible, [aria-expanded='true']) .discussion-draft-edit { opacity: 1; }
+.discussion-draft-card-text { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.discussion-draft-card-name { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 14px; font-weight: 600; }
 .discussion-draft-card-label,
 .discussion-draft-card-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.discussion-draft-card-sub { color: var(--text-muted); font-size: 12px; }
+.discussion-draft-card-sub { padding-right: 12px; color: var(--text-muted); font-size: 12px; }
 /* The chair or author as a squad's leader is tagged; the others' parts stay grey. */
 .discussion-draft-badge { flex: none; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
 .discussion-draft-badge[data-lead] { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--text); }
@@ -126,14 +135,15 @@
 .discussion-draft-card:is(:hover, :focus-within) .discussion-draft-card-lead { opacity: 1; pointer-events: auto; }
 .discussion-draft-card-lead:hover:not(:disabled) { color: var(--text); }
 .discussion-draft-card-add {
-  min-width: 120px;
+  width: 100%;
+  min-height: 48px;
   padding: 8px 16px;
   border: 1px dashed var(--border-2);
   border-radius: var(--radius-lg);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
@@ -151,19 +161,62 @@
 .discussion-member-editor-remove svg { width: 14px; height: 14px; }
 .discussion-draft-requirements-panel { text-align: left; }
 
-/* The steps in a row, wrapping as the page narrows, an arrow between each and the next. */
-.discussion-draft-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin: 0; padding: 12px; border-radius: var(--radius-lg); background: var(--fill); list-style: none; }
-.discussion-draft-flow-step { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 12px; }
-.discussion-draft-flow-step:has(> .discussion-draft-flow-faces) { padding-left: 4px; }
-.discussion-draft-flow-step:not(:last-child)::after { content: '→'; position: absolute; left: calc(100% + 8px); color: var(--text-3); }
+/* Each connector takes a share of the free space between steps. */
+.discussion-draft-flow { display: flex; gap: 12px; margin: 0; padding: 16px 20px; border-radius: var(--radius-lg); background: var(--fill); list-style: none; }
+.discussion-draft-flow-step { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.discussion-draft-flow-step:not(:last-child) { flex: 1 1 auto; }
+.discussion-draft-flow-step > svg { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
+.discussion-draft-arrow { position: relative; flex: 1 0 16px; height: 1px; margin-left: 4px; background: var(--border-2); }
+.discussion-draft-arrow::after { content: ''; position: absolute; right: 0; top: -3px; width: 6px; height: 6px; border: solid var(--text-3); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .discussion-draft-flow-faces { display: inline-flex; align-items: center; }
-.discussion-draft-flow-faces .discussion-draft-face { width: 22px; height: 22px; box-shadow: 0 0 0 2px var(--surface); }
+.discussion-draft-flow-faces .discussion-draft-face { width: 26px; height: 26px; border: 1px solid var(--border); background: var(--surface); }
 .discussion-draft-flow-faces:not([data-in-turn]) .discussion-draft-face + .discussion-draft-face { margin-left: -6px; }
 .discussion-draft-flow-next { margin: 0 4px; color: var(--text-3); }
 
-.chat-draft-projects .chat-picker { height: 28px; padding: 0 8px 0 12px; border: 1px solid var(--border-2); border-radius: 999px; background: var(--surface); }
+.chat-draft-projects .chat-picker { height: 28px; padding: 0 8px 0 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); }
 .chat-draft-projects > button.chat-picker { padding: 0 12px; }
 .chat-draft-projects .chat-picker[aria-pressed='true'] { border-color: transparent; background: var(--fill-2); color: var(--text); }
+
+.discussion-draft-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-left: auto; }
+.discussion-draft-options .switch { gap: 6px; }
+.discussion-draft-options .switch-track { width: 28px; height: 16px; }
+.discussion-draft-options .switch-track::after { width: 12px; height: 12px; }
+.discussion-draft-options .switch input:checked + .switch-track::after { transform: translateX(12px); }
+.discussion-draft-options .chat-picker { gap: 6px; border: 0; background: transparent; padding: 0 6px; }
+.discussion-draft-view .project-chip[data-primary] { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
+.discussion-draft-view .chip-add-button { border-color: transparent; background: transparent; }
+.discussion-draft-view .chip-add-button:hover:not(:disabled) { background: var(--fill); }
+
+@container chat-view (min-width: 904px) {
+  .discussion-draft-cards:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .discussion-draft-cards:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .discussion-draft-cards:has(> :nth-child(5)) .discussion-draft-card-main { flex-direction: column; gap: 8px; padding: 12px 8px; text-align: center; }
+  .discussion-draft-cards:has(> :nth-child(5)) .discussion-draft-card-text { max-width: 100%; }
+  .discussion-draft-cards:has(> :nth-child(5)) .discussion-draft-card-sub { padding: 0 16px; }
+}
+@container chat-view (max-width: 760px) {
+  .discussion-draft-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discussion-draft-card-main { padding: 8px 12px; gap: 8px; min-height: 64px; }
+  .discussion-draft-format-card { padding: 0 12px; }
+  .discussion-draft-flow { flex-direction: column; gap: 16px; padding: 12px 16px; }
+  .discussion-draft-flow-step { position: relative; min-height: 26px; flex-wrap: wrap; }
+  .discussion-draft-flow-step > svg { margin: 0 5px; }
+  .discussion-draft-arrow { position: absolute; bottom: -13px; left: 12px; margin: 0; width: 1px; height: 10px; }
+  .discussion-draft-arrow::after { display: none; }
+}
+@container chat-view (max-width: 510px) {
+  .discussion-draft-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .discussion-draft-edit { opacity: 1; }
+  .discussion-draft-view .chat-options { flex-wrap: wrap; padding: 0 6px 6px; gap: 2px; }
+  .discussion-draft-view .chat-options .discussion-draft-start { padding: 0 8px; margin-left: auto; }
+}
+@media (max-height: 740px) {
+  .discussion-draft-section { gap: 8px; }
+  .discussion-draft-view .chat-input { min-height: 52px; }
+  .chat-draft-start.discussion-draft-start { gap: 16px; }
+  .discussion-draft-card-main { min-height: 68px; padding-block: 8px; }
+  .discussion-draft-flow { padding-block: 12px; }
+}
 
 .discussion-draft-topic-error { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 0 12px 4px; color: var(--danger); font-size: var(--chat-font-small); }
 .discussion-draft-topic-error .link-button { margin: 0; font: inherit; }

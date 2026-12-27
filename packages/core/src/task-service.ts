@@ -349,7 +349,7 @@ export class TaskService {
 
   // The root a task's worktrees and planning checkouts go under: where it has any already.
   private taskRoot(task: Pick<Task, 'id' | 'repos'>): Promise<string> {
-    return this.roots.forId(task.id, task.repos.map((repo) => repo.worktreePath))
+    return this.roots.forId(task.id, task.repos.map((repo) => repo.worktreePath), task.repos[0]?.path)
   }
 
   // A task's planning checkouts, under whichever root they went.

@@ -4,12 +4,14 @@ import type { BrowserHostParsedParams } from '@antumi/protocol/node'
 import type { z } from 'zod'
 import { blockedMessage, elementFailure } from './element-failure'
 import { HostError } from './host-error'
+import { maskPasswords, PASSWORD_FIELD } from './password-mask'
 
 type Params<K extends keyof typeof browserActions> = z.output<(typeof browserActions)[K]>
 
 // How long an action waits for its element, and how long a page gets to settle afterwards.
 const ACTION_TIMEOUT_MS = 10_000
 const SETTLE_TIMEOUT_MS = 3_000
+const FIELD_TIMEOUT_MS = 1_000
 // A wheel tick, in pixels.
 const SCROLL_STEP = 100
 // A full-page screenshot stops here: a page that scrolls for ever would make a picture the
@@ -26,7 +28,12 @@ export function refLocator(page: Page, ref: string): Locator {
 
 export async function snapshot(page: Page): Promise<string> {
   try {
-    return await page.ariaSnapshot({ mode: 'ai', timeout: ACTION_TIMEOUT_MS })
+    const text = await page.ariaSnapshot({ mode: 'ai', timeout: ACTION_TIMEOUT_MS })
+    // A frame or a field that cannot be asked is taken to hold one.
+    const held = await Promise.all(page.frames().map((frame) => frame.locator(PASSWORD_FIELD).count().catch(() => 1)))
+    if (held.every((count) => count === 0)) return text
+    return await maskPasswords(text, (ref) => refLocator(page, ref)
+      .evaluate((element, selector) => element.matches(selector), PASSWORD_FIELD, { timeout: FIELD_TIMEOUT_MS }).catch(() => true))
   } catch (error) {
     // A page mid-navigation has no document to read; an empty snapshot says so.
     return error instanceof Error && /navigat|destroyed|closed/i.test(error.message) ? '' : Promise.reject(error)

@@ -14,7 +14,9 @@ const CONTEXT_FIELDS = ['context_length', 'context_window', 'max_model_len', 'ma
 const OUTPUT_FIELDS = ['max_completion_tokens', 'max_output_tokens', 'outputTokenLimit']
 
 type Listing = { wire: ProviderWire; url: string; headers: Record<string, string>; paged: boolean; followAgentProxy?: boolean }
-type Found = { ok: true; models: ProviderModel[]; status: number } | { ok: false; status: number | null; message: string }
+type Found = { ok: true; models: ProviderModel[]; excluded: Set<string>; status: number } | { ok: false; status: number | null; message: string }
+
+const EXCLUDED_MODEL_TYPES = new Set(['embedding', 'decision'])
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null
@@ -41,11 +43,29 @@ function effortsOf(item: Record<string, unknown>): string[] {
   return [...new Set(found)].slice(0, 10)
 }
 
+function modelIdOf(item: Record<string, unknown>, wire: ProviderWire): string {
+  const rawId = wire === 'gemini' ? item.name : item.id
+  return typeof rawId === 'string' ? (wire === 'gemini' ? rawId.replace(/^models\//, '') : rawId).trim() : ''
+}
+
+function excludedModelId(value: unknown, wire: ProviderWire): string | null {
+  const item = record(value)
+  if (!item) return null
+  const kind = typeof item.type === 'string' ? item.type.trim().toLowerCase() : null
+  if (kind === null || !EXCLUDED_MODEL_TYPES.has(kind)) return null
+  const id = modelIdOf(item, wire)
+  return id && id.length <= 200 ? id : null
+}
+
 // One model as an endpoint lists it; null where it has no usable id.
 export function listedModel(value: unknown, wire: ProviderWire): ProviderModel | null {
   const item = record(value)
-  const rawId = wire === 'gemini' ? item?.name : item?.id
-  const id = typeof rawId === 'string' ? (wire === 'gemini' ? rawId.replace(/^models\//, '') : rawId).trim() : ''
+  // OpenCode Go's list says what kind of model each entry is: only conversation models can be a
+  // provider's, so embedding and decision entries go whatever the wire. Anthropic's own list says
+  // 'model' for the ones that are, and most lists say nothing at all; both stay.
+  const kind = typeof item?.type === 'string' ? item.type.trim().toLowerCase() : null
+  if (kind !== null && EXCLUDED_MODEL_TYPES.has(kind)) return null
+  const id = item ? modelIdOf(item, wire) : ''
   if (!item || !id || id.length > 200) return null
   const named = (wire === 'gemini' ? [item.display_name, item.displayName] : [item.display_name, item.displayName, item.name]).find((name) => typeof name === 'string' && name.trim() && name.trim() !== id)
   const label = typeof named === 'string' ? named.trim().slice(0, 200) : null
@@ -88,6 +108,7 @@ async function list(listing: Listing, apiKey: string, fetchImpl: typeof fetch | 
   // One deadline for every page.
   const signal = AbortSignal.timeout(timeoutMs)
   const models: ProviderModel[] = []
+  const excluded = new Set<string>()
   const cursors = new Set<string>()
   let after: string | null = null
   let status = 0
@@ -127,6 +148,11 @@ async function list(listing: Listing, apiKey: string, fetchImpl: typeof fetch | 
     const items = body?.data ?? body?.models
     if (!Array.isArray(items)) return { ok: false, status, message: failureText(`回应里没有模型列表：${text}`, apiKey) }
     for (const item of items) {
+      const excludedId = excludedModelId(item, listing.wire)
+      if (excludedId) {
+        if (excluded.size < MODEL_LIMIT) excluded.add(excludedId)
+        continue
+      }
       const model = listedModel(item, listing.wire)
       if (model && models.length < MODEL_LIMIT) models.push(model)
     }
@@ -136,14 +162,16 @@ async function list(listing: Listing, apiKey: string, fetchImpl: typeof fetch | 
     cursors.add(next)
     after = next
   }
-  return { ok: true, models, status }
+  return { ok: true, models, excluded, status }
 }
 
 // Several endpoints may list one model: the first to name it keeps its place and label, and what one
-// leaves unknown another may tell.
-function merged(lists: ProviderModel[][]): ProviderModel[] {
+// leaves unknown another may tell. An endpoint that names a model as embedding or decision rules it
+// out even where another endpoint (such as Anthropic's /v1/models) labels every entry as 'model'.
+function merged(lists: ProviderModel[][], excluded: ReadonlySet<string>): ProviderModel[] {
   const byId = new Map<string, ProviderModel>()
   for (const model of lists.flat()) {
+    if (excluded.has(model.id)) continue
     const known = byId.get(model.id)
     byId.set(model.id, known
       ? { ...known, label: known.label ?? model.label, contextWindow: known.contextWindow ?? model.contextWindow, maxOutput: known.maxOutput ?? model.maxOutput, efforts: known.efforts.length ? known.efforts : model.efforts, ...(known.images || model.images ? { images: true } : {}) }
@@ -154,10 +182,15 @@ function merged(lists: ProviderModel[][]): ProviderModel[] {
 
 export async function fetchProviderModels(provider: Pick<ModelProvider, 'anthropic' | 'openai' | 'gemini'>, apiKey: string, { fetchImpl, timeoutMs = 30_000, headers = {} }: { fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Readonly<Record<string, string>> } = {}): Promise<ModelProviderModels> {
   const results = await Promise.all(listings(provider, apiKey, headers).map(async (listing) => ({ wire: listing.wire, result: await list(listing, apiKey, fetchImpl, timeoutMs) })))
+  const excluded = new Set<string>()
+  for (const { result } of results) {
+    if (!result.ok) continue
+    for (const id of result.excluded) excluded.add(id)
+  }
   return {
-    models: merged(results.flatMap(({ result }) => (result.ok ? [result.models] : []))),
+    models: merged(results.flatMap(({ result }) => (result.ok ? [result.models] : [])), excluded),
     endpoints: results.map(({ wire, result }) => ({
-      wire, ok: result.ok, count: result.ok ? result.models.length : 0, status: result.status, message: result.ok ? null : result.message
+      wire, ok: result.ok, count: result.ok ? result.models.filter((model) => !excluded.has(model.id)).length : 0, status: result.status, message: result.ok ? null : result.message
     }))
   }
 }

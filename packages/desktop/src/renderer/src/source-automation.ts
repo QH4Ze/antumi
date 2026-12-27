@@ -1,4 +1,4 @@
-import { SOURCE_RUN_AWAITING_REPLY, type AutoInvestigationRun, type SourceFixInfo, type SourceFixSettled, type Task } from '@antumi/protocol'
+import { SOURCE_RUN_AWAITING_REPLY, SOURCE_RUN_AWAITING_WAKE, type AutoInvestigationRun, type SourceFixInfo, type SourceFixSettled, type Task } from '@antumi/protocol'
 import { t } from './i18n'
 
 // The inbox's view of automatic runs by where they stand (docs/SOURCE-AUTO-INVESTIGATION.md):
@@ -40,6 +40,7 @@ export function automationGroup(run: AutoInvestigationRun): AutomationGroup | nu
   // Once a task is opened, it is what the run stands at.
   if (fix && fix.state !== 'skipped') return fixGroup(fix)
   if (RUN_WORKING.has(run.status)) return 'working'
+  if (run.status === 'waiting-user' && run.reason === SOURCE_RUN_AWAITING_WAKE) return 'awaiting'
   if (run.status === 'waiting-user') return run.reason === SOURCE_RUN_AWAITING_REPLY && !run.question?.unattributed ? 'awaiting' : 'attention'
   return run.status === 'failed' ? 'attention' : null
 }

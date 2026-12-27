@@ -305,6 +305,7 @@ export function DiagramViewer({
             type="button"
             className="icon-button"
             aria-label={t('ImageViewer.zoomOut')}
+            data-tooltip-side="top"
             data-tooltip={t('ImageViewer.zoomOut_1114')}
             disabled={showSource || scale <= MIN_SCALE}
             onClick={() => zoom(1 / ZOOM_STEP)}
@@ -315,6 +316,7 @@ export function DiagramViewer({
             type="button"
             className="image-viewer-scale"
             aria-label={t('ImageViewer.fitToWindow')}
+            data-tooltip-side="top"
             data-tooltip={t('ChatDiagram.fitWindowShortcut')}
             disabled={showSource}
             onClick={fit}
@@ -325,6 +327,7 @@ export function DiagramViewer({
             type="button"
             className="icon-button"
             aria-label={t('ChatImages.zoomIn')}
+            data-tooltip-side="top"
             data-tooltip={t('ImageViewer.zoomIn')}
             disabled={showSource || scale >= MAX_SCALE}
             onClick={() => zoom(ZOOM_STEP)}
@@ -336,6 +339,7 @@ export function DiagramViewer({
             type="button"
             className="image-viewer-scale"
             aria-label={t('ChatDiagram.fitWindowShortcut')}
+            data-tooltip-side="top"
             data-tooltip={t('ChatDiagram.fitWindowShortcut')}
             disabled={showSource}
             onClick={fit}
@@ -346,6 +350,7 @@ export function DiagramViewer({
             type="button"
             className="image-viewer-scale"
             aria-label={t('ChatDiagram.fitWidthShortcut')}
+            data-tooltip-side="top"
             data-tooltip={t('ChatDiagram.fitWidthShortcut')}
             disabled={showSource}
             onClick={fitWidth}
@@ -356,6 +361,7 @@ export function DiagramViewer({
             type="button"
             className="image-viewer-scale"
             aria-label={t('ChatDiagram.actualSizeShortcut')}
+            data-tooltip-side="top"
             data-tooltip={t('ChatDiagram.actualSizeShortcut')}
             disabled={showSource}
             onClick={actualSize}

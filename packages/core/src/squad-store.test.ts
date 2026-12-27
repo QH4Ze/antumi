@@ -36,8 +36,12 @@ describe('squad persistence', () => {
       { id: lead, name: 'Lead', agent: 'claude', capability: 'readOnly' },
       { id: dev, name: 'Dev', agent: 'codex', capability: 'develop' }
     ] })
+    const badge = { icon: 'Rocket', color: 'teal', crest: 'ship' } as const
+    squads.update(squad.id, { ...squad, badge })
+    squads.update(squad.id, { ...squad, name: 'Renamed by an older client' })
     squads.archive(squad.id, true); squads.close()
     squads = new SquadStore(file)
+    expect(squads.get(squad.id).badge).toEqual(badge)
     expect(squads.get(squad.id).archivedAt).not.toBeNull()
     squads.archive(squad.id, false)
     expect(squads.get(squad.id).archivedAt).toBeNull()

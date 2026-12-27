@@ -3,7 +3,7 @@ import { quotaAlertText } from '@antumi/protocol'
 import { getLocale, t } from './i18n'
 import { attentionCount, newSquadQuestions, noticesBetween, unseenConversations, type Notice } from './attention'
 import { openConversationTarget, selectTask, setInboxOpen, type CoreState } from './core-store'
-import { openUsageCard, setInboxTab, setInspectorOpen, setRoutinesOpen, setTaskInspectorTab } from './window-store'
+import { openUsageCard, setInboxTab, setRoutinesOpen, useWindow } from './window-store'
 import { pluginNotice } from './plugin-notification'
 import { prNoticesBetween } from './pr-notices'
 import { canNotify, canShowDesktopPet, canShowIsland, canShowRequestPopup, notify, onNotificationClick, setBadge, setRequestPopupMode, tellRequestPopupAttention, wantRequestPopup } from './desktop-bridge'
@@ -29,7 +29,11 @@ function openTarget(host: HostKey, target: Notice['target']): void {
   // A task may have gone since, and its host too.
   if (target.kind === 'task' && !coreOf(host).getState().tasks[target.id]) return
   if (target.kind === 'task') selectTask(target.id)
-  else if (target.kind === 'pullRequest') { selectTask(target.taskId); setInspectorOpen(true); setTaskInspectorTab('pullRequest') }
+  else if (target.kind === 'pullRequest') {
+    if (coreOf(host).getState().tasks[target.taskId]) selectTask(target.taskId, 'chat')
+    else openConversationTarget(target.taskId)
+    useWindow.setState({ pullRequestWanted: target.taskId })
+  }
   else if (target.kind === 'conversation') openConversationTarget(target.id)
   else if (target.kind === 'providers') {
     openHostSettings(host, 'model-providers')
@@ -135,7 +139,7 @@ export function startNotifications(host: HostKey): () => void {
       inboxNoticesBetween(prev.inboxes, activeInboxes(next.sources, next.inboxes)).forEach(tell)
     }
     if (next.pullRequests !== prev.pullRequests && away) {
-      prNoticesBetween(prev.pullRequests, next.pullRequests, next.tasks).forEach(tell)
+      prNoticesBetween(prev.pullRequests, next.pullRequests, next.tasks, next.conversations).forEach(tell)
     }
     // Advice seen while the window is in front counts as told: the usage bar shows it there.
     if (next.usage !== prev.usage && usePreferences.getState().quotaAdvice) {

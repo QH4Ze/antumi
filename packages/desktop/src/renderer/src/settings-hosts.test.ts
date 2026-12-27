@@ -51,7 +51,7 @@ afterEach(() => {
 // Every section there is, by whose its values are. A new one fails here until it is in a list: it is
 // this computer's where nothing of it is read from a core or kept by one, and mixed where only some of
 // its rows are, each of which is then in settings-rows.test.ts.
-const COMPUTER = ['Appearance', 'Pet', 'Keyboard shortcuts', 'Runtime location', 'Voice input', 'Support & feedback']
+const COMPUTER = ['Appearance', 'Pet', 'Keyboard shortcuts', 'Runtime location', 'Voice', 'Support & feedback']
 const HOST = [
   'External agents', 'Accounts', 'Model providers', 'Run & permissions', 'Plugins', 'Task sources', 'Knowledge base',
   'Phone', 'Web access', 'Skills', 'MCP', 'Transfer settings', 'Debug'
@@ -60,7 +60,7 @@ const MIXED = ['Quota', 'Notifications', 'General', 'Chats', 'Project', 'Browser
 
 const OWN = 'class="this-computer-mark"'
 const sectionOf: Record<string, string> = {
-  Appearance: 'appearance', Pet: 'pet', 'Keyboard shortcuts': 'keyboard-shortcuts', 'Runtime location': 'backend-location', 'Voice input': 'voice', 'Support & feedback': 'support',
+  Appearance: 'appearance', Pet: 'pet', 'Keyboard shortcuts': 'keyboard-shortcuts', 'Runtime location': 'backend-location', Voice: 'voice', 'Support & feedback': 'support',
   'External agents': 'agents', Accounts: 'accounts', 'Model providers': 'model-providers', 'Run & permissions': 'run-permissions', Plugins: 'plugins', 'Task sources': 'sources',
   'Knowledge base': 'knowledge', Phone: 'mobile', 'Web access': 'web-access', Skills: 'skills', MCP: 'mcp', 'Transfer settings': 'config-transfer', Debug: 'debug',
   Quota: 'usage', Notifications: 'notifications', General: 'general', Chats: 'conversation', Project: 'projects', Browser: 'browser', Updates: 'about'
@@ -155,7 +155,7 @@ it('says how a computer out of reach stands in place of its settings, and leads 
 it('keeps this computer\'s rows in a section that has both while the chosen computer is out of reach', () => {
   outOfReach(BOX)
   tellHosts(told(HERE), told(BOX, 'interrupted'))
-  for (const [title, own] of [['Quota', 'Percentage display'], ['General', 'Pause background animations'], ['Chats', 'Auto-translate'], ['Chats', 'Enhance prompt'], ['Project', 'Project icons'], ['Browser', 'Show browser automatically'], ['Updates', 'Desktop version']] as const) {
+  for (const [title, own] of [['Quota', 'Percentage display'], ['General', 'Background animations'], ['Chats', 'Auto-translate'], ['Chats', 'Enhance prompt'], ['Project', 'Project icons'], ['Browser', 'Show browser automatically'], ['Updates', 'Desktop version']] as const) {
     const page = open(BOX, title)
     expect(page, title).toContain(own)
     expect(page.split('box can’t be reached'), title).toHaveLength(2)

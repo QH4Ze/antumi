@@ -90,30 +90,53 @@ export type ProjectStatus = {
   changes: number
 }
 
+export type ProjectHeadDetails = ProjectStatus & {
+  ok: boolean
+  head: string | null
+  hasConflicts: boolean
+}
+
 const NOT_A_REPO: ProjectStatus = { branch: null, detached: false, upstream: null, ahead: 0, behind: 0, changes: 0 }
 
-// One status call gives the branch, its upstream and the uncommitted count. --no-optional-locks
-// keeps it off index.lock, which the agent's own git commands in the same folder would trip on.
-export async function projectHead(dir: string): Promise<ProjectStatus> {
+// One status call gives the branch, HEAD commit, upstream, conflict flag and uncommitted count.
+// --no-optional-locks keeps it off index.lock, which the agent's own git commands in the same folder would trip on.
+export async function projectHeadDetails(dir: string): Promise<ProjectHeadDetails> {
   let stdout: string
   try {
     ({ stdout } = await execFileAsync('git', ['--no-optional-locks', '-C', dir, 'status', '--porcelain=v2', '--branch']))
   } catch {
-    return NOT_A_REPO
+    return { ...NOT_A_REPO, ok: false, head: null, hasConflicts: false }
   }
   const lines = stdout.split('\n').filter(Boolean)
   const header = (key: string) => lines.find((line) => line.startsWith(`# branch.${key} `))?.slice(`# branch.${key} `.length) ?? null
-  const head = header('head')
-  const detached = head === '(detached)'
+  const oid = header('oid')
+  const head = oid && oid !== '(initial)' ? oid : null
+  const rawHead = header('head')
+  const detached = rawHead === '(detached)'
   const counts = header('ab')?.match(/^\+(\d+) -(\d+)$/)
+  let changes = 0
+  let hasConflicts = false
+  for (const line of lines) {
+    if (line.startsWith('#')) continue
+    changes++
+    if (line.startsWith('u ')) hasConflicts = true
+  }
   return {
-    branch: detached ? header('oid')?.slice(0, 7) ?? null : head,
+    ok: true,
+    branch: detached ? head?.slice(0, 7) ?? null : rawHead,
     detached,
     upstream: header('upstream'),
     ahead: Number(counts?.[1] ?? 0),
     behind: Number(counts?.[2] ?? 0),
-    changes: lines.filter((line) => !line.startsWith('#')).length
+    changes,
+    head,
+    hasConflicts
   }
+}
+
+export async function projectHead(dir: string): Promise<ProjectStatus> {
+  const { ok: _ok, head: _head, hasConflicts: _hasConflicts, ...status } = await projectHeadDetails(dir)
+  return status
 }
 
 async function branchExists(repo: string, branch: string): Promise<boolean> {

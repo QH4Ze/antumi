@@ -9,6 +9,8 @@ export const UpdateState = z.object({
     version: z.string(),
     notes: z.string(),
     page: z.string(),
+    // When it was published; absent when the release was read from the feed.
+    publishedAt: z.string().optional(),
     // The installer for this machine, opened in the browser when it cannot be installed in place.
     download: z.string().nullable()
   }).nullable(),

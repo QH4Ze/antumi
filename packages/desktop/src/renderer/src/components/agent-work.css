@@ -22,7 +22,32 @@
 .agent-work-tag { flex-shrink: 0; padding: 0 6px; background: var(--fill); border-radius: var(--radius-xs); color: var(--text-muted); font-size: 12px; line-height: 20px; }
 .agent-work-state { flex-shrink: 0; color: var(--text-muted); font-size: 12px; }
 /* Waiting on the user, as a conversation with a question is. */
-.agent-work-state[data-waiting] { color: var(--warning); }
+.agent-work-state[data-waiting] { color: var(--warning-text); }
 .agent-work-time { flex-shrink: 0; min-width: 64px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .agent-work-more { padding: 8px 4px; }
 .agent-work-more .link-button { margin-left: 0; }
+.agent-work-group h4 { display: inline-flex; align-items: center; gap: 4px; }
+/* Waiting on the user, as the entries waiting in its memory are headed. */
+.profile-editor .agent-work-group[data-waiting] { padding: 16px; border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); background: color-mix(in srgb, var(--accent) 3%, var(--surface)); }
+.agent-work-group[data-waiting] h4, .agent-work-group[data-waiting] .agent-work-state[data-waiting] { color: var(--accent); }
+.profile-editor .agent-work-group > header { justify-content: flex-start; gap: 8px; }
+.profile-editor .agent-work-group > ul { border-top: 0; }
+.profile-editor .agent-work-group > ul > li:last-child { border-bottom: 0; }
+.profile-editor .agent-work-row { padding-block: 12px; }
+.profile-editor .agent-work-title { font-weight: 500; }
+.agent-work-row > svg { flex-shrink: 0; width: 16px; height: 16px; color: var(--text-3); }
+/* A row with something to do beside it. */
+.agent-work-line { display: flex; align-items: center; gap: 4px; }
+.agent-work-line > .agent-work-row { flex: 1; min-width: 0; }
+.agent-work-line > .tool-button { flex-shrink: 0; width: 28px; height: 28px; color: var(--text-3); }
+.agent-work-line > .tool-button:hover { color: var(--text); }
+.agent-work-line > .tool-button svg { width: 14px; height: 14px; }
+/* A question or a proposal, answered where it is listed. */
+.agent-work-ask { padding: 0 4px 12px; }
+/* How a run's result begins, on the line of its name. */
+.agent-work-said { margin-left: 8px; color: var(--text-muted); font-size: 12px; }
+/* The overview's to-do lines, in this page's rows: what can be done with each is always in view. */
+.agent-work-suggestions .overview-todo-line { min-height: 40px; margin: 0; font-size: 14px; }
+.agent-work-suggestions .overview-todo-line .overview-todo-text { color: var(--text); }
+.agent-work-suggestions .overview-todo-line .overview-todo-group { display: none; }
+.agent-work-suggestions .overview-todo-line .overview-actions { position: static; margin-left: auto; padding: 0; background: none; opacity: 1; }

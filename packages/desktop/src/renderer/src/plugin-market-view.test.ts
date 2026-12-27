@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PluginMarketEntry } from '@antumi/protocol'
 import { setLocale } from './i18n'
-import { cardDownloads, contributesLabels, flagReason, installedStatus, marketRows, marketStatus, statusText } from './plugin-market-view'
+import { contributesLabels, featuredRow, flagReason, installedStatus, MARKET_UNFILTERED, marketCategory, marketFiltered, marketRows, marketStatus, marketUpdates, shownCategories, statusText } from './plugin-market-view'
 
 afterEach(() => setLocale('zh-CN'))
 
@@ -36,6 +36,19 @@ describe('market rows', () => {
     expect(marketRows([{ ...pinned('alpha', 'Alpha'), icon: logo }], new Set())[0]?.icon).toEqual(logo)
   })
 
+  it('names the systems a plugin is limited to, and core\'s when it is not one of them', () => {
+    const limited = (platforms?: string[], platform?: 'windows' | 'macos') => {
+      const row = marketRows([{ ...pinned('alpha', 'Alpha'), ...(platforms ? { platforms } : {}) } as PluginMarketEntry], new Set(), '', false, { platform })[0]
+      return [row?.platforms, row?.unsupportedOn]
+    }
+    expect(limited(['windows'], 'macos')).toEqual(['Windows', 'macOS'])
+    expect(limited(['windows', 'macos'], 'macos')).toEqual(['Windows、macOS', null])
+    // An older core does not say where it runs.
+    expect(limited(['windows'])).toEqual(['Windows', null])
+    expect(limited(undefined, 'macos')).toEqual([null, null])
+    expect(limited(['windows', 'macos', 'linux'], 'macos')).toEqual([null, null])
+  })
+
   it('sorts by name only and tells installed ones', () => {
     const rows = marketRows(entries, new Set(['mid']))
     expect(rows.map((row) => row.name)).toEqual(['Alpha', 'Mid', 'Zed'])
@@ -49,10 +62,6 @@ describe('market rows', () => {
     expect(rows.map((row) => row.name)).toEqual(['Zed', 'Alpha', 'Beta', 'Mid'])
     expect(rows.map((row) => row.downloads)).toEqual([5, 9000, null, null])
     expect(rows[3]?.updatedAt).toBeNull()
-  })
-
-  it.each([[null, null], [99, null], [100, 100]])('shows %s downloads on a card as %s', (downloads, shown) => {
-    expect(cardDownloads({ downloads })).toBe(shown)
   })
 
   it('shows the repository owner for an unpinned entry and the author for a pinned one', () => {
@@ -88,6 +97,65 @@ describe('market rows', () => {
     const rows = marketRows(entries, new Set())
     expect(rows.find((row) => row.id === 'alpha')?.code).toBe(true)
     expect(rows.find((row) => row.id === 'zed')?.code).toBeNull()
+  })
+})
+
+describe('the market page', () => {
+  const kinds = (id: string, contributes: string[], patch: object = {}) => ({ ...pinned(id, id), contributes, ...patch }) as PluginMarketEntry
+  const office = kinds('pixel-office.ai', ['events', 'pages'])
+  const entries = [kinds('antumi.gitlab', ['sources']), kinds('aaa.unpicked', ['views']), kinds('antumi.mem0', ['memory', 'settings', 'tools']), kinds('antumi.github', ['sources']), office]
+
+  it('tells what a plugin is for from the kinds the index lists', () => {
+    expect(entries.map(marketCategory)).toEqual(['tasks', 'tools', 'memory', 'tasks', 'tools'])
+    expect(marketCategory(kinds('checkin', ['checkins', 'commands', 'quotas', 'schedules', 'settings']))).toBe('checkins')
+    // Nothing was read of an unscanned one.
+    expect(marketCategory(unpinned('b', 'B'))).toBeNull()
+  })
+
+  it('narrows to a category, with the search and the installed ones', () => {
+    const ids = (query: string, installedOnly: boolean) => marketRows(entries, new Set(['antumi.github', 'antumi.mem0']), query, installedOnly, { category: 'tasks' }).map((row) => row.id)
+    expect(ids('', false)).toEqual(['antumi.github', 'antumi.gitlab'])
+    expect(ids('gitlab', false)).toEqual(['antumi.gitlab'])
+    expect(ids('', true)).toEqual(['antumi.github'])
+    expect(ids('mem0', false)).toEqual([])
+  })
+
+  it('offers only the categories that hold something, and the one being looked at', () => {
+    const rows = marketRows(entries, new Set())
+    expect(shownCategories(rows, null)).toEqual(['tasks', 'memory', 'tools'])
+    expect(shownCategories(rows, 'checkins')).toEqual(['tasks', 'memory', 'tools', 'checkins'])
+  })
+
+  it('recommends its own picks first, then the rest by name, and last what cannot run here', () => {
+    const windowsOnly = kinds('antumi.linear', ['sources'], { platforms: ['windows'] })
+    const rows = marketRows([...entries, windowsOnly, kinds('zzz.unpicked', ['views'])], new Set(), '', false, { sort: 'recommended', platform: 'macos', stats: { 'zzz.unpicked': { downloads: 99999 } } })
+    expect(rows.map((row) => row.id)).toEqual(['antumi.github', 'antumi.gitlab', 'antumi.mem0', 'pixel-office.ai', 'aaa.unpicked', 'zzz.unpicked', 'antumi.linear'])
+  })
+
+  it('features the pick, and nothing where it is missing, flagged, unscanned or cannot run', () => {
+    const featured = (listed: PluginMarketEntry[], versions: string[] = []) => featuredRow(marketRows(listed, new Set(), '', false, { platform: 'macos' }), versions.length ? [{ id: office.id, versions, reason: '坏', reasonEn: 'Bad' }] : [])?.id
+    expect(featured(entries)).toBe('pixel-office.ai')
+    expect(featured(entries, ['1.3.0'])).toBe('pixel-office.ai')
+    expect(featured(entries, ['1.4.0'])).toBeUndefined()
+    expect(featured(entries.filter((entry) => entry !== office))).toBeUndefined()
+    expect(featured([unpinned('pixel-office.ai', 'Office')])).toBeUndefined()
+    expect(featured([{ ...office, platforms: ['windows'] } as PluginMarketEntry])).toBeUndefined()
+    expect(featured([])).toBeUndefined()
+  })
+
+  it('puts the banner away for any search, category, order or the installed ones', () => {
+    expect(marketFiltered(MARKET_UNFILTERED)).toBe(false)
+    expect(marketFiltered({ ...MARKET_UNFILTERED, query: '  ' })).toBe(false)
+    for (const change of [{ query: 'git' }, { category: 'tasks' as const }, { installedOnly: true }, { sort: 'updated' as const }, { sort: 'name' as const }]) {
+      expect(marketFiltered({ ...MARKET_UNFILTERED, ...change })).toBe(true)
+    }
+  })
+
+  it('offers an installed plugin its newer version, but not one its author is running from a folder', () => {
+    const update = { availability: 'available' as const, latestVersion: '1.5.0', checkedAt: 1, error: null }
+    const updates = marketUpdates([{ id: 'antumi.github', update }, { id: 'antumi.gitlab', update, dev: true }, { id: 'antumi.mem0', update: { ...update, availability: 'current' as const } }])
+    const rows = marketRows(entries, new Set(['antumi.github', 'antumi.mem0']), '', true, { updates })
+    expect(rows.map((row) => [row.id, row.update])).toEqual([['antumi.github', '1.5.0'], ['antumi.mem0', null]])
   })
 })
 

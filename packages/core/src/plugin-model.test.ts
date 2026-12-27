@@ -20,7 +20,7 @@ describe('plugin small-model requests', () => {
   it('asks the small model the user picked, accounted to the plugin, capped', async () => {
     const ask = vi.fn(async (_agent: string, _prompt: string, _picked?: string, _tracking?: QuickTracking) => ({ text: 'a'.repeat(PLUGIN_ANSWER_LIMIT + 1), model: 'haiku' }))
     const host = new PluginHost()
-    host.register(pluginModelMethods({ quick: { ask }, smallJobModel: (agent) => (agent === 'claude' ? 'haiku' : undefined), defaultAgent: () => 'claude', disabledAgents: () => [], limits: new PluginRateLimits() }))
+    host.register(pluginModelMethods({ quick: { ask }, smallJobModel: (agent) => (agent === 'claude' ? 'haiku' : undefined), defaultAgent: () => 'claude', disabledAgents: () => [], quickProvider: () => undefined, limits: new PluginRateLimits() }))
     const answer = await host.call(caller(['model:quick']), 'model.ask', { prompt: 'summarize' })
     expect(answer).toMatchObject({ result: { truncated: true, model: 'haiku' } })
     expect(ask).toHaveBeenCalledWith('claude', 'summarize', 'haiku', expect.objectContaining({ kind: PLUGIN_ASK_KIND, conversationId: null, plugin: 'acme.board' }), undefined, expect.objectContaining({ timeoutMs: PLUGIN_ASK_TIMEOUT_MS }))
@@ -35,7 +35,7 @@ describe('plugin small-model requests', () => {
       return { text: 'ok', model: null }
     })
     const host = new PluginHost()
-    host.register(pluginModelMethods({ quick: { ask }, smallJobModel: () => undefined, defaultAgent: () => 'codex', disabledAgents: () => ['codex'], limits: new PluginRateLimits() }))
+    host.register(pluginModelMethods({ quick: { ask }, smallJobModel: () => undefined, defaultAgent: () => 'codex', disabledAgents: () => ['codex'], quickProvider: () => undefined, limits: new PluginRateLimits() }))
     const call = caller(['model:quick'])
     expect(await host.call(call, 'model.ask', { prompt: 'x', agent: 'claude' })).toMatchObject({ result: { text: 'ok' } })
     expect(seen).toBe(call.signal)
@@ -43,6 +43,29 @@ describe('plugin small-model requests', () => {
     expect(await host.call(call, 'model.ask', { prompt: 'x', agent: 'codex' })).toMatchObject({ error: { code: 'failed', message: '这个智能体已被停用' } })
     expect(await host.call(call, 'model.ask', { prompt: 'x' })).toMatchObject({ error: { code: 'failed', message: '这个智能体已被停用' } })
     expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks the provider a draft names, and says by a code of its own when the agent takes no such request', async () => {
+    const ask = vi.fn(async (_agent: string, _prompt: string, _picked?: string, _tracking?: QuickTracking, _provider?: unknown, _options?: QuickAskOptions) => ({ text: 'ok', model: 'small' }))
+    const provider = { endpoint: { wire: 'anthropic', baseUrl: 'https://x.test', anthropic: null }, apiKey: 'k', model: 'small', routeKey: 'r' } as const
+    const limits = new PluginRateLimits()
+    const take = vi.spyOn(limits, 'take')
+    const host = new PluginHost()
+    host.register(pluginModelMethods({ quick: { ask }, smallJobModel: () => undefined, defaultAgent: () => 'claude', disabledAgents: () => [], quickProvider: (id, agent) => id === 'p1' && agent === 'kimi' ? provider : undefined, limits }))
+    const call = (params: unknown) => host.call(caller(['model:quick']), 'model.ask', params)
+    expect(await call({ prompt: 'x', agent: 'kimi', modelProvider: 'p1', maxTokens: 8192 })).toMatchObject({ result: { text: 'ok' } })
+    expect(ask).toHaveBeenLastCalledWith('kimi', 'x', undefined, expect.anything(), provider, expect.objectContaining({ maxTokens: 8192 }))
+    expect(ask.mock.lastCall?.[5]).not.toHaveProperty('allowDriver')
+    // One with no quick command answers over its chat driver, where it has that.
+    expect(await call({ prompt: 'x', agent: 'antigravity' })).toMatchObject({ result: { text: 'ok' } })
+    expect(ask.mock.lastCall?.[5]).toMatchObject({ allowDriver: true })
+    expect(take).toHaveBeenCalledTimes(2)
+    for (const params of [{ agent: 'kimi' }, { agent: 'kimi', modelProvider: 'gone' }, { agent: 'claude', modelProvider: 'p1' }]) {
+      expect(await call({ prompt: 'x', ...params })).toMatchObject({ error: { code: 'agent-unsupported' } })
+    }
+    expect(await call({ prompt: 'x', modelProvider: 'p1' })).toMatchObject({ error: { code: 'invalid-params' } })
+    // What was not asked counts against nothing.
+    expect(take).toHaveBeenCalledTimes(2)
   })
 
   it('keeps which plugin a small-model job was for, under an existing kind', () => {

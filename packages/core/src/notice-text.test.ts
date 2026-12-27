@@ -14,7 +14,9 @@ it('keeps the short push wording and never quotes approval commands', () => {
   expect(pushText('finishedAsking')).toBe('有会话本轮结束，并留了一个问题')
   expect(pushText('finished')).toBe('有会话本轮结束了')
   expect(pushText('crashed')).toBe('有会话的 Agent 意外退出了')
+  expect(pushText('stuck')).toBe('有会话长时间没有响应')
   expect(harmonyBody(chat, 'waiting')).toBe('在等你确认或回答')
+  expect(harmonyBody(chat, 'stuck')).toBe('长时间没有响应，可能卡住了')
 })
 
 it('preserves phone titles, redacts shared titles and limits quoted replies to 200 characters', () => {

@@ -6,10 +6,11 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { CredentialStore } from './credential-store'
 import { ModelProviderStore } from './model-providers'
-import { agentCallOpen, agentUpdateMessage, delegationWritingMessage, rpcSchemas, ModelProvider, withoutDelegationWritingNote, withoutMessageNotes, type AgentKind, type AgentProfile, type AgentUsage } from '@antumi/protocol'
+import { agentCallOpen, handedOutItems, MAX_AGENT_CALL_FOLLOW_UPS, agentUpdateMessage, delegationWritingMessage, rpcSchemas, ModelProvider, withoutDelegationWritingNote, withoutMessageNotes, type AgentKind, type AgentProfile, type AgentUsage } from '@antumi/protocol'
 import { AgentProfileService, readyAgents, type ReadyAgent } from './agent-profile-service'
 import { BACKGROUND_WAIT_MS } from './background-work'
 import { AgentProfileStore } from './agent-profile-store'
+import { WorkNotes } from './work-notes'
 import { memoriesIn, memoryFixture, REMEMBERED } from './memory-fixtures'
 import { AgentMemoryStore } from './agent-memory-store'
 import { TaskStore } from './task-store'
@@ -97,6 +98,7 @@ describe('reusable agent roles and delegated work', () => {
       memories.add({ profileId: reviewer.id, project: null, text: 'Verify the evidence', origin: 'user', status: 'active', source: null })
       memories.setEnabled(reviewer.id, false)
       memories.dismiss(reviewer.id, 'Old proposal')
+      memories.addHistory({ profileId: reviewer.id, kind: 'change', origin: 'user', source: null, changes: [], undoes: null, cleared: 0 })
       memories.saveNote({ conversationId: chat.id, providerSessionId: null, epoch: 0, builtAt: Date.now(), note: 'Old note' })
 
       if (status === 'archived') profiles.archive(reviewer.id, true)
@@ -110,6 +112,7 @@ describe('reusable agent roles and delegated work', () => {
       expect(memories.list(reviewer.id)).toEqual([])
       expect(memories.settings(reviewer.id).enabled).toBe(true)
       expect(memories.dismissed(reviewer.id)).toEqual([])
+      expect(memories.history(reviewer.id, 10)).toEqual([])
       expect(memories.note(chat.id)).toBeNull()
       expect(profiles.save({ name: 'reviewer', agent: 'claude' }).id).not.toBe(reviewer.id)
     } finally {
@@ -323,6 +326,20 @@ describe('reusable agent roles and delegated work', () => {
     conversations.setProfile(parentId, profiles.save({ name: 'Caller', agent: 'claude', callableProfiles: [developer.id] }))
     // Named by its agent kind, a saved agent is refused with how to name the ones it may call.
     await expect(profiles.dispatch(parentId, { agent: 'claude' }, 'Wrongly named')).rejects.toMatchObject({ reason: 'agent-call-forbidden', message: expect.stringContaining(`「Developer」（只传 profileId ${developer.id}）`) })
+  })
+  it('answers for the agent taking a conversation over, not the one without Antumi\'s tools it still names', () => {
+    expect(profiles.delegates(parentId)).toBe(true)
+    expect(profiles.delegates(parentId, 'penguin')).toBe(false)
+    conversations.update(parentId, { agent: 'penguin' })
+    expect(profiles.delegates(parentId)).toBe(false)
+    expect(profiles.delegates(parentId, 'claude')).toBe(true)
+  })
+  it('tells an agent of its delegation tools as it takes over from one without them', async () => {
+    chats.setDelegationAvailable((id, agent) => profiles.delegates(id, agent))
+    await chats.stop(parentId)
+    conversations.update(parentId, { agent: 'penguin' })
+    await chats.handoff(parentId, 'claude', 'go on', true)
+    expect(daemon.spawns.at(-1)?.args.join(' ')).toContain('antumi_agent_dispatch')
   })
   it('lets a routine\'s run delegate only as an agent the user lets delegate with nobody watching, as it is saved now', async () => {
     const paths = chats.get(parentId).projectPaths
@@ -1642,6 +1659,7 @@ describe('reusable agent roles and delegated work', () => {
       expect(laid.dir.startsWith(path.join(root, 'worktrees'))).toBe(true)
       expect(git(laid.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(laid.branch)
       expect(chats.get(first.conversationId).projectPaths).toEqual([laid.dir])
+      expect(chats.get(first.conversationId).title).toBe('Rename the module')
       expect(store.call(second.id).worktree!.dir).not.toBe(laid.dir)
       expect(firstMessage(first.conversationId)).toContain(`分支 \`${laid.branch}\``)
       // Neither member edits the caller's checkout: the caller goes on, and nothing reads as writing.
@@ -1820,6 +1838,315 @@ describe('reusable agent roles and delegated work', () => {
       profiles.tick()
       await waitFor(() => store.call(call.id).state === 'failed')
       expect(store.call(call.id).error).toContain('未提交')
+    })
+  })
+  describe('naming a member\'s conversation', () => {
+    const work = '## Review `invoice` totals\n\nCheck the tax.'
+    const generate = vi.fn<(conversation: unknown, prompt: string) => Promise<string>>()
+    beforeEach(() => {
+      generate.mockReset().mockResolvedValue('Invoice totals: tax applied twice')
+      chats.setTitleNaming('latest'); chats.setTitleGenerator(generate)
+      chats.setHandedText((conversation, eventKey) => profiles.handedText(conversation, eventKey))
+    })
+
+    it('goes by its work from the start, and is named by that work, then by what it is asked for later', async () => {
+      const call = await profiles.dispatch(parentId, reviewer.id, work)
+      await waitFor(() => store.call(call.id).state === 'running')
+      expect(chats.get(call.conversationId)).toMatchObject({ title: 'Review invoice totals', titleLocked: false })
+      complete(chats.get(call.conversationId).sessionId!, 'The tax is applied twice')
+      await waitFor(() => chats.get(call.conversationId).title === 'Invoice totals: tax applied twice')
+      const first = generate.mock.calls.find(([, prompt]) => prompt.includes('The tax is applied twice'))?.[1]
+      expect(first).toContain(JSON.stringify({ role: 'user', text: work }))
+      expect(first).not.toContain('委派')
+      await waitFor(() => store.call(call.id).delivered)
+      complete(chats.get(parentId).sessionId!, 'noted')
+      await waitFor(() => chats.get(call.conversationId).sessionId === null)
+      await profiles.steer(parentId, call.id, 'Check the discounts too')
+      await waitFor(() => store.call(call.id).state === 'running')
+      complete(chats.get(call.conversationId).sessionId!, 'Discounts are fine')
+      await waitFor(() => generate.mock.calls.some(([, prompt]) => prompt.includes('Discounts are fine')))
+      expect(generate.mock.calls.find(([, prompt]) => prompt.includes('Discounts are fine'))?.[1]).toContain(JSON.stringify({ role: 'user', text: 'Check the discounts too' }))
+    })
+
+    it('keeps the name the user gave it, and the agent\'s where the work names nothing', async () => {
+      const call = await profiles.dispatch(parentId, reviewer.id, work)
+      await waitFor(() => store.call(call.id).state === 'running')
+      chats.rename(call.conversationId, 'Mine')
+      complete(chats.get(call.conversationId).sessionId!, 'Done')
+      await waitFor(() => store.call(call.id).delivered)
+      expect(chats.get(call.conversationId)).toMatchObject({ title: 'Mine', titleLocked: true })
+      const unnamed = await profiles.dispatch(parentId, reviewer.id, '```')
+      complete(chats.get(parentId).sessionId!, 'noted')
+      await waitFor(() => store.call(unnamed.id).state === 'running')
+      expect(chats.get(unnamed.conversationId).title).toBe('Reviewer')
+    })
+  })
+  describe('asking a done member for more', () => {
+    const session = (conversationId: string) => chats.get(conversationId).sessionId!
+    // Hands work out and sees it done, its result back with the caller and that turn over.
+    const finished = async (profileId: string, instruction: string, ...rest: [ref?: string, workspace?: 'shared' | 'worktree', scope?: string[], picked?: 'ask' | 'acceptEdits']) => {
+      const call = await profiles.dispatch(parentId, profileId, instruction, ...rest)
+      await waitFor(() => store.call(call.id).state === 'running')
+      complete(session(call.conversationId), `done: ${instruction}`)
+      await waitFor(() => store.call(call.id).delivered)
+      complete(session(parentId), 'noted')
+      await waitFor(() => chats.get(call.conversationId).sessionId === null)
+      return call
+    }
+    const running = (id: string) => waitFor(() => store.call(id).state === 'running')
+    const results = () => chats.messages(parentId).filter((message) => message.role === 'user' && message.eventKey.includes('agent-result:'))
+
+    it('goes on in its own conversation with what is asked now, and hands its result back once more', async () => {
+      const call = await finished(reviewer.id, 'Review the reminder change')
+      expect(await profiles.steer(parentId, call.id, '  再看一下时区  ')).toBe(1)
+      expect(store.call(call.id)).toMatchObject({ state: 'queued', attempt: 1, delivered: false, result: null, endedAt: null, followUps: [{ text: '再看一下时区', attempt: 1 }] })
+      await running(call.id)
+      const told = sent(session(call.conversationId)).at(-1) ?? ''
+      expect(told).toContain('提出后续要求：\n再看一下时区')
+      expect(told).toContain('这次只读')
+      expect(told).toContain('Review the reminder change')
+      expect(told).not.toContain('你之前的工作')
+      // Asked twice before it is back, the second goes into its turn as ever.
+      expect(await profiles.steer(parentId, call.id, '也看夏令时')).toBeNull()
+      complete(session(call.conversationId), 'Time zones are fine')
+      await waitFor(() => store.call(call.id).delivered)
+      expect(store.call(call.id)).toMatchObject({ state: 'completed', result: 'Time zones are fine', attempt: 1 })
+      await waitFor(() => results().length === 2)
+      expect(results()[1]?.text).toContain('"followUp":{"number":1,"asked":"再看一下时区"')
+      complete(session(parentId), 'noted')
+      profiles.tick(); delivery.tick()
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(results()).toHaveLength(2)
+    })
+
+    it('takes it from the user by the same rules, and tells the member and the caller whose words they are', async () => {
+      const call = await finished(reviewer.id, 'Review the reminder change')
+      expect(await profiles.steer(parentId, call.id, ' 再看一下时区 ', 'user')).toBe(1)
+      expect(store.call(call.id).followUps).toMatchObject([{ text: '再看一下时区', attempt: 1, by: 'user' }])
+      await running(call.id)
+      expect(sent(session(call.conversationId)).at(-1)).toContain('用户现在对同一件事提出后续要求：\n再看一下时区')
+      // At work again, it is written to in its own conversation, never asked for more from outside.
+      await expect(profiles.steer(parentId, call.id, '也看夏令时', 'user')).rejects.toMatchObject({ reason: 'agent-call-follow-up-open' })
+      complete(session(call.conversationId), 'Time zones are fine')
+      await waitFor(() => results().length === 2)
+      expect(results()[1]?.text).toContain('"askedBy":"用户')
+      complete(session(parentId), 'noted')
+      profiles.tick(); delivery.tick()
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(results()).toHaveLength(2)
+      profiles.archive(reviewer.id, true)
+      await expect(profiles.steer(parentId, call.id, '再看', 'user')).rejects.toMatchObject({ reason: 'agent-call-follow-up-not-callable' })
+    })
+
+    it('keeps the goes, questions and interruptions of one ask apart from the next', async () => {
+      const call = await finished(reviewer.id, 'Review it')
+      store.patchCall(call.id, { attempt: 3, redirects: 1 })
+      await profiles.steer(parentId, call.id, '再看测试')
+      await running(call.id)
+      expect(store.call(call.id)).toMatchObject({ attempt: 4, redirects: 0 })
+      await profiles.ask(call.conversationId, '哪个目录？')
+      complete(session(call.conversationId), 'waiting')
+      await profiles.cancel(parentId, call.id)
+      // Stopped short, it is taken up again on what it was last asked, with all its goes left.
+      await expect(profiles.steer(parentId, call.id, '继续')).rejects.toMatchObject({ reason: 'agent-call-follow-up-stopped', message: expect.stringContaining('antumi_agent_resume') })
+      await profiles.resume(parentId, call.id)
+      await running(call.id)
+      const told = sent(session(call.conversationId)).at(-1) ?? ''
+      expect(told).toContain('你之前的工作被取消了')
+      expect(told).toContain('提出后续要求：\n再看测试')
+      complete(session(call.conversationId), 'Tests reviewed')
+      await waitFor(() => store.call(call.id).state === 'completed')
+    })
+
+    it('waits for the caller to have the result, and refuses past the limit, an agent put away or a conversation gone', async () => {
+      await chats.send(parentId, 'Working')
+      const call = await profiles.dispatch(parentId, reviewer.id, 'Review it')
+      await running(call.id)
+      complete(session(call.conversationId), 'reviewed')
+      await waitFor(() => store.call(call.id).state === 'completed')
+      await expect(profiles.steer(parentId, call.id, '再看')).rejects.toMatchObject({ reason: 'agent-call-follow-up-undelivered' })
+      expect(store.call(call.id).result).toBe('reviewed')
+      // Seen through its status tool, it may be asked.
+      await profiles.read(parentId)
+      profiles.archive(reviewer.id, true)
+      await expect(profiles.steer(parentId, call.id, '再看')).rejects.toMatchObject({ reason: 'agent-call-follow-up-not-callable' })
+      profiles.archive(reviewer.id, false)
+      disabled = ['claude']
+      await expect(profiles.steer(parentId, call.id, '再看')).rejects.toMatchObject({ reason: 'agent-call-follow-up-not-callable' })
+      disabled = []
+      const followUps = Array.from({ length: MAX_AGENT_CALL_FOLLOW_UPS }, (_each, index) => ({ text: 'x', at: 1, attempt: index + 1 }))
+      store.patchCall(call.id, { followUps })
+      await expect(profiles.steer(parentId, call.id, '再看')).rejects.toMatchObject({ reason: 'agent-call-follow-up-limit' })
+      store.patchCall(call.id, { followUps: [] })
+      conversations.setArchived(call.conversationId, true)
+      await expect(profiles.steer(parentId, call.id, '再看')).rejects.toMatchObject({ reason: 'agent-call-follow-up-member-gone' })
+      expect(store.call(call.id)).toMatchObject({ state: 'completed', attempt: 0 })
+    })
+
+    it('goes on with an agent called as it is, while the caller may still call it', async () => {
+      ready = [{ agent: 'claude', modelProvider: null }]
+      const call = await profiles.dispatch(parentId, { agent: 'claude' }, 'Look around')
+      await running(call.id)
+      complete(session(call.conversationId), 'looked')
+      await waitFor(() => store.call(call.id).delivered)
+      complete(session(parentId), 'noted')
+      expect(await profiles.steer(parentId, call.id, '再看一处')).toBe(1)
+      await running(call.id)
+      complete(session(call.conversationId), 'looked again')
+      await waitFor(() => store.call(call.id).delivered)
+      ready = []
+      await expect(profiles.steer(parentId, call.id, '再看一处')).rejects.toMatchObject({ reason: 'agent-call-follow-up-not-callable' })
+    })
+
+    it('weighs its mode anew: the user\'s on its agent, the one named within the caller\'s, or the caller\'s', async () => {
+      const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
+      conversations.setChatOptions(parentId, { permissionMode: 'acceptEdits' })
+      const call = await finished(developer.id, 'Build it', undefined, 'shared', undefined, 'acceptEdits')
+      expect(store.call(call.id)).toMatchObject({ permissionMode: 'acceptEdits', modeSource: 'picked', pickedMode: 'acceptEdits' })
+      const again = async () => {
+        await profiles.steer(parentId, call.id, '再改')
+        await running(call.id)
+        const { permissionMode, modeSource } = store.call(call.id)
+        expect(chats.get(call.conversationId).chatOptions?.permissionMode).toBe(permissionMode)
+        complete(session(call.conversationId), 'done')
+        await waitFor(() => store.call(call.id).delivered)
+        complete(session(parentId), 'noted')
+        return [permissionMode, modeSource]
+      }
+      // The caller narrower now narrows what it named; wide again, the one it named holds.
+      conversations.setChatOptions(parentId, { permissionMode: 'ask' })
+      expect(await again()).toEqual(['ask', 'picked'])
+      conversations.setChatOptions(parentId, { permissionMode: 'acceptEdits' })
+      expect(await again()).toEqual(['acceptEdits', 'picked'])
+      profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop', permissions: { mode: 'ask' } }, developer.id)
+      expect(await again()).toEqual(['ask', 'agent'])
+      // An agent the user has only read now edits no more, nor does any for a caller that only reads.
+      profiles.save({ name: 'Developer', agent: 'claude', capability: 'readOnly' }, developer.id)
+      await expect(profiles.steer(parentId, call.id, '再改')).rejects.toMatchObject({ reason: 'agent-call-follow-up-agent-reads' })
+      profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' }, developer.id)
+      conversations.setChatOptions(parentId, { permissionMode: 'plan' })
+      await expect(profiles.steer(parentId, call.id, '再改')).rejects.toMatchObject({ reason: 'agent-call-follow-up-read-only' })
+    })
+
+    it('takes back the directories it had, waiting for whoever edits them now', async () => {
+      const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
+      const repo = chats.get(parentId).projectPaths[0]!
+      for (const dir of ['sim', 'host']) mkdirSync(path.join(repo, dir))
+      const call = await finished(developer.id, 'Extend the simulation', undefined, 'shared', ['sim'])
+      const writer = await profiles.dispatch(parentId, developer.id, 'Rework the bench', undefined, 'shared', ['sim/tb'])
+      const apart = await profiles.dispatch(parentId, developer.id, 'Change the host tool', undefined, 'shared', ['host'])
+      await running(writer.id); await running(apart.id)
+      await profiles.steer(parentId, call.id, '补上测试')
+      await waitFor(() => store.call(call.id).waiting === 'writer')
+      expect(store.call(call.id)).toMatchObject({ state: 'queued', scope: [path.join(repo, 'sim')] })
+      complete(session(writer.conversationId), 'reworked')
+      await running(call.id)
+      expect(store.call(apart.id).state).toBe('running')
+      expect(sent(session(call.conversationId)).at(-1)).toContain('你只能修改这些目录里的文件：sim。')
+      await profiles.cancelForParent(parentId)
+    })
+
+    it('waits for the caller\'s turn where it edits the caller\'s directories', async () => {
+      const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
+      const call = await finished(developer.id, 'Build it')
+      await chats.send(parentId, '再补上测试')
+      await profiles.steer(parentId, call.id, '补上测试')
+      await waitFor(() => store.call(call.id).waiting === 'parent')
+      complete(session(parentId), 'asked')
+      await running(call.id)
+      await profiles.cancel(parentId, call.id)
+    })
+
+    it('hands the result back once when core restarts meanwhile', async () => {
+      const call = await finished(reviewer.id, 'Review it')
+      await profiles.steer(parentId, call.id, '再看测试')
+      await running(call.id)
+      await delivery.close(); await profiles.close()
+      store = new AgentProfileStore(path.join(root, 'antumi.db'))
+      profiles = new AgentProfileService(store, chats, { profile: () => {}, call: () => delivery?.tick() }, undefined, undefined, { ready: () => ready, disabled: () => disabled, usage: () => usage })
+      bindDelivery()
+      await profiles.reconcile()
+      expect(store.call(call.id)).toMatchObject({ state: 'running', attempt: 1 })
+      expect(sent(session(call.conversationId)).filter((text) => text.includes('再看测试'))).toHaveLength(1)
+      complete(session(call.conversationId), 'Tests are fine')
+      await waitFor(() => store.call(call.id).delivered)
+      await waitFor(() => results().length === 2)
+      complete(session(parentId), 'noted')
+      profiles.tick(); delivery.tick()
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(results()).toHaveLength(2)
+      expect(store.call(call.id)).toMatchObject({ state: 'completed', result: 'Tests are fine' })
+    })
+
+    it('is named to its caller once while lately done, and not once its conversation is put away', async () => {
+      const notes = new WorkNotes(path.join(root, 'antumi.db'), (id) => handedOutItems({ calls: profiles.calls(id), recent: profiles.recentlyDone(id) }))
+      onTestFinished(() => notes.close())
+      chats.setWorkNotes(notes)
+      const call = await finished(reviewer.id, 'Review it')
+      const naming = () => daemon.writes.filter((write) => JSON.stringify(write).includes(`Reviewer：Review it（callId ${call.id}）`)).length
+      expect(profiles.recentlyDone(parentId).map((each) => each.id)).toEqual([call.id])
+      expect(naming()).toBe(1)
+      await chats.send(parentId, '还有别的吗')
+      complete(session(parentId), 'no')
+      expect(naming()).toBe(1)
+      conversations.setArchived(call.conversationId, true)
+      expect(profiles.recentlyDone(parentId)).toEqual([])
+    })
+
+    describe('in a worktree of its own', () => {
+      let repo: string
+      let developer: AgentProfile
+      const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim()
+      const commit = (dir: string, file: string) => { writeFileSync(path.join(dir, file), file); git(dir, 'add', file); git(dir, 'commit', '-q', '-m', file) }
+      const built = async () => {
+        const call = await profiles.dispatch(parentId, developer.id, 'Build it', undefined, 'worktree')
+        await running(call.id)
+        const laid = store.call(call.id).worktree!
+        commit(laid.dir, 'feature.txt')
+        complete(session(call.conversationId), 'built')
+        await waitFor(() => store.call(call.id).delivered)
+        complete(session(parentId), 'noted')
+        return { call, laid }
+      }
+      beforeEach(async () => {
+        repo = path.join(root, 'repo'); mkdirSync(repo)
+        git(repo, 'init', '-q', '-b', 'main'); commit(repo, 'a.txt')
+        profiles.setWorkspaces({ root: path.join(root, 'worktrees'), setup: null })
+        developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
+        parentId = (await chats.create('claude', [repo], false, { permissionMode: 'ask' })).id
+      })
+
+      it('goes on in the same one while its work is not merged, and has it read again at the end', async () => {
+        const { call, laid } = await built()
+        expect(store.call(call.id).worktree?.outcome).toMatchObject({ commits: 1 })
+        // The caller's own commits since change nothing of that.
+        commit(repo, 'b.txt')
+        await profiles.steer(parentId, call.id, '补上测试')
+        await running(call.id)
+        expect(store.call(call.id).worktree).toEqual(laid)
+        expect(sent(session(call.conversationId)).at(-1)).toContain(`分支 \`${laid.branch}\``)
+        commit(laid.dir, 'test.txt')
+        complete(session(call.conversationId), 'tested')
+        await waitFor(() => store.call(call.id).delivered)
+        expect(store.call(call.id)).toMatchObject({ state: 'completed', worktree: { outcome: { commits: 2, changes: 0 } } })
+      })
+
+      it.each(['merge', 'squash'])('is refused once its work is in the caller\'s branch by a %s', async (how) => {
+        const { call, laid } = await built()
+        commit(repo, 'b.txt')
+        if (how === 'merge') git(repo, 'merge', '-q', '--no-edit', laid.branch)
+        else { git(repo, 'merge', '-q', '--squash', laid.branch); git(repo, 'commit', '-q', '-m', 'squashed') }
+        await expect(profiles.steer(parentId, call.id, '补上测试')).rejects.toMatchObject({ reason: 'agent-call-follow-up-worktree-merged' })
+      })
+
+      it('is refused once its worktree is gone, or out on another branch', async () => {
+        const { call, laid } = await built()
+        git(laid.dir, 'switch', '-q', '-c', 'elsewhere')
+        await expect(profiles.steer(parentId, call.id, '补上测试')).rejects.toMatchObject({ reason: 'agent-call-follow-up-worktree-unclear' })
+        git(repo, 'worktree', 'remove', '--force', laid.dir)
+        await expect(profiles.steer(parentId, call.id, '补上测试')).rejects.toMatchObject({ reason: 'agent-call-follow-up-worktree-gone' })
+        expect(store.call(call.id).state).toBe('completed')
+      })
     })
   })
   describe('members on their caller\'s mode', () => {
@@ -2136,7 +2463,6 @@ describe('reusable agent roles and delegated work', () => {
       complete(child.sessionId!, 'Built, generated files untouched')
       await waitFor(() => store.call(queued.id).delivered)
       expect(store.call(queued.id)).toMatchObject({ state: 'completed', result: 'Built, generated files untouched', attempt: 0 })
-      await expect(profiles.steer(parentId, queued.id, 'One more thing')).rejects.toMatchObject({ reason: 'agent-call-managed' })
     })
 
     it('refuses a message for a call that was cancelled, writing nothing to its agent', async () => {

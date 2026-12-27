@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import type { RefObject } from 'react'
 import type { EditorView } from '@codemirror/view'
 import { MAX_ENHANCE_NOTE, MAX_ENHANCE_QUOTE, MAX_ENHANCE_QUOTES, MAX_ENHANCE_TEXT, PROMPT_REFERENCE, promptReference, type AgentKind } from '@antumi/protocol'
 import { draftAskers, draftFailure } from './agent-profile-drafting'
 import { mentionLabel, type Mention, type MentionedText } from './chat-mentions'
 import type { ChatQuote } from './chat-quotes'
 import { useCore, useHostKey } from './core-store'
+import { useDraftRewrite } from './draft-rewrite'
 import { hostPlace } from './host-place'
 import { t } from './i18n'
 import { useInstalledAgents } from './installed-agents'
@@ -72,10 +73,7 @@ export function usePromptEnhanceSupported(): boolean {
   return useCore((state) => state.rpc?.features.includes('prompt-enhance') ?? false)
 }
 
-type Notice = { tone: 'info' | 'warning'; text: string }
-
-// Has a small model rewrite what the input holds, to read over before sending. Editing or sending
-// meanwhile drops the answer; the original can be put back until the text is changed.
+// Has a small model rewrite what the input holds.
 export function usePromptEnhance({ value, setValue, input, agent, modelProvider, conversationId, quotes = [], disabled }: {
   value: MentionedText
   setValue: (value: MentionedText) => void
@@ -92,78 +90,41 @@ export function usePromptEnhance({ value, setValue, input, agent, modelProvider,
   const visible = usePromptEnhanceSupported() && shown && agent !== null
   const installed = useInstalledAgents()
   const quickModels = useHostPreferences((state) => state.quickModels)
-  const [asked, setAsked] = useState<string | null>(null)
-  const [replaced, setReplaced] = useState<{ before: MentionedText; after: string } | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const attempt = useRef(0)
-  const { text } = value
-  const cancel = useCallback(() => {
-    attempt.current++
-    setAsked(null)
-  }, [])
-  useEffect(() => () => { attempt.current++ }, [])
-  useEffect(() => {
-    if (asked !== null && asked !== text) cancel()
-  }, [asked, text, cancel])
-  // What was said of a text goes once it changes.
-  useEffect(() => setNotice(null), [text])
-
-  const put = (next: MentionedText) => {
-    setValue(next)
-    requestAnimationFrame(() => {
-      const view = input.current
-      if (!view) return
-      view.focus()
-      view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true })
-    })
-  }
-  const enhance = async () => {
+  const { asking, undoable, notice, say, cancel, ask, restore } = useDraftRewrite({ value, setValue, input, unchanged: () => t('PromptEnhance.unchanged') })
+  const enhance = () => {
     const { rpc } = coreOf(host).getState()
     const source = enhanceSource(value)
     const requirements = usePreferences.getState().promptEnhanceRequirements.trim()
-    if (!rpc || !agent || !source || disabled || asked !== null) return
-    const mine = ++attempt.current
-    setAsked(text)
-    setNotice(null)
-    try {
-      const answer = await rpc.call('prompts.enhance', {
-        text: source.text,
-        agents: draftAskers({ agent, modelProvider }, installed, quickModels),
-        ...(conversationId ? { conversationId } : {}),
-        ...(requirements ? { requirements } : {}),
-        ...(quotes.length ? { quotes: enhanceQuotes(quotes) } : {})
-      })
-      if (mine !== attempt.current) return
-      const next = enhancedValue(source, answer.text)
-      if (next.text.trim() === text.trim()) {
-        setNotice({ tone: 'info', text: t('PromptEnhance.unchanged') })
-      } else {
-        setReplaced({ before: value, after: next.text })
-        put(next)
+    if (!rpc || !agent || !source || disabled) return
+    void ask(async () => {
+      try {
+        const answer = await rpc.call('prompts.enhance', {
+          text: source.text,
+          agents: draftAskers({ agent, modelProvider }, installed, quickModels),
+          ...(conversationId ? { conversationId } : {}),
+          ...(requirements ? { requirements } : {}),
+          ...(quotes.length ? { quotes: enhanceQuotes(quotes) } : {})
+        })
+        return { value: enhancedValue(source, answer.text) }
+      } catch (error) {
+        const failure = draftFailure(error)
+        return { notice: { tone: 'warning', text: failure.unsupported ? t('PromptEnhance.unsupported', hostPlace(host)) : t('PromptEnhance.failed', { detail: failure.detail }) } }
       }
-    } catch (error) {
-      if (mine !== attempt.current) return
-      const failure = draftFailure(error)
-      setNotice({ tone: 'warning', text: failure.unsupported ? t('PromptEnhance.unsupported', hostPlace(host)) : t('PromptEnhance.failed', { detail: failure.detail }) })
-    }
-    setAsked(null)
+    })
   }
-  const undoable = replaced !== null && replaced.after === text
   const source = visible && !undoable ? enhanceSource(value) : null
-  const tooLong = asked === null && source !== null && source.text.length > MAX_ENHANCE_TEXT
+  const tooLong = !asking && source !== null && source.text.length > MAX_ENHANCE_TEXT
   return {
     visible,
     tooLong,
-    phase: asked !== null ? 'busy' as const : undoable ? 'enhanced' as const : 'idle' as const,
-    disabled: disabled || (asked === null && !undoable && (source === null || tooLong)),
+    phase: asking ? 'busy' as const : undoable ? 'enhanced' as const : 'idle' as const,
+    disabled: disabled || (!asking && !undoable && (source === null || tooLong)),
     notice,
-    dismiss: () => setNotice(null),
+    dismiss: () => say(null),
     press: () => {
-      if (asked !== null) cancel()
-      else if (undoable) {
-        put(replaced.before)
-        setReplaced(null)
-      } else void enhance()
+      if (asking) cancel()
+      else if (undoable) restore()
+      else enhance()
     }
   }
 }

@@ -96,7 +96,20 @@ describe('views in a manifest', () => {
     expect(PluginInfo.parse(info).views).toEqual([panel])
   })
 
+  it('takes when on a panel, and drops a kind of condition it does not know', () => {
+    const shown = { ...panel, when: { source: { providers: ['github', 'cnb'], pullRequest: true } } }
+    // Only from the Antumi that reads it: an older one drops it, and its record would differ after an update.
+    const since = { ...base, engines: { antumi: '>=0.23.5-beta.1' } }
+    expect(PluginManifest.parse({ ...since, contributes: { views: [shown] } }).contributes.views).toEqual([shown])
+    expect(PluginManifest.parse({ ...since, contributes: { views: [{ ...panel, when: { project: { language: 'go' } } }] } }).contributes.views).toEqual([{ ...panel, when: {} }])
+    expect(PluginManifest.safeParse({ ...base, contributes: { views: [shown] } }).success).toBe(false)
+  })
+
   it.each([
+    ['when on an overview card', { views: [{ ...panel, slot: 'overview', when: { source: {} } }] }, {}],
+    ['when with no provider named', { views: [{ ...panel, when: { source: { providers: [] } } }] }, {}],
+    ['when with 17 providers', { views: [{ ...panel, when: { source: { providers: Array.from({ length: 17 }, (_, index) => `p${index}`) } } }] }, {}],
+    ['when with a bad provider id', { views: [{ ...panel, when: { source: { providers: ['Git Hub'] } } }] }, {}],
     ['a declarative view with an entry', { views: [{ ...panel, entry: 'ci/index.html' }] }, {}],
     ['a frame view without one', { views: [{ ...frame, entry: undefined }] }, {}],
     ['two views with one id', { views: [panel, { ...panel, title: 'Again' }] }, {}],

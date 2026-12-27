@@ -4,6 +4,7 @@ import type { StateCreator } from 'zustand'
 import { Conversation, Task, createRpcClient, type Routine, type RpcConnection, type ScheduledRun } from '@antumi/protocol'
 import { useWindow } from '../window-store'
 import { useQuotes } from '../chat-quotes'
+import { takeComposerInsertions } from '../composer-insertions'
 import { receiveTodos, useAllTodos } from '../conversation-todos'
 import { OverviewEntry } from './OverviewEntry'
 import { OverviewView } from './OverviewView'
@@ -222,6 +223,46 @@ describe('overview page', () => {
     click('交给 Agent：补测试')
     expect(useQuotes(id(1))).toEqual([expect.objectContaining({ text: '补测试', note: '请处理这一项待办，做完后在待办里把它勾掉。' })])
     expect(useWindow.getState()).toMatchObject({ selectedConversationId: id(1), conversationInspectorOpen: true, conversationInspectorTab: 'todos' })
+  })
+
+  it('hands over a to-do that says what to ask, in place of quoting it, and opens the page it is about', async () => {
+    const { sent, rpc } = connect()
+    testCore.setState({ rpc: { ...rpc, features: ['todo-overview', 'todo-asks'] }, conversations: { [id(1)]: chat() } })
+    receiveTodos(id(1), [{ id: 'g', title: '巡视', note: null, createdAt: now, updatedAt: now, items: [
+      { id: 'a', text: 'PR 的检查挂了', owner: 'agent', done: false, createdAt: now, doneAt: null, ask: '看看 PR 12 的检查为什么挂了', link: 'https://github.com/acme/web/pull/12', handedAt: now }
+    ] }])
+    const markup = render()
+    expect(markup).toContain('href="https://github.com/acme/web/pull/12"')
+    expect(markup).toContain('已交出')
+    expect(markup).not.toContain('交给 Agent')
+    click('交给它：PR 的检查挂了')
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ method: 'todos.handOver', params: { id: id(1), groupId: 'g', itemId: 'a' } }))
+    expect(takeComposerInsertions(id(1))).toEqual([{ text: '看看 PR 12 的检查为什么挂了', images: [] }])
+    // A core from before keeps no such thing.
+    testCore.setState({ rpc: { ...rpc, features: ['todo-overview'] } })
+    expect(render()).not.toContain('交给它')
+  })
+
+  it('ticks and hands over a patrol\'s to-dos in the run that noted them, unfolding the rest in place', async () => {
+    const { sent, rpc } = connect()
+    testCore.setState({
+      rpc: { ...rpc, features: ['todo-overview', 'todo-asks'] }, routines: [routine({ title: '值班 · 巡视', patrol: true })],
+      conversations: { [id(1)]: chat({ routineId: id(3) }), [id(4)]: chat({ id: id(4), routineId: id(3) }) }
+    })
+    const item = (key: string, text: string) => ({ id: key, text, owner: 'user' as const, done: false, createdAt: now, doneAt: null, ask: `处理${text}` })
+    receiveTodos(id(1), [{ id: 'g', title: '巡视', note: null, createdAt: now - 10, updatedAt: now - 10, items: [{ ...item('a', '旧建议'), createdAt: now - 10 }] }])
+    receiveTodos(id(4), [{ id: 'h', title: '巡视', note: null, createdAt: now, updatedAt: now, items: [item('b', '甲'), item('c', '乙'), item('d', '丙')] }])
+    const folded = render()
+    expect(folded.match(/class="overview-todo-title">值班 · 巡视</g)).toHaveLength(1)
+    expect(folded).not.toContain('旧建议')
+    click('展开其余 1 项')
+    expect(render()).toContain('旧建议')
+    const box = node('input', (props) => props['aria-label'] === '完成：旧建议')
+    if (typeof box.onChange !== 'function') throw new Error('missing check handler')
+    box.onChange()
+    expect(sent.at(-1)).toMatchObject({ method: 'todos.check', params: { id: id(1), groupId: 'g', itemId: 'a' } })
+    click('交给它：旧建议')
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ method: 'todos.handOver', params: { id: id(1), groupId: 'g', itemId: 'a' } }))
   })
 
   it('shows six to-do conversations and folds the rest', () => {

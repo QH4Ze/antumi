@@ -1,5 +1,5 @@
 import type { AgentKind } from './task'
-import { quotaVerdict, type AgentUsage, type QuotaState, type UsageWindow } from './usage'
+import { quotaVerdict, windowExhausted, type AgentUsage, type QuotaState, type UsageWindow } from './usage'
 import { quotaRecovery, scheduledQuotaReset, type QuotaRecovery } from './quota-resets'
 
 // How a window is being spent against its clock, from the rate so far:
@@ -34,7 +34,7 @@ export function windowPace(window: UsageWindow, now: number, expectedResetAt = w
   const remaining = (expectedResetAt ?? window.resetsAt) - now
   const elapsed = length - (window.resetsAt - now)
   const base = { window, projected: null, runsOutAt: null, wastePercent: null }
-  if (window.usedPercent >= 100) return { ...base, pace: 'exhausted' }
+  if (window.usedPercent >= 100) return windowExhausted(window) ? { ...base, pace: 'exhausted' } : null
   const recent = window.recentRate && window.recentRate.measuredAt <= now && now - window.recentRate.measuredAt <= 30 * 60_000 ? window.recentRate : null
   if (!recent && elapsed < length * MIN_ELAPSED) return { ...base, pace: 'early' }
   const rate = recent ? recent.percentPerHour / 3600_000 : window.usedPercent / elapsed

@@ -45,8 +45,35 @@ describe('Hermes on a model provider', () => {
     expect(hermesProviderModels(provider).map((model) => model.id)).toEqual(['opencode-go:glm-5.3', 'opencode-go:glm-5.3-flash'])
   })
 
+  it('recognizes the OpenCode Go inference gateway under /inference/go', () => {
+    const provider = launch('https://opencode.ai/inference/go/openai/v1')
+    expect(hermesProviderEnv(provider)).toMatchObject({
+      OPENCODE_GO_API_KEY: KEY, OPENCODE_GO_BASE_URL: 'https://opencode.ai/inference/go/v1',
+      HERMES_INFERENCE_PROVIDER: 'opencode-go'
+    })
+    expect(hermesProviderModels(provider).map((model) => model.id)).toEqual(['opencode-go:glm-5.3', 'opencode-go:glm-5.3-flash'])
+  })
+
   it('completes an OpenCode address under /v1', () => {
     expect(hermesProviderEnv(launch('https://opencode.ai/zen/go', 'anthropic')).OPENCODE_GO_BASE_URL).toBe('https://opencode.ai/zen/go/v1')
+    expect(hermesProviderEnv(launch('https://opencode.ai/inference/go', 'anthropic')).OPENCODE_GO_BASE_URL).toBe('https://opencode.ai/inference/go/v1')
+    expect(hermesProviderEnv(launch('https://opencode.ai/inference/go/')).OPENCODE_GO_BASE_URL).toBe('https://opencode.ai/inference/go/v1')
+    expect(hermesProviderEnv(launch('https://opencode.ai/inference/go/v1')).OPENCODE_GO_BASE_URL).toBe('https://opencode.ai/inference/go/v1')
+    expect(hermesProviderEnv(launch('https://opencode.ai/inference/go/anthropic', 'anthropic')).OPENCODE_GO_BASE_URL).toBe('https://opencode.ai/inference/go/v1')
+    expect(hermesProviderEnv(launch('https://api.opencode.ai/inference/go/openai/v1/')).OPENCODE_GO_BASE_URL).toBe('https://api.opencode.ai/inference/go/v1')
+  })
+
+  it('does not treat lookalike paths or invalid URLs as OpenCode Go', () => {
+    expect(hermesProviderEnv(launch('https://opencode.ai/inference/goal/v1'))).toMatchObject({
+      HERMES_INFERENCE_PROVIDER: 'openai-api',
+      OPENAI_BASE_URL: 'https://opencode.ai/inference/goal/v1'
+    })
+    expect(hermesProviderEnv(launch('https://not-opencode.ai/inference/go/v1'))).toMatchObject({
+      HERMES_INFERENCE_PROVIDER: 'openai-api'
+    })
+    expect(hermesProviderEnv(launch('not a url'))).toMatchObject({
+      HERMES_INFERENCE_PROVIDER: 'openai-api'
+    })
   })
 
   it('leaves no other provider’s key in the environment Hermes reads', () => {

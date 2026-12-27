@@ -71,6 +71,39 @@ const DEEPSEEK_NOTES = [
   { zh: 'deepseek-v4-pro 不处理图片；联网搜索另按搜索接口计费。', en: 'deepseek-v4-pro takes no images; web search is billed separately as search requests.' }
 ]
 
+// OpenCode Go's monthly plan: a starter set of the subscription models its gateway serves to any
+// agent, with the context, output and reasoning levels the plan's own model list gives (use "Fetch
+// models from the endpoints" for the workspace's full list). The free models are left out: they
+// answer only inside the OpenCode client, and every other agent is refused with 403.
+const OPENCODE_GO_MODELS: readonly ProviderModel[] = [
+  model('glm-5.3', 1_000_000, { maxOutput: 131_072, efforts: ['low', 'high', 'max'] }),
+  model('glm-5.4', 1_000_000, { maxOutput: 131_072, efforts: ['low', 'high', 'max'], images: true }),
+  model('glm-5.3-flash', 1_000_000, { maxOutput: 131_072, efforts: ['low', 'high', 'max'], images: true }),
+  model('deepseek-v4.1-flash', 1_000_000, { maxOutput: 384_000, efforts: ['low', 'high', 'max'], images: true }),
+  model('deepseek-v4-pro', 1_000_000, { maxOutput: 384_000, efforts: ['high', 'max'] }),
+  model('kimi-k3.1-pro', 1_048_576, { maxOutput: 1_048_576, efforts: ['low', 'high', 'max'], images: true }),
+  model('kimi-k3.2-flash', 1_048_576, { maxOutput: 1_048_576, efforts: ['low', 'high', 'max'], images: true }),
+  model('kimi-k3', 1_048_576, { maxOutput: 1_048_576, efforts: ['max'], images: true }),
+  model('minimax-m4', 1_000_000, { maxOutput: 262_144, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], images: true }),
+  model('minimax-m3.1-flash', 1_000_000, { maxOutput: 524_288, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], images: true }),
+  model('minimax-m3', 1_000_000, { maxOutput: 131_072, images: true }),
+  model('qwen4-max', 1_000_000, { maxOutput: 262_144, efforts: ['low', 'high', 'xhigh'], images: true }),
+  model('qwen3.8-max', 1_000_000, { maxOutput: 131_072, efforts: ['low', 'medium', 'xhigh'], images: true }),
+  model('qwen3.8-flash', 1_000_000, { maxOutput: 131_072, efforts: ['low', 'medium', 'xhigh'], images: true }),
+  model('gpt-6-luna', 1_050_000, { maxOutput: 128_000, efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], images: true }),
+  model('claude-haiku-5-5', 1_000_000, { maxOutput: 128_000, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], images: true }),
+  model('step-5', 1_000_000, { maxOutput: 65_536, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], images: true }),
+  model('hy4-flash', 1_048_576, { maxOutput: 65_536, efforts: ['none', 'high'], images: true }),
+  model('mimo-v2.6-pro', 1_048_576, { maxOutput: 131_072, images: true }),
+  model('mimo-v2.6-flash', 1_048_576, { maxOutput: 131_072, images: true }),
+  model('subq-savant-1.5', 4_194_304, { maxOutput: 4_194_304, efforts: ['low', 'high', 'max'], images: true })
+]
+const OPENCODE_GO_NOTES = [
+  { zh: '需先在 OpenCode Console 订阅 Go / Go Plus / Go Teams，并使用个人 API Key（Go / Go Plus 亦支持服务账号 Key，Go Teams 仅支持成员个人 Key）。', en: 'Subscribe to Go, Go Plus or Go Teams in the OpenCode console first, and use a personal API key (Go and Go Plus also take a service-account key; Go Teams takes a member\'s personal key only).' },
+  { zh: '付费模型共享 5 小时、每周与每月额度；免费模型仅限 OpenCode 客户端内使用，其他 Agent 调用会返回 403。可点「从接口获取模型」拉取工作区最新模型列表。', en: 'Paid models share 5-hour, weekly and monthly allowances; free models work only inside the OpenCode client, and other agents are refused with 403. Use "Fetch models from the endpoints" to pull the workspace\'s latest model list.' },
+  { zh: 'DeepSeek 模型需要先在 OpenCode Console 的「Settings › Privacy › Regions」里允许 Global，否则可能无法调用。', en: 'DeepSeek models need Global allowed under Settings › Privacy › Regions in the OpenCode console, or they may be refused.' }
+]
+
 export const MODEL_PROVIDER_PRESETS: Record<ModelProviderPresetId, ModelProviderPresetEntry> = {
   'volcengine-agent-plan': {
     name: '火山方舟 Agent Plan',
@@ -216,5 +249,22 @@ export const MODEL_PROVIDER_PRESETS: Record<ModelProviderPresetId, ModelProvider
     checked: '2026-11-03',
     verified: null,
     notes: DEEPSEEK_NOTES
+  },
+  'opencode-go': {
+    name: 'OpenCode Go',
+    translations: { en: { name: 'OpenCode Go' } },
+    anthropic: { baseUrl: 'https://opencode.ai/inference/go/anthropic', auth: 'auth_token', env: {} },
+    openai: { chatUrl: 'https://opencode.ai/inference/go/openai/v1', responsesUrl: 'https://opencode.ai/inference/go/openai/v1' },
+    models: OPENCODE_GO_MODELS,
+    defaultModel: 'glm-5.3',
+    // Not a DeepSeek one: a workspace has to allow the Global region before those answer.
+    smallModel: 'glm-5.3-flash',
+    agents: ['claude', 'codex', 'opencode', 'pi', 'hermes', 'zcode'],
+    keyUrl: 'https://opencode.ai/console',
+    consoleUrl: 'https://opencode.ai/console/go',
+    docsUrl: 'https://opencode.ai/docs/go/',
+    checked: '2026-12-25',
+    verified: null,
+    notes: OPENCODE_GO_NOTES
   }
 }

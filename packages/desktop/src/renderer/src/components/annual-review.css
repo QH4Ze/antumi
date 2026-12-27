@@ -1,0 +1,28 @@
+.modal.annual-dialog { width: min(800px, calc(100vw - 32px)); }
+.annual-dialog .modal-body { max-height: calc(100vh - 34px); overflow-y: auto; }
+.annual-empty { padding: 120px 0; text-align: center; }
+.annual-review { display: grid; grid-template-columns: 432px minmax(0, 1fr); gap: 24px; }
+.annual-preview { width: 432px; height: 576px; overflow: hidden; border-radius: var(--radius-lg); }
+.annual-preview:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.annual-preview > .annual { zoom: 0.8; }
+.annual-preview[data-view='story'] { overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; }
+.annual-preview .annual-scene { scroll-snap-align: start; scroll-snap-stop: always; }
+/* What a scene says rises into place as it is scrolled to. Here rather than in the sheet the picture
+   carries, which would be drawn before anything has moved. */
+@media (prefers-reduced-motion: no-preference) {
+  .annual-preview .annual-scene:not(:first-of-type) > * { animation: annual-rise linear both; animation-timeline: view(); animation-range: entry 35% entry 95%; }
+}
+@keyframes annual-rise { from { opacity: 0; translate: 0 56px; } }
+.annual-thumbs { display: grid; grid-template-columns: repeat(5, 48px); gap: 10px; }
+.annual-thumbs button { width: 48px; height: 64px; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.annual-thumbs button[aria-current] { outline: 2px solid var(--focus); outline-offset: 2px; }
+.annual-thumbs button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.annual-thumbs .annual { transform: scale(0.0889); transform-origin: 0 0; pointer-events: none; }
+.annual-word-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow-y: auto; }
+.annual-word-list button { padding: 1px 8px; border: 0; border-radius: 999px; background: var(--fill-2); color: var(--text); font: inherit; font-size: 12px; line-height: 20px; cursor: pointer; }
+.annual-word-list button[aria-pressed='false'] { background: none; color: var(--text-muted); text-decoration: line-through; }
+.annual-word-list button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (max-width: 760px) {
+  .annual-review { grid-template-columns: minmax(0, 1fr); }
+  .annual-preview { justify-self: center; max-width: 100%; }
+}

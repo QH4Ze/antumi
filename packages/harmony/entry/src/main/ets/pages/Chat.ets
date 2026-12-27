@@ -1,13 +1,15 @@
 import { common } from '@kit.AbilityKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { ChatView, Delivery, Session } from '../session/session';
-import { ChatDiff, ChatImage, ChatItem, StageState, Todo, ToolCall, approvalTool, chatItemKey, latestState, openRequest } from '../model/chat';
+import { handoffNote, withoutMessageNotes } from '../model/message-notes';
+import { runErrorText } from '../model/routines';
+import { ChatDiff, ChatImage, ChatItem, RunNote, StageState, Todo, ToolCall, approvalTool, chatItemKey, latestState, openRequest } from '../model/chat';
 import { ChatRow, chatRows } from '../model/chat-rows';
 import { RowSource } from '../common/RowSource';
 import { PreviewFile, PreviewRoute, previewPages } from '../model/preview';
 import { uniqueKeys } from '../model/row-changes';
 import { CONTEXT_COMPACTED, ContextUse, contextUse, diffCounts, exitCode, readableNotice, resolutionText, runSummary, toolLabel, toolStatus, turnText,
-  usageLimitText } from '../model/chat-text';
+  questionLine, runLabel, runNoteText, usageLimitText } from '../model/chat-text';
 import { BackgroundWork, LIMIT_SOON_MS, backgroundCount, backgroundLabel, backgroundWork, canStop, limitAt, limitText, ranFor } from '../model/background';
 import { TodoCheck, TodoGroup, checklistDone, checklistOpen, handOverDraft } from '../model/todos';
 import { Conversation, agentName, conversationWorking, relativePath, where } from '../model/conversation';
@@ -23,7 +25,7 @@ import { say } from '../model/words';
 import { PALETTE_KEY, Radius, Space, Type, currentColors } from '../common/Theme';
 import { PaletteColors } from '../model/palettes';
 import { TranslationState, needsTranslation } from '../model/translation';
-import { AgentAvatar, TypeSize } from '../common/Ui';
+import { AgentAvatar, NoticeToast, TypeSize } from '../common/Ui';
 import { MOTION_KEY } from '../common/Motion';
 import { barGlass } from '../common/Glass';
 import { withAlpha } from '../model/backdrops';
@@ -339,7 +341,9 @@ struct ChatPage {
 
   // At work and not waiting on the user: what the working line in the list shows.
   private working(): boolean {
-    return this.underWay() && this.request() === null;
+    const request = this.request();
+    // A question asked in passing leaves the agent at work.
+    return this.underWay() && (request === null || (request.question !== null && request.question.async));
   }
 
   // A turn under way, a request of it waiting or not: the steps and the composer's stop stay while
@@ -462,12 +466,20 @@ struct ChatPage {
   @Builder
   UserBubble(item: ChatItem) {
     Column({ space: Space.xs }) {
-      UserMessage({ text: textWithoutUploadedFiles(item.text, item.references), images: item.images, files: uploadedFiles(item.references), session: this.live() })
+      if (this.sentAs(item).length > 0) {
+        Text(this.sentAs(item))
+          .fontSize(Type.meta.size)
+          .fontColor(this.colors.text3)
+      }
+      UserMessage({ text: this.said(item), images: item.images, files: uploadedFiles(item.references), session: this.live() })
       if (this.delivery(item) !== null) {
         Row({ space: Space.sm }) {
+          // What is left beside the action, wrapping: a long reason would push it off the screen.
           Text(this.deliveryText(this.delivery(item)!))
             .fontSize(12)
             .fontColor(this.deliveryFailed(this.delivery(item)!) ? this.colors.danger : this.colors.textMuted)
+            .textAlign(TextAlign.End)
+            .layoutWeight(1)
           if (this.deliveryFailed(this.delivery(item)!) && this.operate()) {
             Text($r('app.string.restore_message'))
               .fontSize(12)
@@ -484,6 +496,7 @@ struct ChatPage {
               })
           }
         }
+        .width('100%')
       } else if (item.delivery === 'undelivered') {
         Text($r('app.string.message_failed'))
           .fontSize(12)
@@ -492,6 +505,20 @@ struct ChatPage {
     }
     .alignItems(HorizontalAlign.End)
     .width('100%')
+  }
+
+  // What stands over a message that is a handoff's, or nobody typed; '' for the user's own.
+  private sentAs(item: ChatItem): string {
+    return handoffNote(textWithoutUploadedFiles(item.text, item.references)) !== null ? say('handoff') : runLabel(item.text);
+  }
+
+  // What the user said, without what core put ahead of it; a handoff with nothing added says so.
+  private said(item: ChatItem): string {
+    const written = textWithoutUploadedFiles(item.text, item.references);
+    const note = handoffNote(written);
+    if (note === null) return withoutMessageNotes(written);
+    const conversation = this.conversation();
+    return note.length > 0 ? note : say('handoff_no_note', conversation !== null ? agentName(conversation.agent) : '');
   }
 
   private delivery(item: ChatItem): Delivery | null {
@@ -692,6 +719,67 @@ struct ChatPage {
     .width('100%')
   }
 
+  // How a routine's run came out, in the home conversation of the agent it ran as: which one, how its
+  // result begins, and the way to the run.
+  @Builder
+  RunNotice(note: RunNote) {
+    Column({ space: Space.xs }) {
+      Row({ space: 6 }) {
+        SymbolGlyph($r('sys.symbol.clock'))
+          .fontSize(15)
+          .fontColor([this.colors.textMuted])
+        Text(note.title)
+          .fontSize(Type.rowSub.size + 1)
+          .fontWeight(600)
+          .fontColor(this.colors.text)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+        Text(runNoteText(note, Date.now()))
+          .fontSize(Type.meta.size)
+          .fontColor(note.outcome === 'completed' ? this.colors.text3 : this.colors.waiting)
+      }
+      .width('100%')
+      if (note.outcome !== 'completed' && note.error !== null) {
+        Text(runErrorText(note.error) ?? '')
+          .fontSize(Type.meta.size)
+          .fontColor(this.colors.waiting)
+          .copyOption(CopyOptions.LocalDevice)
+      }
+      if (note.result.length > 0) {
+        Text(note.result)
+          .fontSize(Type.rowSub.size + 1)
+          .lineHeight(Type.rowTitle.line)
+          .fontColor(this.colors.textMuted)
+          .maxLines(6)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .copyOption(CopyOptions.LocalDevice)
+      }
+      if (note.conversationId !== null) {
+        Text($r('app.string.open_run'))
+          .fontSize(Type.rowSub.size + 1)
+          .fontWeight(600)
+          .fontColor(this.colors.accent)
+          .padding({ top: Space.xs, bottom: Space.xs })
+          .onClick(() => {
+            if (this.live().status !== 'online') return;
+            tap();
+            this.openRun(note.conversationId!);
+          })
+      }
+    }
+    .alignItems(HorizontalAlign.Start)
+    .width('100%')
+    .padding(14)
+    .borderRadius(Radius.group)
+    .border({ width: 0.5, color: this.colors.border })
+  }
+
+  private async openRun(conversationId: string): Promise<void> {
+    const id = await this.live().conversationToOpen(conversationId, false);
+    if (id !== null) this.openChat(id);
+  }
+
   @Builder
   Item(item: ChatItem) {
     if (item.kind === 'user' && agentQuestionCallIds(item).length > 0) {
@@ -700,6 +788,11 @@ struct ChatPage {
       DelegationResults({ item: item })
     } else if (item.kind === 'user') {
       this.UserBubble(item)
+    } else if (item.quiet) {
+      Text($r('app.string.nothing_to_say'))
+        .fontSize(12)
+        .fontColor(this.colors.text3)
+        .width('100%')
     } else if (item.kind === 'assistant') {
       Column({ space: Space.xs }) {
         MarkdownView({ text: this.shownText(item) })
@@ -744,14 +837,17 @@ struct ChatPage {
       .border({ width: 1, color: this.colors.border })
     } else if (item.question !== null) {
       Row({ space: Space.sm }) {
-        Text(item.question.questions.length > 0 ? item.question.questions[0].question : '')
+        Text(questionLine(item.question).text)
           .fontSize(14)
           .fontColor(this.colors.textMuted)
-          .maxLines(2)
+          .maxLines(4)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
-        Text(resolutionText(item.question.resolution))
-          .fontSize(12)
-          .fontColor(this.colors.textMuted)
+        if (questionLine(item.question).ended.length > 0) {
+          Text(questionLine(item.question).ended)
+            .fontSize(12)
+            .fontColor(this.colors.textMuted)
+        }
       }
       .width('100%')
       .padding(Space.md)
@@ -762,6 +858,8 @@ struct ChatPage {
         .fontSize(12)
         .fontColor(item.turn.state === 'completed' ? this.colors.text3 : item.turn.state === 'interrupted' ? this.colors.waiting : this.colors.danger)
         .width('100%')
+    } else if (item.notice !== null && item.notice.run !== null) {
+      this.RunNotice(item.notice.run)
     } else if (item.notice !== null) {
       if (item.text === CONTEXT_COMPACTED) {
         Text(`—— ${say('context_compacted')} ——`)
@@ -989,14 +1087,6 @@ struct ChatPage {
         .onDidScroll((_: number, state: ScrollState) => {
           if (state === ScrollState.Scroll && this.keyboard > 0) this.dismissKeyboard();
         })
-        if (this.live().notice !== null) {
-          Text(this.live().notice)
-            .fontSize(13)
-            .fontColor(this.colors.danger)
-            .padding({ left: Space.lg, right: Space.lg, top: Space.xs })
-            .width('100%')
-            .onClick(() => this.live().dismissNotice())
-        }
       }
     }
     .width('100%')
@@ -1030,6 +1120,10 @@ struct ChatPage {
   @Builder
   Dock() {
     Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center, space: { main: LengthMetrics.vp(Space.sm) } }) {
+      if (this.live().notice !== null) {
+        NoticeToast({ text: this.live().notice ?? '', onDismiss: () => this.live().dismissNotice() })
+          .flexShrink(0)
+      }
       // What it handed out comes first: the tasks back for review, the members and tasks waiting on
       // the user, and what they asked it.
       ForEach(this.reviews(), (review: TaskReview) => {

@@ -8,6 +8,8 @@ const QUARTER_MS = 15 * 60_000
 const SESSIONS = 100
 // Recorded as the session's running total before UsageEvent.ownTurn. Their own logs have every turn.
 const TOTALS_AS_TURNS: ReadonlySet<AgentKind> = new Set<AgentKind>(['claude'])
+// Their live turns add the cached input to an input that holds it already, so the larger is not the truer.
+const LOG_OVER_TURN: ReadonlySet<AgentKind> = new Set<AgentKind>(['zcode'])
 
 // A ledger row as a report counts it: `requests` is how many model requests it stands for, one
 // where absent.
@@ -23,11 +25,26 @@ function priced(event: UsageEvent, routed: ReadonlySet<string>, listed: readonly
   return { ...event, costUsd, costKind: costUsd === null ? null : 'estimated' }
 }
 
-// The ledger's events since then, each counted once: a request several logs hold, and a live turn
-// whose native requests have been written since.
-export function usageEvents(db: DatabaseSync, since: number, routed: ReadonlySet<string> = new Set(), listed: readonly ModelPrice[] = []): CountedEvent[] {
+// The agents and days, as this computer's clock has them, the ledger knows other than from a proxy.
+// Told as the report is read: an agent's own log may be scanned after the proxy's.
+function recordedDays(db: DatabaseSync, since: number, events: readonly UsageEvent[]): Set<string> {
+  if (!events.some((event) => event.proxied)) return new Set()
+  const day = (agent: string, at: number) => {
+    const date = new Date(at)
+    return `${agent}/${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  }
+  const days = new Set(events.flatMap((event) => event.proxied ? [] : [day(event.agent, event.at)]))
+  // The first day may have begun before the report does.
+  const earlier = db.prepare("SELECT DISTINCT json_extract(data,'$.agent') AS agent FROM usage_records WHERE at >= ? AND at < ? AND json_extract(data,'$.proxied') IS NULL")
+  for (const row of earlier.all(new Date(since).setHours(0, 0, 0, 0), since)) days.add(day(String(row.agent), since))
+  return days
+}
+
+// The ledger's events since then (and before `until`), each counted once: a request several logs
+// hold, and a live turn whose native requests have been written since.
+export function usageEvents(db: DatabaseSync, since: number, routed: ReadonlySet<string> = new Set(), listed: readonly ModelPrice[] = [], until = Number.MAX_SAFE_INTEGER): CountedEvent[] {
   const canonical = new Map<string, UsageEvent>()
-  for (const row of db.prepare('SELECT data FROM usage_records WHERE at >= ? ORDER BY file,id').all(since)) {
+  for (const row of db.prepare('SELECT data FROM usage_records WHERE at >= ? AND at < ? ORDER BY file,id').iterate(since, until)) {
     const event = priced(UsageEvent.parse(JSON.parse(String(row.data))), routed, listed)
     if (event.origin === 'live' && !event.ownTurn && TOTALS_AS_TURNS.has(event.agent)) continue
     const key = `${event.agent}/${event.id}`
@@ -84,14 +101,16 @@ export function usageEvents(db: DatabaseSync, since: number, routed: ReadonlySet
         if (event.precision === 'request') matching.push(event)
       }
       if (!matching.length) continue
-      if (total(matching) >= total(live)) { for (const event of live) suppressed.add(`${event.agent}/${event.id}`); continue }
+      if (total(matching) >= total(live) || live.some((event) => LOG_OVER_TURN.has(event.agent))) { for (const event of live) suppressed.add(`${event.agent}/${event.id}`); continue }
       for (const event of matching) suppressed.add(`${event.agent}/${event.id}`)
       // The turn stands for the requests it replaces, so a count of requests stays one of requests.
       for (const event of live) requests.set(`${event.agent}/${event.id}`, Math.max(1, matching.filter((request) => request.model === event.model).length))
     }
   }
+  const recorded = recordedDays(db, since, events)
   return events.flatMap((event): CountedEvent[] => {
     const key = `${event.agent}/${event.id}`
+    if (event.proxied) return recorded.has(`${event.agent}/${event.proxied.day}`) ? [] : [{ ...event, requests: event.proxied.requests }]
     if (suppressed.has(key)) return []
     const count = requests.get(key)
     return [count === undefined ? event : { ...event, requests: count }]
@@ -110,12 +129,13 @@ type Scope = {
 // How far back a report reads: its own days, as many before them, and the edges of a time zone.
 export const usageReach = (filter: Pick<UsageFilter, 'range'>, now: number) => now - (filter.range * 2 + 2) * DAY_MS
 
-export function usageReport(all: readonly CountedEvent[], filter: UsageFilter, { now, project, since }: Scope): LedgerReport {
-  const date = new Intl.DateTimeFormat('en-CA', { timeZone: filter.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
-  // Formatting a date costs far more than the rest of a row, and every time zone changes its day
-  // on a quarter of an hour, so the events of one quarter share the answer.
+// Which day a moment falls on in a time zone, as YYYY-MM-DD. Formatting a date costs far more than
+// the rest of a row, and every time zone changes its day on a quarter of an hour, so the events of
+// one quarter share the answer.
+export function zonedDays(timeZone: string): (at: number) => string {
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
   const quarters = new Map<number, string>()
-  const key = (at: number) => {
+  return (at) => {
     const quarter = Math.floor(at / QUARTER_MS)
     const known = quarters.get(quarter)
     if (known !== undefined) return known
@@ -124,6 +144,26 @@ export function usageReport(all: readonly CountedEvent[], filter: UsageFilter, {
     quarters.set(quarter, day)
     return day
   }
+}
+
+// The minute of the day an event fell on there.
+export function zonedMinutes(timeZone: string): (at: number) => number {
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const quarters = new Map<number, number>()
+  return (at) => {
+    const quarter = Math.floor(at / QUARTER_MS)
+    let start = quarters.get(quarter)
+    if (start === undefined) {
+      const parts = Object.fromEntries(time.formatToParts(quarter * QUARTER_MS).map((part) => [part.type, Number(part.value)]))
+      start = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+      quarters.set(quarter, start)
+    }
+    return start + Math.floor((at - quarter * QUARTER_MS) / 60_000)
+  }
+}
+
+export function usageReport(all: readonly CountedEvent[], filter: UsageFilter, { now, project, since }: Scope): LedgerReport {
+  const key = zonedDays(filter.timeZone)
   const calendar = calendarDays(key(now), filter.range * 2)
   const days = calendar.slice(-filter.range)
   const current = new Set(days), before = new Set(calendar.slice(0, filter.range))

@@ -6,15 +6,45 @@ import { git } from './git-changes'
 import { execFileAsync } from './hidden-exec'
 
 const WORKTREE_NUL_VERSION = '2.36.0'
+const MAX_VERSION_CACHE = 16
+const worktreeNulSupport = new Map<string, Promise<boolean>>()
+
+export function clearGitVersionCache(): void {
+  worktreeNulSupport.clear()
+}
+
+function supportsWorktreeNul(): Promise<boolean> {
+  const key = process.env.PATH ?? ''
+  const cached = worktreeNulSupport.get(key)
+  if (cached) return cached
+  const probe = execFileAsync('git', ['--version']).then(({ stdout }) => {
+    const version = /^git version (\d+\.\d+\.\d+)/.exec(stdout)?.[1]
+    if (!version) throw new Error(`Unrecognized Git version: ${stdout.trim()}`)
+    return gte(version, WORKTREE_NUL_VERSION)
+  })
+  if (worktreeNulSupport.size >= MAX_VERSION_CACHE) worktreeNulSupport.clear()
+  worktreeNulSupport.set(key, probe)
+  // Never keep a failed or unrecognized version probe so later calls retry cleanly.
+  probe.catch(() => {
+    if (worktreeNulSupport.get(key) === probe) worktreeNulSupport.delete(key)
+  })
+  return probe
+}
 
 // Git before 2.36 only has line records; keep NUL records where paths can contain newlines.
 export async function gitWorktreeFields(directory: string): Promise<string[]> {
-  const output = await git(directory, ['--version'])
-  const version = /^git version (\d+\.\d+\.\d+)/.exec(output)?.[1]
-  if (!version) throw new Error(`Unrecognized Git version: ${output.trim()}`)
-  const nul = gte(version, WORKTREE_NUL_VERSION)
-  const listing = await git(directory, ['worktree', 'list', '--porcelain', ...(nul ? ['-z'] : [])])
-  return listing.split(nul ? '\0' : '\n')
+  const nul = await supportsWorktreeNul()
+  try {
+    const listing = await git(directory, ['worktree', 'list', '--porcelain', ...(nul ? ['-z'] : [])])
+    return listing.split(nul ? '\0' : '\n')
+  } catch (error) {
+    // Git exits with 129 on CLI usage errors (locale-independent); re-probe once if -z became unsupported.
+    if (!nul || !(error instanceof Error && 'code' in error && error.code === 129)) throw error
+    clearGitVersionCache()
+    if (await supportsWorktreeNul()) throw error
+    const listing = await git(directory, ['worktree', 'list', '--porcelain'])
+    return listing.split('\n')
+  }
 }
 
 // Git for Windows prints forward slashes; use the same path representation as the filesystem.

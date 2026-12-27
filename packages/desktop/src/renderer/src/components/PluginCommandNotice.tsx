@@ -10,7 +10,8 @@ const NOTICE_MS = 6_000
 // said. Its refusal goes the way of any error (ErrorToast).
 export function PluginCommandNotice() {
   const runs = usePluginCommandRuns((state) => state.running)
-  const running = Object.values(runs)
+  const byInput = usePluginCommandRuns((state) => state.byInput)
+  const running = Object.keys(runs).flatMap((key) => byInput[key] ? [] : [runs[key]])
   const notice = usePluginCommandRuns((state) => state.notice)
   useEffect(() => {
     if (!notice || running.length > 0) return

@@ -83,7 +83,7 @@ describe('PullRequestService on CNB', () => {
     }
     const sources = { credentialsFor: (id: string) => (id === 'cnb' ? [{ instance: 'work', credential: { kind: 'token', payload: { token: 'cnb-secret', baseUrl: ORIGIN, apiBaseUrl: 'https://api.cnb.internal/api' } } }] : []), instanceSettings: () => ({ baseUrl: ORIGIN, apiBaseUrl: 'https://api.cnb.internal/api' }) }
     const github = new GitHubClient({ credentialsFor: () => [] }, { ghAccounts: async () => [], fetch: async () => { throw new Error('GitHub asked') } })
-    chat = { turnOver: vi.fn(() => true), resumeChat: vi.fn(async () => {}), send: vi.fn(async () => {}), putText: vi.fn(async () => '/tmp/file') }
+    chat = { turnOver: vi.fn(() => true), resumeChat: vi.fn(async () => {}), ready: vi.fn(async () => {}), send: vi.fn(async () => {}), putText: vi.fn(async () => '/tmp/file') }
     service = new PullRequestService(taskService, gitService, store, github, { cnb: new CnbClient(sources, { fetch }), chat })
   })
   afterEach(() => { store.close(); favorites.close(); tasks.close(); rmSync(root, { recursive: true, force: true }) })

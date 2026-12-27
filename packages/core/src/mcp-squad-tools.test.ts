@@ -52,4 +52,20 @@ describe('squad MCP', () => {
     expect((await dispatch.run({ memberId: id(2), instruction: 'API', capability: 'develop', scope: ['src/api'] })).isError).toBe(false)
     expect(call).toHaveBeenCalledWith('squads.dispatch', { id: id(6), memberId: id(2), instruction: 'API', capability: 'develop', scope: ['src/api'] })
   })
+
+  it('offers the leader a member to copy only against a core that has it, and never to a member', async () => {
+    const client = createRpcClient(() => {})
+    const rpc: RpcConnection = { ...client, features: ['squads', 'squad-member-add'], close: () => {}, closed: new Promise(() => {}) }
+    const withCore = async <T>(action: (connection: RpcConnection) => Promise<T>) => action(rpc)
+    const call = vi.spyOn(rpc, 'call').mockResolvedValue({ ok: true })
+    const names = (features: readonly string[]) => squadToolsOverCore(withCore, id(6), run, features).map((tool) => tool.spec.name)
+    expect(names(['squads'])).not.toContain('antumi_squad_add_member')
+    expect(names(rpc.features)).toContain('antumi_squad_add_member')
+    expect(names(rpc.features)).toContain('antumi_squad_dispatch')
+    expect(squadToolsOverCore(withCore, id(9), run, rpc.features).map((tool) => tool.spec.name)).toEqual(['antumi_squad_roster'])
+    const add = squadToolsOverCore(withCore, id(6), run, rpc.features).find((tool) => tool.spec.name === 'antumi_squad_add_member')!
+    expect((await add.run({ fromMemberId: id(2), name: 'Dev 2', role: 'second implement' })).isError).toBe(false)
+    expect(call).toHaveBeenCalledWith('squads.addMember', { id: id(6), fromMemberId: id(2), name: 'Dev 2', role: 'second implement' })
+    expect((await add.run({ fromMemberId: 'nope', name: 'Dev 3' })).isError).toBe(true)
+  })
 })

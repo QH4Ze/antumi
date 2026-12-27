@@ -44,6 +44,7 @@ describe('wording usage limits', () => {
   it('names a window by its period, and by its model where it has one', () => {
     expect(windowName(window())).toBe(strings.quotaSession)
     expect(windowName(window({ kind: 'weekly', model: 'Opus' }))).toBe(`Opus ${strings.quotaWeekly}`)
+    expect(windowName(window({ model: 'opencode-go/' }))).toBe(`opencode-go ${strings.quotaSession}`)
   })
 
   it('says a reset within a day as how long is left, further off as when', () => {
@@ -62,6 +63,10 @@ describe('wording usage limits', () => {
     expect(usedText(window({ usedPercent: 100 }))).toBe(strings.quotaSpent)
   })
 
+  it('does not call a window used up at 100% when the service still allows requests', () => {
+    expect(usedText(window({ usedPercent: 100, limited: false }))).toBe(fill(strings.quotaUsed, { percent: 100 }))
+  })
+
   it('shows each agent by its tightest window, and none that is signed out or unread', () => {
     const weekly = window({ kind: 'weekly', usedPercent: 85, windowMinutes: 10_080, resetsAt: NOW + 72 * HOUR })
     const shown = shownQuotas([
@@ -70,6 +75,20 @@ describe('wording usage limits', () => {
       usage({ agent: 'opencode', windows: [] })
     ], NOW)
     expect(shown.map((each) => [each.usage.agent, each.verdict.window.kind])).toEqual([['claude', 'weekly']])
+  })
+
+  it('falls back to model-specific windows for an agent whose reading has only those', () => {
+    const goWindow = (usedPercent: number, limited?: boolean): UsageWindow => window({
+      kind: 'session', model: 'opencode-go/', usedPercent, resetsAt: NOW + HOUR,
+      ...(limited === undefined ? {} : { limited })
+    })
+    const go = (usedPercent: number, limited?: boolean) => usage({ agent: 'opencode', plan: 'Go', windows: [goWindow(usedPercent, limited)] })
+    const shown = shownQuotas([go(12)], NOW)
+    expect(shown.map((each) => [each.usage.agent, each.verdict.window.kind, each.verdict.state])).toEqual([['opencode', 'session', 'ok']])
+    expect(quotaRows([go(12)], [], NOW).map((row) => [row.target, row.window?.kind ?? null])).toEqual([['opencode/default', 'session']])
+    expect(shownQuotas([go(100, false)], NOW)[0]?.verdict.state).toBe('tight')
+    expect(shownQuotas([go(100)], NOW)[0]?.verdict.state).toBe('exhausted')
+    expect(shownQuotas([{ ...go(12), status: 'error', error: 'request-failed' }], NOW)[0]?.verdict.stale).toBe(true)
   })
 
   it('warns of an agent only once a cap is reached, and of a model’s own cap only for that model', () => {
@@ -110,10 +129,12 @@ describe('wording usage limits', () => {
   it('surfaces coding plan refresh errors cleanly with or without cached windows', () => {
     const authFailed = provider({ planUsage: planUsage({ status: 'error', windows: [], error: 'auth-expired' }) })
     const requestFailed = provider({ id: 'zhipu-3', planUsage: planUsage({ status: 'error', windows: [window()], error: 'request-failed' }) })
+    const noSubscription = provider({ id: 'opencode-go-1', preset: 'opencode-go', planUsage: planUsage({ status: 'error', windows: [], error: 'no-subscription' }) })
 
     expect(hasPlanUsage(authFailed)).toBe(true)
     expect(planErrorText(authFailed.planUsage!)).toBe(strings.quotaKeyRejected)
     expect(planErrorText(requestFailed.planUsage!)).toBe(strings.quotaRefreshFailed)
+    expect(planErrorText(noSubscription.planUsage!)).toBe(strings.quotaNoSubscription)
     expect(planErrorText(planUsage())).toBeNull()
     expect(shownProviderPlans([authFailed, requestFailed], NOW).map((entry) => [entry.provider.id, entry.window?.kind ?? null])).toEqual([
       ['zhipu-glm-coding-1', null],

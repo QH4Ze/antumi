@@ -56,6 +56,8 @@ describe('reading delegations from the wire', () => {
   it('reads a member and a handed-out task as core sends them, and drops what is not one', () => {
     expect(member({ state: 'queued', waiting: 'writer' })).toMatchObject({ id: CALL, parentId: CALLER, conversationId: MEMBER_CHAT, state: 'queued', waiting: 'writer', profile: { name: '审查员', agent: 'codex' } })
     expect(task({ state: 'review', result: '改好了' })).toMatchObject({ id: TASK_CALL, taskId: 't1', conversationId: TASK_CHAT, state: 'review', result: '改好了' })
+    expect(member().followUps).toEqual([])
+    expect(member({ followUps: [{ text: '再查一遍', at: 1, attempt: 1 }, { text: '补测试', at: 2, attempt: 2, by: 'user' }] }).followUps).toEqual([{ text: '再查一遍', byUser: false }, { text: '补测试', byUser: true }])
     expect(parseAgentCall({ id: CALL })).toBeNull()
     expect(parseTaskCall('nope')).toBeNull()
   })

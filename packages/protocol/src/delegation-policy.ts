@@ -102,3 +102,10 @@ export function handedOutModeSource({ user = null, picked = null, fenced }: { us
 export function agentCallModeSource(call: Pick<AgentCall, 'modeSource' | 'profile' | 'readOnly' | 'readOnlyByInstruction'>): AgentCallModeSource {
   return call.modeSource ?? (call.readOnly && !call.readOnlyByInstruction ? 'fenced' : agentMode(call.profile) ? 'agent' : 'caller')
 }
+
+// The mode the caller named for a call, to weigh again: as recorded, or on a call from before that
+// was, read off the mode it was given.
+export function agentCallPickedMode(call: Pick<AgentCall, 'pickedMode' | 'modeSource' | 'permissionMode'>): DelegationMode | null {
+  if (call.pickedMode) return call.pickedMode
+  return call.modeSource === 'picked' ? WIDEST_FIRST.find((mode) => mode === permissionCategory(call.permissionMode)) ?? 'ask' : null
+}

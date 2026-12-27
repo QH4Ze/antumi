@@ -1,7 +1,12 @@
 import { z } from 'zod'
+import { WAKE_CANCEL_TOOL, WAKE_TOOL } from './agent-wake'
 import { BROWSER_TOOL_KINDS } from './chat'
+import { CONVERSATION_LINK_TOOL } from './conversation-reference'
+import { DEVICE_TOOL_KINDS } from './device'
 import { MANAGEMENT_TOOLS } from './mcp-management'
 import { PULL_REQUEST_TOOLS } from './pull-request'
+import { SQUAD_CALL_TOOLS } from './squad-call'
+import { TASK_CALL_TOOLS } from './task-call'
 import { TERMINAL_TOOLS } from './terminal'
 
 // The tools that manage what the user saved in Antumi, one group per kind of thing, so a user who
@@ -21,7 +26,7 @@ export const MANAGEMENT_GROUP_TOOLS: Readonly<Record<ManagementToolGroup, readon
 // The groups of Antumi's own tools the user can switch off for agents (ChatSettings.antumiTools),
 // served or not from an agent's next start. To-dos and history have settings of their own
 // (userTodos, readHistory); the rest of Antumi's tools are always served.
-export const AntumiToolGroup = z.enum(['terminal', 'pullRequests', 'browser', ...MANAGEMENT_TOOL_GROUPS])
+export const AntumiToolGroup = z.enum(['terminal', 'pullRequests', 'browser', 'squadCalls', 'taskCalls', 'wakes', 'conversationLink', 'devices', ...MANAGEMENT_TOOL_GROUPS])
 export type AntumiToolGroup = z.infer<typeof AntumiToolGroup>
 export const ANTUMI_TOOL_GROUPS = AntumiToolGroup.options
 
@@ -30,9 +35,10 @@ export function isManagementToolGroup(group: AntumiToolGroup): group is Manageme
 }
 
 // Each group as it is when the user has not said. Managing Antumi itself is the largest set and one
-// few conversations need, so all of it is off, for a home that had it before too.
+// few conversations need, so all of it is off, for a home that had it before too. So are the phone
+// emulators', which few use.
 export const ANTUMI_TOOL_DEFAULTS: Readonly<Record<AntumiToolGroup, boolean>> = {
-  terminal: true, pullRequests: true, browser: true,
+  terminal: true, pullRequests: true, browser: true, squadCalls: true, taskCalls: true, wakes: true, conversationLink: true, devices: false,
   profiles: false, squads: false, schedules: false, routines: false, skills: false, chatCommands: false
 }
 
@@ -41,6 +47,11 @@ export const ANTUMI_TOOL_COUNTS: Readonly<Record<AntumiToolGroup, number>> = {
   terminal: TERMINAL_TOOLS.length,
   pullRequests: Object.keys(PULL_REQUEST_TOOLS).length,
   browser: BROWSER_TOOL_KINDS.length + 1,
+  squadCalls: Object.keys(SQUAD_CALL_TOOLS).length,
+  taskCalls: Object.keys(TASK_CALL_TOOLS).length,
+  wakes: [WAKE_TOOL, WAKE_CANCEL_TOOL].length,
+  conversationLink: [CONVERSATION_LINK_TOOL].length,
+  devices: DEVICE_TOOL_KINDS.length,
   profiles: MANAGEMENT_GROUP_TOOLS.profiles.length,
   squads: MANAGEMENT_GROUP_TOOLS.squads.length,
   schedules: MANAGEMENT_GROUP_TOOLS.schedules.length,
@@ -57,6 +68,8 @@ export function antumiToolsOn(saved: Readonly<Record<string, unknown>> | undefin
   }
   return {
     terminal: on('terminal'), pullRequests: on('pullRequests'), browser: on('browser'),
+    squadCalls: on('squadCalls'), taskCalls: on('taskCalls'), wakes: on('wakes'),
+    conversationLink: on('conversationLink'), devices: on('devices'),
     profiles: on('profiles'), squads: on('squads'), schedules: on('schedules'), routines: on('routines'), skills: on('skills'), chatCommands: on('chatCommands')
   }
 }

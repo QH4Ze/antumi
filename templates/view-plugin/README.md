@@ -42,7 +42,7 @@ npm run check
 
 ## 改成你自己的
 
-- 改 `manifest.json` 的插件 ID、名称和版本（`package.json` 的版本要相同），`engines.antumi` 写成你验证过、带这些功能的 Antumi 版本范围。
+- 改 `manifest.json` 的插件 ID、名称和版本（`package.json` 的版本要相同），`engines.antumi` 写成你验证过、带这些功能的插件接口版本范围（不是 Antumi 自己的版本号）。
 - 要换成别的数据，改 `src/handlers.ts` 里视图函数调用的宿主方法，并在访问清单里加上对应权限和理由；清单里没有的权限，宿主会拒绝。
 - 面板的内容由视图函数现算。要在事件或命令里通知客户端重新取，调用 `host.call('ui.refresh', { view: 'changes' })`（不需要权限）。
 

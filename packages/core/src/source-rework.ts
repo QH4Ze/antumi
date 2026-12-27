@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ISSUE_STATUS_CATEGORIES, SourceOwnership, sourceOwnership, type PullRequestLink, type SourceTransitions } from '@antumi/protocol'
+import { REPO_MEMBERS } from './pull-request-host'
 import { assigneeNames } from './source-run-reconcile'
 
 // What follows a task handed over from an automatic run (docs/SOURCE-AUTO-INVESTIGATION.md, 交接之后):
@@ -138,9 +139,6 @@ export function decide({ handoff, now, last, pulls, merged, cycle, handbacks, sh
 }
 const accepted = (after: HandoffFacts, now: SourceTransitions): ReworkVerdict => ({ kind: 'accept', cause: 'done', status: after.status, assignee: names(now) })
 
-// Whose requested changes go back to the agent on their own: people the repo trusts. Anyone can
-// review a public repo's pull request.
-const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
 // Checks that ended without failing on the branch: stopped, or waiting on someone to let them run.
 const NOT_FAILED = new Set(['cancelled', 'action_required', 'stale'])
 
@@ -157,8 +155,8 @@ function pullVerdict(pulls: readonly PullRequestLink[], handbacks: PullHandbacks
     for (const review of [...status.reviews].sort((a, b) => a.submittedAt - b.submittedAt)) if (review.state !== 'commented') latest.set(review.author, review)
     // A review from before the host said who wrote it waits for the next poll to say.
     const asking = [...latest.values()].filter((review) => review.state === 'changes_requested' && review.association !== undefined && !handbacks.reviews.includes(review.id))
-    const changes = asking.filter((review) => TRUSTED.has(review.association ?? ''))
-    const untrusted = asking.filter((review) => !TRUSTED.has(review.association ?? '') && !(handbacks.noted ?? []).includes(review.id))
+    const changes = asking.filter((review) => REPO_MEMBERS.has(review.association ?? ''))
+    const untrusted = asking.filter((review) => !REPO_MEMBERS.has(review.association ?? '') && !(handbacks.noted ?? []).includes(review.id))
     if ((failed.length || changes.length) && capped) {
       return { kind: 'escalate', cause: 'pull-limit', message: `PR #${link.number} 已自动交回 Agent ${PULL_HANDBACKS} 次，仍有${failed.length ? '失败的检查' : '要求修改的评审'}，需要你处理` }
     }

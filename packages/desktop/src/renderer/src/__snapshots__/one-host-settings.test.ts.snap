@@ -21,7 +21,9 @@ exports[`draws about as before 1`] = `
 <span class="mono">0.0.0</span>
 </div>
 </div>
+<div class="update-actions">
 <button type="button" class="button">What’s new</button>
+</div>
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id1" class="settings-row-label">Protocol version</div>
@@ -68,7 +70,7 @@ exports[`draws agents as before 1`] = `
 <div class="settings-heading">
 <h2 id="settings-agents">External agents</h2>
 </div>
-<p>Manage installation, sign-in and availability for external agents such as Claude Code, Codex and Cursor.</p>
+<p>Installation, sign-in and status of external agents.</p>
 </header>
 <div class="settings-panel-tabs">
 <span id="id0" hidden="">External agents</span>
@@ -87,7 +89,7 @@ exports[`draws agents as before 1`] = `
 </div>
 <details class="environment-search-path">
 <summary>Antumi searches these directories for commands (0)</summary>
-<p class="settings-row-description">PATH used by core and external agents, plus common app directories. If your CLI is elsewhere, add its directory to PATH and restart Antumi.</p>
+<p class="settings-row-description">The PATH used to start Agents. Add your CLI’s folder to PATH and restart Antumi.</p>
 <ul class="mono">
 </ul>
 </details>
@@ -156,7 +158,7 @@ exports[`draws browser as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id0" class="settings-row-label">Browser</div>
-<p class="settings-row-description">Agent opens, screenshots, and interacts with pages in the built-in browser, shown in the right panel. Local addresses open directly; other sites require first-visit approval.</p>
+<p class="settings-row-description">Operate web pages in the right panel. Local addresses open directly; other sites ask the first time.</p>
 </div>
 <div class="settings-row-control">
 <span class="muted">Ready</span>
@@ -178,7 +180,7 @@ exports[`draws browser as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id2" class="settings-row-label">Always allowed sites</div>
-<p class="settings-row-description">Agents open these sites without asking, matched by the exact host name. Add one with “Always allow this site” on the confirmation card.</p>
+<p class="settings-row-description">Opened without asking; unattended runs, such as routines, open only these. You can also add one on the confirmation card.</p>
 </div>
 <div class="settings-row-control">
 </div>
@@ -212,15 +214,18 @@ exports[`draws conversation as before 1`] = `
 <button type="button" role="radio" aria-checked="false" tabindex="-1">Chat commands</button>
 </div>
 </div>
+<section class="settings-subsection" aria-labelledby="id1">
+<h3 id="id1" class="settings-subsection-title">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Titles and archiving</h3>
 <div class="settings-card">
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id1" class="settings-row-label">Conversation title naming</div>
-<p class="settings-row-description">When off, use the first message. When on, the same Agent&#x27;s quick model summarizes it. Manual names take priority; each summary uses a small amount of quota.</p>
+<div id="id2" class="settings-row-label">Conversation title naming</div>
+<p class="settings-row-description">A small model summarizes titles, using a little quota each time; manual names take priority.</p>
 </div>
 <div class="settings-row-control">
 <div class="title-naming-options">
-<div class="segmented" role="radiogroup" aria-labelledby="id1">
+<div class="segmented" role="radiogroup" aria-labelledby="id2">
 <button type="button" role="radio" aria-checked="false" tabindex="-1">Off</button>
 <button type="button" role="radio" aria-checked="true" tabindex="0">Summarize first turn</button>
 <button type="button" role="radio" aria-checked="false" tabindex="-1">Update every turn</button>
@@ -230,12 +235,12 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id2" class="settings-row-label">Automatically archive inactive conversations</div>
-<p class="settings-row-description">Archive conversations with no recent messages. Find them in the conversation list&#x27;s archive anytime. Pinned conversations, task chats, and group chats are excluded. Working Agents and those awaiting approval or an answer are archived after that step finishes.</p>
+<div id="id3" class="settings-row-label">Automatically archive inactive conversations</div>
+<p class="settings-row-description">Move conversations with no recent messages to the archive, where you can find them. Pinned, task and group conversations stay; busy ones wait until done.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
-<input type="checkbox" role="switch" aria-labelledby="id2" checked=""/>
+<input type="checkbox" role="switch" aria-labelledby="id3" checked=""/>
 <span class="switch-track" aria-hidden="true">
 </span>
 </label>
@@ -243,11 +248,11 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id3" class="settings-row-label">Inactivity period</div>
+<div id="id4" class="settings-row-label">Inactivity period</div>
 <p class="settings-row-description">Measured from the last message or when you unarchived the conversation.</p>
 </div>
 <div class="settings-row-control">
-<div class="segmented" role="radiogroup" aria-labelledby="id3">
+<div class="segmented" role="radiogroup" aria-labelledby="id4">
 <button type="button" role="radio" aria-checked="false" tabindex="-1">7 days</button>
 <button type="button" role="radio" aria-checked="false" tabindex="-1">14 days</button>
 <button type="button" role="radio" aria-checked="true" tabindex="0">30 days</button>
@@ -256,10 +261,16 @@ exports[`draws conversation as before 1`] = `
 </div>
 </div>
 </div>
+</div>
+</section>
+<section class="settings-subsection" aria-labelledby="id5">
+<h3 id="id5" class="settings-subsection-title">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Worktrees and tasks</h3>
+<div class="settings-card">
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id4" class="settings-row-label">Worktree location</div>
-<p class="settings-row-description">Only worktrees created from now on go here. Existing ones stay where they are and are still managed and cleaned up as before.<span class="worktree-root-path mono">Default location</span>
+<div id="id6" class="settings-row-label">Worktree location</div>
+<p class="settings-row-description">Affects only new worktrees.<span class="worktree-root-path mono">Default location</span>
 </p>
 </div>
 <div class="settings-row-control">
@@ -270,12 +281,12 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id5" class="settings-row-label">Clean up unused worktrees automatically</div>
-<p class="settings-row-description">Worktrees of archived or deleted conversations, of deleted tasks, and of completed tasks and delegations whose changes are merged are cleaned up once due. One with uncommitted changes, commits found nowhere else, or ignored files of your own is kept. Branches always stay.</p>
+<div id="id7" class="settings-row-label">Clean up unused worktrees automatically</div>
+<p class="settings-row-description">Worktrees of archived, deleted or merged-and-finished work are cleaned up when due. Kept if there are uncommitted changes, unique commits or your own ignored files; branches stay.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
-<input type="checkbox" role="switch" aria-labelledby="id5" checked=""/>
+<input type="checkbox" role="switch" aria-labelledby="id7" checked=""/>
 <span class="switch-track" aria-hidden="true">
 </span>
 </label>
@@ -283,10 +294,10 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id6" class="settings-row-label">Clean up after</div>
+<div id="id8" class="settings-row-label">Clean up after</div>
 </div>
 <div class="settings-row-control">
-<div class="segmented" role="radiogroup" aria-labelledby="id6">
+<div class="segmented" role="radiogroup" aria-labelledby="id8">
 <button type="button" role="radio" aria-checked="false" tabindex="-1">after 1 day</button>
 <button type="button" role="radio" aria-checked="true" tabindex="0">after 7 days</button>
 <button type="button" role="radio" aria-checked="false" tabindex="-1">after 14 days</button>
@@ -296,7 +307,7 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id7" class="settings-row-label">All worktrees</div>
+<div id="id9" class="settings-row-label">All worktrees</div>
 <p class="settings-row-description">Worktrees of your recent projects by where they came from, including those agents made elsewhere.</p>
 </div>
 <div class="settings-row-control">
@@ -305,24 +316,30 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id8" class="settings-row-label">Accept tasks once their PR merges</div>
-<p class="settings-row-description">Once every project&#x27;s PR (MR on GitLab) for a task is merged, the task is marked done and the tasks depending on it can run.</p>
+<div id="id10" class="settings-row-label">Accept tasks once their PR merges</div>
+<p class="settings-row-description">Mark a task done once all its PRs / MRs are merged.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
-<input type="checkbox" role="switch" aria-labelledby="id8"/>
+<input type="checkbox" role="switch" aria-labelledby="id10"/>
 <span class="switch-track" aria-hidden="true">
 </span>
 </label>
 </div>
 </div>
+</div>
+</section>
+<section class="settings-subsection" aria-labelledby="id11">
+<h3 id="id11" class="settings-subsection-title">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Translation and prompts</h3>
+<div class="settings-card">
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id9" class="settings-row-label">Translate to</div>
+<div id="id12" class="settings-row-label">Translate to</div>
 <p class="settings-row-description">A “Translate” button appears when a reply is in another language.</p>
 </div>
 <div class="settings-row-control">
-<div class="segmented" role="radiogroup" aria-labelledby="id9">
+<div class="segmented" role="radiogroup" aria-labelledby="id12">
 <button type="button" role="radio" aria-checked="true" tabindex="0">简体中文</button>
 <button type="button" role="radio" aria-checked="false" tabindex="-1">繁體中文</button>
 <button type="button" role="radio" aria-checked="false" tabindex="-1">English</button>
@@ -333,12 +350,12 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id10" class="settings-row-label">Auto-translate</div>
-<p class="settings-row-description">Translate only replies visible on screen. Click “Original” to see the source.</p>
+<div id="id13" class="settings-row-label">Auto-translate</div>
+<p class="settings-row-description">Only on-screen replies are translated; you can switch back.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
-<input type="checkbox" role="switch" aria-labelledby="id10"/>
+<input type="checkbox" role="switch" aria-labelledby="id13"/>
 <span class="switch-track" aria-hidden="true">
 </span>
 </label>
@@ -346,12 +363,12 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id11" class="settings-row-label">Enhance prompt</div>
-<p class="settings-row-description">Show the enhance button in the composer. It rewrites your message with the small model chosen below.</p>
+<div id="id14" class="settings-row-label">Enhance prompt</div>
+<p class="settings-row-description">Show an enhance button in the composer, using the small-task model.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
-<input type="checkbox" role="switch" aria-labelledby="id11" checked=""/>
+<input type="checkbox" role="switch" aria-labelledby="id14" checked=""/>
 <span class="switch-track" aria-hidden="true">
 </span>
 </label>
@@ -359,18 +376,22 @@ exports[`draws conversation as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id12" class="settings-row-label">Enhancement requirements</div>
+<div id="id15" class="settings-row-label">Enhancement requirements</div>
 <p class="settings-row-description">Optional. Added to the built-in rules each time a message is enhanced.</p>
 </div>
 <div class="settings-row-control">
-<textarea aria-labelledby="id12" class="input chat-enhance-requirements" rows="3" maxLength="1000" placeholder="For example: always write in English; list acceptance criteria at the end">
+<textarea aria-labelledby="id15" class="input chat-enhance-requirements" rows="3" maxLength="1000" placeholder="For example: always write in English; list acceptance criteria at the end">
 </textarea>
 </div>
 </div>
+</div>
+</section>
+<section class="settings-subsection">
+<div class="settings-card">
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id13" class="settings-row-label">Model for quick tasks</div>
-<p class="settings-row-description">Use this Agent&#x27;s model for translation, commit messages, conversation titles, and other small jobs. Defaults to its cheapest model.</p>
+<div id="id16" class="settings-row-label">Model for quick tasks</div>
+<p class="settings-row-description">For translation, titles, commit messages and the like; defaults to the cheapest.</p>
 </div>
 <div class="settings-row-control">
 <span class="quick-models">
@@ -571,6 +592,7 @@ exports[`draws conversation as before 1`] = `
 </div>
 </div>
 </section>
+</section>
 </div>
 </main>
 </div>"
@@ -618,7 +640,7 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id0" class="settings-row-label">Enable danmaku</div>
-<p class="settings-row-description">Off by default. Click-through, avoids the built-in browser and dialogs, and pauses with zero cost in the background.</p>
+<p class="settings-row-description">Click-through; pauses when the window is in the background.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -631,7 +653,7 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id1" class="settings-row-label">Broadcast scope</div>
-<p class="settings-row-description">In global mode, background completions and approvals appear with a quick jump button.</p>
+<p class="settings-row-description">In global mode, background completions and approvals pop up and are clickable.</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id1">
@@ -643,7 +665,6 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id2" class="settings-row-label">Persona &amp; tone</div>
-<p class="settings-row-description">Roast mixes sharp humor with surreal twists; Encourage cheers every milestone; or write a custom persona.</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id2">
@@ -718,12 +739,13 @@ exports[`draws danmaku as before 1`] = `
 </div>
 </section>
 <section class="settings-subsection" aria-labelledby="id4">
-<h3 id="id4" class="settings-subsection-title">Area &amp; layout</h3>
+<h3 id="id4" class="settings-subsection-title">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Area &amp; layout</h3>
 <div class="settings-card">
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id5" class="settings-row-label">Display style</div>
-<p class="settings-row-description">Glide across lanes, pop up as floating cards, or mix both (scrolling progress with popup highlights).</p>
+<p class="settings-row-description">Mixed: progress scrolls, highlights pop up.</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id5">
@@ -736,7 +758,6 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id6" class="settings-row-label">Display area</div>
-<p class="settings-row-description">Vertical portion of the window used by scrolling danmaku. Defaults to the top 55%.</p>
 </div>
 <div class="settings-row-control">
 <span class="danmaku-slider-control">
@@ -748,7 +769,7 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id7" class="settings-row-label">Max on screen</div>
-<p class="settings-row-description">Caps how many danmaku appear at once; extra items wait in queue.</p>
+<p class="settings-row-description">Extras wait in line.</p>
 </div>
 <div class="settings-row-control">
 <span class="danmaku-slider-control">
@@ -760,7 +781,6 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id8" class="settings-row-label">Density</div>
-<p class="settings-row-description">How frequently danmaku launch during active work.</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id8">
@@ -774,7 +794,6 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id9" class="settings-row-label">Bubble size</div>
-<p class="settings-row-description">Mix varied bubble sizes or pick a fixed scale; top/bottom pinned alerts stay prominently larger.</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id9">
@@ -822,12 +841,13 @@ exports[`draws danmaku as before 1`] = `
 </div>
 </section>
 <section class="settings-subsection" aria-labelledby="id13">
-<h3 id="id13" class="settings-subsection-title">AI source &amp; token budget</h3>
+<h3 id="id13" class="settings-subsection-title">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">AI source &amp; token budget</h3>
 <div class="settings-card">
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id14" class="settings-row-label">Content source</div>
-<p class="settings-row-description">Local by default and free. With AI, a model writes a few short lines only when work changes state (never code or transcripts), within the hourly cap below.</p>
+<p class="settings-row-description">Local costs no tokens; AI mode writes short lines in batches and sends no code or conversations.</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id14">
@@ -841,7 +861,7 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row-text">
 <div id="id15" class="settings-row-label">Danmaku token usage</div>
 <p class="settings-row-description">
-<span>0 tokens total (no AI danmaku calls yet); local playback and saved corpus cost 0 tokens.</span>
+<span>AI has not been called yet.</span>
 </p>
 </div>
 <div class="settings-row-control">
@@ -859,7 +879,7 @@ exports[`draws danmaku as before 1`] = `
 <div class="settings-row-text">
 <div id="id16" class="settings-row-label">Saved AI corpus</div>
 <p class="settings-row-description">
-<span>No saved lines yet; lines a model writes are kept here and replayed at no cost.</span>
+<span>Lines written by AI are kept here and replayed free.</span>
 </p>
 </div>
 <div class="settings-row-control">
@@ -892,7 +912,7 @@ exports[`draws debug as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id0" class="settings-row-label">Record raw Agent traffic</div>
-<p class="settings-row-description">Record every incoming and outgoing line, including stderr, launch commands, and exit codes. View them in the inspector&#x27;s “Raw data” tab. Running Agents start recording from the next line.</p>
+<p class="settings-row-description">Record raw traffic with Agents; view it under “Raw data” in the inspector.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -905,7 +925,7 @@ exports[`draws debug as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id1" class="settings-row-label">Already recorded</div>
-<p class="settings-row-description"> Stored in ~/.antumi/sessions/&lt;session&gt;/wire/, up to 50 MB per segment, automatically deleted after 7 days. Contains file content and command output; review before sharing.</p>
+<p class="settings-row-description"> Kept in ~/.antumi/sessions/&lt;session&gt;/wire/ and deleted after 7 days. Includes file contents and command output; review before sharing.</p>
 </div>
 <div class="settings-row-control">
 <button type="button" class="button" disabled="">Delete all</button>
@@ -935,7 +955,7 @@ exports[`draws general as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id0" class="settings-row-label">Interface language</div>
-<p class="settings-row-description">Follow the system or choose a language. Applies to the interface; Agent replies and translation settings remain independent.</p>
+<p class="settings-row-description">Interface language only; Agent replies are unaffected.</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id0">
@@ -949,7 +969,6 @@ exports[`draws general as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id1" class="settings-row-label">Launch Antumi at login</div>
-<p class="settings-row-description">When on, Antumi starts the next time you sign in. When off, you open it yourself.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -961,8 +980,8 @@ exports[`draws general as before 1`] = `
 </div>
 <div class="settings-row">
 <div class="settings-row-text">
-<div id="id2" class="settings-row-label">Pause background animations</div>
-<p class="settings-row-description">Pause looping animations when the window loses focus or is hidden to save resources.</p>
+<div id="id2" class="settings-row-label">Background animations</div>
+<p class="settings-row-description">Keep looping animations playing while the window is in the background.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -975,7 +994,8 @@ exports[`draws general as before 1`] = `
 </div>
 </section>
 <section class="settings-subsection" aria-labelledby="id3">
-<h3 id="id3" class="settings-subsection-title">Storage</h3>
+<h3 id="id3" class="settings-subsection-title">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Storage</h3>
 <div class="settings-card">
 <div class="settings-row">
 <div class="settings-row-text">
@@ -989,7 +1009,7 @@ exports[`draws general as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id5" class="settings-row-label">Automatic clearing</div>
-<p class="settings-row-description">Deleting a conversation or task also deletes images and long pastes only it used. Attachments used in the last week never count as unused, so pictures in drafts not yet sent are kept.</p>
+<p class="settings-row-description">Deleting a conversation or task also deletes attachments only it used, except those used in the last week.</p>
 </div>
 <div class="settings-row-control">
 </div>
@@ -1025,7 +1045,7 @@ exports[`draws notifications as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id1" class="settings-row-label">System notifications</div>
-<p class="settings-row-description">When the window is in the background, notify you when Agent needs approval, finishes a turn, exits unexpectedly, or a routine finishes. Click to open the conversation.</p>
+<p class="settings-row-description">Notify when the window is in the background and an Agent needs you, finishes or errors.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -1038,7 +1058,7 @@ exports[`draws notifications as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id2" class="settings-row-label">Island at the top of the screen</div>
-<p class="settings-row-description">While using another app, requests waiting on you come up as a card you can answer without losing focus; they do not also trigger system notifications. Always: it stays at the notch, shows the agents at work, with a new reply and waiting on you, and expands under the pointer; new replies do not trigger notifications either (macOS only).</p>
+<p class="settings-row-description">Pops up pending requests while you are in another app, so you can answer there. “Always” keeps Agent status at the notch (macOS only).</p>
 </div>
 <div class="settings-row-control">
 <div class="segmented" role="radiogroup" aria-labelledby="id2">
@@ -1072,7 +1092,7 @@ exports[`draws projects as before 1`] = `
 <h2 id="settings-projects">Project</h2>
 <button type="button" class="button">Import from other tools</button>
 </div>
-<p>Recent projects, files copied into new worktrees, setup commands, and review checks.</p>
+<p>Recent projects and their worktree settings.</p>
 </header>
 <div class="settings-panel-tabs">
 <span id="id0" hidden="">Project</span>
@@ -1110,7 +1130,7 @@ exports[`draws usage as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id1" class="settings-row-label">Show usage</div>
-<p class="settings-row-description">Choose which Agents show usage in the bottom status bar. Turn off the main switch to hide them all.</p>
+<p class="settings-row-description">Show subscription quota in the bottom status bar.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -1139,7 +1159,7 @@ exports[`draws usage as before 1`] = `
 <div>
 <h3 id="quota-agent-heading">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Agent quota and status bar visibility</h3>
-<p>View current readings and choose which agents, providers and plugin quotas appear in the status bar.</p>
+<p>Enabled ones show in the status bar.</p>
 </div>
 <button type="button" class="button ghost">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Refresh now</button>
@@ -1157,12 +1177,12 @@ exports[`draws usage as before 1`] = `
 </div>
 </div>
 </section>
-<details class="settings-disclosure">
+<details class="settings-card settings-disclosure">
 <summary>Quota advice and alerts</summary>
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id3" class="settings-row-label">Quota advice and alerts</div>
-<p class="settings-row-description">Estimate usage pace against reset times: show advice in usage cards and recommend which Agent to use now. Notify once when substantial quota may expire unused or usage is likely to run out early.</p>
+<p class="settings-row-description">Estimate usage pace against reset times, with advice and notifications.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -1175,7 +1195,7 @@ exports[`draws usage as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id4" class="settings-row-label">Show service-wide reset announcements</div>
-<p class="settings-row-description">Show upcoming and recent resets when services such as OpenAI announce them on X. Aggregated by the community site LimitReset and checked hourly, without sending account information.</p>
+<p class="settings-row-description">Show quota resets announced for everyone by OpenAI and others. Data from LimitReset; no account information is sent.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">
@@ -1186,7 +1206,7 @@ exports[`draws usage as before 1`] = `
 </div>
 </div>
 </details>
-<details class="settings-disclosure">
+<details class="settings-card settings-disclosure">
 <summary>Quota warmup and automatic resets</summary>
 <div class="settings-loading" role="status">Loading quota automation settings…</div>
 </details>
@@ -1286,7 +1306,7 @@ exports[`lists the sections as before 1`] = `
 <button type="button" class="settings-nav-item">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Chats</button>
 <button type="button" class="settings-nav-item">
-<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Voice input</button>
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Voice</button>
 <button type="button" class="settings-nav-item">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">Project</button>
 </div>

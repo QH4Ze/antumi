@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { AGENT_CALL_TOOLS, TASK_CALL_TOOLS, agentQuestionMessage, DeliveredQuestion, type Conversation, type DelegationWriter } from '@antumi/protocol'
+import { AGENT_CALL_TOOLS, SQUAD_CALL_TOOLS, TASK_CALL_TOOLS, agentQuestionMessage, DeliveredQuestion, type Conversation, type DelegationWriter } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
 import { Rejection } from './rejection'
 
@@ -36,7 +36,7 @@ const stillPending = (batch: Batch, entries: DelegationEntry[]) => batch.entries
   entries.some((current) => current.source === entry.source && current.key === entry.key && current.version === entry.version))
 // Only a team's result comes with a source workspace and commits to merge.
 const SQUAD_SOURCE = 'squad'
-const SQUAD_NOTE = '团队任务仍待用户验收；对有效的团队成果，在当前授权内检查来源工作区、合并返回的提交并重新验证，不要自动 push 或接受任务。合并前重读团队调用确认结果版本，不能覆盖未提交改动。'
+const SQUAD_NOTE = `团队任务仍待用户验收；对有效的团队成果，在当前授权内检查来源工作区、合并返回的提交并重新验证，不要自动 push 或接受任务。合并前重读团队调用确认结果版本，不能覆盖未提交改动。这件事还要改或有后续，用 ${SQUAD_CALL_TOOLS.message} 发给原来的团队，不要另派新的。`
 // A task handed out is the user's to accept; the caller passes changes on to it, and merges nothing.
 const TASK_SOURCE = 'task'
 const TASK_NOTE = `派出的任务交回后由用户验收：不要合并它的分支，也不要替用户验收；要它改就用 ${TASK_CALL_TOOLS.message} 发给原来的任务，不要另派新的。`

@@ -43,6 +43,7 @@ const DEFAULTS = {
   autoArchiveDays: null,
   worktreeCleanDays: DEFAULT_WORKTREE_CLEAN_DAYS,
   worktreeRoot: null,
+  projectWorktreeRoots: {},
   resetAnnouncements: true,
   raccoonLoginPoints: false,
   disabledAgents: [],
@@ -105,6 +106,9 @@ const Saved = z.object({
   autoArchiveDays: ChatSettings.shape.autoArchiveDays.unwrap().catch(DEFAULTS.autoArchiveDays),
   worktreeCleanDays: ChatSettings.shape.worktreeCleanDays.unwrap().catch(DEFAULTS.worktreeCleanDays),
   worktreeRoot: z.string().refine((root) => path.isAbsolute(root)).nullable().catch(DEFAULTS.worktreeRoot),
+  projectWorktreeRoots: z.record(z.string(), z.string()).transform((roots) => Object.fromEntries(
+    Object.entries(roots).filter(([project, root]) => path.isAbsolute(project) && path.isAbsolute(root))
+  )).catch(DEFAULTS.projectWorktreeRoots),
   resetAnnouncements: z.boolean().catch(DEFAULTS.resetAnnouncements),
   raccoonLoginPoints: z.boolean().catch(DEFAULTS.raccoonLoginPoints),
   disabledAgents: ChatSettings.shape.disabledAgents.unwrap().catch(DEFAULTS.disabledAgents),
@@ -135,7 +139,8 @@ export class ChatSettingsStore {
     private readonly file: string,
     private readonly changed: (settings: ChatSettings) => void,
     // Checks a folder picked for worktrees, making it if missing; null for the default. None takes no pick.
-    private readonly checkWorktreeRoot: ((root: string) => Promise<string | null>) | null = null
+    // With a project, the pick is the project's own and may be relative to it.
+    private readonly checkWorktreeRoot: ((root: string, project?: string) => Promise<string | null>) | null = null
   ) {}
 
   // A file it cannot read leaves the defaults rather than keeping core from starting. fresh: this
@@ -199,6 +204,24 @@ export class ChatSettingsStore {
       if (!this.checkWorktreeRoot) throw new Rejection('worktree-root-unsupported')
       worktreeRoot = await this.checkWorktreeRoot(worktreeRoot)
     }
+    let projectWorktreeRoots = this.settings.projectWorktreeRoots
+    if (patch.projectWorktreeRoots !== undefined) {
+      projectWorktreeRoots = {}
+      for (const [rawProject, rawRoot] of Object.entries(patch.projectWorktreeRoots)) {
+        if (!path.isAbsolute(rawProject)) throw new Rejection('invalid-params', `project path must be absolute: ${rawProject}`)
+        const project = path.normalize(rawProject)
+        const input = rawRoot.trim()
+        const previous = this.settings.projectWorktreeRoots[project]
+        if (previous === input && previous !== undefined) {
+          projectWorktreeRoots[project] = previous
+          continue
+        }
+        if (!input) continue
+        if (!this.checkWorktreeRoot) throw new Rejection('worktree-root-unsupported')
+        const checked = await this.checkWorktreeRoot(input, project)
+        if (checked) projectWorktreeRoots[project] = checked
+      }
+    }
     const isolatedHistoryByAgent = {
       ...this.settings.isolatedHistoryByAgent,
       ...(patch.isolatedHistory !== undefined ? { codex: patch.isolatedHistory } : {}),
@@ -246,6 +269,7 @@ export class ChatSettingsStore {
       autoArchiveDays: patch.autoArchiveDays === undefined ? this.settings.autoArchiveDays : patch.autoArchiveDays,
       worktreeCleanDays: patch.worktreeCleanDays === undefined ? this.settings.worktreeCleanDays : patch.worktreeCleanDays,
       worktreeRoot,
+      projectWorktreeRoots,
       resetAnnouncements: patch.resetAnnouncements ?? this.settings.resetAnnouncements,
       raccoonLoginPoints: patch.raccoonLoginPoints ?? this.settings.raccoonLoginPoints,
       disabledAgents: patch.disabledAgents ?? this.settings.disabledAgents,

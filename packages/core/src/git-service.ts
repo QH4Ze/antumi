@@ -5,11 +5,11 @@ import type { TaskService } from './task-service'
 import type { ConversationService } from './conversation-service'
 import { git, gitOrNull } from './git-changes'
 import { folderHead } from './conversation-changes'
-import { projectHead } from './workspace'
+import { projectHead, projectHeadDetails } from './workspace'
 import { commitAll } from './project-commit'
 import { Rejection } from './rejection'
-import { checkoutKey, checkoutKeys, commitRef, committedDiff, conflictFiles, filesBetween, gitOperation, logCommits, picking, repositoryKey, writeGit } from './git-repository'
-import { abortOperation, clearDirectRebase, continueOperation, parseTrack, pickCommit, rebaseBranch, rebasing, updateBranch } from './git-update'
+import { checkoutKey, checkoutKeys, commitRef, committedDiff, conflictFiles, filesBetween, gitOperation, gitOperationState, logCommits, repositoryKey, resolveGitLayout, writeGit } from './git-repository'
+import { abortOperation, clearDirectRebase, continueOperation, parseTrack, pickCommit, rebaseBranch, updateBranch } from './git-update'
 import { outgoingCommits, pushBranch, trackBranch } from './git-push'
 import type { GitFavoriteStore } from './git-favorite-store'
 import { gitWorkspaces, gitWorktreeFields, worktreeFieldPath } from './git-workspaces'
@@ -58,8 +58,11 @@ export class GitService {
     return { agent, dir }
   }
 
-  private async taskAt(dir: string) {
-    const [checkout, tasks] = await Promise.all([checkoutKey(dir), this.taskCheckouts()])
+  private async taskAt(dir: string, resolvedCheckout?: string | null) {
+    const [checkout, tasks] = await Promise.all([
+      resolvedCheckout !== undefined ? resolvedCheckout : checkoutKey(dir),
+      this.taskCheckouts()
+    ])
     return checkout ? tasks(checkout) : undefined
   }
 
@@ -155,8 +158,8 @@ export class GitService {
 
   // Which agent works, waits or starts in dir's checkout. One in another worktree of the same
   // repository is on a branch of its own, so it is no reason to hold git here.
-  private async checkoutBlocker(dir: string, exceptConversationId?: string): Promise<string | null> {
-    const checkout = await checkoutKey(dir)
+  private async checkoutBlocker(dir: string, exceptConversationId?: string, resolvedCheckout?: string | null): Promise<string | null> {
+    const checkout = resolvedCheckout !== undefined ? resolvedCheckout : await checkoutKey(dir)
     if (!checkout) return null
     const project = path.basename(dir)
     for (const task of this.tasks.list()) {
@@ -194,46 +197,58 @@ export class GitService {
 
   async status(target: GitTarget): Promise<GitStatus> {
     const dir = this.directory(target)
-    const key = await repositoryKey(dir)
+    const { commonDir: key, topLevel: checkout, gitDir: resolvedGitDir, verified } = await resolveGitLayout(dir)
     const empty: GitStatus = { git: false, directory: dir, branch: null, head: null, upstream: null, ahead: 0, behind: 0, changes: 0, branches: [], remotes: [], blocker: null, operation: null, conflicts: [] }
     if (!key) return empty
     const favorites = this.favorites.list(key)
-    const [head, sha, listing, worktrees, remotes, protectedRefs, busy, operation, conflicts, tags, reflog, binding] = await Promise.all([
-      projectHead(dir), gitOrNull(dir, ['rev-parse', 'HEAD']),
-      git(dir, ['for-each-ref', '--sort=-committerdate', '--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)', 'refs/heads', 'refs/remotes']),
-      gitWorktreeFields(dir), git(dir, ['remote']), this.protectedRefs(key), this.checkoutBlocker(dir), gitOperation(dir), conflictFiles(dir),
-      git(dir, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(objecttype)%00%(*objecttype)', 'refs/tags']),
-      gitOrNull(dir, ['reflog', 'show', '--format=%gs', '--max-count=500', 'HEAD']), this.taskAt(dir)
-    ])
-    const holders = new Map<string, string>()
-    let folder = ''
-    for (const field of worktrees) {
-      const worktree = worktreeFieldPath(field)
-      if (worktree !== null) folder = worktree
-      if (field.startsWith('branch ')) holders.set(field.slice(7), folder)
-    }
-    const directory = await checkoutKey(dir) ?? dir
-    const localRefs = new Set(listing.split('\n').map((line) => line.split('\0')[0]).filter((ref) => ref?.startsWith('refs/heads/')))
-    return {
-      ...empty, git: true, directory, branch: head.detached ? null : head.branch, head: sha,
-      upstream: head.upstream ?? null, ahead: head.ahead ?? 0, behind: head.behind ?? 0, changes: head.changes ?? 0,
-      remotes: remotes.trim().split('\n').filter(Boolean), operation, conflicts, rebase: operation === 'other' && await rebasing(dir), picking: operation === 'other' ? await picking(dir) : undefined,
-      blocker: busy ? 'Agent 正在处理、等待批准或启动，请等这一轮结束。' : this.locked.has(key) ? 'Git 操作进行中。' : null,
-      taskId: binding?.task.id, readOnly: directory.split(/[\\/]/).includes('.planning'),
-      tags: tags.split('\n').filter(Boolean).flatMap((line) => {
-        const [ref = '', sha = '', peeled = '', type = '', peeledType = ''] = line.split('\0')
-        return type === 'commit' || peeledType === 'commit' ? [{ ref, name: ref.slice('refs/tags/'.length), sha: peeled || sha }] : []
-      }),
-      recentBranches: [...new Set((reflog ?? '').split('\n').flatMap((line) => {
-        const match = /^checkout: moving from (.+) to (.+)$/.exec(line)
-        return match ? [match[2] ?? '', match[1] ?? ''] : []
-      }).filter((name) => name !== head.branch && localRefs.has(`refs/heads/${name}`)).map((name) => `refs/heads/${name}`))].slice(0, 5),
-      branches: listing.split('\n').filter(Boolean).flatMap((line) => {
-        const [ref = '', sha = '', upstream = '', track = ''] = line.split('\0')
-        const remote = /^refs\/remotes\/([^/]+)\/(.+)$/.exec(ref)
-        if (remote?.[2] === 'HEAD') return []
-        return [{ ref, name: remote?.[2] ?? ref.slice('refs/heads/'.length), remote: remote?.[1] ?? null, sha, upstream: upstream || null, worktree: holders.get(ref) ?? null, protected: protectedRefs.has(ref), favorite: favorites.has(ref), ...(upstream ? parseTrack(track) : {}) }]
-      })
+    try {
+      const [head, listing, worktrees, remotes, protectedRefs, busy, opState, tags, reflog, binding] = await Promise.all([
+        projectHeadDetails(dir),
+        git(dir, ['for-each-ref', '--sort=-committerdate', '--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)', 'refs/heads', 'refs/remotes']),
+        gitWorktreeFields(dir), git(dir, ['remote']), this.protectedRefs(key), this.checkoutBlocker(dir, undefined, checkout),
+        gitOperationState(dir, resolvedGitDir),
+        git(dir, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(objecttype)%00%(*objecttype)', 'refs/tags']),
+        gitOrNull(dir, ['reflog', 'show', '--format=%gs', '--max-count=500', 'HEAD']), this.taskAt(dir, checkout)
+      ])
+      const [sha, conflicts] = await Promise.all([
+        head.ok ? head.head : gitOrNull(dir, ['rev-parse', 'HEAD']),
+        !head.ok || head.hasConflicts ? conflictFiles(dir) : []
+      ])
+      const holders = new Map<string, string>()
+      let folder = ''
+      for (const field of worktrees) {
+        const worktree = worktreeFieldPath(field)
+        if (worktree !== null) folder = worktree
+        if (field.startsWith('branch ')) holders.set(field.slice(7), folder)
+      }
+      const directory = checkout ?? dir
+      const localRefs = new Set(listing.split('\n').map((line) => line.split('\0')[0]).filter((ref) => ref?.startsWith('refs/heads/')))
+      return {
+        ...empty, git: true, directory, branch: head.detached ? null : head.branch, head: sha,
+        upstream: head.upstream ?? null, ahead: head.ahead ?? 0, behind: head.behind ?? 0, changes: head.changes ?? 0,
+        remotes: remotes.trim().split('\n').filter(Boolean), operation: opState.operation, conflicts, rebase: opState.rebase, picking: opState.picking,
+        blocker: busy ? 'Agent 正在处理、等待批准或启动，请等这一轮结束。' : this.locked.has(key) ? 'Git 操作进行中。' : null,
+        taskId: binding?.task.id, readOnly: directory.split(/[\\/]/).includes('.planning'),
+        tags: tags.split('\n').filter(Boolean).flatMap((line) => {
+          const [ref = '', sha = '', peeled = '', type = '', peeledType = ''] = line.split('\0')
+          return type === 'commit' || peeledType === 'commit' ? [{ ref, name: ref.slice('refs/tags/'.length), sha: peeled || sha }] : []
+        }),
+        recentBranches: [...new Set((reflog ?? '').split('\n').flatMap((line) => {
+          const match = /^checkout: moving from (.+) to (.+)$/.exec(line)
+          return match ? [match[2] ?? '', match[1] ?? ''] : []
+        }).filter((name) => name !== head.branch && localRefs.has(`refs/heads/${name}`)).map((name) => `refs/heads/${name}`))].slice(0, 5),
+        branches: listing.split('\n').filter(Boolean).flatMap((line) => {
+          const [ref = '', sha = '', upstream = '', track = ''] = line.split('\0')
+          const remote = /^refs\/remotes\/([^/]+)\/(.+)$/.exec(ref)
+          if (remote?.[2] === 'HEAD') return []
+          return [{ ref, name: remote?.[2] ?? ref.slice('refs/heads/'.length), remote: remote?.[1] ?? null, sha, upstream: upstream || null, worktree: holders.get(ref) ?? null, protected: protectedRefs.has(ref), favorite: favorites.has(ref), ...(upstream ? parseTrack(track) : {}) }]
+        })
+      }
+    } catch (error) {
+      // Plain filesystem layout skips rev-parse on the hot path; when git fails (missing binary,
+      // dubious ownership, corrupt config, mount boundary), verify with git before propagating.
+      if (!verified && !await gitOrNull(dir, ['rev-parse', '--git-common-dir'])) return empty
+      throw error
     }
   }
 
@@ -242,7 +257,12 @@ export class GitService {
     const key = await repositoryKey(dir)
     if (!key) throw new Rejection('repo-not-git')
     if (!/^refs\/(heads|remotes)\//.test(ref)) throw new Rejection('branch-not-found')
-    await commitRef(dir, ref)
+    try {
+      await commitRef(dir, ref)
+    } catch (error) {
+      if (!await gitOrNull(dir, ['rev-parse', '--git-common-dir'])) throw new Rejection('repo-not-git')
+      throw error
+    }
     this.favorites.set(key, ref, favorite)
     this.changed()
   }
@@ -326,6 +346,7 @@ export class GitService {
     this.changed()
     try {
       const status = await this.status(target)
+      if (!status.git) throw new Rejection('repo-not-git')
       const blocker = checkGitOperation(target.kind, action, !ownTurn && Boolean(await this.checkoutBlocker(dir)), status)
       if (blocker) throw new Rejection(blocker)
       const binding = await this.taskAt(dir)
@@ -339,10 +360,10 @@ export class GitService {
         // Every conversation in this checkout hears of it. Hundreds of conversations share a few
         // folders, so each folder is asked for its checkout, and its head, once, all at the same time.
         const conversations = this.conversations.listAll()
-        const root = await gitOrNull(dir, ['rev-parse', '--show-toplevel'])
+        const root = await checkoutKey(dir)
         const folders = [...new Set(conversations.flatMap((conversation) => conversation.projectPaths))]
-        const roots = await Promise.all(folders.map((folder) => gitOrNull(folder, ['rev-parse', '--show-toplevel'])))
-        const here = new Set(folders.filter((_, index) => roots[index] === root))
+        const roots = await checkoutKeys(folders)
+        const here = new Set(folders.filter((folder) => root !== null && roots.get(folder) === root))
         const checkedOut = action.kind === 'switch' || action.kind === 'detach' || (action.kind === 'create' && action.checkout)
         const starts = new Map(checkedOut ? await Promise.all([...here].map(async (folder) => [folder, await folderHead(folder)] as const)) : [])
         for (const conversation of conversations) {

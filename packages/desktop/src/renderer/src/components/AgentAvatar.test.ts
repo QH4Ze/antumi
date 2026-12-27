@@ -34,7 +34,19 @@ describe('an agent\'s face', () => {
     expect(new Set(PALETTE.map((each) => each.id)).size).toBe(PALETTE.length)
   })
 
-  it('has office workers after the clay mascots, each a round face whose backdrop follows the colour', () => {
+  it('keeps saved avatar ids and gives every bot a distinct face in each colour', () => {
+    const bots = MASCOTS.slice(0, DERIVED_MASCOTS)
+    expect(bots.map((bot) => bot.id)).toEqual([
+      'mochi', 'drop', 'kitten', 'bunny', 'bear', 'penguin', 'chick', 'octopus', 'mushroom',
+      'star', 'cloud', 'flame', 'sprout', 'ghost', 'frog', 'pudding', 'robot', 'capsule'
+    ])
+    for (const color of PALETTE) {
+      const faces = bots.map((bot) => agentAvatarSvg(profile.id, { mascot: bot.id, color: color.id }))
+      expect(new Set(faces).size).toBe(bots.length)
+    }
+  })
+
+  it('has office workers after the bots, each a round face whose backdrop follows the colour', () => {
     const people = MASCOTS.slice(DERIVED_MASCOTS)
     expect(people.map((each) => each.id)).toContain('engineer')
     expect(people.length).toBe(24)

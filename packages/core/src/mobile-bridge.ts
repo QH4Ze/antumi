@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type { MobileBridge as MobileBridgeStatus, MobileBridgeNode, MobileBridgeState } from '@antumi/protocol'
 import { verifyInvitation } from './bridge-invitation'
 import type { BridgeCredentials } from './bridge-link'
-import { usableNodes, type BridgeGrant, type BridgeNodeState } from './bridge-nodes'
+import { grantSignedBy, usableNodes, type BridgeGrant, type BridgeNodeState } from './bridge-nodes'
 import { bridgeKeyId, bridgePhoneUrl, bridgesForPhones, type BridgeNode } from './bridge-protocol'
 import type { GatewayBridge } from './gateway'
 
@@ -118,6 +118,7 @@ export class MobileBridgeSettings {
   async setGrant(grant: BridgeGrant | null): Promise<void> {
     if (!this.config || JSON.stringify(grant) === JSON.stringify(this.grant)) return
     this.grant = grant
+    if (grant && grantSignedBy(grant, this.authorIssuer)) this.authorInvited = true
     await this.save()
   }
 
@@ -216,7 +217,8 @@ export class MobileBridgeSettings {
     if (!parsed.success) return null
     const { key, token, code, grant, nodes, authorInvited, ...rest } = parsed.data
     const config: GatewayBridge = { ...rest, key: key ?? newBridgeKey(), ...(token ? { token } : {}), ...(code ? { code } : {}) }
-    this.authorInvited = authorInvited === true
+    // A computer that joined before the mark was kept still has the author's pass to show for it.
+    this.authorInvited = authorInvited === true || Boolean(grant && grantSignedBy(grant, this.authorIssuer))
     this.grant = grant ?? null
     this.nodesEnabled = nodes !== false
     if (!key) {

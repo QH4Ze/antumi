@@ -1,0 +1,117 @@
+.team-orbit {
+  --sky: color-mix(in srgb, var(--team) 9%, var(--palette-surface));
+  --beam: var(--project-teal);
+  --violet: var(--project-purple);
+  position: relative;
+  margin-bottom: 6px;
+  background: radial-gradient(ellipse closest-side at 50% 46%, color-mix(in srgb, var(--team) 11%, transparent), transparent);
+}
+.orbit-scene { position: relative; margin: auto; max-width: 560px; height: 148px; }
+.team-orbit[data-rows="3"] .orbit-scene { height: 192px; }
+.team-orbit[data-radial] .orbit-scene { height: 200px; }
+/* A team too big for the rings also needs room for the count under its leader. */
+.team-orbit[data-radial] .orbit-scene:has(.orbit-more) { height: 220px; }
+.orbit-scene::before { pointer-events: none; content: ''; position: absolute; inset: -18px 0; background: radial-gradient(circle, var(--team) .8px, transparent 1px) 0 0 / 23px 23px; opacity: .24; mask-image: radial-gradient(ellipse, black 25%, transparent 70%); }
+.orbit-tracks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.orbit-tracks g { stroke: currentColor; color: var(--team); }
+.orbit-tracks g:nth-child(2):not(.orbit-route) { color: var(--violet); }
+.orbit-tracks ellipse { opacity: .31; }
+.orbit-loop { stroke-width: 2; opacity: .55; }
+.orbit-opposite { color: var(--beam); stroke: currentColor; }
+.orbit-stars path, .orbit-helix line { opacity: .32; }
+.orbit-stars circle { fill: currentColor; filter: drop-shadow(0 0 3px currentColor); }
+.orbit-helix path { stroke: var(--beam); stroke-width: 1.5; opacity: .6; }
+.orbit-helix path:last-child { stroke: var(--violet); }
+.orbit-tracks .orbit-comet { opacity: 0; stroke-width: 2; stroke-dasharray: 3 97; filter: drop-shadow(0 0 3px currentColor); }
+.orbit-tracks .orbit-route { color: var(--beam); }
+.orbit-tracks .orbit-route[data-index="1"] { color: var(--violet); }
+.orbit-tracks .orbit-route[data-index="2"] { color: var(--team); }
+.orbit-route path:first-child { stroke-width: 1.7; opacity: .54; }
+.orbit-route:is([data-state=idle], [data-state=queued]) path { stroke-dasharray: 3 6; opacity: .28; }
+.orbit-signal { stroke-dasharray: 1.5 100; stroke-width: 5; stroke-dashoffset: 2; opacity: 0; filter: drop-shadow(0 0 3px currentColor); }
+.orbit-hub, .orbit-node { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%); border-radius: 50%; }
+.orbit-hub { left: 50%; top: 46%; width: 52px; height: 52px; background: var(--sky); border: 1px solid var(--team); box-shadow: 0 0 26px color-mix(in srgb, var(--team) 50%, transparent); }
+.orbit-hub .squad-team-symbol { color: light-dark(var(--accent-text), var(--text)); width: 80%; height: 80%; border-radius: 50%; background: linear-gradient(135deg, color-mix(in srgb, var(--team) 72%, light-dark(var(--palette-surface), var(--text))), var(--team) 58%, color-mix(in srgb, var(--team) 75%, var(--violet))); }
+.orbit-hub .squad-team-symbol svg { width: 54%; height: 54%; }
+.orbit-hub::before, .orbit-hub::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px dashed var(--team); opacity: .45; }
+.orbit-hub::after { opacity: 0; border: 2px solid var(--beam); }
+.orbit-node { --node: var(--beam); width: 34px; height: 34px; }
+.orbit-node[data-leader] { --node: var(--project-yellow); }
+.orbit-node[data-index="1"] { --node: var(--violet); }
+.orbit-node[data-index="2"] { --node: var(--team); }
+.orbit-node[data-state=awaiting] { --node: var(--warning); }
+.orbit-node[data-state=failed] { --node: var(--danger); }
+.orbit-node[data-state=completed] { --node: var(--status-done); }
+.orbit-face { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--palette-surface); border: 1px solid var(--node); box-shadow: 0 0 16px color-mix(in srgb, var(--node) 23%, transparent); }
+.orbit-face > svg, .orbit-face > .agent-avatar { width: 20px; height: 20px; }
+.orbit-face::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--node); border-color: var(--node) transparent transparent; opacity: 0; }
+.orbit-node:is([data-state=running],[data-state=starting]) .orbit-face::before { opacity: 1; }
+.orbit-status { position: absolute; bottom: -2px; right: -3px; background: var(--palette-surface); color: var(--node); display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid; border-radius: 50%; }
+.orbit-status svg { width: 12px; height: 12px; }
+.orbit-name { position: absolute; top: calc(100% + 3px); white-space: nowrap; max-width: min(112px, 30cqw); overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: var(--radius); color: var(--text); background: radial-gradient(ellipse, var(--sky) 50%, transparent 75%); font-size: 12px; line-height: 18px; }
+.team-orbit[data-radial] .orbit-hub { width: 46px; height: 46px; --node: var(--warning); }
+.team-orbit[data-radial] .orbit-node { width: 30px; height: 30px; }
+.team-orbit[data-radial] .orbit-node .orbit-name { max-width: min(108px, 25cqw); }
+.team-orbit[data-radial] .orbit-wave { display: none; }
+.team-orbit[data-rows="4"] .orbit-scene { height: 284px; }
+.orbit-star, .orbit-list li { --dot: var(--text-3); }
+:is(.orbit-star, .orbit-list li):is([data-state=running], [data-state=starting]) { --dot: var(--beam); }
+:is(.orbit-star, .orbit-list li)[data-state=awaiting] { --dot: var(--warning); }
+:is(.orbit-star, .orbit-list li)[data-state=completed] { --dot: var(--status-done); }
+:is(.orbit-star, .orbit-list li)[data-state=failed] { --dot: var(--danger); }
+.orbit-star { position: absolute; width: 8px; height: 8px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 5px color-mix(in srgb, var(--dot) 14%, transparent), 0 0 8px var(--dot); }
+.orbit-more { position: absolute; top: 70%; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 16px; color: var(--text); background: var(--sky); border: 1px solid var(--border-2); font-size: 12px; cursor: pointer; }
+.orbit-more:hover { background: var(--fill-2); }
+.orbit-more:focus-visible { outline: 2px solid var(--focus); }
+.orbit-more[aria-expanded=true] { top: 4px; left: auto; right: 16px; transform: none; }
+.orbit-list { padding: 0 16px; font-size: 12px; }
+.orbit-list strong { display: block; line-height: 36px; }
+.orbit-list ul { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 20px; overflow-y: auto; max-height: 164px; }
+.orbit-list li { display: flex; align-items: center; gap: 6px; min-height: 32px; border-bottom: 1px solid var(--border); }
+.orbit-list li::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
+.orbit-list li span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.orbit-list li span:last-child { flex: none; margin-left: auto; color: var(--text-muted); }
+.orbit-list li[data-state=awaiting] span:last-child { color: var(--warning-text); }
+@container team-call (max-width: 400px) {
+  .orbit-list ul { grid-template-columns: minmax(0,1fr); }
+  .team-orbit[data-radial] .orbit-node { width: 28px; height: 28px; }
+}
+.orbit-wave { position: absolute; left: calc(100% + 8px); display: flex; align-items: center; gap: 2px; }
+.orbit-wave i { width: 2px; height: 12px; border-radius: 2px; background: var(--node); }
+.orbit-wave i:nth-child(even) { height: 7px; }
+@container team-call (max-width: 360px) {
+  .orbit-wave { display: none; }
+  .orbit-hub { width: 44px; height: 44px; }
+  .orbit-node { width: 30px; height: 30px; }
+  .orbit-face > svg, .orbit-face > .agent-avatar { width: 18px; height: 18px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .team-orbit[data-moving] .orbit-stars circle { animation: orbit-twinkle 2s ease-in-out infinite alternate; }
+  .team-orbit[data-moving] .orbit-stars circle:nth-child(odd) { animation-delay: -1.7s; }
+  .team-orbit[data-moving] .orbit-helix line { animation: orbit-twinkle 1.6s ease-in-out infinite alternate; }
+  .team-orbit[data-moving] .orbit-helix line:nth-child(even) { animation-delay: -1s; }
+  .team-orbit[data-moving] .orbit-hub::before { animation: orbit-spin 24s linear infinite; }
+  .team-orbit[data-moving] .orbit-comet { opacity: .9; animation: orbit-flow 7s linear infinite; }
+  .team-orbit[data-moving] .orbit-opposite { animation-delay: -3.5s; }
+  .team-orbit[data-moving] g:nth-child(2) .orbit-comet { animation-direction: reverse; animation-delay: -3s; }
+  .team-orbit[data-moving] .orbit-signal { animation: orbit-flow 2.3s ease-in-out infinite; opacity: 1; }
+  .team-orbit[data-moving] .orbit-route[data-index="1"] .orbit-signal { animation-delay: .6s; }
+  .team-orbit[data-moving] .orbit-route[data-index="2"] .orbit-signal { animation-delay: 1.2s; }
+  .team-orbit:is([data-moving],[data-finished]) .orbit-route[data-state=completed] .orbit-signal { animation: orbit-flow .95s ease-in-out reverse both; opacity: 1; }
+  .team-orbit[data-moving] .orbit-node:is([data-state=running],[data-state=starting]) .orbit-face::before { animation: orbit-spin 2.4s linear infinite; }
+  .team-orbit[data-moving] .orbit-wave i { animation: orbit-wave .72s ease-in-out infinite alternate; }
+  .team-orbit[data-moving] .orbit-wave i:nth-child(2n) { animation-delay: -.4s; }
+  .team-orbit[data-moving] .orbit-wave i:nth-child(3n) { animation-delay: -.65s; }
+  .team-orbit[data-finished] .orbit-hub::after { animation: orbit-burst .95s ease-out .15s; }
+}
+@keyframes orbit-flow { from { stroke-dashoffset: 2; } to { stroke-dashoffset: -100; } }
+@keyframes orbit-spin { to { rotate: 1turn; } }
+@keyframes orbit-wave { from { transform: scaleY(.3); } to { transform: scaleY(1.3); } }
+@keyframes orbit-burst { from { transform: scale(.8); opacity: 1; } to { transform: scale(2.5); opacity: 0; } }
+
+@keyframes orbit-twinkle { from { opacity: .18; } to { opacity: .84; } }
+@media (prefers-reduced-motion: no-preference) {
+  .team-orbit[data-moving][data-quiet] .orbit-comet { animation-duration: 18s; opacity: .4; }
+  .team-orbit[data-moving][data-quiet] .orbit-route:not([data-state=completed]) .orbit-signal { animation-duration: 6s; opacity: .5; }
+  .team-orbit[data-moving][data-quiet] :is(.orbit-stars circle, .orbit-helix line, .orbit-wave i) { animation-play-state: paused; opacity: .4; }
+}

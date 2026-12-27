@@ -8,6 +8,7 @@ import { PreviewPermission } from './ChatPreviewSet'
 import { VisualizationMessage, visualizationState, type VisualizationPanel } from '../visualization-bridge'
 import { RefreshIcon } from './icons'
 import './chat-visualization.css'
+import { ChatPicker } from './ChatPicker'
 
 export type VisualizationScope = { conversationId: string; stageId: string }
 
@@ -112,12 +113,16 @@ export function ChatVisualization({ scope, reference }: { scope: VisualizationSc
         : !src && !error && <p className="chat-preview-note muted">{t('ChatPreviewCard.preparingPreview')}</p>}
       {src && <iframe ref={frame} key={generation} title={title} className="chat-visualization-frame" src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ height: Math.min(expanded ? 10_000 : 800, height) }} inert={!awake} />}
       {controls && panels.length > 0 && <div className="chat-visualization-controls">
-        {panels.map((panel) => <fieldset key={panel.id}><legend>{panel.label || title}</legend>{panel.controls.map((control) => <label key={control.id}>
+        {panels.map((panel) => <fieldset key={panel.id}><legend>{panel.label || title}</legend>{panel.controls.map((control) => {
+            // A label around a picker would press its button from anywhere on the row.
+            const Row = control.type === 'select' ? 'div' : 'label'
+            return <Row key={control.id} className="chat-visualization-control">
           <span>{control.label}{control.type === 'range' && <span className="chat-visualization-control-value" aria-hidden="true">{String(control.value)}{control.unit}</span>}</span>
-          {control.type === 'select' ? <select className="input" value={String(control.value)} onChange={(event) => change(panel.id, control.id, event.target.value)}>{control.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+          {control.type === 'select' ? <ChatPicker label={control.label} value={String(control.value)} placeholder="" size="field" placement="below" options={control.options} onChange={(value) => change(panel.id, control.id, value)} />
             : control.type === 'toggle' ? <input type="checkbox" checked={control.value === true} onChange={(event) => change(panel.id, control.id, event.target.checked)} />
               : <input className={control.type === 'color' ? 'input' : undefined} type={control.type} value={String(control.value)} min={control.type === 'range' ? control.min : undefined} max={control.type === 'range' ? control.max : undefined} step={control.type === 'range' ? control.step ?? 1 : undefined} onChange={(event) => change(panel.id, control.id, control.type === 'range' ? Number(event.target.value) : event.target.value)} />}
-        </label>)}</fieldset>)}
+        </Row>
+          })}</fieldset>)}
       </div>}
     </>}
   </div>

@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import { agentAdvice, quotaAdvicePressed, quotaVerdict, rankAgents, type AgentKind, type AgentRecommendation, type AgentUsage, type QuotaAdvice, type WindowPace } from '@antumi/protocol'
+import { agentAdvice, quotaAdvicePressed, quotaVerdict, rankAgents, usageModelLabel, windowExhausted, type AgentKind, type AgentRecommendation, type AgentUsage, type QuotaAdvice, type WindowPace } from '@antumi/protocol'
 import { agentLabel } from './labels'
 import { formatClock, formatDuration, windowLabel } from './usage-format'
 
@@ -50,7 +50,7 @@ function rawAdviceText(advice: QuotaAdvice, now: number, alternative: AgentKind 
     case 'use-more': {
       const left = 100 - Math.round(window.usedPercent)
       const waste = Math.round(advice.percent ?? 0)
-      const model = advice.model ? t('quotaAdviceText.isAlsoAvailable', { value1: advice.model }) : ''
+      const model = advice.model ? t('quotaAdviceText.isAlsoAvailable', { value1: usageModelLabel(advice.model) }) : ''
       return t('quotaAdviceText.leftResetsAtThisPaceAboutMayGo', { value1: windowLabel(window), left: left, reset: reset, waste: waste, model: model })
     }
     case 'slow-down': {
@@ -59,12 +59,12 @@ function rawAdviceText(advice: QuotaAdvice, now: number, alternative: AgentKind 
       return t('quotaAdviceText.atThisPaceQuotaRunsOut', { value1: quotaOf(advice), at: at, early: early, value4: lighterWorkStep(alternative) })
     }
     case 'wait-reset': {
-      const head = window.usedPercent >= 100 ? t('quotaAdviceText.5hQuotaExhaustedResets', { reset: reset }) : t('quotaAdviceText.atThisPace5hQuotaRunsOutBefore', { reset: reset })
+      const head = windowExhausted(window) ? t('quotaAdviceText.5hQuotaExhaustedResets', { reset: reset }) : t('quotaAdviceText.atThisPace5hQuotaRunsOutBefore', { reset: reset })
       return `${head}${other ? t('quotaAdviceText.useInTheMeantime', { other: other }) : t('quotaAdviceText.waitUntilResetForLargeTasks')}`
     }
     case 'switch-model': {
-      const model = advice.model ?? ''
-      return window.usedPercent >= 100
+      const model = advice.model ? usageModelLabel(advice.model) : ''
+      return windowExhausted(window)
         ? t('quotaAdviceText.exhaustedResetsSwitchModelsFirst', { value1: quotaOf(advice), reset: reset })
         : t('quotaAdviceText.isUsedSwitchModelsForRoutineWorkAnd', { value1: windowLabel(window), value2: Math.round(window.usedPercent), model: model })
     }

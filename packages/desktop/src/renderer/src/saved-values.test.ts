@@ -18,11 +18,11 @@ const THIS_COMPUTERS = [
   'chatParagraphSpacing', 'chatWidth', 'codeCjkFontFamily', 'codeFontFamily', 'colorPrompt', 'conversationDensity', 'conversationGroup',
   'conversationKinds', 'conversationListWidth', 'conversationSort', 'diffLayout', 'discussionSideBySide', 'fileTreeWidth', 'foldTurns',
   'gitBranchWidth', 'gitDetailWidth', 'gitGroupByDirectory', 'gitPushRejectedUpdate', 'gitShowRecent', 'gitShowTags', 'helperContext', 'island',
-  'language', 'markdownTheme', 'markdownThemePacks', 'notifications', 'openBrowserOnTab', 'palette', 'panelShortcuts', 'pauseBackgroundAnimations',
+  'language', 'letters', 'markdownTheme', 'markdownThemePacks', 'notifications', 'openBrowserOnTab', 'palette', 'panelShortcuts', 'pauseBackgroundAnimations',
   'petDnd', 'petEdgeSnap', 'petLevel', 'petMiniEdge', 'petMode', 'petNotifyEvents', 'petNotifySound', 'petOpacity', 'petRememberPosition',
   'petSavedPosition', 'petShowHud', 'petShowPermissionBubble', 'petSize', 'petStyle', 'projectIconStyle', 'promptEnhance', 'promptEnhanceRequirements',
-  'quotaAdvice', 'releaseNotesVersion', 'showAbandonedTasks', 'showArchivedConversations', 'showUsage', 'sidebarHidden', 'sidebarMenuCollapsed',
-  'sidebarWidth', 'splitRatio', 'taskBoardView', 'taskSort', 'terminalFontSize', 'terminalLineHeight', 'theme', 'translateTo', 'usageDisplay', 'voice',
+  'quotaAdvice', 'readAloud', 'releaseNotesVersion', 'showAbandonedTasks', 'showArchivedConversations', 'showUsage', 'sidebarHidden', 'sidebarMenuCollapsed',
+  'sidebarWidth', 'splitRatio', 'starPrompt', 'taskBoardView', 'taskSort', 'terminalFontSize', 'terminalLineHeight', 'theme', 'translateTo', 'usageDisplay', 'voice',
   'wallpaper',
   // The look of the lines; the model that writes them is a host's (danmakuModel).
   'danmaku',
@@ -31,7 +31,7 @@ const THIS_COMPUTERS = [
   // The computers this window's lists leave out, and whether some are listed by computer.
   'boardHiddenHosts', 'conversationHiddenHosts', 'laterByHost', 'laterHiddenHosts',
   // Which guides this computer's user has been through, not what a host has installed.
-  'featureTourSeen', 'guideSeen', 'setup',
+  'guideSeen', 'setup', 'menuTipDone', 'menuTipAskOn',
   // An app installed here.
   'openWithApp',
   // One look for the whole window, though the plugin that ships it is on some host.
@@ -51,6 +51,7 @@ it('has no field that is both', () => {
 // Values outside the preferences, by the file that reads and writes them. What is a host's goes
 // through host-storage.ts, so a file is here only for what is not.
 const OWN_KEYS: Record<string, string> = {
+  'avatar-style.ts': 'the last avatar series chosen on this computer, shared across hosts',
   'host-storage.ts': 'each host\'s values, by host',
   'host-preferences.ts': 'reads the keys of before values were kept by host',
   'preferences.ts': 'this computer\'s preferences',

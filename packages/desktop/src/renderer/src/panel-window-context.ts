@@ -8,6 +8,7 @@ export function panelContext(state: WindowState): PanelContext {
     selectedId: state.selectedId,
     selectedDiscussionId: state.selectedDiscussionId,
     settingsOpen: state.settingsOpen,
+    marketOpen: state.marketOpen,
     overviewOpen: state.overviewOpen,
     inboxOpen: state.inboxOpen,
     worktreesOpen: state.worktreesOpen,

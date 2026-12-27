@@ -1,4 +1,4 @@
-import { conversationCrashed, conversationWorking, type Conversation, type Task } from '@antumi/protocol'
+import { conversationCrashed, conversationWorking, openRequestOf, type Conversation, type Task } from '@antumi/protocol'
 import { conversationListProject } from './conversation-projects'
 import { folderName } from './labels'
 import { waitsOnUser } from './waiting-items'
@@ -22,7 +22,7 @@ export function conversationStatus(conversation: Conversation): ConversationStat
 
 export function stateWord(conversation: Conversation): StateWord {
   switch (conversationStatus(conversation)) {
-    case 'waiting': return conversation.chat?.request?.kind === 'question' ? 'question' : 'approval'
+    case 'waiting': return openRequestOf(conversation)?.kind === 'question' ? 'question' : 'approval'
     case 'running': return 'working'
     case 'done': return 'done'
     case 'failed': return 'failed'

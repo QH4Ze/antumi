@@ -1,10 +1,12 @@
-import { createContext, useContext, useEffect } from 'react'
-import { RpcError, memoryCapacity, memoryUse, type AgentCall, type AgentMemory, type ChatItem, type Conversation, type MemoryScope, type RpcConnection } from '@antumi/protocol'
+import { createContext, useContext, useEffect, useState } from 'react'
+import { MAX_PENDING_MEMORIES, MAX_REVIEW_PENDING, RpcError, memoryReplaced, withAccepted, type AgentCall, type AgentMemory, type ChatItem, type Conversation, type MemoryGroup, type MemoryHistoryRecord, type MemoryScope, type MemoryUndoResult, type RpcConnection } from '@antumi/protocol'
 import { changeAgentMemories, useAgentMemorySupported, useCore, watchAgentMemories, type AgentMemoryList, useHostKey } from './core-store'
 import { getLanguage, t } from './i18n'
-import { reasonText } from './labels'
+import { dayWithWeekday, reasonText } from './labels'
 import { memoryNoteProfile, memoryWrite, type MemoryStanding } from './memory-tool-presentation'
 import type { HostKey } from '../../shared/backend-location'
+
+export { memoryGroups, memoryProjectName, memoryProjectNames, memoryReplaced, withAccepted, type MemoryGroup } from '@antumi/protocol'
 
 // A saved agent's memory as the app shows it: core keeps it and every rule of it (agent-memory.ts
 // in protocol), and this only reads it into the groups a person looks through.
@@ -26,64 +28,76 @@ export function useAgentMemoriesProblem(profileId: string): string | null {
   return useCore((s) => s.agentMemoryProblems[profileId] ?? null)
 }
 
-const folders = (project: string) => project.split(/[\\/]/).filter(Boolean)
-
-// A project is named by its folder; its path is a hover away.
-export function memoryProjectName(project: string): string {
-  return folders(project).at(-1) ?? project
+// Whether the review stands still for its own proposals waiting on the user, as core decides it
+// (AgentMemoryService.reviewBasis).
+export function reviewHeld(list: Pick<AgentMemoryList, 'memories' | 'enabled' | 'review'>): boolean {
+  return list.enabled && list.review === true && list.memories.filter((memory) => memory.origin === 'review' && memory.status === 'pending').length >= MAX_REVIEW_PENDING
 }
 
-// The names an agent's projects go by where they are listed together: each by its folder, and
-// those whose folders share a name with as many of the folders above as tell them apart.
-export function memoryProjectNames(memories: readonly Pick<AgentMemory, 'project'>[]): (project: string) => string {
-  const names = new Map<string, string>()
-  const settle = (projects: readonly string[], depth: number): void => {
-    const named = new Map<string, string[]>()
-    for (const project of projects) {
-      const name = folders(project).slice(-depth).join(project.includes('/') ? '/' : '\\') || project
-      named.set(name, [...(named.get(name) ?? []), project])
+// An agent's history, newest first, read again whenever its memory changes while it is shown.
+// records null until core answers; problem: why its latest reading failed.
+export function useMemoryHistory(profileId: string, limit: number): { records: MemoryHistoryRecord[] | null; problem: string | null; retry: () => void } {
+  const rpc = useCore((s) => s.rpc)
+  const [asked, setAsked] = useState(0)
+  const [read, setRead] = useState<{ records: MemoryHistoryRecord[] | null; problem: string | null }>({ records: null, problem: null })
+  useEffect(() => {
+    if (!rpc) return
+    let latest = 0
+    const load = async () => {
+      const asking = ++latest
+      try {
+        const { records } = await rpc.call('agentMemories.history', { profileId, limit })
+        if (asking === latest) setRead({ records, problem: null })
+      } catch (error) {
+        if (asking === latest) setRead((current) => ({ ...current, problem: memoryProblemText(error) }))
+      }
     }
-    for (const [name, same] of named) {
-      // Told apart, or with no folder left above to tell them apart by.
-      if (same.length === 1 || same.every((project) => folders(project).length <= depth)) for (const project of same) names.set(project, name)
-      else settle(same, depth + 1)
-    }
+    void load()
+    const off = rpc.on('agentMemories.changed', (changed) => { if (changed.profileId === profileId) void load() })
+    return () => { latest = -1; off() }
+  }, [rpc, profileId, limit, asked])
+  return { ...read, retry: () => setAsked((count) => count + 1) }
+}
+
+// The history by the day each was done, as it is read: newest first.
+export function memoryHistoryDays(records: readonly MemoryHistoryRecord[], now: number): { label: string; records: MemoryHistoryRecord[] }[] {
+  const days = new Map<string, MemoryHistoryRecord[]>()
+  for (const record of records) {
+    const day = new Date(record.at).toDateString()
+    days.set(day, [...(days.get(day) ?? []), record])
   }
-  settle([...new Set(memories.flatMap((memory) => memory.project ?? []))], 1)
-  return (project) => names.get(project) ?? memoryProjectName(project)
+  const today = new Date(now)
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  return [...days].map(([day, own]) => ({
+    label: day === today.toDateString() ? t('usageFormat.thisDay') : day === yesterday.toDateString() ? t('labels.yesterday') : dayWithWeekday(new Date(day)),
+    records: own
+  }))
 }
 
-export type MemoryGroup = { project: string | null; memories: AgentMemory[]; used: number; capacity: number }
+// What the user is told of an undo that did not do all of it, in one line; null when it did.
+export function undoShortfall({ record, skipped }: MemoryUndoResult): string | null {
+  if (skipped.length === 0) return null
+  const reasons = [...new Set(skipped.map(({ reason }) => t(`AgentMemories.undoSkip.${reason}`)))].join(' · ')
+  return record ? t('AgentMemories.undoPartly', { count: skipped.length, reasons }) : t('AgentMemories.undoNothing', { reasons })
+}
 
-// The entries in use by where they apply, in the order an agent is given them: what applies
-// everywhere, then each project in the order it first got an entry.
-export function memoryGroups(memories: readonly AgentMemory[]): MemoryGroup[] {
-  const active = memories.filter((memory) => memory.status === 'active')
-  const projects = [...new Set(active.flatMap((memory) => memory.project ?? []))]
-  return [null, ...projects].flatMap((project) => {
-    const own = active.filter((memory) => memory.project === project)
-    return own.length > 0 ? [{ project, memories: own, used: memoryUse(memories, project), capacity: memoryCapacity(project) }] : []
-  })
+// Takes back one action of the history; shortfall: what to say where not all of it was done.
+export async function undoAgentMemory(rpc: RpcConnection | null, id: number): Promise<{ shortfall: string | null }> {
+  if (!rpc) return { shortfall: t('coreStore.notConnectedToAntumiCore') }
+  try {
+    return { shortfall: undoShortfall(await rpc.call('agentMemories.undo', { id })) }
+  } catch (error) {
+    const reason = error instanceof RpcError ? error.reason : null
+    return { shortfall: reason === 'memory-full' ? t('AgentMemories.undoFull')
+      : reason === 'memory-pending-full' ? t('AgentMemories.undoPendingFull', { count: MAX_PENDING_MEMORIES })
+      : reason === 'memory-review-full' ? t('AgentMemories.undoReviewFull', { count: MAX_REVIEW_PENDING }) : memoryProblemText(error) }
+  }
 }
 
 // Where a new entry may go: everywhere, or a project the agent already remembers something of,
 // waiting ones included.
 export function memoryScopes(memories: readonly AgentMemory[]): (string | null)[] {
   return [null, ...new Set(memories.flatMap((memory) => memory.project ?? []))]
-}
-
-// The entry a waiting one takes the place of when the user accepts it, as core finds it then:
-// null for one written to replace nothing, and once the entry it names is gone.
-export function memoryReplaced(memories: readonly AgentMemory[], memory: AgentMemory): AgentMemory | null {
-  if (memory.status !== 'pending' || !memory.replaces) return null
-  return memories.find((each) => each.id === memory.replaces && each.id !== memory.id) ?? null
-}
-
-// The list once core has put a waiting entry to use: the entry as it now reads, without the one
-// it took the place of.
-export function withAccepted(memories: readonly AgentMemory[], waiting: AgentMemory, accepted: AgentMemory): AgentMemory[] {
-  const replaced = memoryReplaced(memories, waiting)
-  return memories.filter((each) => each.id !== replaced?.id).map((each) => (each.id === accepted.id ? accepted : each))
 }
 
 // Where focus goes once an entry is deleted: the entry now in its place, else the one before it,

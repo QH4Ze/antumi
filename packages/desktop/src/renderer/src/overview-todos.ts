@@ -5,7 +5,8 @@ import { MAX_TODO_BATCH_ITEMS, conversationProject, isHelper, projectColorKey, t
 // A list nobody has touched for this long is called out, so old ones do not bury new ones.
 export const STALE_TODO_MS = 7 * 86_400_000
 
-export type TodoLine = { groupId: string; group: string; note: string | null; item: TodoItem }
+// conversationId: the one it is kept in, which the entry it shows under may hold several of.
+export type TodoLine = { conversationId: string; groupId: string; group: string; note: string | null; item: TodoItem }
 export type TodoGrouping = 'conversation' | 'project'
 export type TodoOwnerFilter = 'all' | TodoOwner
 
@@ -18,8 +19,11 @@ export type TodoTarget = {
 
 // One conversation's open to-dos in the overview: the user's first, then what its agent can take on
 // when asked, each in the order of its list. Lines checked off while the overview is open stay, done,
-// in their place; mine and agents count only open ones.
+// in their place; mine and agents count only open ones. The runs of an agent's patrol are one entry,
+// of the latest that has any (conversationId), under the patrol's name.
 export type TodoEntry = {
+  key: string
+  patrol: boolean
   conversationId: string
   taskId: string | null
   title: string
@@ -83,8 +87,8 @@ export function todoKey(conversationId: string, groupId: string, itemId: string)
 }
 
 // What is left to do across conversations and task chats. A conversation that is part of another
-// (a helper, a group chat's member, a squad's member) or a routine's run is not listed on its own;
-// an archived one only when asked for, and counted apart either way. `kept` names items checked off
+// (a helper, a group chat's member, a squad's member) or a routine's run is not listed on its own,
+// save the runs of a patrol (`patrols`, titles by routine id), whose to-dos are what it is for; an archived one only when asked for, and counted apart either way. `kept` names items checked off
 // here, kept on show so the list holds still under the user's hand.
 export function overviewTodos(
   todos: Readonly<Record<string, readonly TodoGroup[]>>,
@@ -92,50 +96,71 @@ export function overviewTodos(
   tasks: Readonly<Record<string, Task>>,
   now: number,
   withArchived = false,
-  kept: ReadonlySet<string> = new Set()
+  kept: ReadonlySet<string> = new Set(),
+  patrols: ReadonlyMap<string, string> = new Map()
 ): OverviewTodos {
   const entries: TodoEntry[] = []
   let archived = 0
   for (const [conversationId, groups] of Object.entries(todos)) {
     const conversation = conversations[conversationId]
-    if (!conversation || isHelper(conversation) || conversation.discussionId || conversation.squadRunId || conversation.parentConversationId || conversation.routineId) continue
+    if (!conversation || isHelper(conversation) || conversation.discussionId || conversation.squadRunId || conversation.parentConversationId) continue
+    const patrol = conversation.routineId ? patrols.get(conversation.routineId) : undefined
+    if (conversation.routineId && patrol === undefined) continue
     const shown = groups.flatMap((group) => group.items
       .filter((item) => !item.done || kept.has(todoKey(conversationId, group.id, item.id)))
-      .map((item) => ({ groupId: group.id, group: group.title, note: group.note, item })))
+      .map((item) => ({ conversationId, groupId: group.id, group: group.title, note: group.note, item })))
     const open = shown.filter((line) => !line.item.done).length
     if (shown.length === 0) continue
     if (conversation.archivedAt != null) {
       archived += open
       if (!withArchived) continue
     }
-    const lines = [...shown.filter((line) => line.item.owner === 'user'), ...shown.filter((line) => line.item.owner === 'agent')]
     const task = conversation.taskId ? tasks[conversation.taskId] : undefined
     const projectPath = task?.repos[0]?.path ?? conversationProject(conversation) ?? null
     const live = groups.filter((group) => group.items.some((item) => !item.done || kept.has(todoKey(conversationId, group.id, item.id))))
     const updatedAt = Math.max(...live.map((group) => group.updatedAt))
     const addedAt = Math.max(...live.flatMap((group) => group.items.map((item) => item.createdAt)))
     entries.push({
+      key: patrol === undefined ? conversationId : `patrol:${conversation.routineId}`,
+      patrol: patrol !== undefined,
       conversationId,
       taskId: task?.id ?? null,
-      title: task?.title ?? conversation.title,
+      title: task?.title ?? patrol ?? conversation.title,
       agent: conversation.agent,
       projectPath,
-      lines,
-      mine: lines.filter((line) => line.item.owner === 'user' && !line.item.done).length,
-      agents: lines.filter((line) => line.item.owner === 'agent' && !line.item.done).length,
+      ...ownersFirst(shown),
       updatedAt,
       addedAt,
       stale: now - updatedAt > STALE_TODO_MS
     })
   }
+  const merged = [...Map.groupBy(entries, (entry) => entry.key).values()].map(together)
   // A kept line still counts for the order, so checking off the user's last one moves nothing.
   const forUser = (entry: TodoEntry) => entry.lines.some((line) => line.item.owner === 'user')
-  entries.sort((a, b) => Number(forUser(b)) - Number(forUser(a)) || b.addedAt - a.addedAt)
+  merged.sort((a, b) => Number(forUser(b)) - Number(forUser(a)) || b.addedAt - a.addedAt)
   return {
-    entries,
-    mine: entries.reduce((sum, entry) => sum + entry.mine, 0),
-    agents: entries.reduce((sum, entry) => sum + entry.agents, 0),
+    entries: merged,
+    mine: merged.reduce((sum, entry) => sum + entry.mine, 0),
+    agents: merged.reduce((sum, entry) => sum + entry.agents, 0),
     archived
+  }
+}
+
+function ownersFirst(lines: readonly TodoLine[]): Pick<TodoEntry, 'lines' | 'mine' | 'agents'> {
+  const of = (owner: TodoOwner) => lines.filter((line) => line.item.owner === owner)
+  const open = (owner: TodoOwner) => of(owner).filter((line) => !line.item.done).length
+  return { lines: [...of('user'), ...of('agent')], mine: open('user'), agents: open('agent') }
+}
+
+// The entries of one key as one, the latest written first.
+function together(entries: readonly TodoEntry[]): TodoEntry {
+  const byLatest = [...entries].sort((a, b) => b.addedAt - a.addedAt)
+  const latest = byLatest[0]!
+  return byLatest.length === 1 ? latest : {
+    ...latest,
+    ...ownersFirst(byLatest.flatMap((entry) => entry.lines)),
+    updatedAt: Math.max(...entries.map((entry) => entry.updatedAt)),
+    stale: entries.every((entry) => entry.stale)
   }
 }
 
@@ -174,7 +199,7 @@ export function groupTodosByProject(entries: readonly TodoEntry[], hostOf: (conv
   for (const [key, bucket] of buckets) {
     const allItems = bucket.entries.flatMap((entry) =>
       entry.lines.map((line) => ({
-        key: todoKey(entry.conversationId, line.groupId, line.item.id),
+        key: todoKey(line.conversationId, line.groupId, line.item.id),
         entry,
         line
       }))
@@ -192,7 +217,7 @@ export function groupTodosByProject(entries: readonly TodoEntry[], hostOf: (conv
       items,
       mine: bucket.entries.reduce((sum, entry) => sum + entry.mine, 0),
       agents: bucket.entries.reduce((sum, entry) => sum + entry.agents, 0),
-      conversationCount: bucket.entries.length,
+      conversationCount: new Set(items.map((item) => item.line.conversationId)).size,
       updatedAt: Math.max(...bucket.entries.map((entry) => entry.updatedAt)),
       addedAt: Math.max(...bucket.entries.map((entry) => entry.addedAt)),
       stale: bucket.entries.every((entry) => entry.stale)
@@ -211,8 +236,8 @@ export function selectableTodoTargets(entries: readonly TodoEntry[]): TodoTarget
   return entries.flatMap((entry) => entry.lines
     .filter((line) => !line.item.done)
     .map((line) => ({
-      key: todoKey(entry.conversationId, line.groupId, line.item.id),
-      conversationId: entry.conversationId,
+      key: todoKey(line.conversationId, line.groupId, line.item.id),
+      conversationId: line.conversationId,
       groupId: line.groupId,
       itemId: line.item.id
     })))

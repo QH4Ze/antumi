@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { scheduledRunIn, AgentProfile, agentMode, heldMode, nextOccurrence, RoutineHandoff, scheduledRunMessage, Squad, Task, type AgentKind, type AgentPermissions, type AgentUsage, type Conversation, type Routine, type RoutineFields, type RoutineProfileTarget, type UnattendedMode } from '@antumi/protocol'
+import { scheduledRunIn, AgentProfile, agentMode, heldMode, nextOccurrence, RoutineHandoff, scheduledRunMessage, Squad, Task, type AgentKind, type AgentPermissions, type AgentUsage, type Conversation, type Routine, type RoutineFields, type RoutineProfileTarget, type RoutineRunNote, type ScheduledRun, type UnattendedMode } from '@antumi/protocol'
 import { LOOK_ONLY_NOTE, UNATTENDED_NOTE, UNATTENDED_WAITS_NOTE } from './agent-prompt'
 import { UNATTENDED_DENIAL, UNATTENDED_QUESTION } from './unattended-answer'
 import { memoriesIn, memoryFixture, REMEMBERED } from './memory-fixtures'
@@ -12,9 +12,11 @@ import { ConversationStore } from './conversation-store'
 import { fakeChatDaemon } from './fake-chat-agent'
 import { ProjectRegistry } from './project-registry'
 import { Rejection } from './rejection'
-import { RoutineService, routineSummary } from './routine-service'
+import { RoutineService, routineSummary, type RoutineDeps } from './routine-service'
 import { ScheduleService } from './schedule-service'
 import { UsageLimitResumes } from './usage-limit-resume'
+import { UserQuestions } from './user-questions'
+import { Proposals } from './proposals'
 import { TaskStore } from './task-store'
 import { withTestDatabase } from './test-database'
 
@@ -32,6 +34,7 @@ describe('RoutineService', () => {
   let projects: ProjectRegistry
   let daemon: ReturnType<typeof fakeChatDaemon>
   let conversations: ConversationService
+  let questions: UserQuestions
   let schedules: ScheduleService
   let routines: RoutineService
   let limits: UsageLimitResumes
@@ -50,6 +53,11 @@ describe('RoutineService', () => {
   let saved: Map<string, AgentProfile>
   // The conversation that handed out the task each conversation works on.
   let handedOut: Map<string, string>
+  // What was noted in the homes of agents that have one, by agent.
+  let noted: { profileId: string; note: RoutineRunNote }[]
+  // What each routine's precheck was asked, and how it answers.
+  let prechecked: Parameters<RoutineDeps['precheck']>[]
+  let precheck: RoutineDeps['precheck']
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
   function serve(): void {
@@ -83,7 +91,8 @@ describe('RoutineService', () => {
         pass: () => routines.pass(),
         get: (id) => routines.get(id),
         pickAgent: (routine) => routines.pickAgent(routine),
-        runChanged: (run) => routines.runChanged(run)
+        runChanged: (run) => routines.runChanged(run),
+        runAsking: (id, ref) => routines.runAsking(id, ref)
       },
       profiles: { saved: (id) => saved.get(id) ?? null, heldMode: async (profile) => heldMode(profile, ['ask', 'acceptEdits', 'auto', 'bypass']), openHome }
     }, () => clock)
@@ -103,9 +112,24 @@ describe('RoutineService', () => {
         start: async (id, unattended) => { handedStarts.push({ id, unattended }); return handedTasks.find((each) => each.id === id)! }
       },
       unattendedMode: () => mode,
+      noteHome: (profileId, note) => { noted.push({ profileId, note }) },
       squads: { get: (id) => teams.get(id) ?? null },
+      asks: (runId, proposals) => questions.runAsks(runId, proposals),
+      followUps: (runId) => questions.followUps(runId),
+      answered: (ref) => questions.runAnswered(ref),
+      precheck: (...asked) => { prechecked.push(asked); return precheck(...asked) },
       emit: (list) => { emitted.push(list) } }, () => clock)
     conversations.setProfiles((id) => saved.get(id) ?? null)
+    questions = new UserQuestions(database, {
+      chats: conversations, ready: async () => {},
+      runOf: (id, ref) => routines.runAsking(id, ref), runChanged: () => routines.questionChanged(),
+      proposals: new Proposals({
+        profiles: { list: () => [...saved.values()], saved: (id) => saved.get(id) ?? null, checkNew: () => {}, save: () => { throw new Error('no agents here') } },
+        routines, squad: () => null, providerName: () => null, toolsOff: () => ['routines'], unattendedMode: () => mode
+      })
+    })
+    conversations.setUserQuestions(questions)
+    conversations.setWakes(schedules)
   }
 
   // An agent's home conversation as AgentProfileService opens it: once, and not started.
@@ -206,8 +230,11 @@ describe('RoutineService', () => {
     usage = []
     mode = 'acceptEdits'
     emitted = []
+    prechecked = []
+    precheck = async () => ({ kind: 'passed' })
     saved = new Map()
     handedOut = new Map()
+    noted = []
     handedTasks = []
     handedStarts = []
     handoffCreateFails = false
@@ -218,6 +245,7 @@ describe('RoutineService', () => {
   afterEach(async () => {
     await schedules.stop()
     routines.stop()
+    await questions.stop()
     projects.close()
     store.close()
     tasks.close()
@@ -238,6 +266,8 @@ describe('RoutineService', () => {
     expect(routineSummary(routine)).toMatchObject({ profileId: null })
     expect(routineSummary({ ...routine, target: { kind: 'profile', profileId: '6f1f8a3e-58a2-4d0c-9a57-1f0a3a4f6b11', into: 'new', projectPaths: [], text: '看一圈' } })).toMatchObject({ profileId: '6f1f8a3e-58a2-4d0c-9a57-1f0a3a4f6b11' })
     expect(routineSummary(routine)).not.toHaveProperty('target')
+    expect(routineSummary(routine)).not.toHaveProperty('patrol')
+    expect(routineSummary({ ...routine, patrol: true })).toMatchObject({ patrol: true })
     clock = dueAt
     await tick()
     expect(runs(routine.id)).toMatchObject([{ dueAt }])
@@ -284,7 +314,7 @@ describe('RoutineService', () => {
     const conversation = conversations.get(run!.id)
     expect(conversation).toMatchObject({ routineId: routine.id, titleLocked: true, agent: 'claude' })
     expect(conversation.title.startsWith('日报 · ')).toBe(true)
-    expect(userTexts(run!.id)).toEqual([scheduledRunMessage(UNATTENDED_NOTE, '写今天的日报', '日报')])
+    expect(userTexts(run!.id)).toEqual([scheduledRunMessage(UNATTENDED_NOTE, '写今天的日报', '日报', true)])
     expect(routines.get(routine.id)).toMatchObject({ nextRunAt: dueAt + DAY, lastFiredAt: dueAt, unread: 1, lastRun: expect.objectContaining({ id: run!.id }) })
     expect(emitted.at(-1)?.[0]?.unread).toBe(1)
 
@@ -321,8 +351,8 @@ describe('RoutineService', () => {
     expect(conversations.get(first.conversationId!).sessionId).not.toBe(sessionId)
     expect(daemon.spawns.at(-1)?.args).toContain('--resume')
     expect(userTexts(first.conversationId!)).toEqual([
-      scheduledRunMessage(UNATTENDED_NOTE, '写今天的日报', '日报'),
-      scheduledRunMessage(UNATTENDED_NOTE, '比较昨天的日报', '日报')
+      scheduledRunMessage(UNATTENDED_NOTE, '写今天的日报', '日报', true),
+      scheduledRunMessage(UNATTENDED_NOTE, '比较昨天的日报', '日报', true)
     ])
   })
 
@@ -643,6 +673,161 @@ describe('RoutineService', () => {
     expect(modeOf()).toBe('acceptEdits')
   })
 
+  it('knows the run its agent writes to-dos in, by the turn it is at, and not in one the user began', async () => {
+    daemon.reply = () => {}
+    const { routine, dueAt } = dailySoon()
+    clock = dueAt
+    await tick()
+    const id = runs(routine.id)[0]!.conversationId!
+    expect(conversations.activeTurnRef(id)).toMatch(/^schedule:/)
+    expect(routines.todoRun(id)).toEqual({ id: runs(routine.id)[0]!.id, routineId: routine.id, patrol: false })
+    const turn = vi.spyOn(conversations, 'activeTurnRef')
+    turn.mockReturnValue('0b7c1d52-0000-4000-8000-000000000000')
+    expect(routines.todoRun(id)).toBeNull()
+    turn.mockReturnValue('agent-result:1')
+    expect(routines.todoRun(id)).toMatchObject({ routineId: routine.id })
+    expect(routines.todoRun('no-such-conversation')).toBeNull()
+  })
+
+  it('waits on the user again where its agent, woken by its own wake-up, asks for them', async () => {
+    const { routine, dueAt } = dailySoon()
+    clock = dueAt
+    await tick()
+    const [run] = runs(routine.id)
+    expect(run).toMatchObject({ outcome: 'completed' })
+    schedules.markSeen(run!.id)
+    conversations.wakeMe(run!.id, { after_minutes: 1, note: '看 CI' })
+    const reply = daemon.reply
+    daemon.reply = (id) => daemon.emit(id, {
+      type: 'control_request', request_id: 'ask-1',
+      request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 'toolu_ask-1' }
+    })
+    clock += 60_000
+    await tick()
+    expect(runs(routine.id)[0]).toMatchObject({ outcome: 'awaiting', seenAt: null })
+    await conversations.respond(run!.id, 'ask-1', { decision: 'allow' })
+    daemon.reply = reply
+    reply(conversations.get(run!.id).sessionId!, 'done')
+    await settle()
+    await tick()
+    expect(runs(routine.id)[0]).toMatchObject({ outcome: 'completed' })
+  })
+
+  describe('one with nothing to say', () => {
+    const HANDOFF = { kind: 'agent', agent: 'codex' } as const
+    let project: string
+    // What the agent answers each message with, in turn; the last one from then on.
+    function answers(...replies: (string | { text: string; before?: (id: string) => void; failed?: true })[]): void {
+      let at = 0
+      daemon.reply = (sessionId) => {
+        const next = replies[Math.min(at++, replies.length - 1)]!
+        const { text, before = () => {}, failed = undefined } = typeof next === 'string' ? { text: next } : next
+        before(conversations.listAll().find((each) => each.sessionId === sessionId)!.id)
+        daemon.emit(sessionId, { type: 'assistant', uuid: `uuid-${at}`, message: { id: `msg-${at}`, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
+        daemon.emit(sessionId, { type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: Boolean(failed), result: text, terminal_reason: 'completed', duration_ms: 5 })
+      }
+    }
+    async function ran(): Promise<{ routine: Routine; run: () => ScheduledRun }> {
+      const { routine, dueAt } = dailySoon({ projectPaths: [project] }, HANDOFF)
+      clock = dueAt
+      await tick()
+      await tick()
+      return { routine, run: () => routines.runs(routine.id, null, 1)[0]! }
+    }
+    const books = (id: string) => { conversations.wakeMe(id, { after_minutes: 5, note: '看 CI' }) }
+    const wakes = async () => { clock += 5 * 60_000; await tick(); await tick() }
+    const lastReply = (id: string) => conversations.chatPage(id).items.findLast((item) => item.kind === 'assistant')
+
+    beforeEach(() => {
+      project = path.join(realpathSync(root), 'quiet-project')
+      mkdirSync(project)
+    })
+
+    it('ends well with nothing to look at, tell of or hand on, over a restart too', async () => {
+      answers('`NO_REPLY`。')
+      const { routine, run } = await ran()
+      expect(run()).toMatchObject({ outcome: 'completed', quiet: true, result: null })
+      expect(routines.get(routine.id)?.unread).toBe(0)
+      expect(conversations.get(run().id).lastTurn).toMatchObject({ state: 'completed', quiet: true })
+      expect(lastReply(run().id)).toMatchObject({ quiet: true })
+      await conversations.stop(run().id)
+      expect(lastReply(run().id)).toMatchObject({ quiet: true })
+      expect(handedTasks).toEqual([])
+      expect(schedules.pendingHandoffs()).toEqual([])
+    })
+
+    it('is told of as ever where it says anything beside that', async () => {
+      answers('NO_REPLY，不过 CI 挂了')
+      const { routine, run } = await ran()
+      expect(run().quiet).toBeUndefined()
+      expect(run().result).toBe('NO_REPLY，不过 CI 挂了')
+      expect(routines.get(routine.id)?.unread).toBe(1)
+      expect(handedTasks).toHaveLength(1)
+    })
+
+    it('is told of while it leaves the user a question, and has nothing to hand on once that is put aside', async () => {
+      answers({ text: 'NO_REPLY', before: (id) => conversations.askUser(id, { questions: [{ question: '修哪几个？' }] }) })
+      const { routine, run } = await ran()
+      expect(run()).toMatchObject({ outcome: 'awaiting' })
+      expect(run().quiet).toBeUndefined()
+      expect(routines.get(routine.id)?.unread).toBe(1)
+      expect(conversations.get(run().id).lastTurn?.quiet).toBeUndefined()
+      expect(lastReply(run().id)).toMatchObject({ quiet: true })
+      await conversations.respond(run().id, conversations.get(run().id).userQuestion!.requestId, { decision: 'deny' })
+      await tick()
+      expect(handedTasks).toEqual([])
+      expect(schedules.pendingHandoffs()).toEqual([])
+    })
+
+    it('is told of once its own wake-up finds something, which is what it hands on', async () => {
+      answers({ text: 'NO_REPLY', before: books }, 'CI 挂了')
+      const { routine, run } = await ran()
+      expect(run()).toMatchObject({ quiet: true })
+      expect(handedTasks).toEqual([])
+      await wakes()
+      expect(run()).toMatchObject({ outcome: 'completed', result: 'CI 挂了', seenAt: null })
+      expect(run().quiet).toBeUndefined()
+      expect(routines.get(routine.id)?.unread).toBe(1)
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('CI 挂了')
+    })
+
+    it('stays so through a wake-up with nothing to say, and reads as failed where that one failed', async () => {
+      answers({ text: 'NO_REPLY', before: books }, { text: 'NO_REPLY', before: books }, { text: '连不上', failed: true })
+      const { routine, run } = await ran()
+      await wakes()
+      expect(run()).toMatchObject({ outcome: 'completed', quiet: true })
+      expect(routines.get(routine.id)?.unread).toBe(0)
+      await wakes()
+      expect(run()).toMatchObject({ outcome: 'failed', seenAt: null })
+      expect(routines.get(routine.id)?.unread).toBe(1)
+      expect(handedTasks).toEqual([])
+    })
+
+    it('hands on what it said first where only its wake-up had nothing to add', async () => {
+      answers({ text: '已经部署，稍后再看', before: books }, 'NO_REPLY')
+      await ran()
+      await wakes()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('已经部署，稍后再看')
+    })
+
+    it('is a word like any other in a turn the user began or put a word into', async () => {
+      answers('NO_REPLY')
+      const chat = await conversations.create('claude', [])
+      await conversations.send(chat.id, '有事吗')
+      await settle()
+      expect(conversations.get(chat.id).lastTurn).toMatchObject({ state: 'completed' })
+      expect(conversations.get(chat.id).lastTurn?.quiet).toBeUndefined()
+      expect(lastReply(chat.id)).not.toHaveProperty('quiet')
+      // The user's own schedule is theirs to hear of.
+      schedules.create({ kind: 'conversation', conversationId: chat.id, text: '再看看' }, null)
+      await tick()
+      expect(userTexts(chat.id).at(-1)).not.toContain('NO_REPLY')
+      expect(conversations.get(chat.id).lastTurn?.quiet).toBeUndefined()
+    })
+  })
+
   it('holds what the agent asks the user for them a while, then has it assume and go on', async () => {
     conversations.questionWaitMs = 20
     daemon.reply = (id) => daemon.emit(id, {
@@ -707,6 +892,32 @@ describe('RoutineService', () => {
     daemon.reply = echo
     await conversations.respond(member.id, 'ask-m', { decision: 'allow' })
     await vi.waitFor(() => expect(runs(routine.id)[0]).toMatchObject({ outcome: 'completed' }))
+  })
+
+  it.each(['new', 'reuse'] as const)('reads a run that left the user a question as waiting, and holds no later one up (%s conversation)', async (conversationMode) => {
+    const { routine, dueAt } = dailySoon({ agent: 'claude' })
+    routines.update(routine.id, { conversationMode })
+    const echo = daemon.reply
+    daemon.reply = (id, text) => {
+      const asking = conversations.listAll().find((each) => each.sessionId === id)!
+      conversations.askUser(asking.id, { questions: [{ question: '要发布吗？' }] })
+      echo(id, text)
+    }
+    clock = dueAt
+    await tick()
+    const shown = () => routines.runs(routine.id, null, 50)
+    const [run] = shown()
+    expect(run).toMatchObject({ outcome: 'awaiting', seenAt: null })
+    expect(routines.get(routine.id)?.lastRun).toMatchObject({ outcome: 'awaiting' })
+    expect(schedules.hasBlockingRun(routine.id, true)).toBe(false)
+
+    daemon.reply = echo
+    clock = dueAt + DAY
+    await tick()
+    expect(runs(routine.id).filter((each) => each.status === 'started')).toHaveLength(2)
+    const asked = conversations.listAll().find((each) => each.userQuestion)!
+    await conversations.respond(asked.id, asked.userQuestion!.requestId, { decision: 'deny' })
+    expect(shown().map((each) => each.outcome)).toEqual(['completed', 'completed'])
   })
 
   it('reads a run as waiting while a task it handed out waits on the user', async () => {
@@ -830,6 +1041,151 @@ describe('RoutineService', () => {
     expect(routines.get(routine.id)?.pausedReason).toBe('routine-failures')
     routines.update(routine.id, { enabled: true })
     expect(routines.update(routine.id, { enabled: false })).toMatchObject({ enabled: false, pausedReason: null })
+  })
+
+  describe('a precheck', () => {
+    const said = (exitCode: number, output = '没有新的失败检查'): RoutineDeps['precheck'] => async () => ({ kind: 'skipped', reason: 'precheck-not-passed', result: { exitCode, timedOut: false, output } })
+    const unavailable: RoutineDeps['precheck'] = async () => ({ kind: 'skipped', reason: 'precheck-unavailable', result: { exitCode: null, timedOut: false, output: '/gone', problem: 'folder-missing' } })
+    function checked(schedule?: RoutineFields['schedule']): { routine: Routine; dueAt: number } {
+      const { routine, dueAt } = dailySoon({ projectPaths: [root] })
+      return { routine: routines.update(routine.id, { precheck: { command: 'gh run list' }, ...(schedule ? { schedule } : {}) }), dueAt }
+    }
+    // The precheck answers beside the pass, which then goes again for the run it let through.
+    async function comeDue(at: number): Promise<void> {
+      clock = at
+      await tick()
+      await settle()
+      await schedules.tick()
+      await settle()
+    }
+
+    it('lets the run go where it passes, asked in the first project', async () => {
+      const { routine, dueAt } = checked()
+      await comeDue(dueAt)
+      expect(prechecked.map(([asked, folder]) => [asked, folder])).toEqual([[{ command: 'gh run list' }, root]])
+      expect(runs(routine.id)).toMatchObject([{ status: 'started', dueAt, outcome: 'completed' }])
+      expect(userTexts(runs(routine.id)[0]!.id)[0]).not.toContain('gh run list')
+      expect(routines.get(routine.id)).toMatchObject({ nextRunAt: dueAt + DAY, unread: 1 })
+    })
+
+    it('skips the run where it does not, opening nothing and telling nobody, and keeps what it said', async () => {
+      const { routine, dueAt } = checked()
+      await comeDue(dueAt)
+      const [ran] = runs(routine.id)
+      routines.markSeen(ran!.id)
+      const before = conversations.listAll().length
+      precheck = said(1)
+      await comeDue(dueAt + DAY)
+      expect(runs(routine.id)[0]).toMatchObject({ status: 'cancelled', error: 'precheck-not-passed', conversationId: null, dueAt: dueAt + DAY, precheck: { exitCode: 1, timedOut: false, output: '没有新的失败检查' } })
+      expect(conversations.listAll()).toHaveLength(before)
+      // The run before it is still the latest the clients hear of.
+      expect(routines.get(routine.id)).toMatchObject({ enabled: true, unread: 0, nextRunAt: dueAt + 2 * DAY, lastRun: { id: ran!.id } })
+    })
+
+    it('is not asked for a run the user starts', async () => {
+      precheck = said(1)
+      const { routine } = checked()
+      await routines.runNow(routine.id)
+      await settle()
+      expect(prechecked).toEqual([])
+      expect(runs(routine.id)).toMatchObject([{ status: 'started' }])
+    })
+
+    it('is asked once for what a computer that slept missed', async () => {
+      precheck = said(1)
+      const { routine, dueAt } = checked()
+      await comeDue(dueAt + 3 * DAY + HOUR)
+      expect(prechecked).toHaveLength(1)
+      expect(runs(routine.id)).toMatchObject([{ error: 'precheck-not-passed', dueAt: dueAt + 3 * DAY }])
+    })
+
+    it('holds up no other routine while it runs, and is asked once', async () => {
+      let answer: (outcome: { kind: 'passed' }) => void = () => {}
+      precheck = () => new Promise((resolve) => { answer = resolve })
+      const { routine, dueAt } = checked()
+      const other = dailySoon().routine
+      await comeDue(dueAt)
+      await tick()
+      expect(prechecked).toHaveLength(1)
+      expect(runs(routine.id)).toEqual([])
+      expect(runs(other.id)).toMatchObject([{ status: 'started' }])
+      answer({ kind: 'passed' })
+      await settle()
+      await tick()
+      expect(runs(routine.id)).toMatchObject([{ status: 'started', dueAt }])
+    })
+
+    it('counts for nothing once the routine is paused, and is run again where it was changed', async () => {
+      const answers: ((outcome: { kind: 'passed' }) => void)[] = []
+      precheck = () => new Promise((resolve) => { answers.push(resolve) })
+      const { routine, dueAt } = checked()
+      await comeDue(dueAt)
+      routines.update(routine.id, { precheck: { command: 'gh pr list' } })
+      expect(prechecked[0]![2].aborted).toBe(true)
+      answers[0]!({ kind: 'passed' })
+      await settle()
+      expect(runs(routine.id)).toEqual([])
+      await tick()
+      expect(prechecked[1]!.slice(0, 2)).toEqual([{ command: 'gh pr list' }, root])
+      routines.update(routine.id, { enabled: false })
+      expect(prechecked[1]![2].aborted).toBe(true)
+      answers[1]!({ kind: 'passed' })
+      await settle()
+      await tick()
+      expect(runs(routine.id)).toEqual([])
+      expect(prechecked).toHaveLength(2)
+    })
+
+    it('is asked again at the next pass where the daemon was away, and after a restart of core', async () => {
+      precheck = async () => ({ kind: 'again' })
+      const { routine, dueAt } = checked()
+      await comeDue(dueAt)
+      expect(runs(routine.id)).toEqual([])
+      expect(routines.get(routine.id)?.nextRunAt).toBe(dueAt)
+      precheck = () => new Promise(() => {})
+      await tick()
+      await schedules.stop()
+      routines.stop()
+      expect(prechecked.at(-1)![2].aborted).toBe(true)
+      serve()
+      routines.start()
+      precheck = async () => ({ kind: 'passed' })
+      await comeDue(dueAt + 60_000)
+      expect(runs(routine.id)).toMatchObject([{ status: 'started', dueAt }])
+    })
+
+    it('never pauses the routine for saying no, and keeps only the latest ten of those beside the real runs', async () => {
+      const { routine, dueAt } = checked({ kind: 'hourly', every: 1 })
+      await comeDue(dueAt + HOUR)
+      precheck = said(1)
+      for (let hour = 2; hour < 16; hour++) await comeDue(dueAt + hour * HOUR)
+      expect(prechecked).toHaveLength(15)
+      expect(runs(routine.id).map((run) => run.status)).toEqual([...Array.from({ length: 10 }, () => 'cancelled'), 'started'])
+      expect(routines.get(routine.id)).toMatchObject({ enabled: true, pausedReason: null })
+    })
+
+    it('pauses the routine once it could not be run ten times in a row, and counts anew once resumed', async () => {
+      precheck = unavailable
+      const { routine, dueAt } = checked({ kind: 'hourly', every: 1 })
+      for (let hour = 1; hour < 10; hour++) await comeDue(dueAt + hour * HOUR)
+      expect(routines.get(routine.id)).toMatchObject({ enabled: true })
+      await comeDue(dueAt + 10 * HOUR)
+      expect(routines.get(routine.id)).toMatchObject({ enabled: false, nextRunAt: null, pausedReason: 'routine-precheck' })
+      expect(runs(routine.id)[0]).toMatchObject({ error: 'precheck-unavailable', precheck: { problem: 'folder-missing', output: '/gone' } })
+      clock += 1
+      routines.update(routine.id, { enabled: true })
+      await comeDue(clock + HOUR)
+      expect(routines.get(routine.id)).toMatchObject({ enabled: true, pausedReason: null })
+    })
+
+    it('needs a project to run in, is kept by edits that leave it out, and goes when cleared', () => {
+      const fields = { title: 'x', schedule: { kind: 'manual' }, target: { kind: 'new', agent: 'claude', projectPaths: [], text: 'go' }, precheck: { command: 'true' } } as const
+      expect(() => routines.create({ ...fields, target: { ...fields.target, projectPaths: [] } })).toThrow(expect.objectContaining({ reason: 'routine-precheck-no-project' }))
+      const { routine } = checked()
+      expect(routines.update(routine.id, { title: '晚报' })).toMatchObject({ precheck: { command: 'gh run list' } })
+      expect(() => routines.update(routine.id, { target: { ...routine.target, projectPaths: [] } })).toThrow(expect.objectContaining({ reason: 'routine-precheck-no-project' }))
+      expect(routines.update(routine.id, { precheck: null, target: { ...routine.target, projectPaths: [] } })).not.toHaveProperty('precheck')
+    })
   })
 
   it("picks the agent with room for an 'auto' routine, the one to reset first when both are used up", () => {
@@ -981,6 +1337,205 @@ describe('RoutineService', () => {
       expect(handedTasks[0]).toMatchObject({ title: '日报 · 移交处理', agent: 'codex' })
       const handedOff = withTestDatabase(database, (raw) => raw.prepare('SELECT handed_off FROM scheduled_runs WHERE routine_id = ?').get(routine.id)?.handed_off)
       expect(Number(handedOff)).toBe(2)
+    })
+
+    // The run, its turn over with a question left for the user.
+    async function askingRun(): Promise<{ runId: string; requestId: string }> {
+      const reply = daemon.reply
+      let asked = false
+      daemon.reply = (sessionId, text) => {
+        if (!asked) {
+          asked = true
+          const chat = conversations.listAll().find((each) => each.sessionId === sessionId)!
+          conversations.askUser(chat.id, { questions: [{ question: '修哪几个？' }] })
+        }
+        reply(sessionId, text)
+      }
+      const { routine, dueAt } = dailySoon({ projectPaths: [project] }, { kind: 'agent', agent: 'codex' })
+      clock = dueAt
+      await tick()
+      await tick()
+      const [run] = runs(routine.id)
+      expect(run).toMatchObject({ outcome: 'completed' })
+      expect(handedTasks).toEqual([])
+      return { runId: run!.id, requestId: conversations.get(run!.id).userQuestion!.requestId }
+    }
+    async function restart(): Promise<void> {
+      await schedules.stop()
+      routines.stop()
+      await questions.stop()
+      serve()
+      await conversations.reconcile((await daemon.request('list', {})).sessions)
+      questions.tick()
+    }
+    const answered = { decision: 'allow' as const, answers: { q1: ['只修第一个'] } }
+
+    it('waits for the answer to a question the run left, and hands on what the turn after it came to', async () => {
+      const { runId, requestId } = await askingRun()
+      const reply = daemon.reply
+      daemon.reply = () => {}
+      await conversations.respond(runId, requestId, answered)
+      await expect.poll(() => userTexts(runId).at(-1)).toContain('只修第一个')
+      await tick()
+      expect(handedTasks).toEqual([])
+      reply(conversations.get(runId).sessionId!, '修好了第一个')
+      await settle()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('echo: 修好了第一个')
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+    })
+
+    it('hands on past a proposal the run left, which waits on the user alone', async () => {
+      const reply = daemon.reply
+      daemon.reply = (sessionId, text) => {
+        const chat = conversations.listAll().find((each) => each.sessionId === sessionId)!
+        conversations.propose(chat.id, { kind: 'routine', reason: '每天都要', fields: { title: '再看一遍', schedule: { kind: 'manual' }, target: { kind: 'new', agent: 'claude', projectPaths: [], text: '看' } } })
+        daemon.reply = reply
+        reply(sessionId, text)
+      }
+      const { routine, dueAt } = dailySoon({ projectPaths: [project] }, { kind: 'agent', agent: 'codex' })
+      clock = dueAt
+      await tick()
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+      expect(routines.get(routine.id)?.lastRun).toMatchObject({ outcome: 'awaiting' })
+      const [run] = runs(routine.id)
+      await conversations.respond(run!.id, conversations.get(run!.id).userQuestion!.requestId, { decision: 'allow', answers: { q1: ['创建'] }, shownInFull: true })
+      expect(routines.list().map((each) => each.title)).toContain('再看一遍')
+      await expect.poll(() => userTexts(run!.id).at(-1)).toContain('已经建好')
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).not.toContain('已经建好')
+      expect(routines.get(routine.id)?.lastRun).toMatchObject({ outcome: 'completed' })
+    })
+
+    it('waits on for another question the answer led to', async () => {
+      const { runId, requestId } = await askingRun()
+      const reply = daemon.reply
+      daemon.reply = (sessionId, text) => {
+        conversations.askUser(runId, { questions: [{ question: '要发布吗？' }] })
+        reply(sessionId, text)
+      }
+      await conversations.respond(runId, requestId, answered)
+      await expect.poll(() => conversations.get(runId).userQuestion?.title).toBe('要发布吗？')
+      await tick()
+      expect(handedTasks).toEqual([])
+      await conversations.respond(runId, conversations.get(runId).userQuestion!.requestId, { decision: 'deny' })
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('只修第一个')
+    })
+
+    it('hands on the result there is once the question is put aside', async () => {
+      const { runId, requestId } = await askingRun()
+      await conversations.respond(runId, requestId, { decision: 'deny' })
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('写今天的日报')
+    })
+
+    it('goes on waiting over a restart of core, before the answer and after it', async () => {
+      const { runId, requestId } = await askingRun()
+      await restart()
+      await tick()
+      expect(handedTasks).toEqual([])
+      const reply = daemon.reply
+      daemon.reply = () => {}
+      await conversations.respond(runId, requestId, answered)
+      await expect.poll(() => questions.delivering(runId)).toBe(false)
+      const { sessionId } = conversations.get(runId)
+      await restart()
+      await tick()
+      expect(handedTasks).toEqual([])
+      reply(sessionId!, '修好了第一个')
+      await settle()
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('echo: 修好了第一个')
+    })
+
+    it('takes a message the user wrote in place of the answer for one, and hands on what its turn came to', async () => {
+      const { runId } = await askingRun()
+      const reply = daemon.reply
+      daemon.reply = () => {}
+      await conversations.send(runId, '只修第一个就行', [], true, false, 'typed-1', undefined, true)
+      await settle()
+      expect(conversations.get(runId).userQuestion).toBeUndefined()
+      await tick()
+      expect(handedTasks).toEqual([])
+      await restart()
+      await tick()
+      expect(handedTasks).toEqual([])
+      reply(conversations.get(runId).sessionId!, '修好了第一个')
+      await settle()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('echo: 修好了第一个')
+    })
+
+    // The run, its agent having booked a wake-up in its turn, and again in the wake-up's where asked.
+    async function wakingRun(again = false): Promise<string> {
+      const reply = daemon.reply
+      let left = again ? 2 : 1
+      daemon.reply = (sessionId, text) => {
+        const chat = conversations.listAll().find((each) => each.sessionId === sessionId)!
+        if (left-- > 0) conversations.wakeMe(chat.id, { after_minutes: 5, note: '看 CI' })
+        reply(sessionId, left < 0 ? `CI 过了 ${-left}` : text)
+      }
+      const { routine, dueAt } = dailySoon({ projectPaths: [project] }, { kind: 'agent', agent: 'codex' })
+      clock = dueAt
+      await tick()
+      await tick()
+      expect(runs(routine.id)[0]).toMatchObject({ outcome: 'completed' })
+      expect(handedTasks).toEqual([])
+      return runs(routine.id)[0]!.id
+    }
+
+    it("waits for its agent's wake-up, and the one booked in that, over a restart too", async () => {
+      await wakingRun(true)
+      await restart()
+      clock += 5 * 60_000
+      await tick()
+      await tick()
+      expect(handedTasks).toEqual([])
+      clock += 5 * 60_000
+      await tick()
+      // The turn here ends before its start is written down: the next pass sees it over.
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('echo: CI 过了 1')
+    })
+
+    it('hands on the result there is once the wake-up is cancelled', async () => {
+      const runId = await wakingRun()
+      conversations.cancelWake(runId, schedules.wakes(runId)[0]!.id)
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('写今天的日报')
+    })
+
+    it('waits for what carries on a turn the usage limit stopped', async () => {
+      const first = await askingRun()
+      limitTurns(1, clock + HOUR)
+      await conversations.respond(first.runId, first.requestId, answered)
+      await expect.poll(() => schedules.openFor(first.runId).length).toBe(1)
+      await tick()
+      expect(handedTasks).toEqual([])
+      clock += HOUR + 10_000
+      await tick()
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).not.toContain('写今天的日报')
+    })
+
+    it('hands on the result there is where the agent was lost with the answer', async () => {
+      const second = await askingRun()
+      daemon.reply = () => {}
+      await conversations.respond(second.runId, second.requestId, answered)
+      await expect.poll(() => questions.delivering(second.runId)).toBe(false)
+      daemon.exit(conversations.get(second.runId).sessionId!, 1)
+      await settle()
+      await tick()
+      expect(handedTasks).toHaveLength(1)
+      expect(handedTasks[0]!.details).toContain('写今天的日报')
     })
 
     it('lets a waiting run go when its handoff is turned off, so turning it on again does not hand it on', async () => {
@@ -1174,7 +1729,7 @@ describe('RoutineService', () => {
       expect(conversations.get(run!.id)).toMatchObject({ routineId: routine.id, profile: { id: profile.id }, chatOptions: { permissionMode: 'bypass' } })
       expect(conversations.allowsBypass(run!.id)).toBe(true)
       expect(conversations.isUnattended(run!.id)).toBe(true)
-      expect(userTexts(run!.id)).toEqual([scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '巡视')])
+      expect(userTexts(run!.id)).toEqual([scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '巡视', true)])
       // Its instructions go with the start, as in any conversation of the agent's.
       expect(JSON.stringify(daemon.spawns.at(-1)!.args)).toContain('先看失败的检查')
       expect(conversations.chatPage(run!.id).items.find((item) => item.kind === 'approval')).toMatchObject({ resolution: 'allowed' })
@@ -1193,7 +1748,7 @@ describe('RoutineService', () => {
       const [run] = runs(routine.id)
       expect(modeOf()).toBe('acceptEdits')
       expect(conversations.allowsBypass(run!.id)).toBe(false)
-      expect(userTexts(run!.id)).toEqual([scheduledRunMessage(UNATTENDED_WAITS_NOTE, '看一圈', '巡视')])
+      expect(userTexts(run!.id)).toEqual([scheduledRunMessage(UNATTENDED_WAITS_NOTE, '看一圈', '巡视', true)])
       // Nothing is answered for them: the request stays open and the run is theirs to look at.
       const approval = conversations.chatPage(run!.id).items.find((item) => item.kind === 'approval')
       if (approval?.kind !== 'approval') throw new Error('the agent asked nothing')
@@ -1228,7 +1783,7 @@ describe('RoutineService', () => {
         expect(conversations.get(run!.id), profile.name).toMatchObject({ profile: { id: profile.id }, chatOptions: { permissionMode: 'bypass' } })
         expect(conversations.get(run!.id).readOnlyByInstruction ?? false, profile.name).toBe(profile.capability === 'readOnly')
         expect(conversations.allowsBypass(run!.id)).toBe(true)
-        expect(userTexts(run!.id), profile.name).toEqual([scheduledRunMessage(UNATTENDED_NOTE + LOOK_ONLY_NOTE, '看一圈', '巡视')])
+        expect(userTexts(run!.id), profile.name).toEqual([scheduledRunMessage(UNATTENDED_NOTE + LOOK_ONLY_NOTE, '看一圈', '巡视', true)])
         expect(conversations.chatPage(run!.id).items.find((item) => item.kind === 'approval'), profile.name).toMatchObject({ resolution: 'allowed' })
         daemon.emit(conversations.get(run!.id).sessionId!, { type: 'result', subtype: 'success', is_error: false, result: '看完了', duration_ms: 20 })
         await settle()
@@ -1243,6 +1798,107 @@ describe('RoutineService', () => {
       expect(create(agent({ name: '常驻会话只读' }).id, 'home', true)()).toMatchObject({ target: { kind: 'profile', into: 'home', readOnly: true } })
       expect(create(agent({ name: '常驻会话' }).id, 'home')()).toMatchObject({ target: { kind: 'profile', into: 'home' } })
       expect(create(agent({ name: '可以' }).id)()).toMatchObject({ target: { kind: 'profile', into: 'new' } })
+    })
+
+    describe('noted in the agent\'s home conversation', () => {
+      const says = (text: string, failed = false) => (sessionId: string) => {
+        daemon.emit(sessionId, { type: 'assistant', uuid: `uuid-${text}`, message: { id: `msg-${text}`, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
+        daemon.emit(sessionId, { type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: failed, result: text, terminal_reason: 'completed', duration_ms: 5 })
+      }
+      function notedFor(profile: AgentProfile, noteHome: boolean | undefined = true) {
+        const { routine, dueAt } = dailyFor(profile)
+        return { dueAt, routine: routines.update(routine.id, { target: { kind: 'profile', profileId: profile.id, into: 'new', projectPaths: [], text: '看一圈', noteHome } }) }
+      }
+
+      it('says once how each run came out, completed or failed', async () => {
+        const profile = agent()
+        const { routine, dueAt } = notedFor(profile)
+        daemon.reply = says('两个检查没过')
+        clock = dueAt
+        await tick()
+        await tick()
+        const [run] = runs(routine.id)
+        expect(noted).toEqual([{ profileId: profile.id, note: { runId: run!.id, title: '巡视', at: run!.finishedAt, outcome: 'completed', result: '两个检查没过', error: null, conversationId: run!.id } }])
+        daemon.reply = says('连不上', true)
+        clock = dueAt + DAY
+        await tick()
+        await tick()
+        expect(noted).toHaveLength(2)
+        expect(noted[1]!.note).toMatchObject({ outcome: 'failed', error: expect.any(String) })
+      })
+
+      it('is said once of a run settled again after a member of it waited on the user, and again where it could not be said', async () => {
+        const { dueAt, routine } = notedFor(agent())
+        const add = vi.spyOn(noted, 'push').mockImplementationOnce(() => { throw new Error('disk full') })
+        clock = dueAt
+        await tick()
+        await tick()
+        expect(add).toHaveBeenCalledTimes(2)
+        expect(noted).toHaveLength(1)
+        schedules.reopenAwaiting(runs(routine.id)[0]!.id)
+        await tick()
+        expect(runs(routine.id)[0]).toMatchObject({ outcome: 'completed' })
+        expect(noted).toHaveLength(1)
+      })
+
+      it('says that one could not start, or was lost with its agent', async () => {
+        const profile = agent()
+        const { dueAt, routine } = notedFor(profile)
+        const create = vi.spyOn(conversations, 'create').mockRejectedValue(new Rejection('chat-option-invalid'))
+        clock = dueAt
+        await tick()
+        expect(noted.map(({ note }) => note)).toMatchObject([{ outcome: 'not-started', error: 'chat-option-invalid', conversationId: null }])
+        routines.markSeen(runs(routine.id)[0]!.id)
+        expect(noted).toHaveLength(1)
+        create.mockRestore()
+        daemon.reply = () => {}
+        clock = dueAt + DAY
+        await tick()
+        await conversations.stop(runs(routine.id)[0]!.id)
+        await tick()
+        expect(noted.at(-1)!.note).toMatchObject({ outcome: 'interrupted' })
+      })
+
+      it('says nothing of one with nothing to say, nor where the routine does not ask for it', async () => {
+        const { dueAt } = notedFor(agent())
+        const other = notedFor(agent({ name: '别的' }), false)
+        daemon.reply = says('NO_REPLY')
+        clock = Math.max(dueAt, other.dueAt)
+        await tick()
+        await tick()
+        expect(noted).toEqual([])
+        // Turned on since: what ran before stays as it was.
+        routines.update(other.routine.id, { target: { ...other.routine.target, noteHome: true } as RoutineProfileTarget })
+        daemon.reply = says('有事')
+        await tick()
+        expect(noted).toEqual([])
+      })
+
+      it('waits for what the run left open, and notes what came of it', async () => {
+        const { dueAt, routine } = notedFor(agent())
+        daemon.reply = (sessionId) => {
+          conversations.wakeMe(conversations.listAll().find((each) => each.sessionId === sessionId)!.id, { after_minutes: 5, note: '看 CI' })
+          says('NO_REPLY')(sessionId)
+        }
+        clock = dueAt
+        await tick()
+        await tick()
+        expect(runs(routine.id)[0]).toMatchObject({ outcome: 'completed', quiet: true })
+        expect(noted).toEqual([])
+        daemon.reply = says('CI 挂了')
+        clock += 5 * 60_000
+        await tick()
+        await tick()
+        expect(noted.map(({ note }) => note.result)).toEqual(['CI 挂了'])
+      })
+
+      it('keeps the setting through an edit that leaves it out, and drops it for runs sent into the home', () => {
+        const { routine } = notedFor(agent())
+        const { noteHome: _left, ...target } = routine.target as RoutineProfileTarget
+        expect(routines.update(routine.id, { target }).target).toMatchObject({ noteHome: true })
+        expect(routines.update(routine.id, { target: { ...target, noteHome: false } }).target).not.toHaveProperty('noteHome')
+        expect(routines.update(routine.id, { target: { ...target, into: 'home', noteHome: true } }).target).not.toHaveProperty('noteHome')
+      })
     })
 
     describe('into the agent\'s home conversation', () => {
@@ -1261,8 +1917,21 @@ describe('RoutineService', () => {
         clock = dueAt
         await tick()
         const home = saved.get(profile.id)!.homeConversationId!
-        expect(userTexts(home)).toEqual([scheduledRunMessage(UNATTENDED_NOTE + LOOK_ONLY_NOTE, '看一圈', '只看')])
+        expect(userTexts(home)).toEqual([scheduledRunMessage(UNATTENDED_NOTE + LOOK_ONLY_NOTE, '看一圈', '只看', true)])
         expect(conversations.get(home).workspaceReadOnly ?? false).toBe(false)
+      })
+
+      it('knows a patrol sent into the home by its turn alone', async () => {
+        const profile = agent()
+        const { routine, dueAt } = homeFor(profile)
+        routines.update(routine.id, { patrol: true })
+        daemon.reply = () => {}
+        clock = dueAt
+        await tick()
+        const home = saved.get(profile.id)!.homeConversationId!
+        expect(routines.todoRun(home)).toEqual({ id: runs(routine.id)[0]!.id, routineId: routine.id, patrol: true })
+        vi.spyOn(conversations, 'activeTurnRef').mockReturnValue(null)
+        expect(routines.todoRun(home)).toBeNull()
       })
 
       it('opens the home where the agent has none, sends every run there, and settles each when its turn ends', async () => {
@@ -1278,7 +1947,7 @@ describe('RoutineService', () => {
         expect(conversations.get(home)).toMatchObject({ profile: { id: profile.id }, chatOptions: { permissionMode: 'bypass' } })
         expect(conversations.get(home).routineId ?? null).toBeNull()
         expect(conversations.isUnattended(home)).toBe(true)
-        expect(userTexts(home)).toEqual([scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '晨报')])
+        expect(userTexts(home)).toEqual([scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '晨报', true)])
 
         clock = dueAt + DAY
         await tick()
@@ -1310,7 +1979,7 @@ describe('RoutineService', () => {
         expect(runs(routine.id)[0]).toMatchObject({ finishedAt: null })
         daemon.emit(session, done)
         await vi.waitFor(() => expect(runs(routine.id)[0]).toMatchObject({ outcome: 'completed' }))
-        expect(userTexts(home.id)).toEqual(['先聊着', scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '晨报')])
+        expect(userTexts(home.id)).toEqual(['先聊着', scheduledRunMessage(UNATTENDED_NOTE, '看一圈', '晨报', true)])
       })
 
       it('waits for the user there in the mode they hold the agent to, the run theirs to look at', async () => {
@@ -1321,7 +1990,7 @@ describe('RoutineService', () => {
         await tick()
         const home = saved.get(profile.id)!.homeConversationId!
         expect(modeOf()).toBe('acceptEdits')
-        expect(userTexts(home)).toEqual([scheduledRunMessage(UNATTENDED_WAITS_NOTE, '看一圈', '晨报')])
+        expect(userTexts(home)).toEqual([scheduledRunMessage(UNATTENDED_WAITS_NOTE, '看一圈', '晨报', true)])
         expect(conversations.chatPage(home).items.find((item) => item.kind === 'approval')).toMatchObject({ resolution: null })
         expect(runs(routine.id)[0]).toMatchObject({ status: 'started', conversationId: home, outcome: 'awaiting' })
         clock = dueAt + DAY

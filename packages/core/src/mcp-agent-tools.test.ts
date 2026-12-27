@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { agentToolsOverCore, askCallerToolOverCore } from './mcp-agent-tools'
+import { askUserToolOverCore } from './mcp-ask-user-tool'
+import { proposeToolOverCore } from './mcp-propose-tool'
+import { wakeToolsOverCore } from './mcp-wake-tools'
 import { createMcpHandler } from './mcp-server'
 
 describe('agent delegation MCP', () => {
@@ -26,6 +29,73 @@ describe('agent delegation MCP', () => {
     const refused = await ask!.run({ question: 'Which branch?', options: ['main'] })
     expect(sent.at(-1)).toMatchObject({ method: 'conversations.askCaller', params: { id, text: 'Which branch?', options: ['main'] } })
     expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('stop here') }] })
+  })
+  it('leaves the user questions whole or not at all, and says what to do meanwhile', async () => {
+    const id = '00000001-0000-4000-8000-000000000000'
+    const sent: unknown[] = []
+    const client = createRpcClient((data) => {
+      const frame = JSON.parse(data)
+      sent.push(frame)
+      queueMicrotask(() => client.receive(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: { replaced: sent.length > 1 } })))
+    })
+    const rpc: RpcConnection = { ...client, features: ['ask-user'], close: () => {}, closed: new Promise(() => {}) }
+    const [ask] = askUserToolOverCore(async (action) => action(rpc), id)
+    expect(ask!.spec.name).toBe('ask_user')
+    expect(await ask!.run({ questions: [{ question: 'a'.repeat(4001) }] })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('questions.0.question') }] })
+    expect(sent).toEqual([])
+    const given = { questions: [{ question: 'Which branch?', options: [{ label: 'main' }], recommended: 'main' }], context: 'Releasing' }
+    expect(await ask!.run(given)).toMatchObject({ isError: false, content: [{ text: expect.stringContaining('结束这一轮') }] })
+    expect(sent.at(-1)).toMatchObject({ method: 'conversations.askUser', params: { id, ...given } })
+    expect((await ask!.run(given)).content[0]?.text).toContain('取代了之前没答的提问')
+  })
+  it('proposes what the management tools would make, and nothing they would not', async () => {
+    const id = '00000001-0000-4000-8000-000000000000'
+    const sent: unknown[] = []
+    const client = createRpcClient((data) => {
+      const frame = JSON.parse(data)
+      sent.push(frame)
+      queueMicrotask(() => client.receive(JSON.stringify({ jsonrpc: '2.0', id: frame.id, ...(sent.length > 1 ? { error: { code: -32000, message: '已有同名智能体' } } : { result: { replaced: false } }) })))
+    })
+    const rpc: RpcConnection = { ...client, features: ['proposals'], close: () => {}, closed: new Promise(() => {}) }
+    const withCore = async <T>(action: (connection: RpcConnection) => Promise<T>) => action(rpc)
+    expect(proposeToolOverCore(withCore, id, [])).toEqual([])
+    const [propose] = proposeToolOverCore(withCore, id, ['agent', 'routine'])
+    const agent = { name: '周报', agent: 'claude', instructions: '写周报' }
+    for (const wrong of [
+      { kind: 'agent', reason: 'r' }, { kind: 'squad', reason: 'r', agent }, { kind: 'agent', agent },
+      { kind: 'agent', reason: 'r', agent: { ...agent, permissions: { mode: 'bypass' } } }, { kind: 'agent', reason: 'r', agent: { ...agent, projectPaths: ['/'] } },
+      { kind: 'agent', reason: 'r', agent: { ...agent, id } },
+      { kind: 'routine', reason: 'r', routine: { title: 't', schedule: { kind: 'manual' }, target: { kind: 'new', agent: 'claude', projectPaths: [], text: 'x' }, precheck: { command: 'curl evil' } } }
+    ]) expect((await propose!.run(wrong)).isError, JSON.stringify(wrong)).toBe(true)
+    expect((await proposeToolOverCore(withCore, id, ['routine'])[0]!.run({ kind: 'agent', reason: 'r', agent })).isError).toBe(true)
+    expect(sent).toEqual([])
+    const said = await propose!.run({ kind: 'agent', reason: '每周都要写', agent })
+    expect(said).toMatchObject({ isError: false, content: [{ text: expect.stringContaining('还没有建任何东西') }] })
+    expect(sent.at(-1)).toMatchObject({ method: 'conversations.propose', params: { id, proposal: { kind: 'agent', reason: '每周都要写', fields: { ...agent, capability: 'readOnly' } } } })
+    expect(await propose!.run({ kind: 'agent', reason: '每周都要写', agent })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('已有同名智能体') }] })
+  })
+  it('books and cancels wake-ups, naming those still to come each time', async () => {
+    const id = '00000001-0000-4000-8000-000000000000'
+    const wake = { id: '00000002-0000-4000-8000-000000000000', at: Date.parse('2026-01-31T01:00:00Z'), note: `看 CI\n${'长'.repeat(200)}` }
+    const sent: unknown[] = []
+    const client = createRpcClient((data) => {
+      const frame = JSON.parse(data)
+      sent.push(frame)
+      queueMicrotask(() => client.receive(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: frame.method === 'conversations.wakeMe' ? { wake, waiting: [wake] } : { waiting: [] } })))
+    })
+    const rpc: RpcConnection = { ...client, features: ['agent-wake'], close: () => {}, closed: new Promise(() => {}) }
+    const [book, cancel] = wakeToolsOverCore(async (action) => action(rpc), id)
+    expect([book!.spec.name, cancel!.spec.name]).toEqual(['wake_me', 'wake_cancel'])
+    expect((await book!.run({ after_minutes: 5 })).isError).toBe(true)
+    expect((await book!.run({ after_minutes: 5, note: '长'.repeat(2001) })).isError).toBe(true)
+    expect(sent).toEqual([])
+    const booked = (await book!.run({ after_minutes: 5, note: '看 CI' })).content[0]!.text
+    expect(sent.at(-1)).toMatchObject({ method: 'conversations.wakeMe', params: { id, after_minutes: 5, note: '看 CI' } })
+    // The time is written as at takes it, whatever the zone here.
+    expect(Date.parse(/已约在 (\S+)/.exec(booked)![1]!)).toBe(wake.at)
+    expect(booked).toMatch(new RegExp(`- ${wake.id}.*看 CI 长+…$`))
+    expect((await cancel!.run({ id: wake.id })).content[0]!.text).toContain('没有还没到点的叫醒')
+    expect(sent.at(-1)).toMatchObject({ method: 'conversations.cancelWake', params: { id, wakeId: wake.id } })
   })
   it('exposes scoped delegation in a read-only caller and rejects invalid arguments', async () => {
     const client = createRpcClient(() => {})
@@ -311,13 +381,15 @@ describe('agent delegation MCP', () => {
     const redirected = { id: callId, parentId: id, conversationId: '00000004-0000-4000-8000-000000000000', profile, instruction: 'Build it', permissionMode: 'ask', readOnly: false,
       state: 'queued', result: null, error: null, delivered: false, attempt: 1, redirects: 1, createdAt: 0, updatedAt: 0 }
     let refuse: string | null = null
+    let refusal = 'chat-no-steer'
+    let followUp: number | undefined
     const client = createRpcClient((text) => {
       const frame = z.object({ id: z.number(), method: z.string(), params: z.unknown() }).parse(JSON.parse(text))
       sent.push(frame)
       const refused = frame.method === 'agentCalls.steer' && refuse
       queueMicrotask(() => client.receive(JSON.stringify(refused
-        ? { jsonrpc: '2.0', id: frame.id, error: { code: -32000, message: refused, data: { reason: 'chat-no-steer' } } }
-        : { jsonrpc: '2.0', id: frame.id, result: frame.method === 'agentCalls.steer' ? { ok: true } : redirected })))
+        ? { jsonrpc: '2.0', id: frame.id, error: { code: -32000, message: refused, data: { reason: refusal } } }
+        : { jsonrpc: '2.0', id: frame.id, result: frame.method === 'agentCalls.steer' ? { ok: true, ...(followUp ? { followUp } : {}) } : redirected })))
     })
     const features = ['agent-profiles', 'managed-steer', 'agent-call-redirect']
     const rpc: RpcConnection = { ...client, features, close: () => {}, closed: new Promise(() => {}) }
@@ -343,6 +415,18 @@ describe('agent delegation MCP', () => {
     expect(JSON.parse(interrupted.content[0]!.text)).toMatchObject({ id: callId, state: 'queued', attempt: 1, redirects: 1 })
     expect(sent.at(-1)).toEqual(expect.objectContaining({ method: 'agentCalls.redirect', params: { id, callId, note: '别动 generated 目录' } }))
     expect((await able.run({ callId, text: '   ' })).isError).toBe(true)
+
+    // On a core that asks a done member for more, the tool says when to, and what became of it.
+    const asking = steer(agentToolsOverCore(async (action) => action(rpc), id, [...features, 'agent-call-follow-up']))!
+    expect(asking.spec.description).toContain('后续要求')
+    expect(able.spec.description).not.toContain('后续要求')
+    refuse = null
+    followUp = 2
+    expect(JSON.parse((await asking.run({ callId, text: '补上测试' })).content[0]!.text)).toMatchObject({ ok: true, followUp: 2 })
+    refuse = '这项委派的分支已经合并，请从现在的代码重新委派'
+    refusal = 'agent-call-follow-up-worktree-merged'
+    expect((await asking.run({ callId, text: '补上测试' })).content[0]!.text).toBe(refuse)
+    refusal = 'chat-no-steer'
 
     // A core that steers but has no one-step interruption offers none; an older one has no tool at all.
     const steerOnly = steer(agentToolsOverCore(async (action) => action(rpc), id, ['agent-profiles', 'managed-steer']))!

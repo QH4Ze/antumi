@@ -78,7 +78,7 @@ describe('Antumi management MCP', () => {
       conversations, usage: { list: () => [], refresh: async () => [] }, mode: () => 'acceptEdits', emit: () => {}, limitChanged: () => {},
       routines: { pass: async () => {}, get: (id) => routines.get(id), pickAgent: () => 'claude', runChanged: () => {} }
     })
-    routines = new RoutineService(file, { schedules, conversations, usage: { list: () => [] }, emit: () => {} })
+    routines = new RoutineService(file, { schedules, conversations, usage: { list: () => [] }, precheck: async () => ({ kind: 'passed' }), emit: () => {} })
     skillChanges = []
     skills = new SkillsLibrary(path.join(root, 'skills'), (repos) => { skillChanges.push(repos) }, { allowFileUrls: true })
     patch = {}
@@ -268,6 +268,17 @@ describe('Antumi management MCP', () => {
     expect((await use(MANAGEMENT_TOOLS.routineCreate, { ...routine, patrol: true })).isError).toBe(true)
     expect((await use(MANAGEMENT_TOOLS.routineUpdate, { id: created.id, patrol: true })).isError).toBe(true)
     expect(routines.list().some((each) => each.patrol)).toBe(false)
+  })
+
+  it('leaves a routine\'s precheck to the user, and the folder it runs in', async () => {
+    const target = { ...routine.target, projectPaths: ['/code/app'] }
+    expect((await use(MANAGEMENT_TOOLS.routineCreate, { ...routine, target, precheck: { command: 'true' } })).isError).toBe(true)
+    expect(routines.list()).toEqual([])
+    const { id } = routines.create(rpcSchemas['routines.create'].params.parse({ ...routine, target, precheck: { command: './check.sh' } }))
+    for (const precheck of [{ command: 'true' }, null]) expect((await use(MANAGEMENT_TOOLS.routineUpdate, { id, precheck })).isError).toBe(true)
+    for (const projectPaths of [['/tmp/mine', '/code/app'], []]) expect((await use(MANAGEMENT_TOOLS.routineUpdate, { id, target: { ...target, projectPaths } })).isError).toBe(true)
+    expect((await use(MANAGEMENT_TOOLS.routineUpdate, { id, target: { ...target, text: 'Look again', projectPaths: ['/code/app', '/code/lib'] } })).isError).toBe(false)
+    expect(routines.get(id)).toMatchObject({ precheck: { command: './check.sh' }, target: { text: 'Look again', projectPaths: ['/code/app', '/code/lib'] } })
   })
 
   it('creates and updates the trigger minute of an hourly routine through MCP', async () => {

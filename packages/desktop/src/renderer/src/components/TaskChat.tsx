@@ -25,13 +25,16 @@ import { StatusIcon } from './StatusIcon'
 import { showSquadRun, useSquadRuns } from '../squads'
 import { TaskInspector } from './TaskInspector'
 import { TaskAlerts } from './TaskAlerts'
-import { TaskToolbar } from './TaskActions'
+import { TaskToolbar, useExecutorShown } from './TaskActions'
+import { TaskExecutorPicker } from './TaskExecutorPicker'
+import { SquadMemberLine } from './SquadMemberLine'
 import { RowHostMark } from './HostMark'
 import { OutOfReachNotice, useChatBlank } from './OutOfReach'
+import { useOutOfReach } from '../host-links'
 import { Spinner } from './Spinner'
 import { useTaskHandoff } from './TaskHandoff'
 import { useTodosShown } from '../conversation-todos'
-import { PullRequestChip } from './PullRequestChip'
+import { PullRequestStatus } from './PullRequestStatus'
 import { livePullRequests, usePullRequests } from '../pull-requests'
 import { WorkingSummary } from './WorkingSummary'
 import { squadStatusLabel, useTaskActivity } from '../work-activity'
@@ -129,6 +132,8 @@ export function TaskChat({ taskId }: { taskId: string }) {
   const sourceUpdates = useSourceUpdateSummary(task?.source ? { kind: 'task', id: taskId } : null)
   const { open: openHandoff } = handoff
   const handoffNow = handoff.available && handoff.blocker === null
+  const executorShown = useExecutorShown(task)
+  const outOfReach = useOutOfReach() !== null
 
   useEffect(() => {
     if (memberChatId && !memberConversation) void loadConversation(host, memberChatId)
@@ -156,38 +161,50 @@ export function TaskChat({ taskId }: { taskId: string }) {
     <section className="detail terminal-view" aria-label={t('TaskChat.chat', { value1: task.title })}>
       <header className="detail-header task-terminal-header">
         <StatusIcon status={task.status} waiting={waitingOn(task, tasks)} decorative />
-        <div className="header-meta">
+        <div className="task-header-text">
           <span className="terminal-view-title" title={task.title}>
             {task.title}
           </span>
-          {task.agent && <span className="muted">{agentLabel(task.agent)}</span>}
-          {task.repos.length > 0 && (
-            <span className="muted" title={task.repos.map((repo) => repo.path).join('\n')}>
-              {primaryProjectName(host, task.repos.map((repo) => repo.path))}
-            </span>
-          )}
-          <RowHostMark />
-          <BranchStatus target={{ kind: 'task', id: task.id }} updatedAt={task.updatedAt} />
-          {conversation && <ChatRulesChip conversation={conversation} onOpen={showTaskRules} />}
-          <span className="status-pill" data-status={task.status}>
-            {squadStatusLabel(task, runs[0]) ?? STATUS_LABEL[task.status]}
-          </span>
-          <TaskAlerts task={task} />
-          <span className="muted mono">{shortTaskId(task.id)}</span>
-          <SourceLink source={task.source} />
-          {pullRequests.map(link => <PullRequestChip key={link.repoPath} link={link} />)}
-          <PluginBadges kind="task" id={task.id} />
-          {conversation?.planOnly && <span className="task-tag task-tag-refining">{task.squadId ? t('TaskChat.leaderIsPlanning') : t('TaskChat.readOnlyPlanning')}</span>}
+          <div className="task-header-line">
+            {memberChatId ? (
+              <SquadMemberLine runs={runs} conversationId={memberChatId} onBack={() => setMemberChatId(null)} />
+            ) : (
+              <>
+                {/* What is only read, cut off at its end in a narrow window; what is clicked for more stays whole after it. */}
+                <div className="task-header-facts">
+                  <span className="status-pill" data-status={task.status}>
+                    {squadStatusLabel(task, runs[0]) ?? STATUS_LABEL[task.status]}
+                  </span>
+                  <TaskAlerts task={task} />
+                  {conversation?.planOnly && <span className="task-tag task-tag-refining">{task.squadId ? t('TaskChat.leaderIsPlanning') : t('TaskChat.readOnlyPlanning')}</span>}
+                  {executorShown
+                    ? <span className="task-steps" inert={outOfReach}><TaskExecutorPicker task={task} bare /></span>
+                    : task.agent && <span className="muted">{agentLabel(task.agent)}</span>}
+                  {task.repos.length > 0 && (
+                    <span className="muted" title={task.repos.map((repo) => repo.path).join('\n')}>
+                      {primaryProjectName(host, task.repos.map((repo) => repo.path))}
+                    </span>
+                  )}
+                  <RowHostMark />
+                  <BranchStatus target={{ kind: 'task', id: task.id }} updatedAt={task.updatedAt} />
+                  {conversation && <ChatRulesChip conversation={conversation} onOpen={showTaskRules} />}
+                  <span className="muted mono">{shortTaskId(task.id)}</span>
+                  <PluginBadges kind="task" id={task.id} />
+                </div>
+                <SourceLink source={task.source} />
+                {pullRequests.map(link => <PullRequestStatus key={link.repoPath} link={link} movedAt={task.updatedAt} place="header" />)}
+                {task.squadId && activity && (
+                  <button type="button" className="working-chip" title={t('TaskChat.viewSquadInInspector')} onClick={() => useWindow.setState({ inspectorOpen: true, taskInspectorTab: 'squad' })}>
+                    <WorkingSummary activity={activity} detail={false} />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
-        {task.squadId && activity && (
-          <button type="button" className="working-chip" title={t('TaskChat.viewSquadInInspector')} onClick={() => useWindow.setState({ inspectorOpen: true, taskInspectorTab: 'squad' })}>
-            <WorkingSummary activity={activity} detail={false} />
-          </button>
-        )}
         <TaskToolbar task={task} view="chat" chat={memberChatId ? memberConversation ?? null : undefined} />
       </header>
       <OutOfReachNotice blank={blank} />
-      {memberChatId && <div className="squad-member-nav"><button type="button" className="button ghost" onClick={() => setMemberChatId(null)}>{t('TaskChat.backToLeader')}</button><span>{memberConversation?.title ?? t('TaskChat.loadingMemberConversation')}</span></div>}
       <div className="terminal-body">
         {memberChatId ? (
           memberConversation ? <ConversationChat conversation={memberConversation} surface={{ ...surface, sourceUpdates: undefined, showBrowser: () => showBrowserPanel(memberConversation.id), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>

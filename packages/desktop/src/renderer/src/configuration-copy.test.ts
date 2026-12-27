@@ -68,11 +68,12 @@ it('counts active and archived names case-insensitively and keeps the full local
 
 it('copies the team roster in order with fresh IDs and the same leader relationship', () => {
   let next = 10
-  const fields = squadCopySeed(team, [team], () => id(next++))
+  const badge = { icon: 'Leaf', color: 'green' } as const
+  const fields = squadCopySeed({ ...team, badge }, [team], () => id(next++))
   const [developer, leader] = fields.members
   expect(SquadFields.safeParse(fields).success).toBe(true)
   expect(fields).toEqual({
-    name: 'Delivery（副本）', description: team.description, instructions: team.instructions,
+    name: 'Delivery（副本）', badge, description: team.description, instructions: team.instructions,
     members: [{ ...team.members[0], id: id(10) }, { ...team.members[1], id: id(11), profile: undefined }],
     leaderId: id(11)
   })

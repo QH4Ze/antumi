@@ -28,6 +28,8 @@ export interface Task {
   permissionMode: string | null
   modelProvider: string | null
   model: string | null
+  // Its agent has stopped to ask the user something.
+  awaitingInput: boolean
   updatedAt: number
 }
 
@@ -59,6 +61,7 @@ export function parseTask(value: JsonValue | undefined): Task | null {
     permissionMode: launch === null ? null : textOrNull(launch['permissionMode']),
     modelProvider: launch === null ? null : textOrNull(launch['modelProvider']),
     model: launch === null ? null : textOrNull(launch['model']),
+    awaitingInput: flagOf(record['awaitingInput']),
     updatedAt: numberOf(record['updatedAt'], 0)
   }
 }

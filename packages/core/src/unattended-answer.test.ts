@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '@antumi/protocol'
-import { OPEN_CHANNEL_QUESTION, READ_ONLY_DENIAL, READ_ONLY_PLAN_DENIAL, UNATTENDED_DENIAL, UNATTENDED_QUESTION, openChannelAnswer, unattendedAnswer } from './unattended-answer'
+import { OPEN_CHANNEL_QUESTION, READ_ONLY_DENIAL, READ_ONLY_PLAN_DENIAL, UNATTENDED_DENIAL, UNATTENDED_QUESTION, UNATTENDED_SITE_DENIAL, openChannelAnswer, unattendedAnswer } from './unattended-answer'
 
 const base = { stageId: 'stage', at: 1, revision: 1 }
 const approval = (patch: Partial<Extract<ChatItem, { kind: 'approval' }>> = {}): ChatItem => ({
@@ -43,6 +43,12 @@ describe('unattendedAnswer', () => {
   it('allows once in allow-everything mode, never a yes that outlasts the run', () => {
     expect(unattendedAnswer(approval(), 'bypass')).toEqual({ decision: 'allow' })
     expect(unattendedAnswer(approval({ choices }), 'bypass')).toEqual({ decision: 'allow', choice: 'once' })
+  })
+
+  it('opens no site the user has not always allowed, even where the run allows everything', () => {
+    const site = approval({ requestId: 'antumi:browser-host:1', tool: 'browser_host', title: 'example.com' })
+    for (const mode of ['bypass', 'acceptEdits'] as const) expect(unattendedAnswer(site, mode), mode).toEqual({ decision: 'deny', message: UNATTENDED_SITE_DENIAL })
+    expect(unattendedAnswer(site, undefined)).toBeNull()
   })
 
   it('approves a plan, as a scheduled run approves the one it finds', () => {

@@ -1,0 +1,154 @@
+/* The year's cards and its story carry this sheet inside themselves, as share-card.css does, so a
+   picture is drawn by the rules of its preview. They keep their own colours in every palette and
+   theme, the agents' avatar palette (DESIGN.md); of the page only --font is read. */
+.annual, .annual * { box-sizing: border-box; margin: 0; padding: 0; }
+.annual {
+  --annual-ground: #15131f; --annual-ink: #fff6e0;
+  --annual-soft: color-mix(in srgb, var(--annual-ink) 80%, var(--annual-ground)); --annual-line: color-mix(in srgb, var(--annual-ink) 16%, transparent);
+  position: relative; display: flex; flex-direction: column; width: 540px; overflow: hidden; background: var(--annual-ground); color: var(--annual-ink);
+  font-family: var(--font); font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; text-align: left;
+}
+.annual-card { height: 720px; padding: 36px 40px 28px; }
+.annual[data-kind='days'] { --annual-ground: #4fcf9c; }
+.annual[data-kind='models'] { --annual-ground: #ff7f73; }
+.annual[data-kind='agents'] { --annual-ground: #6a95ff; }
+.annual[data-kind='antumi'] { --annual-ground: #ac85ff; }
+.annual[data-kind='words'] { --annual-ground: #3fbde3; }
+.annual[data-kind='title'] { --annual-ground: #ffc93c; }
+.annual:not([data-kind='overview'], .annual-story, [data-scene='opening'], [data-scene='nights']) { --annual-ink: #1c1820; }
+
+.annual h3 { font-size: 30px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.annual-sub { margin-top: 8px; color: var(--annual-soft); font-size: 15px; }
+.annual-over { font-size: 15px; font-weight: 600; }
+.annual-figures { display: flex; gap: 32px; }
+.annual-figures dt { color: var(--annual-soft); font-size: 13px; white-space: nowrap; }
+.annual-figures dd { font-size: 25px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.annual-foot { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 16px; color: var(--annual-soft); font-size: 12.5px; }
+.annual-foot img { width: 38px; height: 38px; }
+.annual-foot b { display: block; color: var(--annual-ink); font-size: 14px; font-weight: 600; }
+
+.annual-year { position: relative; height: 208px; margin: 40px 0 52px; }
+.annual-year i { position: absolute; width: 8px; height: 8px; border-radius: 2px; background: #ffc93c; opacity: 0.13; }
+.annual-year i[data-level='1'] { opacity: 0.34; }
+.annual-year i[data-level='2'] { opacity: 0.5; }
+.annual-year i[data-level='3'] { opacity: 0.68; }
+.annual-year i[data-level='4'] { opacity: 0.84; }
+.annual-year i[data-level='5'] { opacity: 1; }
+.annual-hero { display: flex; align-items: baseline; gap: 12px; margin-bottom: 32px; }
+.annual-hero b { font-size: 82px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; }
+.annual-hero span { color: var(--annual-soft); font-size: 20px; }
+
+.annual-days { display: grid; grid-template-columns: 34px repeat(31, 1fr); gap: 3px; align-items: center; margin: 28px 0 26px; }
+.annual-days small { color: var(--annual-soft); font-size: 12px; white-space: nowrap; }
+.annual-days i { height: 25px; border-radius: 3px; background: color-mix(in srgb, var(--annual-ink) 8%, transparent); }
+.annual-days i[data-level='1'] { background: color-mix(in srgb, var(--annual-ink) 24%, transparent); }
+.annual-days i[data-level='2'] { background: color-mix(in srgb, var(--annual-ink) 40%, transparent); }
+.annual-days i[data-level='3'] { background: color-mix(in srgb, var(--annual-ink) 58%, transparent); }
+.annual-days i[data-level='4'] { background: color-mix(in srgb, var(--annual-ink) 78%, transparent); }
+.annual-days i[data-level='5'] { background: var(--annual-ink); }
+.annual-days i[data-most] { outline: 2px solid var(--annual-ink); outline-offset: 1px; }
+
+.annual-models { display: grid; grid-template-columns: auto minmax(0, 1fr) 46px; gap: 7px 10px; align-items: center; margin-top: 26px; }
+.annual-models small { color: var(--annual-soft); font-size: 13px; }
+.annual-models > div { position: relative; height: 31px; overflow: hidden; border-radius: 6px; background: color-mix(in srgb, var(--annual-ink) 62%, var(--annual-ground)); }
+.annual-models > div i { position: absolute; inset: 0 auto 0 0; background: var(--annual-ink); }
+.annual-models > div span { position: absolute; inset: 0 12px; overflow: hidden; color: #ffffff; font-weight: 600; line-height: 31px; white-space: nowrap; text-overflow: ellipsis; }
+.annual-models > b { font-weight: 600; text-align: right; }
+
+.annual-agents { display: flex; gap: 3px; height: 72px; margin-top: 26px; }
+.annual-agents i { min-width: 5px; border-radius: 6px; background: var(--annual-ink); }
+.annual-agents i:nth-child(2) { opacity: 0.55; }
+.annual-agents i:nth-child(3) { opacity: 0.35; }
+.annual-agents i:nth-child(n + 4) { opacity: 0.2; }
+.annual-key { display: flex; flex-wrap: wrap; gap: 2px 26px; margin-top: 10px; }
+.annual-key b { margin-left: 6px; font-weight: 600; }
+.annual h4 { margin-top: 32px; font-size: 21px; font-weight: 700; }
+.annual-bars { display: grid; gap: 17px; margin-top: 16px; list-style: none; }
+.annual-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 16px; font-weight: 600; }
+.annual-bars li > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.annual-bars li > i { grid-column: 1 / -1; height: 7px; overflow: hidden; border-radius: 999px; background: var(--annual-line); }
+.annual-bars li > i > i { display: block; height: 100%; border-radius: inherit; background: var(--annual-ink); }
+
+.annual-done { display: grid; gap: 34px; margin-top: 38px; }
+.annual-done > div { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-top: 10px; border-top: 2px solid var(--annual-ink); }
+.annual-done dt { padding-bottom: 10px; color: var(--annual-soft); font-size: 14px; text-align: right; }
+.annual-done dd { font-size: 68px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; white-space: nowrap; }
+
+.annual-words { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; gap: 4px 18px; height: 300px; margin-top: 18px; overflow: hidden; }
+.annual-words span { font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; }
+
+.annual-title { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.annual-bot { width: 208px; height: 208px; margin-top: 12px; overflow: hidden; border-radius: 50%; }
+.annual-bot svg { display: block; width: 100%; height: 100%; }
+.annual-title h3 { margin-top: 18px; font-size: 64px; line-height: 1.15; letter-spacing: 0; }
+.annual-why { margin-top: 26px; border-top: 1px solid var(--annual-line); }
+.annual-why > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 2px; border-bottom: 1px solid var(--annual-line); font-size: 15px; }
+.annual-why dd { font-weight: 600; text-align: right; }
+
+/* The story: a screen for each moment, one thing said and one picture of it. */
+.annual-story { display: block; }
+.annual-scene { height: 720px; padding: 52px 40px 40px; }
+.annual-scene[data-scene='start'] { --annual-ground: #ff7f73; }
+.annual-scene[data-scene='hours'] { --annual-ground: #6a95ff; }
+.annual-scene[data-scene='nights'] { --annual-ground: #1b1f4b; }
+.annual-scene[data-scene='models'] { --annual-ground: #fff6e0; }
+.annual-scene[data-scene='busiest'] { --annual-ground: #ffa148; }
+.annual-scene[data-scene='streak'] { --annual-ground: #4fcf9c; }
+.annual-scene[data-scene='worked'] { --annual-ground: #ac85ff; }
+.annual-scene[data-scene='said'] { --annual-ground: #3fbde3; }
+.annual-scene[data-scene='ending'] { --annual-ground: #ffc93c; padding-bottom: 28px; }
+.annual-scene h3 { font-size: 40px; line-height: 1.25; }
+.annual-scene h3 > span { display: inline-block; }
+.annual-tell { margin-top: 14px; font-size: 19px; line-height: 1.55; text-wrap: pretty; }
+.annual-after { margin-top: auto; }
+.annual-picture { display: block; flex: none; width: 100%; margin: auto 0; overflow: visible; }
+.annual-ends { display: flex; justify-content: space-between; margin-top: 10px; color: var(--annual-soft); font-size: 14px; }
+
+.annual-grown { position: absolute; inset: 0; pointer-events: none; }
+.annual-grown i { position: absolute; border-radius: 50%; background: var(--annual-ink); }
+.annual-grown i:first-child { right: -130px; bottom: -130px; }
+.annual-grown i:nth-child(2) { left: 40px; bottom: 400px; }
+.annual-grown small { position: absolute; font-size: 15px; font-weight: 600; transform: translateY(50%); }
+.annual-grown p { position: absolute; right: 40px; bottom: 48px; width: 300px; color: #ffffff; font-size: 16px; text-align: right; }
+.annual-grown b { display: block; margin-bottom: 6px; font-size: 60px; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
+
+.annual-scene[data-scene='hours'] line { stroke: var(--annual-ink); stroke-width: 15; stroke-linecap: round; opacity: 0.42; }
+.annual-scene[data-scene='hours'] line[data-most] { stroke: #ffffff; opacity: 1; }
+.annual-scene[data-scene='hours'] text { fill: var(--annual-ink); font-size: 18px; font-weight: 600; text-anchor: middle; }
+
+.annual-sky { position: absolute; left: 0; top: 238px; width: 540px; margin: 0; fill: #ffe9a8; }
+.annual-moon { fill: #ffc93c; }
+.annual-awake { position: absolute; left: 0; right: 0; bottom: 0; height: 176px; overflow: hidden; background: radial-gradient(ellipse 60% 100% at 50% 100%, color-mix(in srgb, #ffc93c 34%, transparent), transparent); }
+.annual-awake .annual-bot { width: 230px; height: 230px; margin: 14px auto 0; }
+
+.annual-bands { width: 540px; margin: auto -40px 0; }
+.annual-bands path { stroke: var(--annual-ground); stroke-width: 2; }
+.annual-bands [data-band='0'] { fill: #4fcf9c; } .annual-bands [data-band='1'] { fill: #3fbde3; } .annual-bands [data-band='2'] { fill: #ff7f73; }
+.annual-bands [data-band='3'] { fill: #ffc93c; } .annual-bands [data-band='4'] { fill: #ac85ff; } .annual-bands [data-band='5'] { fill: #6a95ff; }
+.annual-bands [data-band='other'] { fill: #e4dac3; }
+.annual-unplaced { display: flex; flex-wrap: wrap; gap: 4px 20px; width: auto; min-height: 21px; margin: 10px 0 0; font-weight: 600; }
+.annual-unplaced svg { width: 10px; height: 10px; margin-right: 6px; }
+.annual-bands text { fill: var(--annual-ink); font-size: 15px; font-weight: 700; text-anchor: middle; }
+
+.annual-hours { display: flex; align-items: flex-end; gap: 5px; height: 290px; margin-top: auto; }
+.annual-hours i { flex: 1; border-radius: 5px 5px 0 0; background: var(--annual-ink); }
+.annual-hours i[data-most] { background: #ffffff; }
+
+.annual-path polyline { fill: none; stroke: var(--annual-ink); stroke-linecap: round; stroke-linejoin: round; }
+.annual-path circle { fill: #4fcf9c; }
+.annual-path circle[data-end] { fill: #ffc93c; stroke: var(--annual-ink); stroke-width: 3; }
+
+.annual-discs { display: grid; margin: auto 0; }
+.annual-discs i { aspect-ratio: 1; border-radius: 50%; background: #ffe9a8; }
+.annual-discs[data-of='days'] i { background: linear-gradient(90deg, #ffe9a8 50%, var(--annual-ink) 50%); }
+.annual-scene .annual-figures dd { font-size: 38px; }
+.annual-scene .annual-figures dt { font-size: 15px; }
+
+.annual-loud { margin: auto 0 0; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; white-space: nowrap; }
+.annual-others { display: flex; gap: 28px; margin-top: auto; list-style: none; color: var(--annual-soft); font-size: 15px; }
+.annual-others b { display: block; color: var(--annual-ink); font-size: 26px; white-space: nowrap; }
+
+.annual-scene[data-scene='ending'] .annual-title h3 { font-size: 64px; line-height: 1.15; }
+.annual-scene[data-scene='ending'] .annual-bot { width: 250px; height: 250px; }
+.annual-scene[data-scene='ending'] .annual-title { margin-top: auto; }
+.annual-bye { margin: 34px 0 auto; font-size: 21px; font-weight: 600; text-align: center; }

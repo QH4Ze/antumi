@@ -4,9 +4,10 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProxySettings, type Terminal } from '@antumi/protocol'
 import { AgentProxyService, setActiveAgentProxy } from './agent-proxy'
-import type { DaemonMethod, DaemonParams, DaemonResult } from '@antumi/protocol/node'
+import { daemonSchemas, type DaemonMethod, type DaemonParams, type DaemonResult } from '@antumi/protocol/node'
 import type { SessionHost } from './daemon-client'
 import { TaskStore } from './task-store'
+import { withTestDatabase } from './test-database'
 import { commandShell, plainOutput, TerminalService, userShell, webAddressIn } from './terminal-service'
 
 type Handlers = { [M in DaemonMethod]: (params: DaemonParams<M>) => DaemonResult<M> }
@@ -400,6 +401,69 @@ describe('TerminalService', () => {
     const run = await service.installCli({ agent: 'cursor', shell: 'bash', command: 'curl https://cursor.com/install -fsS | bash' })
     expect(run).toMatchObject({ exited: true, exitCode: 127 })
     expect(service.list()).toEqual([run])
+  })
+
+  describe('a quiet command', () => {
+    // The daemon's pipes: one session, ended by the test or by being killed.
+    function piped(ends: { onKill?: number | null } = {}) {
+      const asked: { method: string; params: unknown }[] = []
+      const request = daemon.request
+      let exitCode: number | null = null
+      const end = (code: number) => { exitCode = code; service.handleExit('quiet-1', code) }
+      daemon.request = async (method, params) => {
+        asked.push({ method, params })
+        if (method === 'spawnPipe') return daemonSchemas[method].result.parse({ sessionId: 'quiet-1' })
+        if (method === 'requestSessionExit') return daemonSchemas[method].result.parse({ ok: true })
+        if (method === 'attach') return daemonSchemas[method].result.parse({ sessionId: 'quiet-1', exited: exitCode !== null, exitCode, buffer: '\x1b[1mout\x1b[22m\n', bufferStart: 0, endOffset: 4, stderr: 'err\n' })
+        if (method === 'kill' && typeof ends.onKill === 'number') end(ends.onKill)
+        if (method === 'release' && exitCode === null) throw new Error('session-running')
+        return request(method, params)
+      }
+      return { asked, end, of: (method: string) => asked.filter((each) => each.method === method).map((each) => each.params) }
+    }
+    const left = () => withTestDatabase(database, (raw) => raw.prepare('SELECT session_id FROM terminals').all())
+
+    it('runs in the shell with nothing to read, shows no tab, and leaves nothing behind', async () => {
+      const pipes = piped()
+      const running = service.runQuietly(root, 'gh run list', { timeoutMs: 5000 })
+      await expect.poll(() => pipes.of('attach').length).toBe(1)
+      expect(pipes.of('spawnPipe')).toEqual([expect.objectContaining({ ...commandShell('gh run list'), cwd: root })])
+      expect(pipes.of('requestSessionExit')).toEqual([{ sessionId: 'quiet-1' }])
+      expect(service.list()).toEqual([])
+      expect(service.isQuiet('quiet-1')).toBe(true)
+      pipes.end(3)
+      expect(await running).toEqual({ exitCode: 3, timedOut: false, output: 'out\nerr' })
+      await expect.poll(left).toEqual([])
+      expect(daemon.released).toEqual(['quiet-1'])
+      expect(emitted).toEqual([])
+    })
+
+    it('is stopped once its time is up', async () => {
+      const pipes = piped({ onKill: 143 })
+      expect(await service.runQuietly(root, 'sleep 100', { timeoutMs: 10 })).toMatchObject({ exitCode: 143, timedOut: true })
+      expect(pipes.of('kill')).toEqual([{ sessionId: 'quiet-1', force: false }])
+    })
+
+    it('is stopped when it is no longer wanted', async () => {
+      piped({ onKill: 143 })
+      const abort = new AbortController()
+      abort.abort()
+      expect(await service.runQuietly(root, 'sleep 100', { timeoutMs: 5000, signal: abort.signal })).toMatchObject({ exitCode: 143, timedOut: false })
+    })
+
+    it('is ended by the next core where one stopped in the middle of it', async () => {
+      const pipes = piped()
+      void service.runQuietly(root, 'sleep 100', { timeoutMs: 5000 }).catch(() => {})
+      await expect.poll(() => pipes.of('attach').length).toBe(1)
+      const next = new TerminalService(database, daemon, (list) => emitted.push(list))
+      next.reconcile([{ sessionId: 'quiet-1', exited: false, exitCode: null }])
+      await expect.poll(() => pipes.of('kill')).toEqual([{ sessionId: 'quiet-1', force: true }])
+      expect(next.list()).toEqual([])
+      pipes.end(137)
+      next.handleExit('quiet-1', 137)
+      await expect.poll(left).toEqual([])
+      next.close()
+    })
   })
 
   it('reads output as plain text, a redrawn line as it last stood', () => {

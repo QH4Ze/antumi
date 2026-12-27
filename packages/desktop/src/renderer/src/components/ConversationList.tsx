@@ -24,7 +24,7 @@ import { DiscussionContextMenu } from './DiscussionActions'
 import { canSplit } from '../conversation-split'
 import { askConfirm } from '../confirm-dialog'
 import { endConversationDrag, startConversationDrag } from '../conversation-drag'
-import { moveSidebarItem, type OrderPlace, moveSidebarRowToProject, PROJECT_ORDER_SCOPE, sidebarChildScope, sidebarKeyboardMove, useSidebarOrderDrag, useSidebarProjectDrag, type ProjectDragSource } from '../sidebar-order'
+import { moveSidebarItem, type OrderPlace, moveSidebarRowToProject, PROJECT_ORDER_SCOPE, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove, unsavedGroups, useSidebarOrderDrag, useSidebarProjectDrag, type ProjectDragSource, type ProjectPlacement } from '../sidebar-order'
 import { hasPrimaryModifier } from '../shortcut-keys'
 import { MAX_PROJECT_NAME, setHostPreference, useHostPreferences, type HostPreferences } from '../host-preferences'
 import { CONVERSATION_DENSITIES, CONVERSATION_GROUPS, CONVERSATION_KINDS, CONVERSATION_SORTS, setPreference, usePreferences, type Preferences } from '../preferences'
@@ -174,8 +174,7 @@ function ViewMenuButton({ label, children }: { label: string; children: (props: 
 // hosts: the computers it shows, chosen and grouped by where there are several.
 function ViewMenu({ at, trigger, archived, kinds, hosts, groupBy, onClose }: ViewMenuProps & { archived: number; kinds: readonly Kinds[]; hosts: ShownHosts; groupBy: GroupBy }) {
   const shownKinds = usePreferences((p) => p.conversationKinds)
-  const savedSort = usePreferences((p) => p.conversationSort)
-  const sortBy = savedSort === 'manual' && groupBy !== 'project' ? 'recent' : savedSort
+  const sortBy = usePreferences((p) => p.conversationSort)
   const showArchived = usePreferences((p) => p.showArchivedConversations)
   const density = usePreferences((p) => p.conversationDensity)
   const [open, setOpen] = useState<'kinds' | 'host' | 'group' | 'sort' | 'density' | null>(null)
@@ -216,7 +215,7 @@ function ViewMenu({ at, trigger, archived, kinds, hosts, groupBy, onClose }: Vie
         ))}
       </MenuSubmenu>
       <MenuSubmenu label={t('ConversationList.sortBy')} value={SORT_LABEL[sortBy]} open={open === 'sort'} onOpen={() => setOpen('sort')} onClose={closeSubmenu}>
-        {CONVERSATION_SORTS.filter((value) => value !== 'manual' || groupBy === 'project').map((value) => (
+        {CONVERSATION_SORTS.map((value) => (
           <MenuRadioItem
             key={value}
             label={SORT_LABEL[value]}
@@ -375,8 +374,9 @@ const familyKeys = (family: { expanded: boolean; toggle: () => void } | null) =>
 }
 
 // Where a row is listed: under which heading, whose project it may be dragged out of (null: none),
-// and its place in the order set by hand.
-type RowPlace = { heading: GroupBy; markOf: HostMarks['row']; origin: ItemOrigin | null; orderScope?: string; apart?: OrderPlace[]; project?: string | null; underAgent?: true; relation?: OriginKind; child?: true; family?: { node: LineageNode<ListItem>; expanded: boolean } }
+// and its place in the order set by hand. `projectTarget` is the project a row of another project
+// may be dropped onto beside it.
+type RowPlace = { heading: GroupBy; markOf: HostMarks['row']; origin: ItemOrigin | null; orderScope?: string; apart?: OrderPlace[]; project?: string | null; projectTarget?: string; underAgent?: true; relation?: OriginKind; child?: true; family?: { node: LineageNode<ListItem>; expanded: boolean } }
 type RevealKeyboardMove = (target: string, through: number) => void
 
 // The conversations, group chats and started tasks of every host, in one list.
@@ -443,7 +443,7 @@ export function ConversationList() {
   const sum = (count: (part: ListPart) => number) => parts.reduce((total, part) => total + count(part), 0)
   const visibleCount = sum((part) => part.grouped)
   const sectioned = agents.length > 0 || discussions.length > 0
-  const manual = groupBy === 'project' && savedSort === 'manual' && !searching
+  const manual = savedSort === 'manual' && !searching
   const itemById = (id: string): ListItem | undefined => {
     for (const { value } of rows) {
       const item = value.items.find((each) => each.id === id)
@@ -469,7 +469,9 @@ export function ConversationList() {
   // A project listed under its lead on another computer has no place of its own here to step over.
   const orderOf = (host: HostKey, scope: string) => {
     const order = partOf(host)?.scopes.get(scope)
-    return scope === PROJECT_ORDER_SCOPE ? order?.filter((key) => groups.some((group) => group.host === host && group.key === key)) : order
+    return scope === PROJECT_ORDER_SCOPE && groupBy === 'project'
+      ? order?.filter((key) => groups.some((group) => group.host === host && group.key === key))
+      : order
   }
   const moveRow = (host: HostKey, scope: string, id: string, target: string, edge: 'before' | 'after') => {
     const order = orderOf(host, scope)
@@ -478,20 +480,18 @@ export function ConversationList() {
     const child = scope.startsWith('children:') ? scope.slice('children:'.length) : null
     const projects = scope === PROJECT_ORDER_SCOPE
     const saved = projects ? latest.projects : child ? latest.children[child] : latest.rows[scope]
-    const moved = moveSidebarItem(saved ?? [], order, id, target, edge, projects ? 'last' : 'first')
+    const moved = moveSidebarItem(saved ?? [], order, id, target, edge, projects ? unsavedGroups(groupBy) : 'first')
     if (!moved) return
     if (projects) setHostPreference(host, 'conversationSidebarOrder', { ...latest, projects: moved })
     else if (child) setHostPreference(host, 'conversationSidebarOrder', { ...latest, children: { ...latest.children, [child]: moved } })
     else setHostPreference(host, 'conversationSidebarOrder', { ...latest, rows: { ...latest.rows, [scope]: moved } })
   }
 
-  const sidebarDrag = useSidebarOrderDrag((source, target) => moveRow(source.host, source.scope, source.id, target.id, target.edge))
-
   // A row dragged onto another project's group changes that project, which the list then re-derives:
   // its old project keeps its remaining rows and drops out once they are gone.
   const projectMoveOn = (host: HostKey) => groupBy === 'project' && !searching && (stateOf(host)?.rpc?.features.includes('conversation-move-project') ?? false)
   // The agent cannot take its session to another folder, so a slip of the mouse would cost it: ask.
-  const moveToProject = async (source: ProjectDragSource, project: string) => {
+  const moveToProject = async (source: ProjectDragSource, project: string, at?: ProjectPlacement) => {
     const { host } = source
     const confirmed = await askConfirm({
       message: t('ConversationList.moveToProjectConfirm', { value1: source.title, value2: placesName(projects.places(host, project)) }),
@@ -501,10 +501,22 @@ export function ConversationList() {
     const moved = await perform(host, (rpc) => rpc.call('conversations.moveToProject', { id: source.id, projectPath: project }))
     if (!moved || !manual) return
     const latest = useHostPreferences.of(host).getState().conversationSidebarOrder
-    const next = moveSidebarRowToProject(latest, source.scope ?? null, `project:${project}`, source.id)
+    const next = moveSidebarRowToProject(latest, source.scope ?? null, `project:${project}`, source.id, at)
     if (next !== latest) setHostPreference(host, 'conversationSidebarOrder', next)
   }
   const projectDrag = useSidebarProjectDrag((source, project) => void moveToProject(source, project))
+  const sidebarDrag = useSidebarOrderDrag((source, target) => {
+    if (source.scope === target.scope) {
+      moveRow(source.host, source.scope, source.id, target.id, target.edge)
+      return
+    }
+    // A conversation dropped on a root row of another project moves there, and sits beside that row;
+    // the group's own drop only asks for the project and puts it at the end.
+    if (!source.move || target.project == null) return
+    projectDrag.finish()
+    const current = orderOf(source.host, target.scope) ?? []
+    void moveToProject(source.move, target.project, { target: target.id, edge: target.edge, current })
+  })
 
   // A family (a row with what came from it) stays folded until the user opens it.
   const opened = useEachHost(useHostPreferences.of, openedFamilies)
@@ -587,7 +599,7 @@ export function ConversationList() {
         event.dataTransfer.setData('application/x-antumi-conversation-project', projectMove.id)
         projectDrag.start(projectMove)
       }
-      if (scope) sidebarDrag.start({ host, scope, id })
+      if (scope) sidebarDrag.start({ host, scope, id, move: projectMove })
     },
     dragEnd: ({ split }) => {
       if (split) endConversationDrag()
@@ -607,7 +619,7 @@ export function ConversationList() {
 
   // A family's root carries its fold for keyboards beside the row, never inside it: the row is a button
   // too. It stays out of sight, and shows its focus on the counts the mouse clicks.
-  const row = (host: HostKey, item: ListItem, { heading, markOf, origin, orderScope, apart, project, underAgent, relation, child, family }: RowPlace) => {
+  const row = (host: HostKey, item: ListItem, { heading, markOf, origin, orderScope, apart, project, projectTarget, underAgent, relation, child, family }: RowPlace) => {
     const state = stateOf(host)
     const conversation = itemConversation(item)
     const front = item.kind === 'conversation' ? section === 'conversations' && selected === item.id
@@ -618,7 +630,7 @@ export function ConversationList() {
     const toggle = () => toggleFamily(host, item.id)
     return <li key={item.id} className={family ? 'conversation-family' : child ? 'conversation-family-child' : undefined}
       onKeyDown={family || child ? familyKeys(family ? { expanded: family.expanded, toggle } : null) : undefined}
-      {...(orderScope && sidebarDrag.target({ host, scope: orderScope, id: item.id }, apart))}>
+      {...(orderScope && sidebarDrag.target({ host, scope: orderScope, id: item.id, project: projectTarget }, apart))}>
       <ConversationListRow host={host} item={item} heading={heading} mark={markOf(host)} interrupted={interrupted} now={now} language={getLanguage()}
         current={front} renaming={renamingId === item.id} menuOpen={menu?.id === item.id} pane={pane}
         origin={relation || !state ? null : originSource(origin, state.conversations, state.tasks)?.label ?? null} relation={relation}
@@ -635,7 +647,7 @@ export function ConversationList() {
   // A family is its root, then what came from it: all of it when opened, else only what waits on
   // the user or is open. A child names the root's side of the relation; one drawn from a sibling
   // further down names its own source instead.
-  const familyRows = (host: HostKey, family: LineageNode<ListItem>, place: Pick<RowPlace, 'heading' | 'markOf' | 'underAgent' | 'orderScope' | 'apart' | 'project'>) => {
+  const familyRows = (host: HostKey, family: LineageNode<ListItem>, place: Pick<RowPlace, 'heading' | 'markOf' | 'underAgent' | 'orderScope' | 'apart' | 'project' | 'projectTarget'>) => {
     if (family.children.length === 0) return [row(host, family.item, { ...place, origin: family.origin })]
     const expanded = familyOpen(host, family.item.id)
     const rootKey = itemSourceKey(family.item)
@@ -648,7 +660,7 @@ export function ConversationList() {
       row(host, family.item, { ...place, origin: family.origin, family: { node: family, expanded } }),
       ...children.map((child) => row(host, child.item, {
         // On the root's own computer, which its row names.
-        ...place, markOf: () => null, origin: child.origin, orderScope: childScope, child: true,
+        ...place, projectTarget: undefined, markOf: () => null, origin: child.origin, orderScope: childScope, child: true,
         ...(child.origin?.sourceId === rootKey ? { relation: child.origin.kind } : {})
       }))
     ]
@@ -656,6 +668,28 @@ export function ConversationList() {
 
   const agentRowCount = agents.reduce((count, { families }) => count + families.filter((family) => !itemArchived(family.item)).length, 0)
   const rowCount = groups.reduce((count, group) => count + group.families.length, agentRowCount + discussions.length)
+  // A row's place in the order set by hand, and the places it is refused in: its group's rows on the
+  // other computers, and the other groups, which are not chosen but follow from what the row is. A
+  // project's group is chosen, and takes it (projectDrag).
+  const rowScope = (group: HostGroup, on: HostKey) => sidebarGroupRowScope({ ...group, project: group.places?.find((place) => place.host === on)?.project ?? group.project }, groupBy)
+  const groupScopes = manual && groupBy !== 'project' ? groups.map((group) => sidebarGroupRowScope(group, groupBy)) : []
+  const byHand = (group: HostGroup, host: HostKey): Pick<RowPlace, 'orderScope' | 'apart'> => {
+    if (!manual) return {}
+    const orderScope = rowScope(group, host)
+    return {
+      orderScope,
+      apart: [
+        ...group.hosts.flatMap((other) => other === host ? [] : [{ host: other, scope: rowScope(group, other) }]),
+        ...groupScopes.flatMap((scope) => scope === orderScope ? [] : [{ host, scope }])
+      ]
+    }
+  }
+  // Whose order a group is dragged in: a project's own computer's, or that of the only one listed.
+  const groupOrderHost = (group: HostGroup): HostKey | undefined => {
+    if (!manual || group.key === 'pinned') return
+    if (groupBy === 'project') return group.project ? group.host : undefined
+    return groupBy !== 'host' && states.length === 1 ? group.hosts[0] : undefined
+  }
 
   return (
     <nav ref={sidebar} className="conversation-list" data-density={density} aria-label={t('ConversationList.conversations')}>
@@ -698,20 +732,24 @@ export function ConversationList() {
       {sum((part) => part.held) === 0 || (!searching && visibleCount === 0 && sum((part) => part.putAway) === 0) ? sectioned ? null : <p className="task-list-empty">{kinds === 'discussions' ? t('ConversationList.noGroupChatsYet') : kinds === 'tasks' ? t('ConversationList.noStartedTasksYet') : t('ConversationList.noConversationsYetClickAtTheTopRight')}</p> :
         visibleCount === 0 && archived.length === 0 ? sectioned ? null : messageHits.settled && <p className="task-list-empty">{tr('ConversationList.noConversationsMatch', { needle: needle })}</p> :
         groups.map((group) => {
-          if (group.label === null) return <ul key={group.key}>{group.families.map((family) => flatRow(family.item))}</ul>
+          if (group.label === null) return <ul key={group.key}>{group.families.map((family) => {
+            const host = hostOf(family.item.id)
+            return host && row(host, family.item, { heading: 'none', markOf: rowMark, origin: family.origin, ...byHand(group, host) })
+          })}</ul>
           const { host, project } = group
           const mark = groupMark(group, groupBy)
           const marks = marksOf(groupBy, group)
           const places: readonly ProjectPlace[] = group.places ?? (host && project ? [{ host, project }] : [])
           const startsAt = places.find((place) => !interruptedHost(place.host)) ?? places[0]
           const isFolded = !searching && wasFolded(group)
-          const orderScope = manual && project ? group.key : undefined
+          const orderHost = groupOrderHost(group)
+          const orderKey = sidebarGroupOrderKey(group, groupBy)
           const limit = limitOf(group)
           const families = shownFamilies(group.families, current, limit)
-          if (orderScope) for (const place of places) {
+          if (manual) for (const each of group.hosts) {
             // Its rows start after those of the computers before it.
-            const from = group.places ? group.families.findIndex((family) => hostOf(family.item.id) === place.host) : 0
-            reveals.set(revealKey(place.host, `project:${place.project}`), (_target, through) => {
+            const from = group.hosts.length > 1 ? group.families.findIndex((family) => hostOf(family.item.id) === each) : 0
+            reveals.set(revealKey(each, rowScope(group, each)), (_target, through) => {
               if (from + through < limit) return
               const next = Math.ceil((from + through + 1) / GROUP_LIMIT) * GROUP_LIMIT
               setLimits((saved) => ({ ...saved, [limitKey(group)]: next }))
@@ -721,14 +759,14 @@ export function ConversationList() {
           // A whole project group takes a dropped row, heading and empty space alike; a group without a
           // project, as under a pinned agent or 无项目, has nowhere to move it to.
           const drop = places.length > 0 && states.some(({ host }) => projectMoveOn(host)) ? projectDrag.target(places) : {}
-          const heading = <h3 className="conversation-group-title" {...(orderScope && host && sidebarDrag.target({ host, scope: PROJECT_ORDER_SCOPE, id: group.key }, states.flatMap((each) => each.host === host ? [] : [{ host: each.host, scope: PROJECT_ORDER_SCOPE }])))}>
+          const heading = <h3 className="conversation-group-title" {...(orderHost && sidebarDrag.target({ host: orderHost, scope: PROJECT_ORDER_SCOPE, id: orderKey }, states.flatMap((each) => each.host === orderHost ? [] : [{ host: each.host, scope: PROJECT_ORDER_SCOPE }])))}>
               {renaming
                 ? <TitleEditor title={placesName(places)} label={t('ConversationList.projectName')} maxLength={MAX_PROJECT_NAME} onSave={(name) => places.forEach((place) => renameProject(place.host, place.project, name))} onDone={() => setRenamingProject(null)} />
                 : <button
                   type="button"
                   className="conversation-group-fold"
                   aria-expanded={!isFolded}
-                  {...(orderScope && host && sortableProps({ host, id: group.key, scope: PROJECT_ORDER_SCOPE, orderId: projectOrderId(host, group.key) }, actions))}
+                  {...(orderHost && sortableProps({ host: orderHost, id: orderKey, scope: PROJECT_ORDER_SCOPE, orderId: projectOrderId(orderHost, orderKey) }, actions))}
                   onClick={() => toggleFold(group)}
                   onContextMenu={host && project ? (event) => {
                     event.preventDefault()
@@ -763,7 +801,7 @@ export function ConversationList() {
                 // Rows in a project group carry its path; rows in 无项目 carry null and may move to any project.
                 const own = group.places?.find((place) => place.host === its)?.project ?? project
                 const rowProject = projectMoveOn(its) ? own ?? (group.key === 'pinned' ? undefined : null) : undefined
-                return familyRows(its, family, { heading: group.key === 'pinned' ? 'none' : groupBy, markOf: marks.row, orderScope: orderScope && `project:${own}`, apart: orderScope ? places.flatMap((place) => place.host === its ? [] : [{ host: place.host, scope: `project:${place.project}` }]) : undefined, project: rowProject })
+                return familyRows(its, family, { heading: group.key === 'pinned' ? 'none' : groupBy, markOf: marks.row, ...byHand(group, its), project: rowProject, projectTarget: manual ? own : undefined })
               })}
               {!searching && group.families.length > GROUP_LIMIT && (() => {
                 const hidden = group.families.length - families.length

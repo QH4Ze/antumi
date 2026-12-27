@@ -110,9 +110,9 @@ export function KnowledgeBaseSettings() {
         </>
       )}
       {canPickFolder() && (
-        <p className="settings-note">
+        <div className="settings-inline-actions knowledge-choose">
           <button type="button" className="button" onClick={() => void browse()}>{kind === 'markdown' ? t('KnowledgeBaseSettings.chooseMarkdownFolder_1194') : t('KnowledgeBaseSettings.chooseAnotherFolder')}</button>
-        </p>
+        </div>
       )}
     </>
   )

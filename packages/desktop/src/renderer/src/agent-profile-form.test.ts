@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentProfileFields } from '@antumi/protocol'
-import { dispatchesToNobody, helpSummary, restSummary, runtimeSummary, withCapability } from './agent-profile-form'
+import { dispatchesToNobody, helpSummary, runtimeSummary, withCapability } from './agent-profile-form'
 import { setLocale } from './i18n'
 
 afterEach(() => setLocale('zh-CN'))
@@ -28,11 +28,6 @@ describe('the agent form', () => {
     expect(helpSummary({ ...alone, away: true })).toBe('还没选人 · 我不在时也可以')
     expect(helpSummary({ ...alone, coordinating: true })).toBe('只分派给别人 · 还没选人')
     expect(helpSummary({ ...alone, coordinating: true, teams: 2 })).toBe('只分派给别人 · 2 个团队')
-  })
-
-  it('sums up the folded settings by what was changed, or by name where nothing was', () => {
-    expect(restSummary([{ label: '执行时要不要问我', changed: null }, { label: '找别人帮忙', changed: null }])).toBe('执行时要不要问我 · 找别人帮忙')
-    expect(restSummary([{ label: '执行时要不要问我', changed: null }, { label: '找别人帮忙', changed: '3 个智能体' }])).toBe('3 个智能体')
   })
 
   it('drops the mode it was held to when it comes to only read', () => {

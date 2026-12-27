@@ -1,12 +1,14 @@
+import { SquadMark } from './TeamBadge'
+import './team-call.css'
 import { localized, t, tr } from '../i18n'
 import { holdsSquadResult } from '../attention'
 import { askConfirm } from '../confirm-dialog'
 import { useState } from 'react'
-import { ChatPermissionMode, restorePermissionMode, squadModes, squadReaderMode, type SquadRun, type SquadWork } from '@antumi/protocol'
+import { ChatPermissionMode, headline, restorePermissionMode, squadModes, squadReaderMode, type SquadRun, type SquadWork } from '@antumi/protocol'
 import { perform, useCore, usePerform, useHostKey } from '../core-store'
 import { agentDefaultModelChoice, resolveEffectiveModelChoice, useProviderCatalogState, type ModelChoice } from '../agent-models'
 import { rememberSquadMode, squadModeLabel } from '../squads'
-import { clockText, memberProgress, membersOffMode, orderedWorks, workHeadline, type MemberProgress, type MemberState } from '../squad-progress'
+import { clockText, memberProgress, membersOffMode, orderedWorks, type MemberProgress, type MemberState } from '../squad-progress'
 import { durationText } from '../stat-format'
 import { useNow } from '../usage-format'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -25,7 +27,7 @@ const RUN_STATE: Record<SquadRun['state'], string> = localized(() => ({ running:
 const MEMBER_STATE: Record<MemberState, string> = localized(() => ({ awaiting: t('ChatWorking.waitingForYourAnswer'), running: t('SquadWorkPanel.working'), starting: t('SquadWorkPanel.preparing'), queued: t('SquadWorkPanel.queued'), idle: t('SquadWorkPanel.idle') }))
 
 // A state as the panel says it, one way everywhere: only what runs moves.
-function StateMark({ state, since, now }: { state: MemberState | SquadWork['state'] | 'retried'; since?: number | null; now: number }) {
+export function StateMark({ state, since, now }: { state: MemberState | SquadWork['state'] | 'retried'; since?: number | null; now: number }) {
   switch (state) {
     case 'running':
     case 'starting':
@@ -124,7 +126,7 @@ function WorkRow({ run, work, live, now, held, onConversation }: { run: SquadRun
       <div className="squad-work-row">
         <button type="button" className="squad-work-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {member && (member.profileId ? <ProfileAvatar profile={{ id: member.profileId, agent: member.agent }} /> : <AgentIcon agent={member.agent} />)}
-          <span className="squad-work-text"><span className="muted">{member?.name}</span>{workHeadline(work.instruction)}</span>
+          <span className="squad-work-text"><span className="muted">{member?.name}</span>{headline(work.instruction)}</span>
         </button>
         <span className="squad-work-status">
           <StateMark state={retried ? 'retried' : work.state} since={work.state === 'running' || work.state === 'starting' ? work.updatedAt : null} now={now} />
@@ -188,9 +190,9 @@ function RunSection({ run, current, now, onConversation }: { run: SquadRun; curr
   const done = run.works.filter((work) => work.state === 'completed').length
   const summary = [working && t('SquadWorkPanel.working_1865', { working: working }), queued && t('SquadWorkPanel.queued_1866', { queued: queued }), done && t('SquadWorkPanel.completed', { done: done })].filter(Boolean).join(' · ')
   return (
-    <section className="squad-run">
+    <section className="squad-run" data-live={live || undefined}>
       <header className="squad-run-heading">
-        <strong>{run.squad.name}</strong>
+        <SquadMark squad={run.squad} /><strong>{run.squad.name}</strong>
         <span className="muted">{current ? RUN_STATE[run.state] : t('SquadWorkPanel.pastRuns')}{summary && ` · ${summary}`}</span>
         {live && run.canGrantBypass && <button type="button" className="button ghost" onClick={() => void grantBypass(run)}>{t('SquadWorkPanel.grant')}</button>}
         {live && switchable && <RunMode run={run} />}

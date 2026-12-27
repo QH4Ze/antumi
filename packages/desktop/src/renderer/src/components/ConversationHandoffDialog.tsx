@@ -19,7 +19,7 @@ export function lastReplyText(conversationId: string): string {
   const items = useChat.getState()[conversationId]?.items ?? []
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index]!
-    if (item.kind === 'assistant' && item.text.trim() !== '') return item.text.slice(0, RESULT_CHARS)
+    if (item.kind === 'assistant' && !item.quiet && item.text.trim() !== '') return item.text.slice(0, RESULT_CHARS)
   }
   return ''
 }

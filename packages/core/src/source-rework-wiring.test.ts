@@ -192,6 +192,7 @@ describe('after the handover, wired as core runs it', () => {
         now: () => clock,
         chat: {
           turnOver: () => turn === 'idle',
+          ready: async () => {},
           resumeChat: async () => { if (tasks.get(task.id)?.status !== 'running') move('running') },
           send: async (_conversationId, text, ref) => { chat.push({ ref: ref ?? 'user', text }); turn = 'running' },
           putText: async () => '/tmp/feedback.md'

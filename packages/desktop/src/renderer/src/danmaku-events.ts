@@ -112,7 +112,7 @@ function conversationState(conv: Conversation): DanmakuActivity['state'] | null 
   if (conv.sessionId && turn === 'awaiting') return 'awaiting'
   if (conv.sessionId && (turn === 'running' || conv.starting)) return 'running'
   if (conv.lastTurn?.state === 'failed') return 'failed'
-  if (conv.lastTurn?.state === 'completed') return 'completed'
+  if (conv.lastTurn?.state === 'completed') return conv.lastTurn.quiet ? null : 'completed'
   return null
 }
 

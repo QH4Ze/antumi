@@ -147,6 +147,11 @@ describe('pathShortener', () => {
     expect(pathShortener(['C:\\work\\api'])('Edit C:\\work\\api\\src\\app.ts and C:\\work\\api/b.ts')).toBe('Edit src\\app.ts and b.ts')
   })
 
+  it('reads a Windows path in either case, and any other only as written', () => {
+    expect(pathShortener(['C:\\Users\\me\\ws'])('c:\\Users\\me\\ws\\Notes.md')).toBe('Notes.md')
+    expect(pathShortener(['/work/api'])('/Work/api/notes.md')).toBe('/Work/api/notes.md')
+  })
+
   it('strips a root only where a path starts, never from inside a longer path', () => {
     const shorten = pathShortener(['/tmp/home/workspace'])
     expect(shorten('/private/tmp/home/workspace/notes.md')).toBe('notes.md')
