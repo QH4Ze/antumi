@@ -34,8 +34,6 @@ import { SearchPalette } from './components/SearchPalette'
 import { WorktreeManager } from './components/WorktreeManager'
 import { RoutinesView } from './components/RoutinesView'
 import { RoutinesEntry } from './components/RoutinesEntry'
-import { CodeReviewEntry } from './components/CodeReviewEntry'
-import { CodeReviewView } from './components/CodeReviewView'
 import { PluginPageEntries } from './components/PluginPageEntries'
 import { PluginPageStack } from './components/PluginPageStack'
 import { MarketEntry } from './components/MarketEntry'
@@ -72,7 +70,7 @@ function leavesTask(event: KeyboardEvent): boolean {
   const s = useWindow.getState()
   const w = useWindow.getState()
   if (event.defaultPrevented || s.section !== 'tasks' || s.selectedId === null || s.view === 'chat') return false
-  if (s.settingsOpen || s.marketOpen || w.newTaskOpen || w.taskLaunchId || s.worktreesOpen || s.routinesOpen || s.codeReviewOpen || s.overviewOpen || s.inboxOpen) return false
+  if (s.settingsOpen || s.marketOpen || w.newTaskOpen || w.taskLaunchId || s.worktreesOpen || s.routinesOpen || s.overviewOpen || s.inboxOpen) return false
   const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog')
   return !typing && !modalOverlayOpen()
 }
@@ -128,7 +126,6 @@ export function App() {
   const gitPanelOpen = useWindow((s) => s.gitPanelOpen)
   const worktreesOpen = useWindow((s) => s.worktreesOpen)
   const routinesOpen = useWindow((s) => s.routinesOpen)
-  const codeReviewOpen = useWindow((s) => s.codeReviewOpen)
   const overviewOpen = useWindow((s) => s.overviewOpen)
   const guideOpen = useWindow((s) => s.guideOpen)
   const inboxOpen = useWindow((s) => s.inboxOpen)
@@ -193,7 +190,6 @@ export function App() {
                 <BackendLocationMenu />
                 <OverviewEntry />
                 <InboxEntry />
-                <CodeReviewEntry />
                 <RoutinesEntry />
                 <PluginPageEntries />
                 <SquadsEntry />
@@ -214,8 +210,6 @@ export function App() {
               <ConfigurationScope><WorktreeManager /></ConfigurationScope>
             ) : routinesOpen ? (
               <RoutinesView />
-            ) : codeReviewOpen ? (
-              <ConfigurationScope><CodeReviewView /></ConfigurationScope>
             ) : section === 'squads' ? (
               <ConfigurationScope><AgentsView /></ConfigurationScope>
             ) : section === 'plugin' ? (
@@ -246,7 +240,7 @@ export function App() {
             )}
           </>
         )}
-        <PluginPageStack open={!settingsOpen && !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && !codeReviewOpen && section === 'plugin' ? pluginPage : null} />
+        <PluginPageStack open={!settingsOpen && !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && section === 'plugin' ? pluginPage : null} />
         {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen || devicesPanelOpen || utilityPanelOrder.some(isPluginPanel)) && (
           <FrontScope><UtilityPanelDock
             open={{ browser: browserPanelOpen, terminal: terminalPanelOpen, ports: portsPanelOpen, files: filesPanelOpen, git: gitPanelOpen, devices: devicesPanelOpen }}

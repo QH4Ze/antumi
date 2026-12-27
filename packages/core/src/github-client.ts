@@ -1,15 +1,13 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import type {
-  CodeReviewActor, CodeReviewFile, CodeReviewGroup, CodeReviewLabel, CodeReviewListFilter,
-  CodeReviewReview, CodeReviewSide, CodeReviewSubmitEvent, CodeReviewSummary, CodeReviewTeam,
-  CodeReviewThreadComment, PullRequestCheck, PullRequestComment, PullRequestMergeMethod,
-  PullRequestRepo, PullRequestReview
-} from '@antumi/protocol'
-import { codeReviewKey } from '@antumi/protocol'
+import type { PullRequestCheck, PullRequestComment, PullRequestMergeMethod, PullRequestRepo, PullRequestReview } from '@antumi/protocol'
 import { planLaunch } from '@antumi/protocol/node'
-import { HostError, isoTime as at, pullRequestProblem, readTail, type HostPull, type PullRequestHost } from './pull-request-host'
+import {
+  HostError, isoTime as at, pullRequestProblem, readTail,
+  type CreatedComment, type HostInlineComments, type HostPull, type HostPullFileStatus, type HostPullFiles,
+  type HostReviewCapabilities, type HostReviewEvent, type PullRequestHost, type SubmitReviewFields, type SubmittedReview
+} from './pull-request-host'
 import type { SourceService } from './source-service'
 
 const execFileAsync = promisify(execFile)
@@ -23,9 +21,25 @@ const RATE_LIMIT_FLOOR = 50
 // Which account a repo goes by, and its default branch, are asked again this long on.
 const CHOICE_MS = 60 * 60_000
 const PAGE = 100
+const MAX_FILE_PAGES = 3
+const MAX_COMMENT_PAGES = 5
 // What of a failed job's log goes to the agent: its end, where the failure is.
 const LOG_LINES = 150
 const MAX_LOG_BYTES = 256 * 1024
+const GITHUB_REVIEW_CAPABILITIES: HostReviewCapabilities = {
+  files: true,
+  inlineComments: true,
+  events: ['approve', 'request_changes', 'comment'],
+  submitInlineComments: true,
+  multilineComments: true,
+  replyInlineComment: true,
+  issueComment: true
+}
+const GITHUB_REVIEW_EVENT: Record<HostReviewEvent, 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'> = {
+  approve: 'APPROVE',
+  request_changes: 'REQUEST_CHANGES',
+  comment: 'COMMENT'
+}
 
 // Kept under their GitHub names for the callers that have them.
 export { HostError as GitHubError, pullRequestProblem }
@@ -42,17 +56,30 @@ const TokenCredential = z.object({ kind: z.literal('token'), payload: z.object({
 const Token = TokenCredential.shape.payload.shape.token
 const GhStatus = z.object({ hosts: z.record(z.string(), z.array(z.object({ login: z.string().min(1).max(100), active: z.boolean().optional(), state: z.string().optional() }))) })
 const Repository = z.object({ default_branch: z.string().min(1), permissions: z.object({ push: z.boolean() }).partial().optional() })
+// type is Bot for an app's account.
+const User = z.object({ login: z.string(), type: z.string().optional().catch(undefined) })
+const botOf = (user: z.infer<typeof User> | null) => user?.type === 'Bot' ? { bot: true } : {}
 const Pull = z.object({
   number: z.number().int().positive(),
   html_url: z.string(),
   state: z.enum(['open', 'closed']),
   draft: z.boolean().optional(),
   title: z.string(),
+  user: User.nullable().optional(),
   head: z.object({ sha: z.string(), ref: z.string(), repo: z.object({ owner: z.object({ login: z.string() }) }).nullable() }),
   base: z.object({ ref: z.string() }),
   mergeable: z.boolean().nullable().optional(),
   merged_at: z.string().nullable(),
   updated_at: z.string()
+})
+const PullFile = z.object({
+  filename: z.string().min(1),
+  previous_filename: z.string().nullable().optional(),
+  status: z.string(),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  changes: z.number().int().nonnegative(),
+  patch: z.string().nullable().optional()
 })
 const CheckRuns = z.object({
   check_runs: z.array(z.object({
@@ -67,98 +94,27 @@ const CheckRuns = z.object({
 const CombinedStatus = z.object({
   statuses: z.array(z.object({ id: z.number(), context: z.string(), state: z.string(), target_url: z.string().nullable(), updated_at: z.string() }))
 })
-// type is Bot for an app's account.
-const User = z.object({ login: z.string(), avatar_url: z.string().nullable().optional(), type: z.string().optional().catch(undefined) })
-const botOf = (user: z.infer<typeof User> | null) => user?.type === 'Bot' ? { bot: true } : {}
 const Review = z.object({ id: z.number(), user: User.nullable(), state: z.string(), body: z.string().nullable(), submitted_at: z.string().nullable(), author_association: z.string().max(50).optional().catch(undefined) })
 const ReviewComment = z.object({
   id: z.number(),
   user: User.nullable(),
-  author_association: z.string().max(50).optional().catch(undefined),
   path: z.string(),
   line: z.number().nullable().optional(),
   original_line: z.number().nullable().optional(),
   start_line: z.number().nullable().optional(),
   side: z.enum(['LEFT', 'RIGHT']).nullable().optional().catch(undefined),
+  start_side: z.enum(['LEFT', 'RIGHT']).nullable().optional().catch(undefined),
   body: z.string(),
   html_url: z.string(),
   created_at: z.string(),
   pull_request_review_id: z.number().nullable().optional().catch(undefined),
   in_reply_to_id: z.number().nullable().optional().catch(undefined),
-  commit_id: z.string().nullable().optional().catch(undefined)
+  commit_id: z.string().nullable().optional().catch(undefined),
+  author_association: z.string().max(50).optional().catch(undefined)
 })
 const IssueComment = z.object({ id: z.number(), user: User.nullable(), body: z.string().nullable(), html_url: z.string(), created_at: z.string(), author_association: z.string().max(50).optional().catch(undefined) })
+const CreatedRecord = z.object({ id: z.number(), html_url: z.string().nullable().optional() })
 const standingOf = (item: { author_association?: string | undefined }) => item.author_association ? { association: item.author_association } : {}
-const Viewer = z.object({ login: z.string().min(1), avatar_url: z.string().nullable().optional(), name: z.string().nullable().optional() })
-const DetailedPull = Pull.extend({
-  body: z.string().nullable().optional(),
-  user: z.object({ login: z.string().min(1), avatar_url: z.string().nullable().optional() }).nullable().optional(),
-  base: z.object({ ref: z.string(), sha: z.string().optional() }),
-  additions: z.number().int().nonnegative().optional(),
-  deletions: z.number().int().nonnegative().optional(),
-  changed_files: z.number().int().nonnegative().optional(),
-  created_at: z.string().optional(),
-  labels: z.array(z.object({ name: z.string().min(1), color: z.string().nullable().optional(), description: z.string().nullable().optional() })).optional(),
-  requested_reviewers: z.array(z.object({ login: z.string().min(1), avatar_url: z.string().nullable().optional() })).optional(),
-  requested_teams: z.array(z.object({ slug: z.string().min(1), name: z.string().min(1) })).optional()
-})
-const PullFile = z.object({
-  filename: z.string().min(1),
-  previous_filename: z.string().nullable().optional(),
-  status: z.string(),
-  additions: z.number().int().nonnegative(),
-  deletions: z.number().int().nonnegative(),
-  changes: z.number().int().nonnegative(),
-  patch: z.string().nullable().optional()
-})
-const SearchIssues = z.object({
-  items: z.array(z.object({
-    number: z.number().int().positive(),
-    html_url: z.string(),
-    repository_url: z.string(),
-    title: z.string(),
-    state: z.enum(['open', 'closed']),
-    draft: z.boolean().optional(),
-    user: z.object({ login: z.string().min(1), avatar_url: z.string().nullable().optional() }).nullable().optional(),
-    created_at: z.string(),
-    updated_at: z.string(),
-    pull_request: z.object({ merged_at: z.string().nullable().optional() }).optional()
-  }))
-})
-
-export type GitHubPullDetail = {
-  repo: PullRequestRepo
-  number: number
-  url: string
-  title: string
-  body: string
-  state: 'open' | 'merged' | 'closed'
-  draft: boolean
-  author: CodeReviewActor
-  headRef: string
-  headSha: string
-  baseRef: string
-  baseSha: string
-  additions: number
-  deletions: number
-  changedFiles: number
-  mergeable: 'mergeable' | 'conflicting' | 'unknown'
-  labels: CodeReviewLabel[]
-  requestedReviewers: CodeReviewActor[]
-  requestedTeams: CodeReviewTeam[]
-  createdAt: number
-  updatedAt: number
-  actingAccount: CodeReviewActor | null
-}
-
-export type GitHubReviewCommentDraft = {
-  path: string
-  line: number
-  side: CodeReviewSide
-  startLine?: number | null
-  startSide?: CodeReviewSide | null
-  body: string
-}
 // GitHub's error body: a summary (Validation Failed), and for a 422 what failed, one by one.
 const Failure = z.object({ message: z.string().optional(), errors: z.array(z.object({ message: z.string().optional() }).catch({})).optional().catch(undefined) })
 
@@ -178,6 +134,7 @@ export function pullOf(data: z.infer<typeof Pull>): HostPull {
     state: data.merged_at ? 'merged' : data.state,
     draft: data.draft ?? false,
     title: data.title,
+    ...(data.user?.login ? { author: data.user.login } : {}),
     headSha: data.head.sha,
     headRef: data.head.ref,
     headOwner: data.head.repo?.owner.login ?? null,
@@ -258,8 +215,6 @@ export class GitHubClient implements PullRequestHost {
   private readonly choosing = new Map<string, Promise<{ credential: Credential; defaultBranch: string }>>()
   private readonly limitedUntil = new Map<string, number>()
   private readonly logins = new Map<string, string>()
-  private readonly searchLimitedUntil = new Map<string, number>()
-  private readonly viewerCache = new Map<string, { actor: CodeReviewActor; at: number }>()
 
   constructor(private readonly sources: Pick<SourceService, 'credentialsFor'>, dependencies: Dependencies = {}) {
     this.readGhAccounts = dependencies.ghAccounts ?? ghAccounts
@@ -274,7 +229,25 @@ export class GitHubClient implements PullRequestHost {
 
   // The account a repo goes by, once chosen; null before.
   accountFor(repo: PullRequestRepo): string | null {
-    return this.chosen.get(repoKey(repo))?.credential.login ?? null
+    const credential = this.chosen.get(repoKey(repo))?.credential
+    return credential ? (credential.login ?? this.logins.get(credential.token) ?? null) : null
+  }
+
+  reviewCapabilities(): HostReviewCapabilities {
+    return GITHUB_REVIEW_CAPABILITIES
+  }
+
+  async actingAccount(repo: PullRequestRepo): Promise<string | null> {
+    const { credential } = await this.choose(repo)
+    const known = credential.login ?? this.logins.get(credential.token)
+    if (known) return known
+    try {
+      const login = User.parse(await this.json(credential, 'GET', '/user')).login
+      this.logins.set(credential.token, login)
+      return login
+    } catch {
+      return null
+    }
   }
 
   // A credential that names no account is asked whose it is, once; one that no longer works has
@@ -351,7 +324,7 @@ export class GitHubClient implements PullRequestHost {
   async jobLogTail(repo: PullRequestRepo, jobId: string, lines = LOG_LINES): Promise<string | null> {
     if (!/^\d{1,20}$/.test(jobId)) return null
     const { credential } = await this.choose(repo)
-    const limited = this.limitedUntil.get(credential.token) ?? 0
+    const limited = this.limitedUntil.get(limitKey(credential, 'core')) ?? 0
     if (this.now() < limited) return null
     let response: Response
     try {
@@ -380,232 +353,95 @@ export class GitHubClient implements PullRequestHost {
     await this.call(repo, 'PUT', `/repos/${repo.owner}/${repo.name}/pulls/${number}/merge`, { merge_method: method, sha })
   }
 
-  async viewers(): Promise<{ actor: CodeReviewActor; credential: Credential }[]> {
-    const list = await this.resolve()
-    const resolved = await Promise.all(list.map(async (credential) => {
-      const actor = await this.viewerFor(credential).catch(() => null)
-      return actor ? { actor, credential } : null
-    }))
-    const seen = new Set<string>()
-    return resolved.filter((entry): entry is { actor: CodeReviewActor; credential: Credential } => {
-      if (!entry) return false
-      const key = entry.actor.login.toLowerCase()
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-  }
-
-  async searchPullRequests(options: { accountLogin?: string | null; filter?: CodeReviewListFilter } = {}): Promise<{ account: CodeReviewActor | null; accounts: CodeReviewActor[]; items: CodeReviewSummary[] }> {
-    const allViewers = await this.viewers()
-    const accounts = allViewers.map((entry) => entry.actor)
-    if (allViewers.length === 0) throw new HostError('auth-failed', '这台电脑上没有 GitHub 凭据：登录 gh，或在 设置 → 集成 → GitHub 登录。')
-    const picked = options.accountLogin
-      ? allViewers.find((entry) => entry.actor.login.toLowerCase() === options.accountLogin?.toLowerCase()) ?? allViewers[0]!
-      : allViewers[0]!
-    const state = options.filter?.state ?? 'open'
-    const stateQualifier = state === 'all' ? '' : ` is:${state}`
-    const repoQualifier = options.filter?.repo?.trim() ? ` repo:${options.filter.repo.trim()}` : ''
-    const textQualifier = options.filter?.query?.trim() ? ` ${options.filter.query.trim()}` : ''
-    const suffix = `${stateQualifier}${repoQualifier}${textQualifier}`
-    const runSearch = async (qualifier: string, optional = false) => {
-      const q = `is:pr ${qualifier}${suffix}`.trim()
-      const params = new URLSearchParams({ q, sort: 'updated', order: 'desc', per_page: '30' })
-      try {
-        return SearchIssues.parse(await this.json(picked.credential, 'GET', `/search/issues?${params}`)).items
-      } catch (error) {
-        if (optional && error instanceof HostError && (error.code === 'forbidden' || error.code === 'request-failed')) return []
-        throw error
-      }
-    }
-    const [authored, reviewRequested, teamReviewRequested] = await Promise.all([
-      runSearch('author:@me'),
-      runSearch('review-requested:@me'),
-      runSearch('team-review-requested:@me', true)
-    ])
-    const byKey = new Map<string, CodeReviewSummary>()
-    const ingest = (items: z.infer<typeof SearchIssues>['items'], group: CodeReviewGroup) => {
-      for (const item of items) {
-        const parsedRepo = repoFromApiUrl(item.repository_url)
-        if (!parsedRepo) continue
-        const key = codeReviewKey(parsedRepo, item.number)
-        const existing = byKey.get(key)
-        if (existing) {
-          if (!existing.groups.includes(group)) existing.groups.push(group)
-          continue
-        }
-        byKey.set(key, {
-          key,
-          repo: parsedRepo,
-          number: item.number,
-          url: item.html_url,
-          title: item.title,
-          state: item.pull_request?.merged_at ? 'merged' : item.state,
-          draft: item.draft ?? false,
-          author: { login: item.user?.login ?? 'unknown', avatarUrl: item.user?.avatar_url ?? null },
-          createdAt: at(item.created_at) ?? 0,
-          updatedAt: at(item.updated_at) ?? 0,
-          pinned: false,
-          pinnedAt: null,
-          groups: [group]
-        })
-      }
-    }
-    ingest(authored, 'authored')
-    ingest(reviewRequested, 'reviewRequested')
-    ingest(teamReviewRequested, 'teamReviewRequested')
-    const items = [...byKey.values()].sort((a, b) => b.updatedAt - a.updatedAt)
-    return { account: picked.actor, accounts, items }
-  }
-
-  async pullDetail(repo: PullRequestRepo, number: number): Promise<GitHubPullDetail> {
-    const data = DetailedPull.parse(await this.call(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls/${number}`))
-    const chosen = this.chosen.get(repoKey(repo))?.credential
-    const actingAccount = chosen ? await this.viewerFor(chosen).catch(() => null) : null
+  async files(repo: PullRequestRepo, number: number): Promise<HostPullFiles> {
+    const { items, truncated } = await this.pages(repo, `/repos/${repo.owner}/${repo.name}/pulls/${number}/files`, PullFile, MAX_FILE_PAGES)
     return {
-      repo,
-      number: data.number,
-      url: data.html_url,
-      title: data.title,
-      body: data.body ?? '',
-      state: data.merged_at ? 'merged' : data.state,
-      draft: data.draft ?? false,
-      author: { login: data.user?.login ?? 'unknown', avatarUrl: data.user?.avatar_url ?? null },
-      headRef: data.head.ref,
-      headSha: data.head.sha,
-      baseRef: data.base.ref,
-      baseSha: data.base.sha ?? '',
-      additions: data.additions ?? 0,
-      deletions: data.deletions ?? 0,
-      changedFiles: data.changed_files ?? 0,
-      mergeable: data.mergeable === true ? 'mergeable' : data.mergeable === false ? 'conflicting' : 'unknown',
-      labels: (data.labels ?? []).map((label) => ({ name: label.name, color: label.color ?? null, description: label.description ?? null })),
-      requestedReviewers: (data.requested_reviewers ?? []).map((user) => ({ login: user.login, avatarUrl: user.avatar_url ?? null })),
-      requestedTeams: (data.requested_teams ?? []).map((team) => ({ slug: team.slug, name: team.name, org: repo.owner })),
-      createdAt: at(data.created_at) ?? at(data.updated_at) ?? 0,
-      updatedAt: at(data.updated_at) ?? 0,
-      actingAccount
+      files: items.map((entry) => ({
+        filename: entry.filename,
+        previousFilename: entry.previous_filename ?? null,
+        status: normalizeFileStatus(entry.status),
+        additions: entry.additions,
+        deletions: entry.deletions,
+        changes: entry.changes,
+        patch: entry.patch ?? null
+      })),
+      truncated
     }
   }
 
-  async pullFiles(repo: PullRequestRepo, number: number): Promise<{ files: CodeReviewFile[]; truncated: boolean }> {
-    const files: CodeReviewFile[] = []
-    let truncated = false
-    for (let page = 1; page <= 3; page++) {
-      const batch = z.array(PullFile).parse(await this.call(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls/${number}/files?per_page=${PAGE}&page=${page}`))
-      for (const entry of batch) {
-        files.push({
-          filename: entry.filename,
-          previousFilename: entry.previous_filename ?? null,
-          status: normalizeFileStatus(entry.status),
-          additions: entry.additions,
-          deletions: entry.deletions,
-          changes: entry.changes,
-          patch: entry.patch ?? null
-        })
-      }
-      if (batch.length < PAGE) break
-      if (page === 3) truncated = true
-    }
-    return { files, truncated }
-  }
-
-  async pullReviewsDetailed(repo: PullRequestRepo, number: number): Promise<CodeReviewReview[]> {
-    const data = z.array(Review).parse(await this.call(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls/${number}/reviews?per_page=${PAGE}`))
-    return data.flatMap((review) => {
-      const state = review.state === 'APPROVED' ? 'approved' : review.state === 'CHANGES_REQUESTED' ? 'changes_requested' : review.state === 'COMMENTED' ? 'commented' : null
-      return state ? [{
-        id: `review:${review.id}`,
-        author: review.user?.login ?? '',
-        avatarUrl: review.user?.avatar_url ?? null,
-        state,
-        body: review.body ?? '',
-        submittedAt: at(review.submitted_at) ?? 0,
-        ...(review.author_association ? { association: review.author_association } : {})
-      }] : []
-    })
-  }
-
-  async pullCommentsDetailed(repo: PullRequestRepo, number: number): Promise<CodeReviewThreadComment[]> {
-    const base = `/repos/${repo.owner}/${repo.name}`
-    const [onDiff, onIssue] = await Promise.all([
-      this.call(repo, 'GET', `${base}/pulls/${number}/comments?per_page=${PAGE}`).then((data) => z.array(ReviewComment).parse(data)),
-      this.call(repo, 'GET', `${base}/issues/${number}/comments?per_page=${PAGE}`).then((data) => z.array(IssueComment).parse(data))
-    ])
-    return [
-      ...onDiff.map((comment) => ({
+  async inlineComments(repo: PullRequestRepo, number: number): Promise<HostInlineComments> {
+    const { items, truncated } = await this.pages(repo, `/repos/${repo.owner}/${repo.name}/pulls/${number}/comments`, ReviewComment, MAX_COMMENT_PAGES)
+    return {
+      comments: items.map((comment) => ({
         id: `diff:${comment.id}`,
-        remoteId: comment.id,
         author: comment.user?.login ?? '',
-        avatarUrl: comment.user?.avatar_url ?? null,
         path: comment.path,
-        line: comment.line ?? comment.original_line ?? null,
+        line: comment.line ?? null,
+        originalLine: comment.original_line ?? null,
         startLine: comment.start_line ?? null,
-        side: comment.side ?? 'RIGHT',
+        side: comment.side ?? null,
+        startSide: comment.start_side ?? null,
         body: comment.body,
         url: comment.html_url,
         resolved: null,
         createdAt: at(comment.created_at) ?? 0,
         ...(comment.pull_request_review_id ? { reviewId: `review:${comment.pull_request_review_id}` } : {}),
         inReplyToId: comment.in_reply_to_id ? `diff:${comment.in_reply_to_id}` : null,
-        commitId: comment.commit_id ?? null
+        commitId: comment.commit_id ?? null,
+        ...standingOf(comment),
+        ...botOf(comment.user)
       })),
-      ...onIssue.map((comment) => ({
-        id: `issue:${comment.id}`,
-        remoteId: comment.id,
-        author: comment.user?.login ?? '',
-        avatarUrl: comment.user?.avatar_url ?? null,
-        path: null,
-        line: null,
-        startLine: null,
-        side: null,
-        body: comment.body ?? '',
-        url: comment.html_url,
-        resolved: null,
-        createdAt: at(comment.created_at) ?? 0,
-        inReplyToId: null,
-        commitId: null
-      }))
-    ]
+      truncated
+    }
   }
 
-  async createReview(
-    repo: PullRequestRepo,
-    number: number,
-    fields: { commitId: string; event: CodeReviewSubmitEvent; body: string; comments: GitHubReviewCommentDraft[] }
-  ): Promise<void> {
+  async submitReview(repo: PullRequestRepo, number: number, fields: SubmitReviewFields): Promise<SubmittedReview> {
     const payload: Record<string, unknown> = {
       commit_id: fields.commitId,
-      event: fields.event,
+      event: GITHUB_REVIEW_EVENT[fields.event],
       ...(fields.body.trim() ? { body: fields.body } : {})
     }
     if (fields.comments.length > 0) {
-      payload.comments = fields.comments.map((comment) => ({
-        path: comment.path,
-        line: comment.line,
-        side: comment.side,
-        body: comment.body,
-        ...(comment.startLine && comment.startLine !== comment.line ? { start_line: comment.startLine, start_side: comment.startSide ?? comment.side } : {})
-      }))
+      payload.comments = fields.comments.map((comment) => {
+        const startSide = comment.startSide ?? comment.side
+        const isMulti = comment.startLine != null && (comment.startLine !== comment.line || startSide !== comment.side)
+        return {
+          path: comment.path,
+          line: comment.line,
+          side: comment.side,
+          body: comment.body,
+          ...(isMulti ? { start_line: comment.startLine, start_side: startSide } : {})
+        }
+      })
     }
-    await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/pulls/${number}/reviews`, payload)
+    const created = CreatedRecord.parse(await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/pulls/${number}/reviews`, payload))
+    return { id: `review:${created.id}`, url: created.html_url ?? null }
   }
 
-  async replyReviewComment(repo: PullRequestRepo, number: number, remoteCommentId: number, body: string): Promise<void> {
-    await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/pulls/${number}/comments/${remoteCommentId}/replies`, { body })
+  async replyInlineComment(repo: PullRequestRepo, number: number, commentId: string, body: string): Promise<CreatedComment> {
+    const remoteId = parseDiffCommentId(commentId)
+    if (!remoteId) throw new HostError('request-failed', '无效的 GitHub 行内评论 ID。')
+    const created = CreatedRecord.parse(await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/pulls/${number}/comments/${remoteId}/replies`, { body }))
+    return { id: `diff:${created.id}`, url: created.html_url ?? null }
   }
 
-  async createIssueComment(repo: PullRequestRepo, number: number, body: string): Promise<void> {
-    await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/issues/${number}/comments`, { body })
+  async createComment(repo: PullRequestRepo, number: number, body: string): Promise<CreatedComment> {
+    const created = CreatedRecord.parse(await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/issues/${number}/comments`, { body }))
+    return { id: `issue:${created.id}`, url: created.html_url ?? null }
   }
 
-  private async viewerFor(credential: Credential): Promise<CodeReviewActor> {
-    const cached = this.viewerCache.get(credential.token)
-    if (cached && this.now() - cached.at < CREDENTIAL_MS) return cached.actor
-    const data = Viewer.parse(await this.json(credential, 'GET', '/user'))
-    const actor: CodeReviewActor = { login: data.login, avatarUrl: data.avatar_url ?? null, name: data.name ?? null }
-    this.viewerCache.set(credential.token, { actor, at: this.now() })
-    return actor
+  private async pages<T extends z.ZodType>(repo: PullRequestRepo, path: string, item: T, maxPages: number): Promise<{ items: z.infer<T>[]; truncated: boolean }> {
+    const items: z.infer<T>[] = []
+    let truncated = false
+    for (let page = 1; page <= maxPages; page++) {
+      const { data, link } = await this.callWithMeta(repo, 'GET', `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`)
+      const batch = z.array(item).parse(data)
+      items.push(...batch)
+      const next = hasNextPage(link)
+      if (batch.length < PAGE || next === false) break
+      if (page === maxPages && (next === true || batch.length >= PAGE)) truncated = true
+    }
+    return { items, truncated }
   }
 
   private async resolve(): Promise<Credential[]> {
@@ -669,9 +505,13 @@ export class GitHubClient implements PullRequestHost {
   // A request about the repo, as the account it goes by. One that account is refused for drops
   // the choice, so the next call chooses again.
   private async call(repo: PullRequestRepo, method: Method, path: string, body?: unknown): Promise<unknown> {
+    return (await this.callWithMeta(repo, method, path, body)).data
+  }
+
+  private async callWithMeta(repo: PullRequestRepo, method: Method, path: string, body?: unknown): Promise<{ data: unknown; link: string | null }> {
     const { credential } = await this.choose(repo)
     try {
-      return await this.json(credential, method, path, body)
+      return await this.jsonWithMeta(credential, method, path, body)
     } catch (error) {
       if (error instanceof HostError && error.code === 'auth-failed') this.chosen.delete(repoKey(repo))
       throw error
@@ -679,8 +519,12 @@ export class GitHubClient implements PullRequestHost {
   }
 
   private async json(credential: Credential, method: Method, path: string, body?: unknown): Promise<unknown> {
-    const isSearch = path.startsWith('/search/')
-    const limited = (isSearch ? this.searchLimitedUntil : this.limitedUntil).get(credential.token) ?? 0
+    return (await this.jsonWithMeta(credential, method, path, body)).data
+  }
+
+  private async jsonWithMeta(credential: Credential, method: Method, path: string, body?: unknown): Promise<{ data: unknown; link: string | null }> {
+    const bucket = bucketFor(path)
+    const limited = this.limitedUntil.get(limitKey(credential, bucket)) ?? 0
     if (this.now() < limited) throw new HostError('rate-limited', `GitHub 的请求额度用完了，${new Date(limited).toLocaleTimeString()} 后恢复。`)
     let response: Response
     try {
@@ -692,30 +536,29 @@ export class GitHubClient implements PullRequestHost {
     } catch (error) {
       throw new HostError('request-failed', error instanceof Error ? error.message : String(error))
     }
-    this.noteRateLimit(credential, response, isSearch)
-    if (response.ok) return response.status === 204 ? null : await response.json()
+    this.noteRateLimit(credential, response, bucket)
+    if (response.ok) return { data: response.status === 204 ? null : await response.json(), link: response.headers.get('link') }
     const text = await response.text().catch(() => '')
     const detail = failureDetail(text)
-    throw this.failure(credential, response, detail, isSearch)
+    throw this.failure(credential, response, detail, bucket)
   }
 
-  private limit(credential: Credential, until: number, search = false): void {
-    const map = search ? this.searchLimitedUntil : this.limitedUntil
-    map.set(credential.token, Math.max(map.get(credential.token) ?? 0, until))
+  private limit(credential: Credential, until: number, bucket = 'core'): void {
+    const key = limitKey(credential, bucket)
+    this.limitedUntil.set(key, Math.max(this.limitedUntil.get(key) ?? 0, until))
   }
 
-  private noteRateLimit(credential: Credential, response: Response, isSearch = false): void {
+  // Track each x-ratelimit-resource bucket separately so a low-quota endpoint (e.g. search)
+  // never locks out core API calls.
+  private noteRateLimit(credential: Credential, response: Response, fallbackBucket = 'core'): void {
     const remaining = Number(response.headers.get('x-ratelimit-remaining'))
     const reset = Number(response.headers.get('x-ratelimit-reset'))
-    const resource = response.headers.get('x-ratelimit-resource')
-    const searchBucket = isSearch || resource === 'search'
-    const floor = searchBucket ? 2 : RATE_LIMIT_FLOOR
-    if (Number.isFinite(remaining) && response.headers.has('x-ratelimit-remaining') && remaining < floor && reset > 0) {
-      this.limit(credential, reset * 1000, searchBucket)
-    }
+    const bucket = response.headers.get('x-ratelimit-resource')?.trim().toLowerCase() || fallbackBucket
+    const floor = bucket === 'core' ? RATE_LIMIT_FLOOR : 2
+    if (Number.isFinite(remaining) && response.headers.has('x-ratelimit-remaining') && remaining < floor && reset > 0) this.limit(credential, reset * 1000, bucket)
   }
 
-  private failure(credential: Credential, response: Response, detail: string, isSearch = false): HostError {
+  private failure(credential: Credential, response: Response, detail: string, fallbackBucket = 'core'): HostError {
     const { status } = response
     if (status === 401) {
       this.credentials = null
@@ -723,7 +566,8 @@ export class GitHubClient implements PullRequestHost {
     }
     if (status === 429 || (status === 403 && (response.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(detail)))) {
       const retry = Number(response.headers.get('retry-after'))
-      if (retry > 0) this.limit(credential, this.now() + retry * 1000, isSearch)
+      const bucket = response.headers.get('x-ratelimit-resource')?.trim().toLowerCase() || fallbackBucket
+      if (retry > 0) this.limit(credential, this.now() + retry * 1000, bucket)
       return new HostError('rate-limited', detail || 'GitHub 的请求额度用完了，稍后再试。')
     }
     if (status === 403) return new HostError('forbidden', detail ? `GitHub 拒绝了：${detail}` : 'GitHub 拒绝了：这个凭据没有这个仓库 Pull requests 的权限。')
@@ -733,13 +577,20 @@ export class GitHubClient implements PullRequestHost {
 }
 
 const repoKey = (repo: PullRequestRepo) => `${repo.owner}/${repo.name}`.toLowerCase()
+const bucketFor = (path: string) => (path.startsWith('/search/') ? 'search' : 'core')
+const limitKey = (credential: Credential, bucket: string) => `${bucket}\0${credential.token}`
 
-function repoFromApiUrl(url: string): PullRequestRepo | null {
-  const match = /\/repos\/([^/]+)\/([^/]+)$/i.exec(url.trim())
-  return match && match[1] && match[2] ? { host: 'github', owner: match[1], name: match[2] } : null
+function hasNextPage(link: string | null): boolean | null {
+  if (!link) return null
+  return /<[^>]+>;\s*rel="next"/i.test(link)
 }
 
-function normalizeFileStatus(status: string): CodeReviewFile['status'] {
+function parseDiffCommentId(id: string): string | null {
+  const match = /^(?:diff:)?([1-9]\d{0,19})$/.exec(id.trim())
+  return match?.[1] ?? null
+}
+
+function normalizeFileStatus(status: string): HostPullFileStatus {
   switch (status) {
     case 'added':
     case 'modified':

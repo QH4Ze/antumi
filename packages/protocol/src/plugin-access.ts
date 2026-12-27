@@ -5,7 +5,7 @@ import { pluginToolsRecordName } from './plugin-tools'
 
 // What a plugin may ask of Antumi's own data. Core enforces these; nothing outside the list is
 // served (docs/PLUGIN-SYSTEM-PLAN.md, 访问清单).
-export const PLUGIN_ACCESS_SCOPES = ['tasks:read', 'tasks:write', 'conversations:read', 'conversations:content', 'conversations:send', 'workspace:read', 'sources:read', 'agents:read', 'usage:read', 'routines:run', 'model:quick', 'notify', 'conversations:manage', 'tasks:edit', 'tools:refuse', 'composer:draft', 'pullRequests:read'] as const
+export const PLUGIN_ACCESS_SCOPES = ['tasks:read', 'tasks:write', 'conversations:read', 'conversations:content', 'conversations:send', 'workspace:read', 'sources:read', 'agents:read', 'usage:read', 'routines:run', 'model:quick', 'notify', 'conversations:manage', 'tasks:edit', 'tools:refuse', 'composer:draft', 'pullRequests:read', 'pullRequests:review'] as const
 export const PluginAccessScope = z.enum(PLUGIN_ACCESS_SCOPES)
 export type PluginAccessScope = z.infer<typeof PluginAccessScope>
 

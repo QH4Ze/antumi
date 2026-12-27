@@ -27,6 +27,8 @@ export const PLUGIN_RATE_LIMITS = {
   notification: 10,
   // A pull request read from its host (pullRequests.*), which spends the user's API quota there.
   pullRequestRead: 120,
+  // A review or comment posted to a pull request on the user's behalf.
+  pullRequestWrite: 30,
   routine: 10,
   // Views a plugin says changed (ui.refresh): each one sends every client showing it back for it.
   refresh: 30,

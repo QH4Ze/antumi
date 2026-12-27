@@ -182,9 +182,7 @@ export const Conversation = z.object({
   // Optional per-conversation rule subset selected at creation time; null/omitted uses default auto-matching.
   codingRuleIds: z.array(z.string().uuid()).max(100).nullable().optional(),
   // The plugin that opened it (a plugin's id); absent when the user or Antumi did, and from older cores.
-  plugin: z.string().max(120).optional(),
-  // Private code review session bound to a PR (e.g. github:owner/repo#123); kept out of main lists.
-  codeReviewKey: z.string().max(400).nullable().optional()
+  plugin: z.string().max(120).optional()
 })
 export type Conversation= z.infer<typeof Conversation>
 
@@ -222,7 +220,7 @@ export const ConversationConfiguration = Conversation.pick({ agent: true, projec
 export type ConversationConfiguration = z.infer<typeof ConversationConfiguration>
 
 export function canReuseConversation(conversation: Conversation): boolean {
-  return !conversation.taskId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !conversation.parentConversationId && !conversation.channel && !conversation.codeReviewKey && !isHelper(conversation)
+  return !conversation.taskId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !conversation.parentConversationId && !conversation.channel && !isHelper(conversation)
 }
 
 export function canAddConversationProject(conversation: Conversation): boolean {
@@ -379,11 +377,11 @@ export type MoveConversationProjectBlocker =
 // chat's member and a saved agent's conversation have their project elsewhere. The core checks
 // worktree copies, which the conversation record cannot tell.
 export function checkMoveConversationProject(
-  conversation: Pick<Conversation, 'taskId' | 'discussionId' | 'squadRunId' | 'routineId' | 'parentConversationId' | 'helperOf' | 'channel' | 'codeReviewKey' | 'profile' | 'managedWorkspace' | 'archivedAt' | 'sessionId' | 'chat' | 'starting' | 'preparing'>
+  conversation: Pick<Conversation, 'taskId' | 'discussionId' | 'squadRunId' | 'routineId' | 'parentConversationId' | 'helperOf' | 'channel' | 'profile' | 'managedWorkspace' | 'archivedAt' | 'sessionId' | 'chat' | 'starting' | 'preparing'>
 ): MoveConversationProjectBlocker | null {
   if (conversation.taskId) return 'task-conversation'
   if (conversation.discussionId) return 'discussion-member'
-  if (conversation.squadRunId || conversation.routineId || conversation.parentConversationId || conversation.helperOf || conversation.codeReviewKey) return 'squad-managed'
+  if (conversation.squadRunId || conversation.routineId || conversation.parentConversationId || conversation.helperOf) return 'squad-managed'
   if (conversation.channel) return 'channel-managed'
   if (conversation.profile) return 'profile-managed'
   if (conversation.archivedAt != null) return 'conversation-archived'
@@ -402,5 +400,5 @@ export function helperAllowsMode(mode: string): boolean {
 
 // An open platform conversation may have one: the helper is the owner's, in Antumi only.
 export function canHaveHelper(conversation: Conversation): boolean {
-  return !isHelper(conversation) && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !conversation.codeReviewKey && !isLocked(conversation) && conversation.archivedAt == null
+  return !isHelper(conversation) && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !isLocked(conversation) && conversation.archivedAt == null
 }

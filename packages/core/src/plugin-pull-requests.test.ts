@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PLUGIN_LIST_LIMIT, PLUGIN_PULL_REQUEST_LIST_BYTES, PLUGIN_TEXT_LIMIT, pluginJsonBytes, PluginManifest, type PullRequestComment, type PullRequestFailure, type PullRequestRepo } from '@antumi/protocol'
+import { PLUGIN_LIST_LIMIT, PLUGIN_PULL_REQUEST_FILES_BYTES, PLUGIN_PULL_REQUEST_LIST_BYTES, PLUGIN_PULL_REQUEST_PATCH_LIMIT, PLUGIN_TEXT_LIMIT, pluginJsonBytes, PluginManifest, type PullRequestComment, type PullRequestFailure, type PullRequestRepo } from '@antumi/protocol'
 import { CnbClient } from './cnb-client'
 import { GitHubClient } from './github-client'
 import { GitLabClient } from './gitlab-client'
 import { PluginHost } from './plugin-host'
-import { newestFitting, pluginPullRequestCheck, pluginPullRequestComment, pluginPullRequestDetail, pluginPullRequestMethods, pluginPullRequestReview, type PluginPullRequestDeps } from './plugin-pull-requests'
+import { newestFitting, pluginPullRequestCheck, pluginPullRequestComment, pluginPullRequestDetail, pluginPullRequestFiles, pluginPullRequestMethods, pluginPullRequestReview, type PluginPullRequestDeps } from './plugin-pull-requests'
 import { PLUGIN_RATE_LIMITS, PluginRateLimits } from './plugin-rate-limits'
-import { HostError, type HostPull } from './pull-request-host'
+import { HostError, UNSUPPORTED_REVIEW_CAPABILITIES, type HostInlineComments, type HostPull, type HostPullFiles, type HostReviewCapabilities } from './pull-request-host'
 import { PullRequestService } from './pull-request-service'
 import { PullRequestStore } from './pull-request-store'
 
@@ -17,17 +17,35 @@ const manifest = (scopes: string[], id = 'acme.review') => PluginManifest.parse(
 const repo: PullRequestRepo = { host: 'gitlab', owner: 'team/sub', name: 'app', origin: 'https://git.example.test/gitlab' }
 const url = 'https://git.example.test/gitlab/team/sub/app/-/merge_requests/7'
 const pull: HostPull = {
-  number: 7, url, state: 'open', draft: false, title: 'Fix', headSha: 'abc', headRef: 'fix', headOwner: 'someone', base: 'main',
+  number: 7, url, state: 'open', draft: false, title: 'Fix', author: 'alice', headSha: 'abc', headRef: 'fix', headOwner: 'someone', base: 'main',
   mergeable: 'mergeable', mergedAt: null, updatedAt: 4, pipeline: 50
 }
 const comment = (id: number, extra: Partial<PullRequestComment> = {}): PullRequestComment => ({ id: `note:${id}`, author: 'bob', path: null, line: null, body: 'hello', url: `${url}#note_${id}`, resolved: null, createdAt: id, ...extra })
+const FULL_CAPS: HostReviewCapabilities = {
+  files: true, inlineComments: true, events: ['approve', 'request_changes', 'comment'],
+  submitInlineComments: true, multilineComments: true, replyInlineComment: true, issueComment: true
+}
+const PATCH = '@@ -1,2 +1,3 @@\n line1\n-old\n+new\n+added'
 
-function harness(locate?: PluginPullRequestDeps['locate']) {
+function harness(locate?: PluginPullRequestDeps['locate'], caps: HostReviewCapabilities = FULL_CAPS) {
   const client = {
     pull: vi.fn(async () => pull),
     checks: vi.fn(async () => [{ id: 'job:1', name: 'test', state: 'failure' as const, url: null, completedAt: 5, conclusion: 'failure' }]),
     reviews: vi.fn(async () => [{ id: 'approval:2', author: 'bob', state: 'approved' as const, body: 'lgtm', submittedAt: 0, association: 'MEMBER' }]),
-    comments: vi.fn(async () => [comment(2), comment(1), comment(3, { path: 'a.ts', line: 1 }), comment(4, { reviewId: 'review:1' })])
+    comments: vi.fn(async () => [comment(2), comment(1), comment(3, { path: 'a.ts', line: 1 }), comment(4, { reviewId: 'review:1' })]),
+    reviewCapabilities: vi.fn(() => caps),
+    actingAccount: vi.fn(async () => 'bob'),
+    files: vi.fn(async (): Promise<HostPullFiles> => ({ files: [{ filename: 'src/a.ts', previousFilename: null, status: 'modified', additions: 2, deletions: 1, changes: 3, patch: PATCH }], truncated: false })),
+    inlineComments: vi.fn(async (): Promise<HostInlineComments> => ({
+      comments: [{
+        id: 'diff:9', author: 'bob', path: 'src/a.ts', line: 2, originalLine: 2, startLine: null, side: 'RIGHT', startSide: null,
+        body: 'check this', url: `${url}#discussion_r9`, resolved: null, createdAt: 9, reviewId: 'review:2', inReplyToId: null, commitId: 'abc'
+      }],
+      truncated: false
+    })),
+    submitReview: vi.fn(async () => ({ id: 'review:99', url: `${url}#pullrequestreview-99` })),
+    replyInlineComment: vi.fn(async () => ({ id: 'diff:10', url: `${url}#discussion_r10` })),
+    createComment: vi.fn(async () => ({ id: 'issue:11', url: `${url}#issuecomment-11` }))
   }
   const host = new PluginHost()
   const located = vi.fn(locate ?? (async () => ({ repo, number: 7, host: client })))
@@ -35,7 +53,9 @@ function harness(locate?: PluginPullRequestDeps['locate']) {
   const call = (method: string, params: unknown = { url }, scopes = ['pullRequests:read'], id?: string) => host.call({ manifest: manifest(scopes, id), signal: AbortSignal.timeout(5000) }, method, params)
   return { client, host, located, call }
 }
-const METHODS = ['pullRequests.get', 'pullRequests.checks', 'pullRequests.reviews', 'pullRequests.comments']
+const READ_METHODS = ['pullRequests.get', 'pullRequests.checks', 'pullRequests.reviews', 'pullRequests.comments', 'pullRequests.files', 'pullRequests.diffComments']
+const REVIEW_METHODS = ['pullRequests.reviewCapabilities', 'pullRequests.submitReview', 'pullRequests.replyComment', 'pullRequests.comment']
+const METHODS = [...READ_METHODS, ...REVIEW_METHODS]
 
 describe('plugin pull request records', () => {
   it('maps a pull request without who opened it or how Antumi reached it, unknowns as null', () => {
@@ -64,10 +84,22 @@ describe('plugin pull request records', () => {
     expect(heavy.items.at(-1)?.at).toBe(99)
     expect(heavy.items.reduce((size, item) => size + pluginJsonBytes(item), 0)).toBeLessThanOrEqual(PLUGIN_PULL_REQUEST_LIST_BYTES)
   })
+
+  it('clips oversized patches and drops later patches past the byte budget while keeping file entries', () => {
+    const huge = 'a'.repeat(PLUGIN_PULL_REQUEST_PATCH_LIMIT + 10)
+    const many = Array.from({ length: 12 }, (_, i) => ({ filename: `src/f${i}.ts`, previousFilename: null, status: 'modified' as const, additions: 1, deletions: 0, changes: 1, patch: huge }))
+    const fitted = pluginPullRequestFiles({ files: many, truncated: false })
+    expect(fitted.truncated).toBe(true)
+    expect(fitted.files).toHaveLength(12)
+    expect(fitted.files[0]?.patch?.length).toBe(PLUGIN_PULL_REQUEST_PATCH_LIMIT)
+    expect(fitted.files[0]?.patchTruncated).toBe(true)
+    expect(fitted.files.at(-1)).toMatchObject({ path: 'src/f11.ts', patch: null, patchTruncated: true })
+    expect(pluginJsonBytes(fitted.files)).toBeLessThanOrEqual(PLUGIN_PULL_REQUEST_FILES_BYTES)
+  })
 })
 
 describe('plugin pull request methods', () => {
-  it('answers each method from the host, comments without those on the diff', async () => {
+  it('answers each read method from the host, comments without those on the diff', async () => {
     const { call, client } = harness()
     expect(await call('pullRequests.get')).toMatchObject({ result: { pullRequest: { number: 7, repository: 'team/sub/app' } } })
     expect(await call('pullRequests.checks')).toEqual({ result: { headSha: 'abc', checks: [{ id: 'job:1', name: 'test', state: 'failure', conclusion: 'failure', url: null, completedAt: 5 }], truncated: false } })
@@ -75,13 +107,65 @@ describe('plugin pull request methods', () => {
     expect(client.checks).toHaveBeenCalledWith(repo, pull)
     expect(await call('pullRequests.reviews')).toEqual({ result: { reviews: [{ id: 'approval:2', author: 'bob', state: 'approved', text: 'lgtm', truncated: false, submittedAt: null }], truncated: false } })
     expect(await call('pullRequests.comments')).toMatchObject({ result: { comments: [{ id: 'note:1' }, { id: 'note:2' }], truncated: false } })
+    expect(await call('pullRequests.files')).toMatchObject({ result: { headSha: 'abc', files: [{ path: 'src/a.ts', patch: PATCH, patchTruncated: false }], truncated: false } })
+    expect(await call('pullRequests.diffComments')).toMatchObject({ result: { comments: [{ id: 'diff:9', path: 'src/a.ts', line: 2, reviewId: 'review:2' }], truncated: false } })
   })
 
-  it('serves none of them without the scope, and asks nothing', async () => {
+  it('serves none of them without the right scope, and asks nothing', async () => {
     const { call, host, located } = harness()
     expect(host.methods).toEqual(METHODS)
-    for (const method of METHODS) expect(await call(method, { url }, ['workspace:read'])).toMatchObject({ error: { code: 'access-denied' } })
+    for (const method of READ_METHODS) expect(await call(method, { url }, ['pullRequests:review'])).toMatchObject({ error: { code: 'access-denied' } })
+    for (const method of REVIEW_METHODS) expect(await call(method, { url }, ['pullRequests:read'])).toMatchObject({ error: { code: 'access-denied' } })
     expect(located).not.toHaveBeenCalled()
+  })
+
+  it('reports capabilities, enforces head/self-review/diff guards on submitReview, and supports replies and comments', async () => {
+    const { call, client } = harness()
+    const reviewScope = ['pullRequests:review']
+    expect(await call('pullRequests.reviewCapabilities', { url }, reviewScope)).toEqual({
+      result: { capabilities: { host: 'gitlab', ...FULL_CAPS, account: 'bob', selfAuthored: false } }
+    })
+
+    // Refuses head drift without posting to the host.
+    expect(await call('pullRequests.submitReview', { url, commitId: 'stale', event: 'approve', body: '' }, reviewScope)).toEqual({
+      result: { ok: false, reason: 'head-moved', message: expect.stringContaining('新的提交') }
+    })
+    // Refuses self-approval / self-request-changes, while allowing self-comment.
+    client.actingAccount.mockResolvedValueOnce('ALICE')
+    expect(await call('pullRequests.submitReview', { url, commitId: 'abc', event: 'approve', body: '' }, reviewScope)).toEqual({
+      result: { ok: false, reason: 'self-review', message: expect.stringContaining('comment') }
+    })
+    // Refuses inline comment outside diff hunks without posting to the host.
+    expect(await call('pullRequests.submitReview', {
+      url, commitId: 'abc', event: 'comment', body: '', comments: [{ path: 'src/a.ts', line: 99, side: 'RIGHT', body: 'bad line' }]
+    }, reviewScope)).toEqual({
+      result: { ok: false, reason: 'invalid-diff-line', message: expect.stringContaining('src/a.ts') }
+    })
+    // Refuses closed/merged PR.
+    client.pull.mockResolvedValueOnce({ ...pull, state: 'merged' })
+    expect(await call('pullRequests.submitReview', { url, commitId: 'abc', event: 'approve', body: '' }, reviewScope)).toEqual({
+      result: { ok: false, reason: 'not-open', message: expect.stringContaining('合并或关闭') }
+    })
+    expect(client.submitReview).not.toHaveBeenCalled()
+
+    // Accepts a valid review with in-diff inline comment.
+    expect(await call('pullRequests.submitReview', {
+      url, commitId: 'abc', event: 'request_changes', body: 'Fix null',
+      comments: [{ path: 'src/a.ts', line: 3, side: 'RIGHT', startLine: 2, startSide: 'RIGHT', body: 'guard here' }]
+    }, reviewScope)).toEqual({ result: { ok: true, id: 'review:99', url: `${url}#pullrequestreview-99` } })
+    expect(await call('pullRequests.replyComment', { url, commentId: 'diff:9', body: 'Done' }, reviewScope)).toEqual({
+      result: { ok: true, id: 'diff:10', url: `${url}#discussion_r10` }
+    })
+    expect(await call('pullRequests.comment', { url, body: 'Summary' }, reviewScope)).toEqual({
+      result: { ok: true, id: 'issue:11', url: `${url}#issuecomment-11` }
+    })
+
+    // Unsupported host refuses writes cleanly and fails reads with a clear message.
+    const unsupported = harness(undefined, UNSUPPORTED_REVIEW_CAPABILITIES)
+    expect(await unsupported.call('pullRequests.files')).toMatchObject({ error: { code: 'failed', message: expect.stringContaining('暂不支持') } })
+    expect(await unsupported.call('pullRequests.submitReview', { url, commitId: 'abc', event: 'approve', body: '' }, reviewScope)).toMatchObject({
+      result: { ok: false, reason: 'unsupported' }
+    })
   })
 
   it('refuses an address of no pull request Antumi reaches', async () => {
@@ -109,13 +193,18 @@ describe('plugin pull request methods', () => {
     expect(JSON.stringify(answer)).not.toContain('glpat-secret')
   })
 
-  it('holds the four together to one hourly limit, each plugin apart', async () => {
+  it('holds reads and writes to separate hourly limits, each plugin apart', async () => {
     const { call, located } = harness()
-    for (let index = 0; index < PLUGIN_RATE_LIMITS.pullRequestRead; index++) await call(METHODS[index % METHODS.length] ?? '')
+    for (let index = 0; index < PLUGIN_RATE_LIMITS.pullRequestRead; index++) await call(READ_METHODS[index % READ_METHODS.length] ?? '')
     located.mockClear()
-    for (const method of METHODS) expect(await call(method)).toMatchObject({ error: { code: 'rate-limited' } })
+    for (const method of READ_METHODS) expect(await call(method)).toMatchObject({ error: { code: 'rate-limited' } })
     expect(located).not.toHaveBeenCalled()
     expect(await call('pullRequests.get', { url }, ['pullRequests:read'], 'acme.other')).toMatchObject({ result: {} })
+
+    for (let index = 0; index < PLUGIN_RATE_LIMITS.pullRequestWrite; index++) {
+      expect(await call('pullRequests.comment', { url, body: `m${index}` }, ['pullRequests:review'])).toMatchObject({ result: { ok: true } })
+    }
+    expect(await call('pullRequests.comment', { url, body: 'over' }, ['pullRequests:review'])).toMatchObject({ error: { code: 'rate-limited' } })
   })
 })
 

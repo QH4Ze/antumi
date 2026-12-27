@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { PullRequestCheck, PullRequestComment, PullRequestMergeMethod, PullRequestRepo, PullRequestReview } from '@antumi/protocol'
 import { planLaunch } from '@antumi/protocol/node'
-import { HostError, isoTime as at, readTail, type CreatePullFields, type HostPull, type PullRequestHost } from './pull-request-host'
+import { HostError, isoTime as at, readTail, UNSUPPORTED_REVIEW_CAPABILITIES, type CreatePullFields, type HostPull, type HostReviewCapabilities, type PullRequestHost } from './pull-request-host'
 import type { PullRequestRemotes, RemoteLocation } from './pull-request-remote'
 import type { SourceService } from './source-service'
 
@@ -53,6 +53,7 @@ const MergeRequest = z.object({
   draft: z.boolean().optional(),
   work_in_progress: z.boolean().optional(),
   title: z.string(),
+  author: z.object({ username: z.string() }).nullable().optional(),
   sha: z.string().nullable().optional(),
   source_branch: z.string(),
   target_branch: z.string(),
@@ -132,6 +133,7 @@ function pullOf(data: z.infer<typeof MergeRequest>): HostPull {
     state,
     draft: data.draft ?? data.work_in_progress ?? false,
     title: data.title,
+    ...(data.author?.username ? { author: data.author.username } : {}),
     headSha: data.sha ?? '',
     headRef: data.source_branch,
     headOwner: null,
@@ -278,6 +280,14 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
     return this.chosen.get(repoKey(repo))?.credential.login ?? null
   }
 
+  reviewCapabilities(): HostReviewCapabilities {
+    return UNSUPPORTED_REVIEW_CAPABILITIES
+  }
+
+  async actingAccount(repo: PullRequestRepo): Promise<string | null> {
+    return this.accountFor(repo)
+  }
+
   // Each credential's own, asked of the instance once.
   async accounts(repo: PullRequestRepo): Promise<string[]> {
     const names = await Promise.allSettled((await this.credentialsFor(originOf(repo))).map(async (credential) => {
@@ -383,6 +393,12 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
     if (method === 'rebase') throw new HostError('request-failed', 'GitLab 的合并请求不能单独选择变基合并，请用 Squash 或合并提交。')
     await this.call(repo, 'PUT', `/projects/${projectId(repo)}/merge_requests/${number}/merge`, { sha, squash: method === 'squash', should_remove_source_branch: false })
   }
+
+  async files(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 GitLab 读取合并请求的文件差异。') }
+  async inlineComments(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 GitLab 读取合并请求的行内讨论。') }
+  async submitReview(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 GitLab 提交评审。') }
+  async replyInlineComment(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 GitLab 回复行内评论。') }
+  async createComment(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 GitLab 发表评论。') }
 
   // Both reviews and comments read the threads; one fetch serves a refresh.
   private discussions(repo: PullRequestRepo, number: number): Promise<z.infer<typeof Discussion>[]> {

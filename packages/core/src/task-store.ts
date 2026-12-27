@@ -797,35 +797,7 @@ export const MIGRATIONS = [
      WHERE title GLOB '#*' AND ltrim(title, '#') GLOB ' *' AND id IN (SELECT task_id FROM squad_calls);`,
   // Added two columns for a feature taken out before any release. Its place stays, so that a home
   // which ran it still runs the next one.
-  `SELECT 1;`,
-  `ALTER TABLE conversations ADD COLUMN code_review_key TEXT;
-   CREATE TABLE code_review_pins (
-     pr_key TEXT PRIMARY KEY,
-     repo_json TEXT NOT NULL,
-     number INTEGER NOT NULL,
-     summary_json TEXT NOT NULL,
-     pinned_at INTEGER NOT NULL
-   );
-   CREATE TABLE code_review_drafts (
-     id TEXT PRIMARY KEY,
-     pr_key TEXT NOT NULL,
-     path TEXT NOT NULL,
-     side TEXT NOT NULL,
-     line INTEGER NOT NULL,
-     start_line INTEGER,
-     start_side TEXT,
-     body TEXT NOT NULL,
-     source TEXT NOT NULL,
-     created_at INTEGER NOT NULL,
-     updated_at INTEGER NOT NULL
-   );
-   CREATE INDEX code_review_drafts_pr ON code_review_drafts(pr_key, created_at);
-   CREATE TABLE code_review_chats (
-     pr_key TEXT PRIMARY KEY,
-     conversation_id TEXT NOT NULL,
-     head_sha TEXT NOT NULL,
-     updated_at INTEGER NOT NULL
-   );`
+  `SELECT 1;`
 ]
 
 

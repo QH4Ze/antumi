@@ -13,7 +13,6 @@ import { InboxEntry } from './InboxEntry'
 import { MarketEntry } from './MarketEntry'
 import { OverviewEntry } from './OverviewEntry'
 import { RoutinesEntry } from './RoutinesEntry'
-import { CodeReviewEntry } from './CodeReviewEntry'
 import { SidebarTasks } from './SidebarTasks'
 import { SquadsEntry } from './Squads'
 import { PluginPageEntries } from './PluginPageEntries'
@@ -24,7 +23,7 @@ export function openSidebarConversations(): void {
   // Return without clearing the selected chat, draft or split panes.
   useWindow.setState((s) => ({
     section: s.section === 'discussions' ? 'discussions' : 'conversations',
-    settingsOpen: false, marketOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false, codeReviewOpen: false
+    settingsOpen: false, marketOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false
   }))
 }
 
@@ -38,7 +37,7 @@ export function useMenuCollapsed(): boolean {
 // A task's chat is a chat too: its row is in the list, which stays beside it.
 export function useConversationsOpen(): boolean {
   return useWindow((s) => (s.section === 'conversations' || s.section === 'discussions' || (s.section === 'tasks' && s.selectedId !== null && s.view === 'chat'))
-    && !s.settingsOpen && !s.marketOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen && !s.codeReviewOpen)
+    && !s.settingsOpen && !s.marketOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen)
 }
 
 // Beside the icons the list belongs to the conversations entry: another page puts it away for as
@@ -73,7 +72,6 @@ export function SidebarNavigation() {
       <BackendLocationMenu compact={!named} />
       <OverviewEntry />
       <InboxEntry />
-      <CodeReviewEntry />
       <RoutinesEntry />
       <PluginPageEntries />
       <SquadsEntry />

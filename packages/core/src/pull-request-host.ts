@@ -29,6 +29,7 @@ export type HostPull = {
   state: 'open' | 'merged' | 'closed'
   draft: boolean
   title: string
+  author?: string | null
   headSha: string
   headRef: string
   headOwner: string | null
@@ -41,6 +42,73 @@ export type HostPull = {
 }
 
 export type CreatePullFields = { title: string; body: string; head: string; base: string; draft: boolean }
+export type HostPullFileStatus = 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed'
+export type HostPullFile = {
+  filename: string
+  previousFilename: string | null
+  status: HostPullFileStatus
+  additions: number
+  deletions: number
+  changes: number
+  patch: string | null
+}
+export type HostPullFiles = { files: HostPullFile[]; truncated: boolean }
+export type HostDiffSide = 'LEFT' | 'RIGHT'
+export type HostInlineComment = {
+  id: string
+  author: string
+  path: string
+  line: number | null
+  originalLine: number | null
+  startLine: number | null
+  side: HostDiffSide | null
+  startSide: HostDiffSide | null
+  body: string
+  url: string
+  resolved: boolean | null
+  createdAt: number
+  reviewId?: string
+  inReplyToId: string | null
+  commitId: string | null
+  association?: string
+  bot?: boolean
+}
+export type HostInlineComments = { comments: HostInlineComment[]; truncated: boolean }
+export type HostReviewEvent = 'approve' | 'request_changes' | 'comment'
+export type HostReviewCapabilities = {
+  files: boolean
+  inlineComments: boolean
+  events: readonly HostReviewEvent[]
+  submitInlineComments: boolean
+  multilineComments: boolean
+  replyInlineComment: boolean
+  issueComment: boolean
+}
+export const UNSUPPORTED_REVIEW_CAPABILITIES: HostReviewCapabilities = {
+  files: false,
+  inlineComments: false,
+  events: [],
+  submitInlineComments: false,
+  multilineComments: false,
+  replyInlineComment: false,
+  issueComment: false
+}
+export type SubmitReviewComment = {
+  path: string
+  line: number
+  side: HostDiffSide
+  startLine?: number | null
+  startSide?: HostDiffSide | null
+  body: string
+}
+export type SubmitReviewFields = {
+  commitId: string
+  event: HostReviewEvent
+  body: string
+  comments: readonly SubmitReviewComment[]
+}
+export type SubmittedReview = { id: string; url: string | null }
+export type CreatedComment = { id: string; url: string | null }
 
 // Whose reviews and comments go to an agent on their own: people the repo trusts, by the standing
 // the host gives them. Anyone can review a public repo's pull request.
@@ -65,6 +133,20 @@ export interface PullRequestHost {
   jobLogTail(repo: PullRequestRepo, jobId: string): Promise<string | null>
   // Merges only while the head is still `sha`; the host refuses when it moved.
   merge(repo: PullRequestRepo, number: number, method: PullRequestMergeMethod, sha: string): Promise<void>
+  // What review reading and writing actions this host supports.
+  reviewCapabilities(repo: PullRequestRepo): HostReviewCapabilities
+  // The login name that will act on `repo`, resolving the chosen credential once when needed.
+  actingAccount(repo: PullRequestRepo): Promise<string | null>
+  // Changed files and unified patches of a pull request.
+  files(repo: PullRequestRepo, number: number): Promise<HostPullFiles>
+  // Diff-anchored review comments with thread links and line coordinates.
+  inlineComments(repo: PullRequestRepo, number: number): Promise<HostInlineComments>
+  // Submits a review (verdict, body, and optional inline comments) anchored to `fields.commitId`.
+  submitReview(repo: PullRequestRepo, number: number, fields: SubmitReviewFields): Promise<SubmittedReview>
+  // Replies to an inline diff comment identified by its host-scoped string id.
+  replyInlineComment(repo: PullRequestRepo, number: number, commentId: string, body: string): Promise<CreatedComment>
+  // Posts a top-level discussion comment on the pull request.
+  createComment(repo: PullRequestRepo, number: number, body: string): Promise<CreatedComment>
 }
 
 // The last `max` bytes of a stream, so a huge log is never held whole.

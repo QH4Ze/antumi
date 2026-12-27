@@ -135,9 +135,10 @@ core 在远程机器上时，`files` 和 `processes` 指的是那台机器，界
 | `tasks:edit` | 修改还没开始的任务 | `tasks.update` |
 | `tools:refuse` | 拦下智能体的操作 | 没有宿主方法，[`beforeTool`](#在智能体动手前拦下) 要它 |
 | `composer:draft` | 读取和改写你还没发出的消息 | 没有宿主方法，[读写草稿的命令](#改写还没发出的消息)要它 |
-| `pullRequests:read` | 读取你的代码平台账号能看到的任何 PR | `pullRequests.get`、`pullRequests.checks`、`pullRequests.reviews`、`pullRequests.comments` |
+| `pullRequests:read` | 读取你的代码平台账号能看到的任何 PR | `pullRequests.get`、`pullRequests.checks`、`pullRequests.reviews`、`pullRequests.comments`、`pullRequests.files`、`pullRequests.diffComments` |
+| `pullRequests:review` | 以你的账号在 PR 上发表评论和提交评审 | `pullRequests.reviewCapabilities`、`pullRequests.submitReview`、`pullRequests.replyComment`、`pullRequests.comment` |
 
-`pullRequests:read` 从插件接口 0.24.0 起才有，`composer:draft` 从 0.23.4-beta.4 起才有，再前面的三个比 0.23.4-beta.2 新。更早的 Antumi 不认识它们，会拒绝整个 manifest，所以用到的插件要把 `engines.antumi` 写成认识它们的版本。
+`pullRequests:review` 从插件接口 0.25.0 起才有，`pullRequests:read` 从插件接口 0.24.0 起才有，`composer:draft` 从 0.23.4-beta.4 起才有，再前面的三个比 0.23.4-beta.2 新。更早的 Antumi 不认识它们，会拒绝整个 manifest，所以用到的插件要把 `engines.antumi` 写成认识它们的版本。
 
 不要求范围的：键值存储 `storage.*`，视图和徽标的 `ui.refresh`、`ui.setBadge`、`ui.clearBadge`（给任务或会话放徽标要能读它，见[徽标](#徽标)），以及插件自己的 `plugin.installed`、`plugin.updated`、`plugin.uninstalling`。发送前补充上下文（[`promptContext`](#发送前补充上下文)）和[记忆库](#记忆库)（`memory`）要同时有 `conversations:content` 和 `conversations:send` 两个范围，[`beforeTool`](#在智能体动手前拦下) 要同时有 `conversations:content` 和 `tools:refuse`。方法和事件的细节见[宿主方法](#宿主方法)和[事件](#事件)。
 
@@ -773,10 +774,16 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 | `workspace.changes` | 一个任务或会话的代码改动 | `workspace:read` | 每个项目最多 500 个文件，超出标 `truncated` |
 | `workspace.diff` | 一个文件的 diff | `workspace:read` | 最多 256 KiB |
 | `workspace.pullRequest` | 任务的 PR | `workspace:read` | 状态、检查、是否可合并 |
-| `pullRequests.get` | 按页面地址读一个 PR（GitLab 的合并请求也是） | `pullRequests:read` | 四个方法的参数都是 `{ url }`，见[读取 PR](#读取-pr)；四个合计每小时 120 次 |
+| `pullRequests.get` | 按页面地址读一个 PR（GitLab 的合并请求也是） | `pullRequests:read` | 参数为 `{ url }`，见[读取 PR](#读取-pr)；读 PR 类方法合计每小时 120 次 |
 | `pullRequests.checks` | 它当前提交上的检查 | `pullRequests:read` | 返回 `headSha`、`checks` 和 `truncated`；最多 200 项 |
 | `pullRequests.reviews` | 它的评审：谁、结论、时间和总评 | `pullRequests:read` | 返回 `reviews` 和 `truncated`；最新的在最后，最多 200 条、约 256 KiB，文字每条最多 16,000 字符 |
 | `pullRequests.comments` | 它的讨论区评论 | `pullRequests:read` | 返回 `comments` 和 `truncated`，上限同上；不含写在 diff 上的评论 |
+| `pullRequests.files` | 它改动的文件和差异补丁 | `pullRequests:read` | 返回 `headSha`、`files` 和 `truncated`；最多 300 个文件、总计约 512 KiB（单文件 patch 上限 64 KiB），目前支持 GitHub |
+| `pullRequests.diffComments` | 它的 diff 行内讨论线程 | `pullRequests:read` | 返回 `comments` 和 `truncated`（含路径、当前/原始行号、多行起点、回复关系和提交 SHA），目前支持 GitHub |
+| `pullRequests.reviewCapabilities` | 查询该 PR 所在平台支持的评审动作与提交账号名 | `pullRequests:review` | 返回支持的评审结论、是否支持行内/多行/回复、将使用的提交账号名及是否为作者本人；计入读 PR 限额 |
+| `pullRequests.submitReview` | 提交评审（可附带批量行内评论） | `pullRequests:review` | 需提供 `commitId`；自动拦截已关闭、PR 有新提交、作者自审和不在差异块内的行号；与下两项合计每小时 30 次 |
+| `pullRequests.replyComment` | 回复一条行内评论 | `pullRequests:review` | 按 `commentId` 回复（与 `pullRequests.diffComments` 返回的 `id` 一致），目前支持 GitHub |
+| `pullRequests.comment` | 在 PR 讨论区发表评论 | `pullRequests:review` | 目前支持 GitHub |
 | `sources.inbox` | 任务来源同步到的事项 | `sources:read` | 只给上次同步的结果，不会替插件去拉；每个来源最多 200 项 |
 | `sources.item` | 一个事项和它存下的正文、评论 | `sources:read` | 正文最多 64 KiB，评论最多 50 条、每条 4000 字符；都是外部写的文字，当作不可信的 |
 | `agents.list` | 智能体、已保存的智能体和团队 | `agents:read` | |
@@ -798,6 +805,9 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 - `PluginPullRequestCheck`：`id`、`name`、`state`（`queued`、`running`、`success`、`failure`、`skipped`、`neutral`）、`conclusion`（平台自己的说法）、`url`、`completedAt`。
 - `PluginPullRequestReview`：`id`、`author`、`state`（`approved`、`changes_requested`、`commented`）、`text`、`truncated`、`submittedAt`。
 - `PluginPullRequestComment`：`id`、`author`、`text`、`truncated`、`url`、`createdAt`。
+- `PluginPullRequestFile`：`path`、`previousPath`、`status`、`additions`、`deletions`、`changes`、`patch`、`patchTruncated`。
+- `PluginPullRequestDiffComment`：`id`、`author`、`path`、`line`、`originalLine`、`startLine`、`side`、`startSide`、`text`、`truncated`、`url`、`resolved`、`reviewId`、`inReplyToId`、`commitId`、`createdAt`。
+- `PluginPullRequestReviewCapabilities`：`host`、`files`、`inlineComments`、`events`、`submitInlineComments`、`multilineComments`、`replyInlineComment`、`issueComment`、`account`、`selfAuthored`。
 - 其余（`PluginProjectChanges`、`PluginSourceItem`、`PluginSourceInbox`、`PluginSourceDetail`、`PluginAgents`、`PluginUsage`）按协议里的定义，所有字段都有，没有值是 `null`，处理时不用判断 `undefined`；例外是 `PluginUsage` 里窗口的 `limited`，只在用到 100% 后服务仍放行请求时出现，值为 `false`。
 - `plugin` 字段：任务、会话和用户消息上，写明是哪个插件建的或发的；用户自己的没有这个字段。
 
@@ -821,7 +831,8 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 | 小模型提问（`model.ask`） | 60 |
 | 发通知（`notify`） | 10 |
 | 运行例程（`routines.run`） | 10 |
-| 读 PR（`pullRequests.*` 四个合计） | 120 |
+| 读 PR（`pullRequests.get` / `checks` / `reviews` / `comments` / `files` / `diffComments` / `reviewCapabilities` 合计） | 120 |
+| 评审与评论 PR（`pullRequests.submitReview` / `replyComment` / `comment` 合计） | 30 |
 | 说视图变了（`ui.refresh`） | 30 |
 | 被问是否补充上下文（`promptContext`） | 120 |
 | 记忆库被问（`memory.recall`）、收到消息（`memory.remember`） | 各 600 |
@@ -866,9 +877,11 @@ if (url) {
 - 地址可以来自会话或任务的 `source.url`、`sources.item`、`workspace.pullRequest`，带不带后面的标签页、参数和锚点都行。
 - 支持 github.com、gitlab.com、cnb.cool，以及用户登录过的自建 GitLab 和 CNB。别的地址，或不是 PR 的地址，以 `invalid-params` 拒绝。
 - 读不到时抛出 `PluginHostError`：平台上没有或账号看不到是 `not-found`；平台的额度用完是 `rate-limited`；没有登录、登录失效、没有权限和请求失败是 `failed`，`message` 说明是哪一种。
-- 每次都现去平台读，花的是用户在那里的 API 额度，所以每个插件每小时最多 120 次。
-- GitHub 上，检查、评审和评论各只读平台返回的第一页（100 条，评审和评论是最早的那些），更多的读不到，这时 `truncated` 不会标出来。
-- 标题、评审和评论都是外部写的文字，当作不可信的。
+- 每次都现去平台读，花的是用户在那里的 API 额度，所以读 PR 类方法合计每个插件每小时最多 120 次；提交评审、回复行内评论和发表讨论区评论另计写限额，合计每小时最多 30 次，且需要独立的 `pullRequests:review` 范围（插件接口 0.25.0 起）。
+- `pullRequests.files`、`pullRequests.diffComments` 以及 `pullRequests:review` 下的提交评审与评论目前仅在 GitHub 上实现，GitLab 和 CNB 会在 `pullRequests.reviewCapabilities` 中标明不支持。
+- `pullRequests.submitReview` 在发出远端请求前会核对 PR 状态（`not-open`）、`commitId` 是否与当前 head 一致（`head-moved`）、提交账号是否为作者本人（`self-review`），以及每条行内评论是否落在当前差异块内（`invalid-diff-line`），避免将过时行号提交到新提交或被平台整批拒绝。
+- GitHub 上，检查、评审和讨论区评论各只读平台返回的第一页（100 条），更多的读不到，这时 `truncated` 不会标出来；`pullRequests.files`（最多 300 个文件）和 `pullRequests.diffComments`（最多 500 条）会分页读取并标明 `truncated`。
+- 标题、差异补丁、评审和评论都是外部写的文字，当作不可信的。
 
 ### 事件
 

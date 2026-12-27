@@ -24,6 +24,10 @@ export const PLUGIN_DIFF_BYTES = 256 * 1024
 export const PLUGIN_CHANGED_FILES_LIMIT = 500
 // The reviews or the comments of a pull request, the oldest left out past this many bytes of JSON.
 export const PLUGIN_PULL_REQUEST_LIST_BYTES = 256 * 1024
+export const PLUGIN_PULL_REQUEST_FILES_LIMIT = 300
+export const PLUGIN_PULL_REQUEST_FILES_BYTES = 512 * 1024
+export const PLUGIN_PULL_REQUEST_PATCH_LIMIT = 64 * 1024
+export const PLUGIN_REVIEW_COMMENTS_LIMIT = 50
 export const PLUGIN_PROMPT_LIMIT = 16_000
 export const PLUGIN_ANSWER_LIMIT = 8000
 export const PLUGIN_ANSWER_TOKENS_MAX = 8192
@@ -194,6 +198,70 @@ export const PluginPullRequestComment = z.object({
 })
 export type PluginPullRequestComment = z.infer<typeof PluginPullRequestComment>
 
+// A changed file in a pull request, with its unified patch when within budget.
+export const PluginPullRequestFile = z.object({
+  path: Path,
+  previousPath: Path.nullable(),
+  status: z.enum(['added', 'modified', 'removed', 'renamed', 'copied', 'changed']),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  changes: z.number().int().nonnegative(),
+  patch: z.string().max(PLUGIN_PULL_REQUEST_PATCH_LIMIT).nullable(),
+  patchTruncated: z.boolean()
+})
+export type PluginPullRequestFile = z.infer<typeof PluginPullRequestFile>
+
+// A review comment anchored to a diff line, with thread links. Untrusted text.
+export const PluginPullRequestDiffComment = z.object({
+  id: Id,
+  author: z.string().max(100),
+  path: Path,
+  line: z.number().int().nullable(),
+  originalLine: z.number().int().nullable(),
+  startLine: z.number().int().nullable(),
+  side: z.enum(['LEFT', 'RIGHT']).nullable(),
+  startSide: z.enum(['LEFT', 'RIGHT']).nullable(),
+  text: z.string().max(PLUGIN_TEXT_LIMIT),
+  truncated: z.boolean(),
+  url: Url,
+  resolved: z.boolean().nullable(),
+  reviewId: Id.nullable(),
+  inReplyToId: Id.nullable(),
+  commitId: z.string().max(100).nullable(),
+  createdAt: z.number().nullable()
+})
+export type PluginPullRequestDiffComment = z.infer<typeof PluginPullRequestDiffComment>
+
+export const PLUGIN_PULL_REQUEST_REVIEW_EVENTS = ['approve', 'request_changes', 'comment'] as const
+export const PluginPullRequestReviewEvent = z.enum(PLUGIN_PULL_REQUEST_REVIEW_EVENTS)
+export type PluginPullRequestReviewEvent = z.infer<typeof PluginPullRequestReviewEvent>
+
+export const PluginPullRequestReviewCommentInput = z.object({
+  path: z.string().trim().min(1).max(2000),
+  line: z.number().int().positive(),
+  side: z.enum(['LEFT', 'RIGHT']).default('RIGHT'),
+  startLine: z.number().int().positive().optional(),
+  startSide: z.enum(['LEFT', 'RIGHT']).optional(),
+  body: z.string().trim().min(1).max(PLUGIN_TEXT_LIMIT)
+})
+export type PluginPullRequestReviewCommentInput = z.infer<typeof PluginPullRequestReviewCommentInput>
+
+export const PluginPullRequestReviewCapabilities = z.object({
+  host: z.string().min(1).max(40),
+  files: z.boolean(),
+  inlineComments: z.boolean(),
+  events: z.array(PluginPullRequestReviewEvent),
+  submitInlineComments: z.boolean(),
+  multilineComments: z.boolean(),
+  replyInlineComment: z.boolean(),
+  issueComment: z.boolean(),
+  // The login name that will author a review on this repo (never a token), for review UI display.
+  account: z.string().max(100).nullable(),
+  // True when the acting account is the PR author, in which case approve / request_changes are blocked.
+  selfAuthored: z.boolean().nullable()
+})
+export type PluginPullRequestReviewCapabilities = z.infer<typeof PluginPullRequestReviewCapabilities>
+
 export const PluginSourceItem = z.object({
   provider: Id, instance: Id, key: Id, title: z.string().max(500), url: Url,
   status: z.string().max(100), statusCategory: z.string().max(40), type: z.string().max(100),
@@ -318,6 +386,42 @@ export const pluginDataMethods = {
   // Newest last, both.
   'pullRequests.reviews': { params: PullRequestTarget, result: z.object({ reviews: z.array(PluginPullRequestReview).max(PLUGIN_LIST_LIMIT), truncated: z.boolean() }), scope: 'pullRequests:read' },
   'pullRequests.comments': { params: PullRequestTarget, result: z.object({ comments: z.array(PluginPullRequestComment).max(PLUGIN_LIST_LIMIT), truncated: z.boolean() }), scope: 'pullRequests:read' },
+  // Changed files and unified patches; headSha is the commit they correspond to.
+  'pullRequests.files': {
+    params: PullRequestTarget,
+    result: z.object({ headSha: PluginPullRequestDetail.shape.headSha, files: z.array(PluginPullRequestFile).max(PLUGIN_PULL_REQUEST_FILES_LIMIT), truncated: z.boolean() }), scope: 'pullRequests:read'
+  },
+  // Diff-anchored review discussions, newest last.
+  'pullRequests.diffComments': {
+    params: PullRequestTarget,
+    result: z.object({ comments: z.array(PluginPullRequestDiffComment).max(PLUGIN_LIST_LIMIT), truncated: z.boolean() }), scope: 'pullRequests:read'
+  },
+  // What review actions the PR's host supports and which account will author them.
+  'pullRequests.reviewCapabilities': {
+    params: PullRequestTarget,
+    result: z.object({ capabilities: PluginPullRequestReviewCapabilities }), scope: 'pullRequests:review'
+  },
+  // Submits a review (with optional inline comments) anchored to commitId; refuses head drift,
+  // self-approval/self-request-changes, and inline comments pointing outside the diff.
+  'pullRequests.submitReview': {
+    params: PullRequestTarget.extend({
+      commitId: z.string().trim().min(1).max(100),
+      event: PluginPullRequestReviewEvent,
+      body: z.string().max(PLUGIN_TEXT_LIMIT).default(''),
+      comments: z.array(PluginPullRequestReviewCommentInput).max(PLUGIN_REVIEW_COMMENTS_LIMIT).default([])
+    }).refine((value) => value.event === 'approve' || value.body.trim().length > 0 || value.comments.length > 0, {
+      message: 'body or comments is required unless event is approve'
+    }),
+    result: pluginWriteResult({ id: Id, url: Url.nullable() }), scope: 'pullRequests:review'
+  },
+  'pullRequests.replyComment': {
+    params: PullRequestTarget.extend({ commentId: Id, body: z.string().trim().min(1).max(PLUGIN_TEXT_LIMIT) }),
+    result: pluginWriteResult({ id: Id, url: Url.nullable() }), scope: 'pullRequests:review'
+  },
+  'pullRequests.comment': {
+    params: PullRequestTarget.extend({ body: z.string().trim().min(1).max(PLUGIN_TEXT_LIMIT) }),
+    result: pluginWriteResult({ id: Id, url: Url.nullable() }), scope: 'pullRequests:review'
+  },
   // What the user's sources last synced; nothing is fetched for the plugin.
   'sources.inbox': { params: z.object({ provider: Id.optional(), instance: Id.optional() }), result: z.object({ inboxes: z.array(PluginSourceInbox) }), scope: 'sources:read' },
   'sources.item': {

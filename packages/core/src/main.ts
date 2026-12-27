@@ -67,8 +67,6 @@ import { PluginTools } from './plugin-tools'
 import { pluginInfoFor } from './plugin-rpc-handlers'
 import { ProjectStar } from './project-star'
 import { PullRequestStore } from './pull-request-store'
-import { CodeReviewStore } from './code-review-store'
-import type { CodeReviewService } from './code-review-service'
 import type { PullRequestService } from './pull-request-service'
 import type { PullRequestWatcher } from './pull-request-watcher'
 import { PetLibrary } from './pet-library'
@@ -189,8 +187,6 @@ const milestones = new MilestoneStore(paths.database, databaseBefore?.birthtimeM
 const projects = new ProjectRegistry(paths.database)
 const gitFavorites = new GitFavoriteStore(paths.database)
 const pullRequestStore = new PullRequestStore(paths.database)
-const codeReviewStore = new CodeReviewStore(paths.database)
-const codeReviews: { current?: CodeReviewService } = {}
 const daemon = new DaemonClient(paths.daemonSocket)
 const conversationsStore = new ConversationStore(paths.database)
 const runs = new AgentRunStore(paths.database)
@@ -305,13 +301,6 @@ const conversations = new ConversationService(
       refreshAwake()
       return
     }
-    if (event.type === 'changed' && event.conversation.codeReviewKey) {
-      for (const connection of watchers(event.conversation.id)) {
-        if (readsAgent(connection, event.conversation.agent)) connection.notify('conversations.changed', { conversation: event.conversation })
-      }
-      refreshAwake()
-      return
-    }
     if (event.type === 'deleted') channels?.conversationEnded(event.id)
     if (event.type === 'changed') {
       if (event.conversation.autoInvestigationId) sourceInvestigations?.created(event.conversation.id, event.conversation.createdAt)
@@ -340,7 +329,6 @@ const conversations = new ConversationService(
       userQuestions?.tick()
       refreshAwake()
     } else if (event.type === 'deleted') {
-      codeReviews.current?.conversationDeleted(event.id)
       sourceInvestigations?.deleted(event.id)
       server?.broadcast('conversations.deleted', { id: event.id })
       userQuestions?.forget(event.id)
@@ -1784,7 +1772,7 @@ server = await startRpcServer({
     { store: pullRequestStore, changed: (taskId, links) => {
       server?.connections.forEach((connection) => connection.notify('pullRequests.changed', { taskId, links: linksFor(connection, links) }))
       if (service.find(taskId)) pluginSystem?.pullRequestsChanged(taskId, links)
-    }, ready: (service, watcher) => { pullRequests.current = service; pullRequests.watcher = watcher }, followed: (id, taskId) => Boolean(sourceInvestigations?.managed(id)) || (taskId !== null && Boolean(sourceFixes?.followsPulls(taskId))) }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web, undefined, hostId, devices, milestones, { store: codeReviewStore, ready: (service) => { codeReviews.current = service } })
+    }, ready: (service, watcher) => { pullRequests.current = service; pullRequests.watcher = watcher }, followed: (id, taskId) => Boolean(sourceInvestigations?.managed(id)) || (taskId !== null && Boolean(sourceFixes?.followsPulls(taskId))) }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web, undefined, hostId, devices, milestones)
 })
 await writeCoreEndpoint({ port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version })
 console.log(`[antumi-core] pid ${process.pid} published endpoint after ${process.uptime().toFixed(1)}s`)
@@ -1915,7 +1903,6 @@ async function shutdown(): Promise<void> {
   projects.close()
   gitFavorites.close()
   pullRequestStore.close()
-  codeReviewStore.close()
   bookmarks.close()
   browserHistory.close()
   memoryStore.close()

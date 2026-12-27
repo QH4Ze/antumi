@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { PullRequestCheck, PullRequestComment, PullRequestRepo, PullRequestReview } from '@antumi/protocol'
-import { HostError, isoTime as at, type CreatePullFields, type HostPull, type PullRequestHost } from './pull-request-host'
+import { HostError, isoTime as at, UNSUPPORTED_REVIEW_CAPABILITIES, type CreatePullFields, type HostPull, type HostReviewCapabilities, type PullRequestHost } from './pull-request-host'
 import type { PullRequestRemotes, RemoteLocation } from './pull-request-remote'
 import type { SourceService } from './source-service'
 
@@ -21,14 +21,14 @@ const Token = z.object({ kind: z.literal('token'), payload: z.object({
   baseUrl: z.string().optional(), apiBaseUrl: z.string().optional()
 }) })
 const Ref = z.object({ ref: z.string(), sha: z.string(), repo: z.object({ path: z.string() }).nullable().optional() })
+const User = z.object({ username: z.string() })
 const Pull = z.object({
   number: z.union([z.string().regex(/^\d+$/), z.number()]).transform(Number).pipe(z.number().int().positive()),
-  state: z.enum(['open', 'closed', 'merged']), title: z.string(), head: Ref, base: Ref,
+  state: z.enum(['open', 'closed', 'merged']), title: z.string(), author: User.nullable().optional(), head: Ref, base: Ref,
   is_merged: z.boolean().optional(), is_wip: z.boolean().optional(),
   mergeable_state: z.string().optional(), blocked_on: z.string().optional(),
   closed_at: z.string().nullable().optional(), updated_at: z.string().nullable().optional()
 })
-const User = z.object({ username: z.string() })
 const Review = z.object({ id: z.string().min(1).max(192), author: User, state: z.string(), body: z.string().optional(), created_at: z.string(), updated_at: z.string().optional() })
 const Comment = z.object({ id: z.string().min(1).max(192), author: User, body: z.string(), created_at: z.string() })
 const InlineComment = Comment.extend({ path: z.string().optional(), start_line: z.number().int().optional(), end_line: z.number().int().optional(), review_state: z.string().optional() })
@@ -71,7 +71,7 @@ function pullOf(repo: PullRequestRepo, data: z.infer<typeof Pull>): HostPull {
   const merged = data.is_merged === true || data.state === 'merged'
   return {
     number: data.number, url: pageUrl(repo, data.number), state: merged ? 'merged' : data.state === 'closed' ? 'closed' : 'open',
-    draft: data.is_wip ?? false, title: data.title.slice(0, 500), headSha: data.head.sha,
+    draft: data.is_wip ?? false, title: data.title.slice(0, 500), ...(data.author?.username ? { author: data.author.username } : {}), headSha: data.head.sha,
     headRef: refName(data.head.ref), headOwner: data.head.repo?.path?.split('/').slice(0, -1).join('/') ?? null,
     base: refName(data.base.ref),
     mergeable: data.mergeable_state === 'conflict' || data.blocked_on === 'code_conflict' ? 'conflicting' : data.mergeable_state === 'mergeable' ? 'mergeable' : 'unknown',
@@ -130,6 +130,10 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
   }
 
   accountFor(_repo: PullRequestRepo): string | null { return null }
+
+  reviewCapabilities(): HostReviewCapabilities { return UNSUPPORTED_REVIEW_CAPABILITIES }
+
+  async actingAccount(): Promise<string | null> { return null }
 
   async accounts(repo: PullRequestRepo): Promise<string[]> {
     const { credential } = await this.choose(repo)
@@ -201,6 +205,12 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
 
   // OpenAPI's merge form has no expected-head SHA. Do not weaken the shared merge contract.
   async merge(): Promise<never> { throw new HostError('request-failed', '请在 CNB 页面合并 PR。') }
+
+  async files(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 CNB 读取 PR 的文件差异。') }
+  async inlineComments(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 CNB 读取 PR 的行内讨论。') }
+  async submitReview(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 CNB 提交评审。') }
+  async replyInlineComment(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 CNB 回复行内评论。') }
+  async createComment(): Promise<never> { throw new HostError('request-failed', 'Antumi 暂不支持通过 CNB 发表评论。') }
 
   // A refresh asks for reviews and comments together; both need the same review IDs.
   private async reviewRows(repo: PullRequestRepo, number: number): Promise<z.infer<typeof Review>[]> {
