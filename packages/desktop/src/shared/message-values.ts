@@ -4230,7 +4230,13 @@ export interface MessageValues {
   "ConversationList.teamWorking": NoValues
   "ConversationList.teamQueued": NoValues
   "ConversationList.teamIdle": NoValues
-  "ConversationList.renameProject": NoValues
+  "ConversationList.pinProject": NoValues
+  "ConversationList.unpinProject": NoValues
+  "ConversationList.pinnedProject": NoValues
+  "ConversationList.editProject": NoValues
+  "ConversationList.localProjectSettings": NoValues
+  "ConversationList.openInFileManager": { FILE_MANAGER: unknown }
+  "ConversationList.markAllRead": NoValues
   "ConversationList.projectName": NoValues
   "ConversationList.moveToProject": NoValues
   "ConversationList.moveToProjectConfirm": { value1: unknown; value2: unknown }
@@ -5337,6 +5343,14 @@ export interface MessageValues {
   "ProjectConfigDialog.checkRunBeforeSubmittingATaskForReview": { value1: unknown }
   "ProjectConfigDialog.onFailureKeepRunningAndSendOutputTo": NoValues
   "ProjectConfigDialog.commandsRunInYourLoginShellAtThe": NoValues
+  "ProjectEditDialog.title": NoValues
+  "ProjectEditDialog.sourceFolders": NoValues
+  "ProjectEditDialog.addFolder": NoValues
+  "ProjectEditDialog.atLeastOneFolder": NoValues
+  "ProjectEditDialog.primaryChangeHint": NoValues
+  "ProjectEditDialog.primaryMoveUnsupported": NoValues
+  "ProjectEditDialog.moveFailed": NoValues
+  "ProjectEditDialog.someConversationsRemained": { count: number }
   "ProjectPicker.noProject": NoValues
   "ProjectPicker.absoluteProjectPathEGIdeaprojectsApp": NoValues
   "ProjectPicker.projectPath": NoValues

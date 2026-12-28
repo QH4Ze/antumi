@@ -4540,7 +4540,13 @@
     "teamWorking": "团队工作中",
     "teamQueued": "排队中",
     "teamIdle": "团队空闲",
-    "renameProject": "重命名项目",
+    "pinProject": "置顶项目",
+    "unpinProject": "取消置顶项目",
+    "pinnedProject": "已置顶项目",
+    "editProject": "编辑项目",
+    "localProjectSettings": "本地项目设置",
+    "openInFileManager": "在{FILE_MANAGER}中打开",
+    "markAllRead": "全部标为已读",
     "projectName": "项目名称",
     "moveToProject": "移动",
     "moveToProjectConfirm": "把「{value1}」移到「{value2}」？Agent 会在新项目里按对话记录交接后继续，不能再接回原来的会话。",
@@ -5769,6 +5775,16 @@
     "checkRunBeforeSubmittingATaskForReview": "check · 任务提交验收前运行 {value1}",
     "onFailureKeepRunningAndSendOutputTo": "· 不通过就留在执行中，输出交给 Agent 修",
     "commandsRunInYourLoginShellAtThe": "在 worktree 根目录用登录 shell 运行，可用 $ANTUMI_ROOT_PATH 和 $ANTUMI_WORKTREE_PATH。配置存在项目里，建议提交到 Git。"
+  },
+  "ProjectEditDialog": {
+    "title": "编辑项目",
+    "sourceFolders": "源文件夹",
+    "addFolder": "添加文件夹",
+    "atLeastOneFolder": "至少保留一个源文件夹。",
+    "primaryChangeHint": "替换首个文件夹会把此项目下空闲的独立会话迁移到新文件夹。",
+    "primaryMoveUnsupported": "当前后台服务暂不支持将会话迁移到其他文件夹。",
+    "moveFailed": "未能将会话迁移到新文件夹。",
+    "someConversationsRemained": "{count} 个条目无法迁移，已保留在原文件夹中。"
   },
   "ProjectPicker": {
     "noProject": "无项目",

@@ -1,12 +1,13 @@
 import { isValidElement, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Conversation } from '@antumi/protocol'
 import { setLocale } from '../i18n'
 import { usePreferences } from '../preferences'
 import { PROJECT_COLORS } from '../project-colors'
 import { MenuCheckboxItem, MenuItem, MenuRadioItem, MenuSubmenu } from './ContextMenu'
 import { ArchiveMenu, ProjectContextMenu } from './ConversationList'
 import { metaProjects } from './ConversationListRow'
-import { insideTestHost, TEST_HOST } from '../test-host'
+import { insideTestHost, TEST_HOST, testCore } from '../test-host'
 import { DEFAULT_HOST_PREFERENCES, useHostPreferences } from '../host-preferences'
 
 vi.mock('react', async (importOriginal) => {
@@ -45,6 +46,8 @@ beforeEach(() => {
   setLocale('zh-CN')
   usePreferences.setState(usePreferences.getInitialState(), true)
   useHostPreferences.of(TEST_HOST).setState(DEFAULT_HOST_PREFERENCES, true)
+  testCore.setState({ unseen: {} })
+  delete (globalThis as { window?: unknown }).window
 })
 
 describe('metaProjects', () => {
@@ -73,36 +76,104 @@ describe('ArchiveMenu', () => {
 })
 
 describe('ProjectContextMenu', () => {
-  it('offers project color choices alongside rename and updates preferences immediately', () => {
-    const onRename = vi.fn()
+  const sampleChat = Conversation.parse({
+    id: '00000001-0000-4000-8000-000000000000',
+    title: '会话 1',
+    titleLocked: false,
+    agent: 'claude',
+    workspacePath: '/code/antumi',
+    projectPaths: ['/code/antumi'],
+    managedWorkspace: false,
+    sessionId: null,
+    createdAt: 1,
+    updatedAt: 1
+  })
+
+  it('offers project pin, edit, local settings, open folder, mark read, color and chat actions', () => {
+    const openFile = vi.fn().mockResolvedValue('')
+    Object.assign(globalThis, { window: { antumi: { platform: 'win32', openFile } } })
+    testCore.setState({ unseen: { [sampleChat.id]: true } })
+    const onEdit = vi.fn()
+    const onSettings = vi.fn()
     const onClose = vi.fn()
-    const render = () => insideTestHost(() => ProjectContextMenu({ path: '/code/antumi/', name: 'antumi', at: { x: 10, y: 20 }, conversations: [], onRename, onClose }))
+    const render = () => insideTestHost(() => ProjectContextMenu({
+      path: '/code/antumi/',
+      name: 'antumi',
+      at: { x: 10, y: 20 },
+      conversations: [sampleChat],
+      unseenIds: [sampleChat.id],
+      onEdit,
+      onSettings,
+      onClose
+    }))
 
     const items = collect(render())
-    const rename = items.find((node): node is ReactElement<ComponentProps<typeof MenuItem>> => node.type === MenuItem)
+    const menuItemsList = items.filter((node): node is ReactElement<ComponentProps<typeof MenuItem>> => node.type === MenuItem)
     const submenu = items.find((node): node is ReactElement<ComponentProps<typeof MenuSubmenu>> => node.type === MenuSubmenu)
     const radios = items.filter((node): node is ReactElement<ComponentProps<typeof MenuRadioItem>> => node.type === MenuRadioItem)
 
-    expect(rename?.props.label).toBe('重命名项目')
+    expect(menuItemsList.map((node) => [node.props.label, node.props.shortcut])).toEqual([
+      ['置顶项目', 'P'],
+      ['编辑项目', undefined],
+      ['本地项目设置', 'E'],
+      ['在资源管理器中打开', 'O'],
+      ['全部标为已读', undefined],
+      ['归档全部会话', 'A'],
+      ['删除全部会话', undefined]
+    ])
     expect(submenu?.props.label).toBe('项目颜色')
     expect(submenu?.props.value).toBe('默认颜色')
     expect(radios).toHaveLength(PROJECT_COLORS.length + 1)
     expect(radios[0]?.props.label).toBe('默认颜色')
     expect(radios[0]?.props.checked).toBe(true)
 
+    menuItemsList[0]?.props.onSelect()
+    expect(useHostPreferences.of(TEST_HOST).getState().pinnedProjects).toEqual(['/code/antumi'])
+
+    menuItemsList[1]?.props.onSelect()
+    expect(onEdit).toHaveBeenCalledOnce()
+
+    menuItemsList[2]?.props.onSelect()
+    expect(onSettings).toHaveBeenCalledOnce()
+
+    menuItemsList[3]?.props.onSelect()
+    expect(openFile).toHaveBeenCalledWith(TEST_HOST, '/code/antumi/')
+
+    menuItemsList[4]?.props.onSelect()
+    expect(testCore.getState().unseen).toEqual({})
+
     const purple = radios.find((node) => node.props.label === '紫色')
     purple?.props.onSelect()
     expect(useHostPreferences.of(TEST_HOST).getState().projectColors).toEqual({ '/code/antumi': 'purple' })
-    expect(onClose).toHaveBeenCalledTimes(1)
 
     const updated = collect(render())
+    const updatedMenuItems = updated.filter((node): node is ReactElement<ComponentProps<typeof MenuItem>> => node.type === MenuItem)
     const updatedSubmenu = updated.find((node): node is ReactElement<ComponentProps<typeof MenuSubmenu>> => node.type === MenuSubmenu)
     const updatedRadios = updated.filter((node): node is ReactElement<ComponentProps<typeof MenuRadioItem>> => node.type === MenuRadioItem)
+    expect(updatedMenuItems[0]?.props.label).toBe('取消置顶项目')
     expect(updatedSubmenu?.props.value).toBe('紫色')
     expect(updatedRadios.find((node) => node.props.label === '紫色')?.props.checked).toBe(true)
 
+    updatedMenuItems[0]?.props.onSelect()
+    expect(useHostPreferences.of(TEST_HOST).getState().pinnedProjects).toEqual([])
+
     updatedRadios[0]?.props.onSelect()
     expect(useHostPreferences.of(TEST_HOST).getState().projectColors).toEqual({})
-    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onClose).toHaveBeenCalledTimes(8)
+  })
+
+  it('disables mark all read when no conversations are unread and hides local settings when unavailable', () => {
+    const items = collect(insideTestHost(() => ProjectContextMenu({
+      path: '/code/antumi',
+      name: 'antumi',
+      at: { x: 10, y: 20 },
+      conversations: [],
+      unseenIds: [],
+      onEdit: vi.fn(),
+      onClose: vi.fn()
+    })))
+    const menuItemsList = items.filter((node): node is ReactElement<ComponentProps<typeof MenuItem>> => node.type === MenuItem)
+    expect(menuItemsList.map((node) => node.props.label)).toEqual(['置顶项目', '编辑项目', '全部标为已读'])
+    expect(menuItemsList[2]?.props.disabled).toBe(true)
   })
 })

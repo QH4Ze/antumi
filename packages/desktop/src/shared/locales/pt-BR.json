@@ -4540,7 +4540,13 @@
     "teamWorking": "Equipe trabalhando",
     "teamQueued": "Na fila",
     "teamIdle": "Equipe ociosa",
-    "renameProject": "Renomear projeto",
+    "pinProject": "Fixar projeto",
+    "unpinProject": "Desafixar projeto",
+    "pinnedProject": "Projeto fixado",
+    "editProject": "Editar projeto",
+    "localProjectSettings": "Configurações locais do projeto",
+    "openInFileManager": "Abrir no {FILE_MANAGER}",
+    "markAllRead": "Marcar tudo como lido",
     "projectName": "Nome do projeto",
     "moveToProject": "Mover",
     "moveToProjectConfirm": "Mover “{value1}” para {value2}? O agente continua no novo projeto a partir de uma transferência desse chat e não pode retomar a sessão anterior.",
@@ -5769,6 +5775,16 @@
     "checkRunBeforeSubmittingATaskForReview": "check · Executar antes de enviar uma tarefa para review {value1}",
     "onFailureKeepRunningAndSendOutputTo": "· Em caso de falha, continue executando e envie a saída para Agent para corrigir",
     "commandsRunInYourLoginShellAtThe": "Roda no shell de login na raiz do worktree, com $ANTUMI_ROOT_PATH e $ANTUMI_WORKTREE_PATH. Salvo no projeto; inclua no Git."
+  },
+  "ProjectEditDialog": {
+    "title": "Editar projeto",
+    "sourceFolders": "Pastas de origem",
+    "addFolder": "Adicionar pasta",
+    "atLeastOneFolder": "Mantenha pelo menos uma pasta de origem.",
+    "primaryChangeHint": "Alterar a primeira pasta move conversas autônomas ociosas para a nova pasta.",
+    "primaryMoveUnsupported": "Este core ainda não oferece suporte para mover conversas para outra pasta.",
+    "moveFailed": "Não foi possível mover as conversas para a nova pasta.",
+    "someConversationsRemained": "{count, plural, one {# item não pôde ser movido e permaneceu na pasta original.} other {# itens não puderam ser movidos e permaneceram na pasta original.}}"
   },
   "ProjectPicker": {
     "noProject": "Nenhum projeto",

@@ -4540,7 +4540,13 @@
     "teamWorking": "Team working",
     "teamQueued": "Queued",
     "teamIdle": "Team idle",
-    "renameProject": "Rename project",
+    "pinProject": "Pin project",
+    "unpinProject": "Unpin project",
+    "pinnedProject": "Pinned project",
+    "editProject": "Edit project",
+    "localProjectSettings": "Local project settings",
+    "openInFileManager": "Open in {FILE_MANAGER}",
+    "markAllRead": "Mark all as read",
     "projectName": "Project name",
     "moveToProject": "Move",
     "moveToProjectConfirm": "Move “{value1}” to {value2}? The agent goes on in the new project from a handoff of this chat and cannot pick up its earlier session.",
@@ -5769,6 +5775,16 @@
     "checkRunBeforeSubmittingATaskForReview": "check · Run before submitting a task for review {value1}",
     "onFailureKeepRunningAndSendOutputTo": "· On failure, keep running and send output to Agent to fix",
     "commandsRunInYourLoginShellAtThe": "Runs in your login shell at the worktree root, with $ANTUMI_ROOT_PATH and $ANTUMI_WORKTREE_PATH. Saved in the project; commit it to Git."
+  },
+  "ProjectEditDialog": {
+    "title": "Edit project",
+    "sourceFolders": "Source folders",
+    "addFolder": "Add folder",
+    "atLeastOneFolder": "Keep at least one source folder.",
+    "primaryChangeHint": "Changing the first folder moves idle standalone conversations to the new folder.",
+    "primaryMoveUnsupported": "This core cannot move conversations to another folder yet.",
+    "moveFailed": "Could not move conversations to the new folder.",
+    "someConversationsRemained": "{count, plural, one {# item could not move and stayed in the original folder.} other {# items could not move and stayed in the original folder.}}"
   },
   "ProjectPicker": {
     "noProject": "No project",

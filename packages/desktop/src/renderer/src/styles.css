@@ -808,6 +808,8 @@ body.stacked-panel-resizing * {
 .conversation-group-title .conversation-group-mark svg { width: 16px; height: 16px; transition: none; }
 .conversation-group-mark .agent-mark { width: 14px; height: 14px; }
 .conversation-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-group-pin { display: inline-flex; align-items: center; flex-shrink: 0; color: var(--text-3); }
+.conversation-group-pin svg { width: 12px; height: 12px; transition: none; }
 .conversation-group-activity { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; font-size: 12px; font-weight: 400; }
 .conversation-group-signal { display: inline-flex; align-items: center; gap: 4px; }
 .conversation-group-signal[data-state='awaiting'] { color: var(--warning-text); }
@@ -2624,6 +2626,15 @@ button.task-tag:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.menu-item-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 /* A held branch keeps its name; where it is held gives way first, the full reason shown below. */
@@ -12906,7 +12917,76 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 .dashboard-swatch[data-series="quick"], .dashboard-bar-stack [data-series="quick"] { background: var(--text-3); }
 
 /* Asking before a project's own setup and check run (ProjectTrustDialog). */
-.project-trust-dialog .modal-footer, .project-config-dialog .modal-footer { justify-content: flex-end; }
+.project-trust-dialog .modal-footer, .project-config-dialog .modal-footer, .project-edit-dialog .modal-footer { justify-content: flex-end; }
+.project-edit-dialog { width: min(480px, calc(100vw - 32px)); }
+.project-edit-dialog .modal-body { gap: 16px; padding: 22px 24px 20px; }
+.project-edit-name-field {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.project-edit-name-field:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.project-edit-name-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.project-edit-name-icon svg, .project-edit-folder-icon svg { width: 16px; height: 16px; }
+.project-edit-name-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.project-edit-name-input:focus { outline: none; }
+.project-edit-section { display: flex; flex-direction: column; gap: 8px; }
+.project-edit-section-label { font-weight: 600; color: var(--text); }
+.project-edit-folders {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.project-edit-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.project-edit-folder-row + .project-edit-folder-row { border-top: 1px solid var(--border); }
+.project-edit-folder-icon { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; color: var(--text-muted); }
+.project-edit-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-edit-folder-location { flex-shrink: 1; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
+.project-edit-folder-remove { flex-shrink: 0; color: var(--text-muted); }
+.project-edit-folder-remove:hover { color: var(--text); }
+.project-edit-add-button { color: var(--text-muted); cursor: pointer; }
+.project-edit-add-button:hover:not(:disabled), .project-edit-add-button:focus-visible { background: var(--surface-muted); color: var(--text); outline: none; }
+.project-edit-add-button:disabled { opacity: 0.5; cursor: default; }
+.project-edit-path-row { gap: 8px; }
+.project-edit-path-input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font-size: 13px; }
+.project-edit-path-input:focus { outline: none; }
+.project-edit-note { margin: -4px 0 0; font-size: 12px; color: var(--text-muted); }
 .project-config-source { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .project-config-source .project-trust-path { min-width: 0; }
 .project-config-source .button { flex-shrink: 0; }
