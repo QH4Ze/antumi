@@ -47,7 +47,7 @@ import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
 import { FILE_MANAGER } from '../file-actions'
-import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
+import { activeProjectPlace, canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { ProjectEditDialog } from './ProjectEditDialog'
 
@@ -802,7 +802,7 @@ export function ConversationList() {
           const mark = groupMark(group, groupBy)
           const marks = marksOf(groupBy, group)
           const places: readonly ProjectPlace[] = group.places ?? (host && project ? [{ host, project }] : [])
-          const startsAt = places.find((place) => !interruptedHost(place.host)) ?? places[0]
+          const startsAt = activeProjectPlace(places, interruptedHost)
           const isFolded = !searching && wasFolded(group)
           const orderHost = groupOrderHost(group)
           const orderKey = sidebarGroupOrderKey(group, groupBy)
@@ -828,11 +828,11 @@ export function ConversationList() {
                 aria-expanded={!isFolded}
                 {...(orderHost && sortableProps({ host: orderHost, id: orderKey, scope: projectScope, orderId: projectOrderId(orderHost, orderKey) }, actions))}
                 onClick={() => toggleFold(group)}
-                onContextMenu={host && project ? (event) => {
+                onContextMenu={startsAt ? (event) => {
                   event.preventDefault()
                   setProjectMenu({
-                    host,
-                    path: project,
+                    host: startsAt.host,
+                    path: startsAt.project,
                     name: placesName(places),
                     places,
                     at: menuPoint(event),

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Conversation, MAX_TASK_REPOS } from '@antumi/protocol'
 import { conversationItem } from './conversation-list-items'
 import { DEFAULT_HOST_PREFERENCES, useHostPreferences } from './host-preferences'
-import { isProjectPinned, pinProject, projectAdditionalFolders, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
+import { activeProjectPlace, isProjectPinned, pinProject, projectAdditionalFolders, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
 import { TEST_HOST, testCore } from './test-host'
 
 const chat = (n: number, patch: Partial<Conversation> = {}) => conversationItem(Conversation.parse({
@@ -59,5 +59,16 @@ describe('project settings', () => {
     testCore.setState({ conversations, unseen: { [a.id]: true, [b.id]: true, [other.id]: true } })
 
     expect(projectUnseenIds([a, b, c])).toEqual([a.id])
+  })
+
+  it('chooses the first online host place for merged project actions and falls back to lead when all are offline', () => {
+    const places = [
+      { host: 'ssh:box-a' as const, project: '/a/app' },
+      { host: 'local' as const, project: '/local/app' }
+    ]
+    expect(activeProjectPlace(places, (host) => host === 'ssh:box-a')).toEqual(places[1])
+    expect(activeProjectPlace(places, () => false)).toEqual(places[0])
+    expect(activeProjectPlace(places, () => true)).toEqual(places[0])
+    expect(activeProjectPlace([], () => false)).toBeUndefined()
   })
 })

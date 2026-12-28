@@ -4,6 +4,7 @@ import { itemArchived, itemConversation, type ListItem } from './conversation-li
 import { canOpenFile, filesHere, openFile } from './desktop-bridge'
 import { setHostPreference, useHostPreferences } from './host-preferences'
 import { coreOf, hostOf } from './hosts'
+import type { ProjectPlace } from './merged-projects'
 import { projectColorKey } from './project-colors'
 import { showError } from './window-store'
 
@@ -66,6 +67,15 @@ export function canOpenProjectFolder(host: HostKey): boolean {
 export async function openProjectFolder(host: HostKey, path: string): Promise<void> {
   const error = await openFile(host, path)
   if (error) showError(error)
+}
+
+// Picks the active host/path for a merged project so creating conversations, editing folders,
+// and opening project configuration all target the same online computer (falling back to the lead).
+export function activeProjectPlace(
+  places: readonly ProjectPlace[],
+  isOffline: (host: HostKey) => boolean
+): ProjectPlace | undefined {
+  return places.find((place) => !isOffline(place.host)) ?? places[0]
 }
 
 // The conversations of a project's rows whose replies nobody has read yet.

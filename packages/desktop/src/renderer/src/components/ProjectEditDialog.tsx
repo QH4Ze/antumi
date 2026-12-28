@@ -10,6 +10,7 @@ import { projectColorKey } from '../project-colors'
 import { placesName, projectFolderName, renameProject } from '../project-names'
 import { projectAdditionalFolders, setProjectAdditionalFolders } from '../project-settings'
 import { parentDir, useProjectLocation } from './ProjectPicker'
+import { NamedTitle } from './HostPicker'
 import { CloseIcon, FolderIcon, FolderPlusIcon } from './icons'
 
 export function appendSourceFolder(folders: readonly string[], candidate: string): string[] {
@@ -72,7 +73,7 @@ export function ProjectEditDialog({ projectPath, places, onClose }: {
     >
       <form className="modal-body" onSubmit={save}>
         <header className="modal-header">
-          <h2 id="project-edit-title">{t('ProjectEditDialog.title')}</h2>
+          <NamedTitle id="project-edit-title">{t('ProjectEditDialog.title')}</NamedTitle>
           <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}>
             <CloseIcon />
           </button>
