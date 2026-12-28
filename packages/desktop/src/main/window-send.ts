@@ -6,8 +6,8 @@ export type SendableWindow = {
   }
 }
 
-// Safely delivers a main -> renderer message only when both the BrowserWindow and its
-// WebContents are still alive, avoiding "Object has been destroyed" throws during teardown.
+// Says whether it was sent. A closing window's contents go before the window does, and sending to
+// either once gone throws. The window is asked first: a destroyed one throws on `webContents` itself.
 export function sendIfAlive(window: SendableWindow | null | undefined, channel: string, ...args: unknown[]): boolean {
   if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return false
   window.webContents.send(channel, ...args)

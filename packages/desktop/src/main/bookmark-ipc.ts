@@ -5,7 +5,8 @@ import { findBookmarkSources, htmlBookmarks, readBookmarkSource, type BookmarkPl
 import { defaultBrowserHomepage } from './browser/browser-homepage'
 import type { NativeKey } from './native-text'
 
-// Bookmarks and default homepage IPC handlers extracted from main/index.ts to keep the entry lean.
+// Bookmarks to bring into the built-in browser: from another browser's profile on this machine, or
+// from a page of them a browser exported. Read here, where the user's files are; core keeps them.
 export function registerBookmarkIpc(uiText: (key: NativeKey) => string, isAppWindow: (event: IpcMainInvokeEvent) => boolean): void {
   const bookmarkPlaces = (): BookmarkPlaces => ({ platform: process.platform, home: homedir(), env: process.env })
   ipcMain.handle('antumi:browser-homepage', async () => {

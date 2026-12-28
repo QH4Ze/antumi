@@ -67,9 +67,7 @@ let mainRendererReady = false
 // The interface language the renderer chose: any language with a catalog file.
 let uiLanguage = 'en'
 function broadcast(channel: string, ...payload: unknown[]): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, ...payload)
-  }
+  for (const win of BrowserWindow.getAllWindows()) sendIfAlive(win, channel, ...payload)
 }
 const broadcastCoreReady = (host: HostKey, endpoint: CoreEndpoint) => broadcast('antumi:core-ready', host, endpoint)
 const localCoreReady = (endpoint: CoreEndpoint) => broadcastCoreReady('local', endpoint)
@@ -85,11 +83,7 @@ const backend = new AppBackend({
   platform: process.platform,
   resources: process.resourcesPath,
   nodeCache: join(app.getPath('userData'), 'linux-node'),
-  onSshStartup: (startup) => {
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-      mainWindow.webContents.send('antumi:ssh-startup', startup)
-    }
-  },
+  onSshStartup: (startup) => { sendIfAlive(mainWindow, 'antumi:ssh-startup', startup) },
   onCoreReady: broadcastCoreReady,
   onHostsChanged: (hosts) => {
     broadcast('antumi:hosts-changed', hosts)
@@ -119,9 +113,7 @@ function saveCloseBehavior(behavior: CloseBehavior): Promise<void> {
   return write
 }
 function sendCloseBehavior(behavior: CloseBehavior): void {
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send('antumi:close-behavior-changed', behavior)
-  }
+  sendIfAlive(mainWindow, 'antumi:close-behavior-changed', behavior)
 }
 const closeController = new WindowCloseController({
   getBehavior: () => closeBehavior,
@@ -232,7 +224,7 @@ const voiceCipher = {
   decryptString: (encrypted: Buffer) => safeStorage.decryptString(encrypted)
 }
 const tellMainWindow = (channel: string, state: unknown) => {
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(channel, state)
+  sendIfAlive(mainWindow, channel, state)
 }
 const voiceService = new VoiceService({
   voiceDir,
@@ -410,12 +402,10 @@ const desktopPet = new DesktopPetWindow({
     return win
   },
   onPositionSaved: (position) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('antumi:desktop-pet-position-saved', position)
-    else desktopPet.notifyPositionSaved(position)
+    if (!sendIfAlive(mainWindow, 'antumi:desktop-pet-position-saved', position)) desktopPet.notifyPositionSaved(position)
   },
   onMiniChanged: (edge) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('antumi:desktop-pet-mini-changed', edge)
-    else desktopPet.notifyMiniChanged(edge)
+    if (!sendIfAlive(mainWindow, 'antumi:desktop-pet-mini-changed', edge)) desktopPet.notifyMiniChanged(edge)
   }
 })
 
@@ -1050,9 +1040,7 @@ ipcMain.handle('antumi:desktop-pet-action', (event, action: unknown) => {
   revealMainWindow()
   const win = mainWindow
   if (!win || parsed.data.kind === 'reveal') return
-  const deliver = () => {
-    if (!win.isDestroyed()) win.webContents.send('antumi:desktop-pet-action', parsed.data)
-  }
+  const deliver = () => { sendIfAlive(win, 'antumi:desktop-pet-action', parsed.data) }
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
   else deliver()
 })
@@ -1186,9 +1174,7 @@ function publishDaemonBuilds(): void {
   daemonBuildsRead = daemonBuildsRead.then(async () => {
     daemonBuildsAsked = false
     const builds = await backend.daemonBuilds()
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-      mainWindow.webContents.send('antumi:daemon-builds', builds)
-    }
+    sendIfAlive(mainWindow, 'antumi:daemon-builds', builds)
   }).catch((error: unknown) => console.error('[antumi] leftover daemon state was not read', error))
 }
 
@@ -1219,7 +1205,7 @@ function followConversationLink(args: readonly string[]): void {
   if (!conversationLinks.receive(args) || !mainWindowInitialized) return
   const win = bringMainWindowUp()
   // One still loading asks for it by itself.
-  win?.webContents.send('antumi:conversation-linked')
+  sendIfAlive(win, 'antumi:conversation-linked')
 }
 app.on('open-url', (event, url) => {
   event.preventDefault()
