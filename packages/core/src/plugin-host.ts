@@ -1,5 +1,6 @@
 import { isPluginHostMethod, pluginAccessScopeText, pluginHostSchemas, type PluginHostErrorCode, type PluginHostMethod, type PluginManifest } from '@antumi/protocol'
 import type { z } from 'zod'
+import { Rejection } from './rejection'
 
 // A refusal a handler means the plugin to read, by its code; any other error reads as failed.
 export class PluginHostError extends Error {
@@ -61,7 +62,8 @@ export class PluginHost {
       return { result: await dispatch(params, caller) }
     } catch (error) {
       if (error instanceof PluginHostError) return refusal(error.code, error.message)
-      console.error(`[antumi-core] plugin host ${method} failed:`, error)
+      // The plugin reads only the message. A refusal, or a call that ended meanwhile, is no fault to look into.
+      if (!(error instanceof Rejection) && !caller.signal.aborted) console.error(`[antumi-core] plugin ${caller.manifest.id}: host call ${method} failed`, error)
       return refusal('failed', error instanceof Error ? error.message.slice(0, 500) : '宿主调用失败')
     }
   }

@@ -97,9 +97,10 @@ export function createRpcClient(send: (frame: string) => void): RpcClient {
         if (msg.method === 'system.agentCliChanged' && UnknownAgentCliChange.safeParse(msg.params).success) return
         const set = listeners.get(msg.method)
         if (!set || set.size === 0) return
-        // Parse once per notification frame instead of once per subscriber.
+        // Every listener is handed the same object, so none may change it.
         const parsed = rpcNotificationSchemas[msg.method].parse(msg.params)
-        for (const listener of [...set]) {
+        // Over the set itself: a listener an earlier one took off must not run any more.
+        for (const listener of set) {
           try {
             listener(parsed)
           } catch (error) {

@@ -94,21 +94,33 @@ describe('createRpcClient', () => {
     }
   })
 
-  it('isolates failing notification listeners and cleans up pending calls if send throws', async () => {
+  it('refuses a call whose send throws', async () => {
+    const client = createRpcClient(() => { throw new Error('socket closed') })
+    await expect(client.call('tasks.list', {})).rejects.toThrow('socket closed')
+  })
+
+  it('goes on to the other listeners when one throws', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const client = createRpcClient(() => { throw new Error('socket closed') })
-      await expect(client.call('tasks.list', {})).rejects.toThrow('socket closed')
-
+      const client = createRpcClient(() => {})
       const seen: string[] = []
       client.on('tasks.deleted', () => { throw new Error('listener boom') })
       client.on('tasks.deleted', ({ id }) => seen.push(id))
       client.receive(JSON.stringify({ jsonrpc: '2.0', method: 'tasks.deleted', params: { id: 't1' } }))
       expect(seen).toEqual(['t1'])
-      expect(logged).toHaveBeenCalled()
+      expect(logged).toHaveBeenCalledOnce()
     } finally {
       logged.mockRestore()
     }
+  })
+
+  it('leaves out a listener an earlier one took off during the same notification', () => {
+    const client = createRpcClient(() => {})
+    const seen: string[] = []
+    client.on('tasks.deleted', () => off())
+    const off = client.on('tasks.deleted', ({ id }) => seen.push(id))
+    client.receive(JSON.stringify({ jsonrpc: '2.0', method: 'tasks.deleted', params: { id: 't1' } }))
+    expect(seen).toEqual([])
   })
 })
 
