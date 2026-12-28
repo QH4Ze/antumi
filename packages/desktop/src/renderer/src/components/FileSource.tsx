@@ -9,7 +9,7 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import { indentationMarkers } from '@replit/codemirror-indentation-markers'
 import { tags } from '@lezer/highlight'
 import { usePerform, useHostKey } from '../core-store'
-import { markdownStart, MAX_HIGHLIGHT_BYTES, readFileText } from '../file-text'
+import { markdownPreviewText, MAX_HIGHLIGHT_BYTES, readFileText } from '../file-text'
 import { dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, saveFileScroll, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { copyFileText } from '../file-actions'
 import { fileQuoteText, quoteFileInChat, selectedFilePassage, useFileQuoteTarget } from '../file-quotes'
@@ -91,8 +91,8 @@ export type FileSourceHandle = { search(): void; save(): void }
 type Notice = 'disk' | 'conflict' | null
 
 // `startOnly`: long Markdown, of which just the start is previewed.
-export function FileSource({ scope, tab, disk, wrap, writable, startOnly, preview, ref }: {
-  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; startOnly: boolean; preview: boolean; ref?: Ref<FileSourceHandle>
+export function FileSource({ scope, tab, disk, wrap, writable, startOnly, preview, onPreviewTruncated, ref }: {
+  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; startOnly: boolean; preview: boolean; onPreviewTruncated?: (size: number | null) => void; ref?: Ref<FileSourceHandle>
 }) {
   const hostKey = useHostKey()
   const perform = usePerform()
@@ -251,9 +251,16 @@ export function FileSource({ scope, tab, disk, wrap, writable, startOnly, previe
   useEffect(() => { editor.current?.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) }) }, [wrap])
   useEffect(() => { editor.current?.dispatch({ effects: editing.reconfigure(editable(writable, path)) }) }, [writable, path])
   useEffect(() => {
-    if (preview) setPreviewText(editor.current?.state.sliceDoc() ?? disk.text)
-    else editor.current?.requestMeasure()
-  }, [preview, disk])
+    if (preview) {
+      const actual = editor.current?.state.sliceDoc() ?? disk.text
+      setPreviewText(actual)
+      const { truncated } = markdownPreviewText(path, actual, startOnly)
+      onPreviewTruncated?.(truncated ? new TextEncoder().encode(actual).length : null)
+    } else {
+      onPreviewTruncated?.(null)
+      editor.current?.requestMeasure()
+    }
+  }, [preview, disk, path, startOnly, onPreviewTruncated])
   useEffect(() => {
     const view = editor.current
     if (!view || tab.line === null) return
@@ -276,7 +283,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, startOnly, previe
     </div>}
     {preview && (/\.svg$/i.test(path)
       ? <FileImage path={path} text={previewText} />
-      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={startOnly ? markdownStart(previewText) : previewText} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
+      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={markdownPreviewText(path, previewText, startOnly).text} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
     <div className="file-source" hidden={preview} ref={host} onContextMenu={(event) => {
       event.preventDefault()
       const view = editor.current

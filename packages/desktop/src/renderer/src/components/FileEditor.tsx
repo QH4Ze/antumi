@@ -60,11 +60,14 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, viewer, conv
   const rpc = useCore((state) => state.rpc)
   const [result, setResult] = useState<FileTextRead | null>(null)
   const [loading, setLoading] = useState(true)
+  const [draftTruncatedSize, setDraftTruncatedSize] = useState<number | null>(null)
   const path = tab.file.path
   const viewable = useFileViewersSupported()
   const size = result?.kind === 'text' ? result.size : null
   const readOnly = result?.kind === 'text' && result.largeSize !== null
   const startOnly = result?.kind === 'text' && previewsStartOnly(path, result.text)
+  const previewStartOnly = startOnly || draftTruncatedSize !== null
+  const noticeSize = draftTruncatedSize ?? size
   const unsupported = result?.kind === 'unavailable' && (result.reason === 'binary' || result.reason === 'too-large')
   const viewing = viewer !== null && (unsupported || readOnly)
   const preview = showsPreview(tab, startOnly)
@@ -91,8 +94,8 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, viewer, conv
   return <div className="file-editor-content" data-file-path={path} aria-busy={loading}>
     {disk && !viewing
       ? <>
-        {size !== null && (readOnly || startOnly) && <LargeFileNotice size={size} readOnly={readOnly} markdown={startOnly} preview={preview} onPreview={onPreview} />}
-        <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable && !readOnly} startOnly={startOnly} preview={preview} />
+        {noticeSize !== null && (readOnly || previewStartOnly) && <LargeFileNotice size={noticeSize} readOnly={readOnly} markdown={previewStartOnly} preview={preview} onPreview={onPreview} />}
+        <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable && !readOnly} startOnly={startOnly} preview={preview} onPreviewTruncated={setDraftTruncatedSize} />
       </>
       : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
         ? <FileImage path={path} version={refresh} />
