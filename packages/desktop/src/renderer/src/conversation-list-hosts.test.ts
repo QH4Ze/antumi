@@ -86,3 +86,46 @@ describe('multi-host manual project order', () => {
     expect(keys([partA, part(stateB, HOST_B, [])])).toEqual(keys([partA]))
   })
 })
+
+describe('multi-host pinned project order', () => {
+  const view = { by: 'project' as const, sort: 'recent' as const, kinds: 'all' as const, showArchived: false, query: '', several: true }
+  const part = (host: HostKey, projects: string[], pinned: string[], firstId = 1) => {
+    const state = stateOf(projects.map((project, index) => chat(firstId + index, project)))
+    return arrangePart({ state, preferences: prefs({ pinnedProjects: pinned }), rows: listRows(state, true), current: null, hits: null }, host, view)
+  }
+
+  it('keeps the original pinned project order when another empty host is added', () => {
+    const stateA = stateOf([chat(1, '/code/alpha'), chat(2, '/code/zeta'), chat(3, '/code/beta')])
+    const emptyB = stateOf([])
+    const partA = arrangePart({ state: stateA, preferences: prefs({ pinnedProjects: ['/code/zeta', '/code/alpha'] }), rows: listRows(stateA, true), current: null, hits: null }, HOST_A, view)
+    const partB = arrangePart({ state: emptyB, preferences: prefs(), rows: listRows(emptyB, true), current: null, hits: null }, HOST_B, view)
+
+    const single = mergeGroups([partA], view).map((group) => group.project)
+    const multi = mergeGroups([partA, partB], view).map((group) => group.project)
+
+    expect(single).toEqual(['/code/zeta', '/code/alpha', '/code/beta'])
+    expect(multi).toEqual(['/code/zeta', '/code/alpha', '/code/beta'])
+  })
+
+  it('keeps each host\'s own pin order when several hosts have pinned projects', () => {
+    const groups = mergeGroups([
+      part(HOST_A, ['/code/alpha', '/code/zeta', '/code/beta'], ['/code/zeta', '/code/alpha']),
+      part(HOST_B, ['/srv/able', '/srv/yard'], ['/srv/yard', '/srv/able'], 11)
+    ], view).map((group) => group.project)
+
+    expect(groups).toEqual(['/srv/yard', '/code/zeta', '/srv/able', '/code/alpha', '/code/beta'])
+  })
+
+  it('places a repository on several hosts by the pin of the host that pinned it', () => {
+    const projects = mergeProjects([
+      { host: HOST_A, value: { '/code/alpha': 'repo' } },
+      { host: HOST_B, value: { '/srv/alpha': 'repo' } }
+    ])
+    const groups = mergeGroups([
+      part(HOST_A, ['/code/alpha', '/code/beta'], []),
+      part(HOST_B, ['/srv/alpha', '/srv/zeta'], ['/srv/zeta', '/srv/alpha'], 11)
+    ], view, projects)
+
+    expect(groups.map((group) => [group.project, group.pinned])).toEqual([['/srv/zeta', true], ['/code/alpha', true], ['/code/beta', undefined]])
+  })
+})

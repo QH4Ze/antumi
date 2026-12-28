@@ -150,11 +150,15 @@ export function arrangePart({ state, preferences, rows, current, hits }: ListInp
   }
 }
 
-// 已置顶 heads the list whichever way the rest run, followed by pinned projects when grouped by project.
+// 已置顶 heads the list whichever way the rest run, followed by pinned projects in their saved pin
+// order when grouped by project.
 const listOrder = (by: GroupBy) => (a: HostGroup, b: HostGroup) =>
   Number(b.key === 'pinned') - Number(a.key === 'pinned')
   || (by === 'month' ? b.rank - a.rank : a.rank - b.rank)
   || Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+  || (a.pinned && b.pinned
+    ? (a.pinnedRank ?? Number.MAX_SAFE_INTEGER) - (b.pinnedRank ?? Number.MAX_SAFE_INTEGER)
+    : 0)
   || (a.label ?? '').localeCompare(b.label ?? '', getLanguage())
 
 // One project's groups on several hosts as one. By hand, each host's rows keep the order they were
@@ -166,7 +170,8 @@ function mergedProject(groups: readonly HostGroup[], places: readonly ProjectPla
   if (!lead) return
   const items = byHand ? ordered.flatMap((group) => group.items) : [...inOrder(ordered.map((group) => group.items), compareItems(sort))]
   const families = byHand ? ordered.flatMap((group) => group.families) : itemFamilies(items, { nest, sort })
-  const pinned = ordered.some((group) => group.pinned) ? { pinned: true as const } : {}
+  const pinnedGroup = ordered.find((group) => group.pinned)
+  const pinned = pinnedGroup ? { pinned: true as const, ...(pinnedGroup.pinnedRank !== undefined ? { pinnedRank: pinnedGroup.pinnedRank } : {}) } : {}
   return { ...lead, ...pinned, label: placesName(here), items, families, hosts: here.map(({ host }) => host), places: here }
 }
 
