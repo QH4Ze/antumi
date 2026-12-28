@@ -342,6 +342,17 @@ describe('the language a task is answered in', () => {
       expect(chatPlanPrompt(each, refining(), [])).not.toContain(NOTE)
     }
   })
+
+  it('respects explicit Chinese reply requests and keeps Japanese or quoted UI label tasks non-Chinese', () => {
+    const askZh = { ...task, details: 'Reject values over 100. Please reply in Chinese.' }
+    expect(chatStartPrompt(askZh, workspace, [])).not.toContain(NOTE)
+
+    const quotedUi = { ...task, details: 'Fix the "重试" button label alignment after failure.' }
+    expect(chatStartPrompt(quotedUi, workspace, [])).toContain(NOTE)
+
+    const japanese = { title: '認証処理の修正', details: 'トークン期限切れ時のリトライ処理を追加する', source: null, sourceSnapshot: null }
+    expect(chatStartPrompt(japanese, workspace, [])).toContain(NOTE)
+  })
 })
 
 describe('chatPlanPrompt for a task waiting on others', () => {
