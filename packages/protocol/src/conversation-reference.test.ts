@@ -33,6 +33,14 @@ describe('conversation references', () => {
     ])
   })
 
+  it('reads a team mention by its name, and leaves one without a whole id as text', () => {
+    const mention = conversationReference(id, '@开发 [值班]').replace('antumi://conversation/', 'antumi://squad/')
+    expect(conversationReferenceParts(`请 ${mention} 检查`)).toEqual([
+      { kind: 'text', text: '请 ' }, { kind: 'squad', id, name: '开发 [值班]' }, { kind: 'text', text: ' 检查' }
+    ])
+    expect(conversationReferenceParts('[@开发](antumi://squad/x)')).toEqual([{ kind: 'text', text: '[@开发](antumi://squad/x)' }])
+  })
+
   it('removes team URLs from titles while keeping labels and surrounding text', () => {
     const mention = conversationReference(id, '@开发 [值班]').replace('antumi://conversation/', 'antumi://squad/')
     expect(plainTeamMentions(`请 ${mention} 检查通知`)).toBe('请 @开发 [值班] 检查通知')

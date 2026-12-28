@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="packages/desktop/build/icon-win.png" alt="" width="76" />
-
 # Antumi（安图米）
 
 **让 Claude Code、Codex 分头写代码，在电脑或手机上验收。**
@@ -22,10 +20,10 @@ Antumi 是开源的多智能体工作台，支持 [24 种 Agent](#支持的-agen
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/desktop-dark-zh.webp" />
-  <img src="docs/assets/readme/desktop-zh.webp" width="100%" alt="Antumi 桌面分屏，左侧 Claude Code 修复邮箱校验并跑测试，右侧 Codex 等待批准升级 React 的命令" />
+  <img src="docs/assets/readme/desktop-zh.webp" width="100%" alt="Antumi 桌面分屏，左侧会话把审查、测试和排查委派给三个智能体，右侧会话把订单导出交给功能开发团队" />
 </picture>
 
-<sub>桌面分屏 · Claude Code 正在跑测试，Codex 等你批准升级 React。本文截图均使用示例数据。</sub>
+<sub>桌面分屏 · 左边把审查、测试和排查分给三个智能体，右边把功能交给团队并行开发。本文截图均使用示例数据。</sub>
 
 </div>
 
@@ -101,26 +99,7 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
 
 ## 社区与支持
 
-欢迎[反馈问题或建议](https://github.com/flyhero/antumi/issues)，也可以加入微信交流群。
-
-<table>
-  <tr>
-    <th>微信交流群</th>
-    <th>个人微信 · Mr.Wang</th>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/wechat-group.jpg" alt="Antumi 微信交流群" width="200" />
-    </td>
-    <td align="center">
-      <img src="packages/desktop/src/renderer/src/assets/wechat-contact.jpg" alt="Mr.Wang 个人微信二维码" width="260" />
-    </td>
-  </tr>
-  <tr>
-    <td align="center"><sub>扫码加入，聊用法、提反馈。</sub></td>
-    <td align="center"><sub>扫码添加好友，请注明来意。</sub></td>
-  </tr>
-</table>
+欢迎[反馈问题或建议](https://github.com/flyhero/antumi/issues)。微信交流群的二维码放在官网的[社区页面](https://antumi.top/contributors/)。
 
 > 感谢 [LINUX DO](https://linux.do) 和 [V2EX](https://www.v2ex.com) 社区的支持。
 
@@ -128,24 +107,7 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
 
 感谢每一位为 Antumi 提供开发经费、分担证书费用或提供中转服务的朋友。
 
-<table>
-  <tr>
-    <th>微信赞赏</th>
-    <th>支付宝</th>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="packages/desktop/src/renderer/src/assets/sponsor-wechat.jpg" alt="Antumi 微信赞赏码" width="200" />
-    </td>
-    <td align="center">
-      <img src="packages/desktop/src/renderer/src/assets/sponsor-alipay.jpg" alt="Antumi 支付宝收款码" width="200" />
-    </td>
-  </tr>
-</table>
-
-赞助时留言写上昵称或 GitHub 账号，之后会在赞助墙上致谢。
-
-[赞助 Antumi](https://antumi.top/sponsor/) · [查看赞助墙](https://antumi.top/sponsor/#supporters)
+微信和支付宝的赞赏码放在官网的[赞助页面](https://antumi.top/sponsor/)。付款时备注昵称或 GitHub 账号，之后会在[赞助墙](https://antumi.top/sponsor/#supporters)上致谢。
 
 ## 贡献者
 

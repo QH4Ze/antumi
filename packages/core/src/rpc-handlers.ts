@@ -485,6 +485,8 @@ export function createRpcHandlers(
   }
   // A message of the user's own takes an automatic run over; answering what its agent asked does not.
   const userSent = async <T>(id: string, act: () => Promise<T>): Promise<T> => {
+    // Before the message starts a turn: a run core stopped for its issue's change would stop that turn too.
+    sources.automatic?.userResuming(id)
     const result = await userActed(id, act)
     sources.automatic?.takeover(id)
     pullRequestWatcher?.userSpoke(id)
@@ -1114,7 +1116,6 @@ export function createRpcHandlers(
       return userSent(id, async () => {
         profiles?.guardUser(id, true)
         squads?.guardUser(id, true)
-        sources.automatic?.userResuming(id)
         await conversations.continue(id, undefined, undefined, false, true)
         await conversations.send(id, prompt, [], true, false, undefined, undefined, true)
         return OK
@@ -1444,6 +1445,7 @@ export function createRpcHandlers(
         return OK
       }
       if (taskId) service.checkResumeChat(taskId, id)
+      sources.automatic?.userResuming(id)
       await userActed(id, () => conversations.retryTurn(id, stageId, itemId, taskId ? {
         resume: () => {
           service.checkResumeChat(taskId, id)

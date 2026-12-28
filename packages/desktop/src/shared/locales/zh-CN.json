@@ -45,6 +45,7 @@
     "scope": "作用范围",
     "scopeFull": "全窗通透",
     "scopeFrame": "仅外框",
+    "scopeChat": "仅聊天",
     "opacity": "壁纸可见度",
     "blur": "背景模糊度",
     "surfaceOpacity": "界面底色浓度",
@@ -2202,6 +2203,11 @@
     "taskStatus": "查看派出的任务",
     "taskMessage": "给任务发后续要求",
     "taskCancel": "取消派出的任务",
+    "teamList": "查看可委派的团队",
+    "teamDispatch": "委派团队",
+    "teamStatus": "查看团队委派进度",
+    "teamMessage": "给团队发后续要求",
+    "teamCancel": "取消团队委派",
     "workList": "查看手上的活",
     "squadRoster": "查看团队成员",
     "squadDispatch": "分派团队工作",
@@ -4156,7 +4162,8 @@
     "showIn": "在{FILE_MANAGER}中显示 {value2}",
     "imageIsNoLongerAvailable": "图片不在了：{value1}",
     "viewImage": "查看图片 {value1}",
-    "image": "图片：{value1}"
+    "image": "图片：{value1}",
+    "wrapCode": "换行"
   },
   "ChatMentionMenu": {
     "categories": "引用类型",
@@ -4535,7 +4542,12 @@
     "teamWorking": "团队工作中",
     "teamQueued": "排队中",
     "teamIdle": "团队空闲",
-    "renameProject": "重命名项目",
+    "pinProject": "置顶项目",
+    "unpinProject": "取消置顶项目",
+    "pinnedProject": "已置顶项目",
+    "editProject": "编辑项目",
+    "openInFileManager": "在{FILE_MANAGER}中打开",
+    "markAllRead": "全部标为已读",
     "projectName": "项目名称",
     "moveToProject": "移动",
     "moveToProjectConfirm": "把「{value1}」移到「{value2}」？Agent 会在新项目里按对话记录交接后继续，不能再接回原来的会话。",
@@ -5764,6 +5776,13 @@
     "checkRunBeforeSubmittingATaskForReview": "check · 任务提交验收前运行 {value1}",
     "onFailureKeepRunningAndSendOutputTo": "· 不通过就留在执行中，输出交给 Agent 修",
     "commandsRunInYourLoginShellAtThe": "在 worktree 根目录用登录 shell 运行，可用 $ANTUMI_ROOT_PATH 和 $ANTUMI_WORKTREE_PATH。配置存在项目里，建议提交到 Git。"
+  },
+  "ProjectEditDialog": {
+    "title": "编辑项目",
+    "sourceFolders": "源文件夹",
+    "addFolder": "添加文件夹",
+    "mainFolder": "主文件夹",
+    "addedFoldersHint": "点此项目的 ＋ 新建会话时，会一起带上附加的文件夹。"
   },
   "ProjectPicker": {
     "noProject": "无项目",
@@ -9512,7 +9531,9 @@
     "fewWords": "今年写的话还不够做成一张卡片。",
     "hideWords": "点一下不想显示的词",
     "privacy": "只在本机统计，不上传。包含能读到记录的外部工具。图片里没有账号和对话内容。",
-    "loading": "正在汇总这一年…",
+    "loading": "正在翻看你的 {year}…",
+    "loadingDays": "正在点亮和智能体一起干活的每一天…",
+    "loadingFirst": "一年的记录有点多，第一次会久一些…",
     "failed": "没能完成统计，请稍后再试。",
     "nothing": "这一年还没有用量记录。",
     "card.days": "日历",

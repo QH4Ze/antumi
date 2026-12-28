@@ -3,6 +3,7 @@
 .agents-page > * { width: 100%; max-width: var(--page-wide); margin-inline: auto; }
 .agents-page > .squad-page-body { max-width: var(--page-form); margin-left: max(0px, calc((100% - var(--page-wide)) / 2)); margin-right: auto; }
 .agents-page-header > .tool-button:first-child { margin-left: -4px; }
+.agents-page-header > .button.primary svg { width: 14px; height: 14px; flex-shrink: 0; }
 .agent-profile-card.squad-card { position: relative; gap: 0; padding: 0; cursor: default; }
 .agent-profiles-section > .squads-tabs, .agent-view-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .agent-view-options { margin-left: auto; }

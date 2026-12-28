@@ -53,6 +53,15 @@ describe('conversation reference display', () => {
     expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: reference, highlight: false }))).toContain(`data-conversation-id="${conversation.id}"`)
   })
 
+  it('names the team a message without its references mentions', () => {
+    const text = `${conversationReference(conversation.id, '@功能开发').replace('antumi://conversation/', 'antumi://squad/')} 修登录`
+    const html = renderToStaticMarkup(createElement(ChatUserText, { text }))
+    expect(html).toContain('data-reference-kind="squad"')
+    expect(html).toContain('>功能开发</span>')
+    expect(html).toContain(' 修登录')
+    expect(html).not.toContain('antumi://')
+  })
+
   it('keeps the saved title visible when the source has been deleted, without an external link', () => {
     testCore.setState({ conversations: {} })
     const html = renderToStaticMarkup(createElement(ChatUserText, { text: conversationReference(conversation.id, '<旧方案>') }))

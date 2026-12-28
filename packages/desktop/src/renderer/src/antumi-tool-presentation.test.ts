@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { AGENT_CALL_TOOLS, MANAGEMENT_TOOLS, SQUAD_TOOL_NAMES, type ChatItem } from '@antumi/protocol'
+import { AGENT_CALL_TOOLS, MANAGEMENT_TOOLS, SQUAD_CALL_TOOLS, SQUAD_TOOL_NAMES, type ChatItem } from '@antumi/protocol'
 import { antumiToolPresentation, antumiToolTitle } from './antumi-tool-presentation'
 import { runSummary, toolIconKind, toolLabel } from './chat-tools'
 import { setLocale } from './i18n'
@@ -11,7 +11,7 @@ const call = (name: string, input: unknown = {}, output: unknown = null, status:
 afterEach(() => setLocale('zh-CN'))
 
 describe('Antumi tool presentation', () => {
-  it.each([...Object.values(MANAGEMENT_TOOLS), ...Object.values(AGENT_CALL_TOOLS), ...Object.values(SQUAD_TOOL_NAMES)])('recognizes both MCP spellings of %s', (name) => {
+  it.each([...Object.values(MANAGEMENT_TOOLS), ...Object.values(AGENT_CALL_TOOLS), ...Object.values(SQUAD_CALL_TOOLS), ...Object.values(SQUAD_TOOL_NAMES)])('recognizes both MCP spellings of %s', (name) => {
     for (const alias of [`mcp__antumi__${name}`, `antumi.${name}`]) {
       expect(antumiToolPresentation(alias)).not.toBeNull()
       expect(toolLabel(alias)).not.toContain('antumi')
@@ -33,6 +33,7 @@ describe('Antumi tool presentation', () => {
     expect(toolIconKind('antumi.antumi_skill_search')).toBe('search')
     expect(toolIconKind('antumi.antumi_chat_command_update')).toBe('edit')
     expect(toolLabel('antumi.antumi_agent_dispatch')).toBe('委派智能体')
+    expect(toolLabel('antumi.antumi_team_dispatch')).toBe('委派团队')
     expect(toolLabel('antumi.antumi_squad_steer')).toBe('转达给团队成员')
     expect(antumiToolTitle(call('antumi.antumi_squad_steer', { text: 'Keep the API' }))).toBe('Keep the API')
     expect(toolLabel('antumi.antumi_squad_dispatch')).toBe('分派团队工作')
@@ -73,6 +74,9 @@ describe('Antumi tool presentation', () => {
     expect(antumiToolTitle(call('antumi.antumi_schedule_update', { id: 'schedule-id', notBefore: null }))).toBe('schedule-id')
     expect(antumiToolTitle(call('antumi.antumi_agent_dispatch', { profileId: 'profile-id', ref: 'review' }))).toBe('review')
     expect(antumiToolTitle(call('antumi.antumi_agent_cancel', { callId: 'call-id' }))).toBe('call-id')
+    expect(antumiToolTitle(call('antumi.antumi_team_dispatch', { squadId: 'squad-id', ref: 'login' }))).toBe('login')
+    expect(antumiToolTitle(call('antumi.antumi_team_message', { callId: 'call-id', text: 'Add tests' }))).toBe('Add tests')
+    expect(antumiToolTitle(call('antumi.antumi_team_cancel', { callId: 'call-id' }, { id: 'call-id', squad: { name: '功能开发' } }))).toBe('功能开发')
     expect(antumiToolTitle(call('antumi.antumi_squad_dispatch', { memberId: 'member-id', instruction: 'Long instructions' }))).toBe('member-id')
     expect(antumiToolTitle(call('antumi.antumi_squad_finish', { summary: 'Delivered changes\nVerification follows' }))).toBe('Delivered changes')
   })

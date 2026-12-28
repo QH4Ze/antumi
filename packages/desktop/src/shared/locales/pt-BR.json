@@ -45,6 +45,7 @@
     "scope": "Escopo",
     "scopeFull": "Janela completa",
     "scopeFrame": "Somente quadro",
+    "scopeChat": "Somente chat",
     "opacity": "Visibilidade do papel de parede",
     "blur": "Desfoque de fundo",
     "surfaceOpacity": "Opacidade da superfície",
@@ -2202,6 +2203,11 @@
     "taskStatus": "Verificar tarefas distribuídas",
     "taskMessage": "Acompanhar uma tarefa",
     "taskCancel": "Cancelar uma tarefa distribuída",
+    "teamList": "Listar equipes disponíveis",
+    "teamDispatch": "Delegar à equipe",
+    "teamStatus": "Verificar delegações à equipe",
+    "teamMessage": "Acompanhar uma equipe",
+    "teamCancel": "Cancelar delegação à equipe",
     "workList": "Verificar trabalhos disponíveis",
     "squadRoster": "Ver membros da equipe",
     "squadDispatch": "Atribuir trabalho em equipe",
@@ -4156,7 +4162,8 @@
     "showIn": "Mostrar {value2} em {FILE_MANAGER}",
     "imageIsNoLongerAvailable": "A imagem não está mais disponível: {value1}",
     "viewImage": "Ver imagem {value1}",
-    "image": "Imagem: {value1}"
+    "image": "Imagem: {value1}",
+    "wrapCode": "Quebrar linha"
   },
   "ChatMentionMenu": {
     "categories": "Categorias de referência",
@@ -4535,7 +4542,12 @@
     "teamWorking": "Equipe trabalhando",
     "teamQueued": "Na fila",
     "teamIdle": "Equipe ociosa",
-    "renameProject": "Renomear projeto",
+    "pinProject": "Fixar projeto",
+    "unpinProject": "Desafixar projeto",
+    "pinnedProject": "Projeto fixado",
+    "editProject": "Editar projeto",
+    "openInFileManager": "Abrir no {FILE_MANAGER}",
+    "markAllRead": "Marcar tudo como lido",
     "projectName": "Nome do projeto",
     "moveToProject": "Mover",
     "moveToProjectConfirm": "Mover “{value1}” para {value2}? O agente continua no novo projeto a partir de uma transferência desse chat e não pode retomar a sessão anterior.",
@@ -5764,6 +5776,13 @@
     "checkRunBeforeSubmittingATaskForReview": "check · Executar antes de enviar uma tarefa para review {value1}",
     "onFailureKeepRunningAndSendOutputTo": "· Em caso de falha, continue executando e envie a saída para Agent para corrigir",
     "commandsRunInYourLoginShellAtThe": "Roda no shell de login na raiz do worktree, com $ANTUMI_ROOT_PATH e $ANTUMI_WORKTREE_PATH. Salvo no projeto; inclua no Git."
+  },
+  "ProjectEditDialog": {
+    "title": "Editar projeto",
+    "sourceFolders": "Pastas de origem",
+    "addFolder": "Adicionar pasta",
+    "mainFolder": "Pasta principal",
+    "addedFoldersHint": "As novas conversas iniciadas pelo + deste projeto também abrem com as pastas adicionadas."
   },
   "ProjectPicker": {
     "noProject": "Nenhum projeto",
@@ -9512,7 +9531,9 @@
     "fewWords": "Poucas mensagens neste ano para fazer um cartão.",
     "hideWords": "Clique em uma palavra para ocultá-la",
     "privacy": "Contado neste computador, nunca enviado. Inclui ferramentas externas cujos registros podem ser lidos. As imagens não têm contas nem conversas.",
-    "loading": "Somando o ano…",
+    "loading": "Percorrendo o seu {year}…",
+    "loadingDays": "Acendendo cada dia de trabalho com agentes…",
+    "loadingFirst": "Um ano é muita coisa. A primeira vez demora um pouco mais…",
     "failed": "Não foi possível somar o ano. Tente de novo mais tarde.",
     "nothing": "Ainda não há uso registrado neste ano.",
     "card.days": "Calendário",

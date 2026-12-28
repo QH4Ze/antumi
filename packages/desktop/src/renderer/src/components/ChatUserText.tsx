@@ -20,6 +20,7 @@ export function ChatUserText({ text, references }: { text: string; references?: 
 function LiteralText({ text }: { text: string }) {
   return conversationReferenceParts(text).map((reference, index) => {
     if (reference.kind === 'conversation') return <ConversationReferenceLink key={index} id={reference.id}>{reference.title}</ConversationReferenceLink>
+    if (reference.kind === 'squad') return <ChatReferenceLink key={index} target={reference} />
     return <Fragment key={index}>{textLinks(reference.text).map((part, partIndex) =>
       part.kind === 'text' ? <Fragment key={partIndex}>{part.text}</Fragment> : <LinkMark key={partIndex} href={part.href} />)}</Fragment>
   })

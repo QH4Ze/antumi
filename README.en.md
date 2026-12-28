@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="packages/desktop/build/icon-win.png" alt="" width="76" />
-
 # Antumi
 
 **Run Claude Code and Codex in parallel. Review their work from your desk or your phone.**
@@ -16,10 +14,10 @@ Each Git task gets its own branch and worktree. Overview collects questions, app
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/desktop-dark-en.webp" />
-  <img src="docs/assets/readme/desktop-en.webp" width="100%" alt="Antumi split view with Claude Code testing an email validation fix and Codex waiting for approval to upgrade React" />
+  <img src="docs/assets/readme/desktop-en.webp" width="100%" alt="Antumi split view: one conversation delegates review, tests and a wider check to three agents, the other hands order export to a feature team" />
 </picture>
 
-<sub>Claude Code runs tests while Codex waits for approval to upgrade React. All screenshots use sample data.</sub>
+<sub>Left: review, tests and a wider check go to three agents. Right: a team builds a feature in parallel. All screenshots use sample data.</sub>
 
 </div>
 
@@ -95,49 +93,13 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
 
 ## Community and support
 
-[Report a bug or request a feature](https://github.com/flyhero/antumi/issues), or join the WeChat group. Thanks to the [LINUX DO](https://linux.do) and [V2EX](https://www.v2ex.com) communities.
-
-<table>
-  <tr>
-    <th>WeChat group</th>
-    <th>Personal WeChat · Mr.Wang</th>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/wechat-group.jpg" alt="Antumi WeChat group" width="200" />
-    </td>
-    <td align="center">
-      <img src="packages/desktop/src/renderer/src/assets/wechat-contact.jpg" alt="Mr.Wang’s personal WeChat QR code" width="260" />
-    </td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Scan to join for tips, feedback, and updates.</sub></td>
-    <td align="center"><sub>Scan to add me on WeChat. Please mention why you’re reaching out.</sub></td>
-  </tr>
-</table>
+[Report a bug or request a feature](https://github.com/flyhero/antumi/issues), or join the WeChat group from the [community page](https://antumi.top/en/contributors/) on the website. Thanks to the [LINUX DO](https://linux.do) and [V2EX](https://www.v2ex.com) communities.
 
 ## Sponsor
 
 Thank you to everyone who funds development, covers certificate costs or provides relay servers.
 
-<table>
-  <tr>
-    <th>WeChat Reward</th>
-    <th>Alipay</th>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="packages/desktop/src/renderer/src/assets/sponsor-wechat.jpg" alt="Antumi WeChat reward QR code" width="200" />
-    </td>
-    <td align="center">
-      <img src="packages/desktop/src/renderer/src/assets/sponsor-alipay.jpg" alt="Antumi Alipay QR code" width="200" />
-    </td>
-  </tr>
-</table>
-
-Leave your nickname or GitHub username in the note and you will be thanked on the sponsor wall.
-
-[Support Antumi](https://antumi.top/en/sponsor/) · [Meet our sponsors](https://antumi.top/en/sponsor/#supporters)
+The WeChat and Alipay codes are on the website's [sponsor page](https://antumi.top/en/sponsor/). Leave your nickname or GitHub username in the payment note and you will be thanked on the [sponsor wall](https://antumi.top/en/sponsor/#supporters).
 
 ## Contributors
 

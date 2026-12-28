@@ -1,9 +1,9 @@
-import { AGENT_CALL_TOOLS, ASK_USER_TOOL, CONVERSATION_LINK_TOOL, PROPOSE_TOOL, MANAGEMENT_TOOLS, PULL_REQUEST_TOOLS, SQUAD_TOOL_NAMES, TASK_CALL_TOOLS, WAKE_CANCEL_TOOL, WAKE_TOOL, WORK_LIST_TOOL, antumiToolName, deviceToolKind, deviceToolName, savedAgentName, type AgentProfile, type ChatItem, type DeviceToolKind } from '@antumi/protocol'
+import { AGENT_CALL_TOOLS, ASK_USER_TOOL, CONVERSATION_LINK_TOOL, PROPOSE_TOOL, MANAGEMENT_TOOLS, PULL_REQUEST_TOOLS, SQUAD_CALL_TOOLS, SQUAD_TOOL_NAMES, TASK_CALL_TOOLS, WAKE_CANCEL_TOOL, WAKE_TOOL, WORK_LIST_TOOL, antumiToolName, deviceToolKind, deviceToolName, savedAgentName, type AgentProfile, type ChatItem, type DeviceToolKind } from '@antumi/protocol'
 import { t, type MessageKey } from './i18n'
 
 type ToolName = typeof MANAGEMENT_TOOLS[keyof typeof MANAGEMENT_TOOLS]
   | typeof AGENT_CALL_TOOLS[keyof typeof AGENT_CALL_TOOLS] | typeof SQUAD_TOOL_NAMES[keyof typeof SQUAD_TOOL_NAMES]
-  | typeof PULL_REQUEST_TOOLS[keyof typeof PULL_REQUEST_TOOLS] | typeof TASK_CALL_TOOLS[keyof typeof TASK_CALL_TOOLS] | typeof WORK_LIST_TOOL | typeof ASK_USER_TOOL | typeof PROPOSE_TOOL | typeof WAKE_TOOL | typeof WAKE_CANCEL_TOOL | typeof CONVERSATION_LINK_TOOL
+  | typeof SQUAD_CALL_TOOLS[keyof typeof SQUAD_CALL_TOOLS] | typeof PULL_REQUEST_TOOLS[keyof typeof PULL_REQUEST_TOOLS] | typeof TASK_CALL_TOOLS[keyof typeof TASK_CALL_TOOLS] | typeof WORK_LIST_TOOL | typeof ASK_USER_TOOL | typeof PROPOSE_TOOL | typeof WAKE_TOOL | typeof WAKE_CANCEL_TOOL | typeof CONVERSATION_LINK_TOOL
   | `device_${DeviceToolKind}`
 type Definition = { label: MessageKey; icon: 'agent' | 'list' | 'edit' | 'search' | 'image'; subject: 'device' | 'name' | 'title' | 'id' | 'query' | 'url' | 'text' | 'delegation' | 'member' | 'schedule' | 'summary' | 'note' | null }
 
@@ -55,6 +55,11 @@ const definitions = {
   [TASK_CALL_TOOLS.status]: { label: 'antumiTools.taskStatus', icon: 'list', subject: null },
   [TASK_CALL_TOOLS.message]: { label: 'antumiTools.taskMessage', icon: 'edit', subject: 'text' },
   [TASK_CALL_TOOLS.cancel]: { label: 'antumiTools.taskCancel', icon: 'edit', subject: 'delegation' },
+  [SQUAD_CALL_TOOLS.list]: { label: 'antumiTools.teamList', icon: 'agent', subject: null },
+  [SQUAD_CALL_TOOLS.dispatch]: { label: 'antumiTools.teamDispatch', icon: 'agent', subject: 'delegation' },
+  [SQUAD_CALL_TOOLS.status]: { label: 'antumiTools.teamStatus', icon: 'agent', subject: null },
+  [SQUAD_CALL_TOOLS.message]: { label: 'antumiTools.teamMessage', icon: 'agent', subject: 'text' },
+  [SQUAD_CALL_TOOLS.cancel]: { label: 'antumiTools.teamCancel', icon: 'agent', subject: 'delegation' },
   [WORK_LIST_TOOL]: { label: 'antumiTools.workList', icon: 'list', subject: null },
   [SQUAD_TOOL_NAMES.roster]: { label: 'antumiTools.squadRoster', icon: 'agent', subject: null },
   [SQUAD_TOOL_NAMES.dispatch]: { label: 'antumiTools.squadDispatch', icon: 'agent', subject: 'member' },
@@ -133,7 +138,7 @@ export function antumiToolTitle(tool: Pick<Extract<ChatItem, { kind: 'tool' }>, 
     case 'delegation': {
       const profileId = text(input, 'profileId')
       const saved = savedAgentName(profileId, agents)
-      subject = text(input, 'ref') || (saved === profileId ? '' : saved) || text(field(result, 'profile'), 'name') || profileId || text(input, 'callId')
+      subject = text(input, 'ref') || (saved === profileId ? '' : saved) || text(field(result, 'profile'), 'name') || text(field(result, 'squad'), 'name') || profileId || text(input, 'callId')
       break
     }
     case 'member':

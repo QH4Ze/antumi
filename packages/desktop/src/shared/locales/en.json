@@ -45,6 +45,7 @@
     "scope": "Scope",
     "scopeFull": "Full window",
     "scopeFrame": "Frame only",
+    "scopeChat": "Chat only",
     "opacity": "Wallpaper visibility",
     "blur": "Background blur",
     "surfaceOpacity": "Surface opacity",
@@ -2202,6 +2203,11 @@
     "taskStatus": "Check handed-out tasks",
     "taskMessage": "Follow up on a task",
     "taskCancel": "Cancel a handed-out task",
+    "teamList": "List callable teams",
+    "teamDispatch": "Delegate to team",
+    "teamStatus": "Check team delegations",
+    "teamMessage": "Follow up with a team",
+    "teamCancel": "Cancel team delegation",
     "workList": "Check work on hand",
     "squadRoster": "View team roster",
     "squadDispatch": "Assign team work",
@@ -4156,7 +4162,8 @@
     "showIn": "Show {value2} in {FILE_MANAGER}",
     "imageIsNoLongerAvailable": "Image is no longer available: {value1}",
     "viewImage": "View image {value1}",
-    "image": "Image: {value1}"
+    "image": "Image: {value1}",
+    "wrapCode": "Wrap"
   },
   "ChatMentionMenu": {
     "categories": "Reference categories",
@@ -4535,7 +4542,12 @@
     "teamWorking": "Team working",
     "teamQueued": "Queued",
     "teamIdle": "Team idle",
-    "renameProject": "Rename project",
+    "pinProject": "Pin project",
+    "unpinProject": "Unpin project",
+    "pinnedProject": "Pinned project",
+    "editProject": "Edit project",
+    "openInFileManager": "Open in {FILE_MANAGER}",
+    "markAllRead": "Mark all as read",
     "projectName": "Project name",
     "moveToProject": "Move",
     "moveToProjectConfirm": "Move “{value1}” to {value2}? The agent goes on in the new project from a handoff of this chat and cannot pick up its earlier session.",
@@ -5764,6 +5776,13 @@
     "checkRunBeforeSubmittingATaskForReview": "check · Run before submitting a task for review {value1}",
     "onFailureKeepRunningAndSendOutputTo": "· On failure, keep running and send output to Agent to fix",
     "commandsRunInYourLoginShellAtThe": "Runs in your login shell at the worktree root, with $ANTUMI_ROOT_PATH and $ANTUMI_WORKTREE_PATH. Saved in the project; commit it to Git."
+  },
+  "ProjectEditDialog": {
+    "title": "Edit project",
+    "sourceFolders": "Source folders",
+    "addFolder": "Add folder",
+    "mainFolder": "Main folder",
+    "addedFoldersHint": "New conversations started with this project’s + open with the added folders too."
   },
   "ProjectPicker": {
     "noProject": "No project",
@@ -9512,7 +9531,9 @@
     "fewWords": "Too few messages this year to make a card.",
     "hideWords": "Click a word to leave it out",
     "privacy": "Counted on this computer, never uploaded. Tools used outside Antumi are included where their logs can be read. Pictures hold no accounts or conversations.",
-    "loading": "Adding up the year…",
+    "loading": "Going through your {year}…",
+    "loadingDays": "Lighting up each day you worked with agents…",
+    "loadingFirst": "A year is a lot to read. The first time takes a little longer…",
     "failed": "Could not add up the year. Try again later.",
     "nothing": "No use recorded this year yet.",
     "card.days": "Calendar",
