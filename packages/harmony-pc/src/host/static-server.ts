@@ -142,6 +142,7 @@ async function serve(base: string, req: http.IncomingMessage, res: http.ServerRe
     return
   }
   try {
+    // The check above is on the name alone; a link inside the root could still lead out of it.
     const realBase = await realpath(base)
     const realTarget = await realpath(target)
     if (!realTarget.startsWith(realBase + path.sep)) {
@@ -218,6 +219,7 @@ export function createStaticServer(root: string, api?: WebApi): http.Server {
       console.error(`[antumi] request failed: ${error.message}`)
     })
   })
+  // One page and its shell need a handful; the rest is a bound on whatever else reaches loopback.
   server.maxConnections = 128
   return server
 }

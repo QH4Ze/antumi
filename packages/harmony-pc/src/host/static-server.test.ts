@@ -107,16 +107,27 @@ describe('static server', () => {
     expect(response.headers.get('x-content-type-options')).toBe('nosniff')
   })
 
-  it('refuses a symlink that points outside the web root', async () => {
-    const link = path.join(root, 'escape.txt')
-    try {
-      symlinkSync(path.join(parent, 'secret.txt'), link)
-    } catch {
-      return
-    }
-    const escaped = await fetch(`${base}/escape.txt`)
+  it('refuses a link that leads outside the web root and follows one that stays inside', async () => {
+    // Directory junctions: Windows lets an ordinary account make those, but not file symlinks.
+    mkdirSync(path.join(parent, 'outside'))
+    writeFileSync(path.join(parent, 'outside', 'secret.txt'), 'secret')
+    symlinkSync(path.join(parent, 'outside'), path.join(root, 'escape'), 'junction')
+    symlinkSync(path.join(root, 'assets'), path.join(root, 'alias'), 'junction')
+    const escaped = await fetch(`${base}/escape/secret.txt`)
     expect(escaped.status).toBe(404)
     expect(await escaped.text()).not.toContain('secret')
+    expect((await fetch(`${base}/alias/app.js`)).status).toBe(200)
+  })
+
+  it('serves a web root that is itself reached through a link', async () => {
+    const linked = path.join(parent, 'linked')
+    symlinkSync(root, linked, 'junction')
+    const listening = await listenWeb(linked)
+    try {
+      expect((await fetch(`http://127.0.0.1:${listening.port}/assets/app.js`)).status).toBe(200)
+    } finally {
+      await close(listening.server)
+    }
   })
 })
 

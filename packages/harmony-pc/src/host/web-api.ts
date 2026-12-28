@@ -43,7 +43,8 @@ export interface HostBackendApi {
 }
 
 // One file of the backend's machine, read through whatever way reaches it; the shell wraps the
-// answer with the preview's own headers, so only the type and the bytes travel.
+// answer with the preview's own headers, so only the type and the bytes travel. Opened by its own
+// address instead, the file would run as this origin, the API's; the sandbox takes that away.
 async function preview(backend: HostBackendApi, request: WebApiRequest): Promise<WebApiResponse> {
   const path = request.query.get('path')
   if (path === null || !path.startsWith('/')) return plain(404, 'Not found')
