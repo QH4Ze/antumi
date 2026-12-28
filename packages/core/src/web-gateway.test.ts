@@ -16,8 +16,9 @@ import { startRpcServer, type RpcHandlers, type RpcServer } from './rpc-server'
 import { WebAccessService, type WebGatewayLauncher } from './web-access-service'
 import { dropName } from './web-drops'
 import { WEB_PAGE_GONE_MS } from './web-frames'
-import { WebGateway } from './web-gateway'
+import { MAX_SIGN_INS, SCAN_OPEN_PER_MINUTE, SCAN_WAIT_PER_MINUTE, SIGN_IN_PER_MINUTE, WebGateway } from './web-gateway'
 import { createCoreAsks } from './web-gateway-asks'
+import type { WebGatewayToCore } from './web-gateway-ipc'
 import { acceptedEncoding } from './web-interface-files'
 
 const VERSION = '9.9.9'
@@ -623,6 +624,116 @@ describe('WebGateway', () => {
       await until(() => readdirSync(drops).length === 1 || undefined)
       request.destroy()
       await until(() => readdirSync(drops).length === 0 || undefined)
+    })
+  })
+
+  describe('auth limits and cleanup', () => {
+    it('rate limits /api/scan, /api/sign-in and /api/scan/wait per source with a sliding window', async () => {
+      let firstCode = ''
+      for (let index = 0; index < SCAN_OPEN_PER_MINUTE; index++) {
+        const answer = await api('POST', '/api/scan', null, { name: `Chrome ${index}` })
+        expect(answer.status).toBe(200)
+        if (index === 0) firstCode = WebScanOpened.parse(JSON.parse(answer.text)).code
+      }
+      const blockedScan = await api('POST', '/api/scan', null, { name: 'Flood' })
+      expect(blockedScan.status).toBe(429)
+      expect(Number(blockedScan.headers['retry-after'])).toBeGreaterThanOrEqual(1)
+      // Spoofed proxy headers must not bypass the peer rate limit.
+      expect((await api('POST', '/api/scan', null, { name: 'Spoof' }, { 'x-forwarded-for': '203.0.113.9' })).status).toBe(429)
+      // The first open scan session was not evicted by the flood.
+      expect(service.scanRequest(firstCode)).toMatchObject({ name: 'Chrome 0' })
+
+      for (let index = 0; index < SIGN_IN_PER_MINUTE; index++) {
+        expect((await api('POST', '/api/sign-in', null, { code: 'wrong', name: 'Chrome' })).status).toBe(403)
+      }
+      expect((await api('POST', '/api/sign-in', null, { code: 'wrong', name: 'Chrome' })).status).toBe(429)
+
+      for (let index = 0; index < SCAN_WAIT_PER_MINUTE; index++) {
+        expect((await api('POST', '/api/scan/wait', null, { token: 'unknown' })).status).toBe(200)
+      }
+      expect((await api('POST', '/api/scan/wait', null, { token: 'unknown' })).status).toBe(429)
+
+      now += 60_000
+      gateway.heartbeat()
+      expect((await api('POST', '/api/scan', null, { name: 'After window' })).status).toBe(200)
+      expect((await api('POST', '/api/sign-in', null, { code: 'wrong', name: 'After window' })).status).toBe(403)
+    })
+
+    const network = Object.values(os.networkInterfaces()).flat().find((each) => each?.family === 'IPv4' && !each.internal)?.address
+    it.skipIf(!network)('isolates rate limits by peer address when lanProxy is enabled', async () => {
+      const to = network!
+      const host = 'antumi.example.com'
+      await service.setOrigins([OUTSIDE])
+      await service.setLanProxy(true)
+      await until(() => service.status().state === 'running' || undefined)
+      for (let index = 0; index < SCAN_OPEN_PER_MINUTE; index++) {
+        const answer = await ask('POST', '/api/scan', { to, headers: { host, origin: OUTSIDE }, body: JSON.stringify({ name: 'LAN' }) })
+        expect(answer.status).toBe(200)
+      }
+      expect((await ask('POST', '/api/scan', { to, headers: { host, origin: OUTSIDE }, body: JSON.stringify({ name: 'LAN' }) })).status).toBe(429)
+      // Loopback keeps its own bucket.
+      expect((await api('POST', '/api/scan', null, { name: 'Local' })).status).toBe(200)
+    })
+
+    it('bounds concurrent in-flight asks, cleans up on client disconnect, and returns 504 on timeout', async () => {
+      const sent: WebGatewayToCore[] = []
+      const asks = createCoreAsks((message) => sent.push(message), { timeoutMs: 80, waitTimeoutMs: 5_000 })
+      const localGateway = new WebGateway({
+        port: 0, lanProxy: false, coreUrl: coreUrl({ port: core.port, token: 'core-token' }),
+        files: path.join(home, 'renderer'), drops: path.join(home, 'drops'), origins: [], devices: [], asks, now: () => now
+      })
+      const bound = await localGateway.start()
+      const host = `localhost:${bound}`
+      const post = (url: string, body: unknown) => new Promise<Answer>((resolve, reject) => {
+        const request = http.request({ host: '127.0.0.1', port: bound, method: 'POST', path: url, agent: false, headers: { host, origin: `http://${host}` } }, (response) => {
+          const chunks: Buffer[] = []
+          response.on('data', (chunk: Buffer) => chunks.push(chunk))
+          response.on('end', () => {
+            const payload = Buffer.concat(chunks)
+            resolve({ status: response.statusCode ?? 0, headers: response.headers, body: payload, text: payload.toString('utf8') })
+          })
+          response.on('error', reject)
+        })
+        request.on('error', reject)
+        request.end(JSON.stringify(body))
+      })
+
+      try {
+        const waiters: Promise<Answer>[] = []
+        const rawRequests: http.ClientRequest[] = []
+        for (let index = 0; index < MAX_SIGN_INS; index++) {
+          if (index === MAX_SIGN_INS - 1) {
+            const request = http.request({ host: '127.0.0.1', port: bound, method: 'POST', path: '/api/scan/wait', agent: false, headers: { host, origin: `http://${host}` } })
+            request.on('error', () => {})
+            request.end(JSON.stringify({ token: `t-${index}` }))
+            rawRequests.push(request)
+          } else {
+            waiters.push(post('/api/scan/wait', { token: `t-${index}` }))
+          }
+        }
+        await until(() => asks.pending() === MAX_SIGN_INS || undefined)
+
+        // All MAX_SIGN_INS slots are held while IPC awaits replies, so the next ask is refused.
+        expect((await post('/api/sign-in', { code: 'c', name: 'Chrome' })).status).toBe(503)
+
+        // Disconnecting one waiting client frees both its pending IPC waiter and its concurrency slot.
+        rawRequests[0]!.destroy()
+        await until(() => asks.pending() === MAX_SIGN_INS - 1 || undefined)
+
+        // With a slot free, a timed-out ask returns 504 and clears its pending waiter.
+        expect((await post('/api/sign-in', { code: 'c', name: 'Chrome' })).status).toBe(504)
+        expect(asks.pending()).toBe(MAX_SIGN_INS - 1)
+
+        // Answering the remaining waits completes them cleanly.
+        for (const message of sent) {
+          if (message.type === 'scanWait') asks.answered({ type: 'scanState', requestId: message.requestId, state: 'waiting' })
+        }
+        const answers = await Promise.all(waiters)
+        expect(answers.every((answer) => answer.status === 200)).toBe(true)
+        expect(asks.pending()).toBe(0)
+      } finally {
+        await localGateway.stop()
+      }
     })
   })
 })

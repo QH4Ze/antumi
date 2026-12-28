@@ -15,7 +15,7 @@ import {
 } from '@antumi/protocol'
 import { DropTooLarge, saveDrop } from './web-drops'
 import { FramesFull, WebFrames, type FrameAnswer } from './web-frames'
-import type { CoreAsks } from './web-gateway-asks'
+import { AskAborted, AskTimedOut, type CoreAsks } from './web-gateway-asks'
 import { WEB_IDLE_MS, type WebGatewayConfig, type WebGatewayDevice } from './web-gateway-ipc'
 import { WebInterfaceFiles } from './web-interface-files'
 
@@ -25,8 +25,13 @@ import { WebInterfaceFiles } from './web-interface-files'
 // decides nothing else; core does.
 
 export const MAX_WEB_SOCKETS = 64
+export const MAX_SIGN_INS = 16
+export const SIGN_IN_PER_MINUTE = 10
+export const SCAN_OPEN_PER_MINUTE = 8
+export const SCAN_WAIT_PER_MINUTE = 30
+const RATE_WINDOW_MS = 60_000
+const MAX_RATE_KEYS = 10_000
 const MAX_CONNECTIONS = 512
-const MAX_SIGN_INS = 16
 const HEARTBEAT_MS = 30_000
 const HELLO_TIMEOUT_MS = 10_000
 const SEND_HIGH_WATER = 4 * 1024 * 1024
@@ -78,6 +83,7 @@ export class WebGateway {
   private readonly frames: WebFrames
   private readonly sessions = new Set<Session>()
   private readonly readers = new Map<string, Reader>()
+  private readonly rateHits = new Map<string, number[]>()
   private byToken = new Map<string, WebGatewayDevice>()
   private byFilesKey = new Map<string, WebGatewayDevice>()
   private origins: ReadonlySet<string> = new Set()
@@ -148,6 +154,7 @@ export class WebGateway {
   // Lets go of what pages left, and of pages that stopped answering.
   heartbeat(): void {
     this.frames.sweep()
+    this.sweepRates(this.now())
     for (const session of this.sessions) {
       // No answer can be told from a slow line while the page is held back (carryFrames) or still
       // has something on its way; one that is really gone, TCP gives up on.
@@ -289,45 +296,90 @@ export class WebGateway {
     plain(response, 404, 'Not found')
   }
 
-  private async signIn(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const asked = await this.signInBody(request, response, WebSignInRequest)
-    if (!asked) return
-    const answer = await this.options.asks.signIn(asked.code, asked.name)
-    if (!answer) return plain(response, 403, 'This link has expired')
-    json(response, answer satisfies WebSignedIn)
+  private signIn(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    return this.runSignIn('sign-in', SIGN_IN_PER_MINUTE, request, response, WebSignInRequest, async (asked, signal) => {
+      const answer = await this.options.asks.signIn(asked.code, asked.name, signal)
+      if (!answer) return plain(response, 403, 'This link has expired')
+      json(response, answer satisfies WebSignedIn)
+    })
   }
 
-  private async openScan(request: IncomingMessage, response: ServerResponse, origin: string): Promise<void> {
-    const asked = await this.signInBody(request, response, WebScanOpenRequest)
-    if (!asked) return
-    const opened = await this.options.asks.openScan(asked.name, origin)
-    if (!opened) return plain(response, 404, 'No phone to sign in with')
-    json(response, opened)
+  private openScan(request: IncomingMessage, response: ServerResponse, origin: string): Promise<void> {
+    return this.runSignIn('scan', SCAN_OPEN_PER_MINUTE, request, response, WebScanOpenRequest, async (asked, signal) => {
+      const opened = await this.options.asks.openScan(asked.name, origin, signal)
+      if (!opened) return plain(response, 404, 'No phone to sign in with')
+      json(response, opened)
+    })
   }
 
   // Held until a phone answers, or for a while: core ends it, and an earlier one for the same page.
-  private async waitScan(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const asked = await this.signInBody(request, response, WebScanWaitRequest)
-    if (!asked) return
-    json(response, { state: await this.options.asks.waitScan(asked.token) } satisfies WebScanAnswer)
+  private waitScan(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    return this.runSignIn('scan-wait', SCAN_WAIT_PER_MINUTE, request, response, WebScanWaitRequest, async (asked, signal) => {
+      json(response, { state: await this.options.asks.waitScan(asked.token, signal) } satisfies WebScanAnswer)
+    })
   }
 
-  // What someone not signed in may send, a few at a time.
-  private async signInBody<Schema extends z.ZodType>(request: IncomingMessage, response: ServerResponse, schema: Schema): Promise<z.infer<Schema> | null> {
-    if (this.signingIn >= MAX_SIGN_INS) {
-      plain(response, 503, 'Busy')
-      return null
-    }
+  // What someone not signed in may ask: rate-limited per source and bounded in flight across the
+  // full request (body read and IPC wait), aborting the wait if the client disconnects early.
+  private async runSignIn<Schema extends z.ZodType>(
+    bucket: 'sign-in' | 'scan' | 'scan-wait',
+    perMinute: number,
+    request: IncomingMessage,
+    response: ServerResponse,
+    schema: Schema,
+    run: (asked: z.infer<Schema>, signal: AbortSignal) => Promise<void>
+  ): Promise<void> {
+    if (this.rateLimit(bucket, request, response, perMinute)) return
+    if (this.signingIn >= MAX_SIGN_INS) return plain(response, 503, 'Busy')
     this.signingIn++
+    const controller = new AbortController()
+    const onClose = () => {
+      if (!response.writableEnded) controller.abort()
+    }
+    response.on('close', onClose)
+    if (response.destroyed || response.closed) onClose()
     try {
       const body = await jsonBody(request, response, SIGN_IN_BYTES)
-      if (!body) return null
+      if (!body) return
       const asked = schema.safeParse(body.value)
-      if (asked.success) return asked.data
-      plain(response, 400, 'Bad request')
-      return null
+      if (!asked.success) return plain(response, 400, 'Bad request')
+      if (controller.signal.aborted) return
+      await run(asked.data, controller.signal)
+    } catch (error) {
+      if (error instanceof AskAborted) return
+      if (error instanceof AskTimedOut) return plain(response, 504, 'Timed out')
+      throw error
     } finally {
+      response.off('close', onClose)
       this.signingIn--
+    }
+  }
+
+  private rateLimit(bucket: string, request: IncomingMessage, response: ServerResponse, perMinute: number): boolean {
+    const now = this.now()
+    const key = `${bucket}:${clientAddress(request)}`
+    const recent = (this.rateHits.get(key) ?? []).filter((at) => now - at < RATE_WINDOW_MS)
+    if (recent.length >= perMinute) {
+      this.rateHits.set(key, recent)
+      const retryAfter = Math.max(1, Math.ceil((recent[0]! + RATE_WINDOW_MS - now) / 1_000))
+      plain(response, 429, 'Too many requests', { 'retry-after': String(retryAfter) })
+      return true
+    }
+    recent.push(now)
+    this.rateHits.set(key, recent)
+    if (this.rateHits.size > MAX_RATE_KEYS) {
+      this.sweepRates(now)
+      const oldest = this.rateHits.keys().next().value
+      if (this.rateHits.size > MAX_RATE_KEYS && oldest !== undefined) this.rateHits.delete(oldest)
+    }
+    return false
+  }
+
+  private sweepRates(now: number): void {
+    for (const [key, times] of this.rateHits) {
+      const recent = times.filter((at) => now - at < RATE_WINDOW_MS)
+      if (recent.length) this.rateHits.set(key, recent)
+      else this.rateHits.delete(key)
     }
   }
 
@@ -497,12 +549,21 @@ function parsed(text: string): unknown {
   }
 }
 
+// Normalized peer IP (IPv4-mapped IPv6 and zone IDs stripped). X-Forwarded-For is not trusted
+// because web-gateway has no proxy allowlist and lanProxy exposes the port to the whole LAN.
+function clientAddress(request: IncomingMessage): string {
+  const raw = (request.socket.remoteAddress ?? '').trim().toLowerCase()
+  return raw.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '').replace(/%.*$/, '') || 'unknown'
+}
+
 function plain(response: ServerResponse, status: number, text: string, headers: http.OutgoingHttpHeaders = {}): void {
+  if (response.headersSent || response.destroyed) return
   response.writeHead(status, { ...PLAIN_HEADERS, 'content-type': 'text/plain; charset=utf-8', ...headers })
   response.end(text)
 }
 
 function json(response: ServerResponse, body: unknown): void {
+  if (response.headersSent || response.destroyed) return
   response.writeHead(200, { ...PLAIN_HEADERS, 'content-type': 'application/json; charset=utf-8' })
   response.end(JSON.stringify(body))
 }
