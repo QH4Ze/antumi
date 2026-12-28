@@ -36,6 +36,8 @@ describe('plugin process boundary', () => {
     expect(env.ELECTRON_RUN_AS_NODE).toBe('1')
     expect(() => pluginEnvironment(['NODE_OPTIONS'], {})).toThrow()
     expect(() => pluginEnvironment(['ELECTRON_RUN_AS_NODE'], {})).toThrow()
+    // Windows reads a variable's name in any case.
+    expect(() => pluginEnvironment(['node_options'], {})).toThrow()
   })
 
   it.each(['crash', 'invalid', 'oversize', 'callback'])('rejects %s instead of leaving a call pending', async (mode) => {

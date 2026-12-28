@@ -38,7 +38,7 @@ const schemas: Record<MemoryToolKind, object> = {
 }
 
 // Why a write waits, as far as the tool can say: core decides, and does not say which it was.
-const UNVOUCHED = '这次运行没有人看着、任务来自外部、这次运行、它的上级或它派出的委派读过外部内容（内置浏览器里的网页，或别的会话、任务里来自外部的记录）'
+const UNVOUCHED = '这次运行没有人看着、任务来自外部、这次运行、它的上级或它派出的委派读过外部内容（内置浏览器里的网页，PR 的失败检查、评审和评论，别的会话、任务里来自外部的记录，或读过这些的定时任务的结果）'
 const WAITING = `待确认的原因：${UNVOUCHED}，或记忆在你读过之后被清空过。用户接受之前它不会出现在你的指令里；不用再存一遍，需要的话在回复里请用户到这个智能体的「记忆」页里接受。`
 const NOTE_WAITING = `待确认的原因：${UNVOUCHED}。用户接受之前它看不到这一条；不用再存一遍，需要的话在回复里请用户到那个智能体的「记忆」页里接受。`
 

@@ -629,12 +629,13 @@ export const rpcMethods = {
   // forget answers with the words of the entry it removed (text), which an older core leaves out.
   // readHistory: the history tools handed the conversation's agent what these conversations said
   // and what these tasks say of themselves; core counts it as outside content having reached the
-  // conversation where any of them holds text from outside.
+  // conversation where any of them holds text from outside. pullRequests: it was handed reviews or
+  // comments of a pull request, which always count.
   'agentMemories.scope': { params: z.object({ conversationId: z.string().uuid() }), result: ConversationMemory.nullable() },
   'agentMemories.remember': { params: z.object({ conversationId: z.string().uuid(), text: MemoryInput, scope: MemoryScope.optional(), replaces: MemoryId.optional() }), result: MemoryWrite },
   'agentMemories.forget': { params: z.object({ conversationId: z.string().uuid(), id: MemoryId }), result: Ok.extend({ text: z.string().optional() }) },
   'agentMemories.note': { params: z.object({ conversationId: z.string().uuid(), profileId: z.string().uuid(), text: MemoryInput, scope: MemoryScope.optional() }), result: MemoryWrite },
-  'agentMemories.readHistory': { params: z.object({ conversationId: z.string().uuid(), conversations: z.array(z.string().min(1).max(100)).max(200).optional(), tasks: z.array(z.string().min(1).max(100)).max(200).optional() }), result: Ok },
+  'agentMemories.readHistory': { params: z.object({ conversationId: z.string().uuid(), conversations: z.array(z.string().min(1).max(100)).max(200).optional(), tasks: z.array(z.string().min(1).max(100)).max(200).optional(), pullRequests: z.boolean().optional() }), result: Ok },
   // read: from the caller's own status tool, whose reading returns the finished results it sees.
   'agentCalls.list': { params: ConversationRef.extend({ read: z.boolean().optional() }), result: z.array(AgentCall) },
   // Profiles and ready agents a conversation can delegate to, with their quota (feature direct-agent-calls).
@@ -1573,7 +1574,9 @@ export const rpcMethods = {
   'devices.open': { params: z.object({ id: DeviceId }), result: DeviceStream },
   'devices.shutdown': { params: z.object({ id: DeviceId }), result: DevicesStatus },
   // An agent's device_* tool. Refused as devices.open is, and with 'device-in-use' while another
-  // conversation has the emulator, or 'device-user-driving' while the user is using it.
+  // conversation has the emulator, or 'device-user-driving' while the user is using it. Installing or
+  // starting an app and opening a link wait for the user's yes where the agent asks nothing itself:
+  // 'device-awaiting-user' without one yet, 'device-denied' on a no.
   'devices.act': { params: z.object({ conversationId: z.string().uuid(), id: DeviceId, action: DeviceAction }), result: DeviceActionResult },
   // Web access (docs/WEB.md). Needs web-access. A signed-in browser may only call status and
   // revoke, the latter for itself (webMayCall).
@@ -1707,7 +1710,8 @@ export const rpcMethods = {
   // Trusts the commands the user was shown, by their hash; ones changed since are refused again.
   'projects.trustConfig': { params: z.object({ path: z.string().min(1), hash: z.string().min(1).max(200) }), result: Ok },
   // Writes the project's .antumi/project.json as the user filled it in, its commands allowed as
-  // written; with nothing in it, the file goes. Answers with what it now holds. Needs project-config-edit.
+  // written; with nothing in it, the file goes. Without pullRequest, the file keeps the one it has.
+  // Answers with what it now holds. Needs project-config-edit.
   'projects.writeConfig': { params: z.object({ path: z.string().min(1), config: ProjectConfig }), result: ProjectConfigInfo.nullable() },
   // A config to start the form from, read off the project's files (its lockfiles, a setup written
   // for another worktree tool), and what it was read from. Needs project-config-edit.

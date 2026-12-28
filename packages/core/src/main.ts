@@ -843,7 +843,9 @@ const automation = new UsageAutomation(paths.database, {
 })
 // Speaks for the scheduler on the usage-limit cards; built after it, called only once runs change.
 const limits = new UsageLimitResumes(schedules, conversations, standingUsage, notifyChatItems, Date.now, (agent, spent) => accounts.switchFrom(agent, spent, usage.list(), Date.now()))
-const homeRunNotes = new HomeRunNotes(paths.database, (id, note) => conversations.placeRunNote(id, note))
+const homeRunNotes = new HomeRunNotes(paths.database, (id, note) => conversations.placeRunNote(id, note),
+  // What the run had read from outside may be in its result.
+  (id, ranIn) => memories.readHistory(id, { conversations: [ranIn] }))
 conversations.setRunNotes(homeRunNotes)
 // Makes the scheduler's runs for what comes due; built after it, called only from its passes.
 const routines = new RoutineService(paths.database, {
@@ -855,7 +857,8 @@ const routines = new RoutineService(paths.database, {
   // agent in the mode unattended runs go in; a team's task waits for the user (squad-schedule-unsupported).
   tasks: {
     create: (fields, link) => service.create(fields, undefined, undefined, undefined, link),
-    start: (id, unattended) => service.start(id, undefined, unattended)
+    start: (id, unattended) => service.start(id, undefined, unattended),
+    handedOn: (conversationId, taskId) => memories.handedOn(conversationId, taskId)
   },
   unattendedMode: () => chatSettings.current().unattendedMode,
   noteHome: (profileId, note) => {

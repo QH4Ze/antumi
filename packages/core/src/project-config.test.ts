@@ -76,4 +76,19 @@ describe('ProjectConfigStore', () => {
     write({ copy: ['.env'] })
     expect(await store.requireTrusted([repo])).toMatchObject([{ config: { copy: ['.env'] } }])
   })
+
+  it('keeps existing pullRequest defaults when writing editable fields or clearing them', async () => {
+    write({ pullRequest: { base: 'release/1.x', draft: true } })
+    expect(await store.write(repo, { setup: 'pnpm install' })).toMatchObject({
+      trusted: true,
+      config: { setup: 'pnpm install', pullRequest: { base: 'release/1.x', draft: true } }
+    })
+    expect(await store.write(repo, {})).toMatchObject({
+      trusted: true,
+      config: { pullRequest: { base: 'release/1.x', draft: true } }
+    })
+    expect(existsSync(path.join(repo, '.antumi', 'project.json'))).toBe(true)
+    expect(await store.write(repo, { pullRequest: {} })).toBeNull()
+    expect(existsSync(path.join(repo, '.antumi', 'project.json'))).toBe(false)
+  })
 })
