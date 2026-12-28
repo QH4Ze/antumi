@@ -8,6 +8,7 @@ import type { AgentLaunch, AgentStage } from '../agent-adapter'
 import { codexDefaultHome } from './codex-account'
 import { runCodexCli } from './codex-cli'
 import { codexProviderLaunch } from './codex-provider'
+import { NO_CODEX_AGENTS } from './codex-subagents'
 import { codexThreadEnv } from './codex-threads'
 
 // Verified against 0.160.1 and 0.172.0, including the absence of shell, patch, image and delegation tools.
@@ -38,6 +39,7 @@ export function lockedCodexCommand(launch: AgentLaunch, lockdown: NonNullable<Ag
   return { command: 'codex', ...(Object.keys(env).length ? { env } : {}), args: [
     'app-server', '--strict-config',
     ...DISABLED_FEATURES.flatMap((name) => ['-c', `features.${name}=false`]),
+    ...NO_CODEX_AGENTS,
     '-c', 'features.skip_host_skill_discovery=true',
     '-c', 'web_search="disabled"',
     '-c', 'project_doc_max_bytes=0',
