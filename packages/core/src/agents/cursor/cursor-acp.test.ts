@@ -522,7 +522,7 @@ describe('Cursor ACP', () => {
     expect(driver.queuedToSend()).toBeNull()
     receive(driver, { id: 'cursor-prompt-1', result: { stopReason: 'end_turn' } })
     const execution = driver.queuedToSend()
-    expect(execution?.text).toContain('按计划开始执行')
+    expect(execution?.text).toContain('Carry it out in Agent mode')
     if (!execution) throw new Error('no execution prompt')
     const outgoing = driver.send(execution.text)
     driver.apply({ dir: 'out', at: 3, ref: execution.ref, frame: outgoing.logged })

@@ -43,7 +43,7 @@ export class AgentCliMaintenance {
   private pendingOwner: AgentKind | null = null
   private readonly cancelled = new Set<AgentKind>()
   private pending: Promise<AgentCliUpgrade> | null = null
-  private readonly timer: ReturnType<typeof setInterval>
+  private timer: ReturnType<typeof setInterval> | null = null
   private readonly now: () => number
 
   constructor(file: string, private readonly deps: Dependencies) {
@@ -64,12 +64,26 @@ export class AgentCliMaintenance {
         this.statuses.set(owner, status)
       } catch { /* A malformed historic result must not prevent core from starting. */ }
     }
-    this.timer = setInterval(() => { void this.reconcile().catch(() => {}) }, 1000)
-    this.timer.unref()
+    this.syncTimer()
+  }
+
+  private syncTimer(): void {
+    if (this.operations.size > 0) {
+      if (!this.timer) {
+        this.timer = setInterval(() => { void this.reconcile().catch(() => {}) }, 1000)
+        this.timer.unref()
+      }
+    } else if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
   }
 
   close(): void {
-    clearInterval(this.timer)
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
     for (const release of this.releases.values()) release()
     this.db.close()
   }
@@ -176,6 +190,7 @@ export class AgentCliMaintenance {
         status: { ...this.status(agent), phase: 'starting', terminalId: null, error: null, blockers: [] }
       }
       this.operations.set(owner, operation)
+      this.syncTimer()
       this.releases.set(owner, release)
       release = undefined
       this.update(agent, operation.status)
@@ -270,6 +285,7 @@ export class AgentCliMaintenance {
 
   private release(owner: AgentKind): void {
     this.operations.delete(owner)
+    this.syncTimer()
     this.releases.get(owner)?.()
     this.releases.delete(owner)
   }

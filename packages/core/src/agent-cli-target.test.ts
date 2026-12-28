@@ -156,11 +156,30 @@ describe('CLI install identity and release versions', () => {
       run: async ({ command, args }) => {
         if (args[0] === '--version') return 'codex-cli 1.0.0'
         if (command !== 'brew') throw new Error('missing')
-        if (args[0] === '--prefix') return '/opt/homebrew/Caskroom/codex'
+        if (args[0] === '--prefix') {
+          if (args.includes('--cask')) throw new Error('invalid option: --cask')
+          if (args.length === 1) return '/opt/homebrew'
+          throw new Error('No available formula with the name "codex"')
+        }
         return JSON.stringify({ casks: [{ version: '2.0.0', installed: '1.0.0' }] })
       }
     }))
     expect(target).toMatchObject({ channel: 'homebrew', command: { command: 'brew', args: ['upgrade', '--cask', 'codex'] }, latestUrl: 'https://formulae.brew.sh/api/cask/codex.json' })
+  })
+
+  it('leaves a CLI outside the cask\'s folder alone, without asking brew about the cask', async () => {
+    const probes: string[][] = []
+    const target = await resolveCliTarget('codex', environment, host({
+      canonical: async (file) => file === '/bin/codex' ? '/opt/homebrew/Caskroom/codex-nightly/1.0.0/codex' : file,
+      run: async ({ command, args }) => {
+        if (args[0] === '--version') return 'codex-cli 1.0.0'
+        if (command !== 'brew') throw new Error('missing')
+        probes.push(args)
+        return args[0] === '--prefix' ? '/opt/homebrew' : JSON.stringify({ casks: [{ version: '2.0.0', installed: '1.0.0' }] })
+      }
+    }))
+    expect(target).toMatchObject({ channel: 'unknown', command: null })
+    expect(probes).toEqual([['--prefix']])
   })
 
   describe('OpenCode from Homebrew', () => {

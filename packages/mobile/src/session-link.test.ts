@@ -834,6 +834,76 @@ it('starts a conversation in a browsed folder and sends the first message with n
   }
 })
 
+describe('stale phone conversation status', () => {
+  const id = '21d98f36-e912-44ca-b990-bbac0f48895b'
+  const running: Conversation = { id, title: 'Chat', titleLocked: true, agent: 'antigravity', workspacePath: '/work', projectPaths: [], managedWorkspace: false, sessionId: 'old', chat: { turn: 'running' }, createdAt: 0, updatedAt: 0 }
+
+  async function openPhone(conversation: Conversation) {
+    await session.boot()
+    session.useSession.setState({ computers: [{ ...computer, access: 'operate' }] })
+    const phone = link()
+    phone.connection.welcome.access = 'operate'
+    phone.connection.welcome.features.push('mobile-task-chat-resume')
+    phone.call.mockImplementation(async method => method === 'conversations.list' ? [conversation] : [])
+    transport.mockResolvedValue(phone.connection)
+    await session.connect(computer.key)
+    return phone
+  }
+
+  it.each([false, true])('refreshes a running chat on open without overwriting a newer update (%s)', async newer => {
+    const phone = await openPhone(running)
+    const stopped = { ...running, sessionId: null, chat: null }
+    const current = { ...running, sessionId: 'new' }
+    phone.call.mockImplementation(async method => {
+      if (method === 'conversations.get') {
+        if (newer) session.useSession.setState({ conversations: { [id]: current } })
+        return stopped
+      }
+      return { items: [], before: null }
+    })
+    try {
+      await session.watch(id)
+      expect(session.useSession.getState().conversations[id]).toEqual(newer ? current : stopped)
+    } finally {
+      session.unwatch(id)
+    }
+  })
+
+  it.each(['free', 'task', 'task not running', 'twice', 'steer', 'denied', 'uncertain', 'already stopped'])('only retries a stale ordinary send once with the same reference: %s', async mode => {
+    const ofTask = mode === 'task' || mode === 'task not running'
+    const conversation = ofTask ? { ...running, taskId: 'task' } : mode === 'already stopped' ? { ...running, sessionId: null, chat: null } : running
+    const phone = await openPhone(conversation)
+    const { RpcError: Refusal } = await import('@antumi/protocol')
+    let sent = 0
+    phone.call.mockImplementation(async method => {
+      if (method === 'conversations.continue') return { ...running, sessionId: 'new', chat: { turn: 'idle' } }
+      if (method === 'tasks.resumeChat') return { id: 'task', conversationId: id, status: 'running' }
+      if (method === 'conversations.send') {
+        sent++
+        if (mode === 'uncertain') throw new Error('lost connection')
+        if (sent === 1 || mode === 'twice') throw new Refusal('refused', -32000, mode === 'denied' ? 'permission-denied' : mode === 'task' ? 'task-chat-needs-resume' : 'chat-not-running')
+      }
+      return []
+    })
+    session.setDraft(id, () => ({ text: 'hello', images: [] }))
+    session.submitDraft(id, undefined, mode === 'steer')
+    const success = mode === 'free' || ofTask
+    const retry = success || mode === 'twice'
+    await vi.waitFor(() => {
+      const state = session.useSession.getState()
+      if (success || mode === 'uncertain') expect(state.deliveries[id]?.[0]?.phase).toBe(success ? 'sent' : 'failed')
+      else expect(state.drafts[id]?.text).toBe('hello')
+    })
+    const calls = phone.call.mock.calls
+    const sends = calls.filter(([method]) => method === 'conversations.send')
+    expect(sends).toHaveLength(retry ? 2 : 1)
+    if (retry) expect(sends[1]).toEqual(sends[0])
+    expect(calls.filter(([method]) => method === 'tasks.resumeChat')).toHaveLength(ofTask ? 1 : 0)
+    expect(calls.filter(([method]) => method === 'conversations.continue')).toHaveLength(['free', 'twice', 'already stopped'].includes(mode) ? 1 : 0)
+    if (mode === 'free') expect(session.useSession.getState().conversations[id]?.sessionId).toBe('new')
+  })
+})
+
 describe('sending from a task chat', () => {
   it.each([true, false])('prepares a stopped task through its owner when feature supported=%s', async (supported) => {
     await session.boot()

@@ -9,10 +9,12 @@ type Dependencies = {
   attachments: Pick<AttachmentStore, 'putText'>
   // Automatic investigations and their tasks hand pull requests back themselves (SourceFixService).
   followed(conversationId: string, taskId: string | null): boolean
+  // It is about to be told text from outside (AgentMemoryService.readOutside).
+  outside(conversationId: string): void
 }
 
 // The chat of whoever a pull request is watched for, as PullRequestWatcher needs it.
-export function pullRequestChat({ conversations, tasks, attachments, followed }: Dependencies): WatchedChat {
+export function pullRequestChat({ conversations, tasks, attachments, followed, outside }: Dependencies): WatchedChat {
   return {
     allowed: ({ conversationId, task }) => {
       const conversation = conversationId === null ? null : conversations.find(conversationId)
@@ -24,6 +26,7 @@ export function pullRequestChat({ conversations, tasks, attachments, followed }:
       if (!conversation || conversation.userQuestion || conversation.starting) return false
       return conversation.sessionId === null || conversations.turnOver(id)
     },
+    outside,
     wake: async ({ conversationId, task }, text, ref) => {
       if (conversationId === null) return
       if (conversations.sourceDeliveryReceipt(conversationId, ref, 'uncertain')?.state === 'held') return conversations.sendQueued(conversationId, ref)

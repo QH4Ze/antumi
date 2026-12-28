@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { ChatItem } from '@antumi/protocol'
 import type { ChatRecord, ChatStageOptions } from '../../chat-driver'
 import { parseChatRecord } from '../../chat-log'
+import { PLAN_RUN, PLAN_SAVED } from '../../plan-replies'
 import { CodexAppServer, commandDescription, unwrapShell } from './codex-app-server'
 
 const OPTIONS: ChatStageOptions = { cwd: '/work/repo', extraDirs: [], resume: null }
@@ -577,7 +578,7 @@ describe('CodexAppServer commands', () => {
     driver.apply({ dir: 'in', at, frame: { method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed', error: null } } } })
     expect(() => driver.respond('plan:p1', { decision: 'allowForSession' })).toThrow(expect.objectContaining({ reason: 'plan-only' }))
     const [kept] = driver.respond('plan:p1', { decision: 'deny', saved: true })
-    expect(kept).toMatchObject({ params: { input: [{ text: expect.stringContaining('计划已保存') }], sandboxPolicy: { type: 'readOnly', networkAccess: true }, collaborationMode: { mode: 'plan' } } })
+    expect(kept).toMatchObject({ params: { input: [{ text: PLAN_SAVED.en }], sandboxPolicy: { type: 'readOnly', networkAccess: true }, collaborationMode: { mode: 'plan' } } })
     driver.apply({ dir: 'out', at, frame: kept, ref: 'ref-2' })
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: 'denied' })
     expect(modeOf(driver)).toBe('plan')
@@ -782,6 +783,27 @@ describe('CodexAppServer commands', () => {
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: null })
   })
 
+  it('leaves a waiting plan waiting through an ordinary message in another mode', () => {
+    for (const mode of ['ask', 'acceptEdits', 'bypass'] as const) {
+      const { driver } = planned({ ...OPTIONS, allowBypass: true })
+      driver.apply({ dir: 'option', at: 1, option: 'permissionMode', value: mode })
+      const { wire } = driver.send('第二点再展开说一下')
+      driver.apply({ dir: 'out', at: 2, frame: wire, ref: 'ref-2' })
+      // The plan is still unanswered while the ordinary turn runs, and after it ends.
+      expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: null })
+      expect(driver.waitingPlans()).toEqual([])
+      expect(driver.activity()).toBe('running')
+      driver.apply({ dir: 'in', at: 3, frame: { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-2', status: 'completed', error: null } } } })
+      expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: null })
+      expect(driver.waitingPlans()).toEqual(['plan:p1'])
+      expect(driver.activity()).toBe('awaiting')
+      // The card still carries the plan out afterwards, in the mode picked.
+      const [execute] = driver.respond('plan:p1', { decision: 'allow', mode })
+      driver.apply({ dir: 'out', at: 4, frame: execute, ref: 'ref-3' })
+      expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: mode === 'ask' ? 'allowed' : 'allowedForSession', mode })
+    }
+  })
+
   it('plans in Codex plan mode, and carries the plan out in the mode picked', () => {
     const { driver, turn } = planned()
     expect(turn).toMatchObject({
@@ -798,7 +820,7 @@ describe('CodexAppServer commands', () => {
     const [execute] = driver.respond('plan:p1', { decision: 'allowForSession' })
     expect(execute).toMatchObject({
       method: 'turn/start',
-      params: { input: [{ text: '按这个计划开始执行。' }], approvalPolicy: 'on-request', sandboxPolicy: { type: 'workspaceWrite' }, collaborationMode: { mode: 'default' } }
+      params: { input: [{ text: PLAN_RUN.en }], approvalPolicy: 'on-request', sandboxPolicy: { type: 'workspaceWrite' }, collaborationMode: { mode: 'default' } }
     })
     driver.apply({ dir: 'out', at, frame: execute, ref: 'ref-2' })
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: 'allowedForSession' })
@@ -868,7 +890,7 @@ describe('CodexAppServer commands', () => {
   it('sends a plan back with a note, takes a message as more planning, and lets it go on exit', () => {
     const { driver, plan } = planned()
     const [again] = driver.respond('plan:p1', { decision: 'deny', message: 'Add a usage section' })
-    expect(again).toMatchObject({ params: { input: [{ text: '继续规划：Add a usage section' }], collaborationMode: { mode: 'plan' } } })
+    expect(again).toMatchObject({ params: { input: [{ text: 'Keep planning: Add a usage section' }], collaborationMode: { mode: 'plan' } } })
     driver.apply({ dir: 'out', at, frame: again, ref: 'ref-2' })
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: 'denied' })
     expect(modeOf(driver)).toBe('plan')
@@ -1126,6 +1148,74 @@ describe('CodexAppServer commands', () => {
       _meta: { codex_approval_kind: 'mcp_tool_call', persist: ['session'], tool_params: { text: 'hello' }, tool_params_display: [{ name: 'text', value: 'hello', display_name: 'text' }] }
     } } })
     expect(ofKind(driver.items.list(), 'approval')[0]).toMatchObject({ title: 'slack.post_message', detail: 'text: hello', toolItemId: null })
+  })
+
+  // Codex names no call in its request, and several of one server may be running.
+  describe('an MCP tool call\'s approval beside other calls of its server', () => {
+    const started = (id: string, tool: string, args: unknown, threadId = 'thread-1') =>
+      ({ method: 'item/started', params: { threadId, item: { type: 'mcpToolCall', id, server: 'github', tool, status: 'inProgress', arguments: args } } })
+    const asked = (tool: string | null, args: Record<string, unknown>, { threadId = 'thread-1', message = `Allow the github MCP server to run tool "${tool}"?`, meta = {} } = {}) =>
+      ({ id: 0, method: 'mcpServer/elicitation/request', params: {
+        threadId, turnId: 'turn-1', serverName: 'github', mode: 'form', message, requestedSchema: { type: 'object', properties: {} },
+        _meta: { codex_approval_kind: 'mcp_tool_call', persist: ['session'], tool_params: args, tool_params_display: Object.entries(args).map(([name, value]) => ({ name, value, display_name: name })), ...meta }
+      } })
+    // As it stands live, and as core rebuilds it from the log.
+    const approvals = (frames: { method: string }[]) => {
+      const driver = new CodexAppServer('stage-1', OPTIONS)
+      handshake(driver)
+      frames.forEach((frame) => driver.apply({ dir: 'in', at, frame }))
+      const logged = replay([
+        { dir: 'in', at, frame: { method: 'thread/started', params: { thread: { id: 'thread-1' } } } },
+        ...frames.map((frame) => ({ dir: 'in' as const, at, frame: driver.logged(frame) }))
+      ])
+      return [driver, logged].map((each) => ofKind(each.items.list(), 'approval')[0])
+    }
+    const merge = { repo: 'a/b', number: 7 }
+
+    it('is tied to the call it is about, whichever started last', () => {
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), started('read', 'get_issue', { repo: 'a/b' }), asked('merge_pull_request', merge)])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail: null, toolItemId: 't:merge' })
+        expect(approval?.choices?.[1]?.grants).toEqual([{ kind: 'rules', values: ['github.merge_pull_request'], scope: 'run', behavior: 'allow' }])
+      }
+    })
+
+    it('is told by its arguments from another call of the same tool', () => {
+      for (const approval of approvals([started('seven', 'merge_pull_request', merge), started('eight', 'merge_pull_request', { ...merge, number: 8 }), asked('merge_pull_request', merge)])) {
+        expect(approval).toMatchObject({ toolItemId: 't:seven' })
+      }
+    })
+
+    it('says for itself what it asks when two cards look the same, their arguments cut short', () => {
+      const long = (end: string) => ({ body: `${'x'.repeat(10_000)}${end}`, number: end })
+      for (const approval of approvals([started('a', 'merge_pull_request', long('a')), started('b', 'merge_pull_request', long('b')), asked('merge_pull_request', { number: 'b' }, { meta: { tool_params: long('b') } })])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail: 'number: b', toolItemId: null })
+      }
+    })
+
+    it('says for itself what it asks when no card shows it', () => {
+      const detail = 'repo: a/b\nnumber: 7'
+      for (const approval of approvals([started('read', 'get_issue', { repo: 'a/b' }), asked('merge_pull_request', merge)])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail, toolItemId: null })
+      }
+      // A subagent's calls have no card here, even where one of the chat's own looks the same.
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), asked('merge_pull_request', merge, { threadId: 'child' })])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail: `子 Agent 的请求：${detail}`, toolItemId: null })
+      }
+    })
+
+    it('is not tied to a call left over from a turn that was cut short', () => {
+      const over = { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted', error: null } } }
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), over, asked('merge_pull_request', merge)])) expect(approval).toMatchObject({ toolItemId: null })
+    })
+
+    it('goes by the tool Codex names, or by the call, where a connector words the message', () => {
+      const message = 'Allow GitHub to merge "main"?'
+      for (const approval of approvals([asked(null, merge, { message, meta: { tool_name: 'merge_pull_request' } })])) expect(approval).toMatchObject({ title: 'github.merge_pull_request' })
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), asked(null, merge, { message })])) expect(approval).toMatchObject({ title: 'github.merge_pull_request', toolItemId: 't:merge' })
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), started('close', 'close_pull_request', merge), asked(null, merge, { message })])) {
+        expect(approval).toMatchObject({ title: 'github', detail: `${message}\nrepo: a/b\nnumber: 7`, toolItemId: null })
+      }
+    })
   })
 
   it('says which of the user\'s MCP servers did not start, and still does when rebuilt from its log', () => {

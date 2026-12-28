@@ -1,0 +1,32 @@
+/* The status bar's and title bar's icons move once when the pointer or keyboard reaches their button,
+   as the sidebar's entries do (sidebar-navigation.css, whose keyframes these share). Only there: the
+   same icons elsewhere, and in the menus these buttons open, stay still. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.statusbar, .title-bar) :is(.tool-button, .title-bar-search):is(:hover, :focus-visible) > svg {
+    :is([class^='bar-motion-']) { transform-box: fill-box; transform-origin: center; animation: 460ms ease-in-out; }
+    .bar-motion-gear { animation-name: bar-motion-notch; animation-duration: 600ms; }
+    .bar-motion-plus { animation-name: bar-motion-quarter; }
+    .bar-motion-search { animation-name: bar-motion-look; animation-duration: 600ms; }
+    .bar-motion-bar { transform-origin: bottom; animation-name: bar-motion-dip; }
+    .bar-motion-tilt { animation-name: bar-motion-tilt; animation-duration: 560ms; }
+    .bar-motion-turn { animation-name: bar-motion-turn; animation-duration: 700ms; }
+    .bar-motion-dot { animation-name: nav-motion-pop; }
+    .bar-motion-blink { transform-origin: left; animation-name: bar-motion-shrink; animation-duration: 560ms; }
+    .bar-motion-steam { animation-name: nav-motion-lift; --nav-move: -1.5px; }
+    .bar-motion-lid { animation-name: nav-motion-lift; --nav-move: 1.2px; }
+    .bar-motion-right { animation-name: nav-motion-slide; --nav-move: 1.4px; }
+    .bar-motion-left { animation-name: nav-motion-slide; --nav-move: -1.6px; }
+    .nav-motion-hand { transform-origin: 10px 10px; animation: nav-motion-turn 700ms ease-in-out; }
+    .bar-motion-steps > :nth-child(2) { animation-delay: 70ms; }
+    .bar-motion-steps > :nth-child(3) { animation-delay: 140ms; }
+    .bar-motion-steps > :nth-child(4) { animation-delay: 210ms; }
+  }
+}
+/* A sixth of a turn, a quarter and a half end on the drawing they began with, so nothing jumps back. */
+@keyframes bar-motion-notch { to { transform: rotate(60deg); } }
+@keyframes bar-motion-quarter { to { transform: rotate(90deg); } }
+@keyframes bar-motion-turn { to { transform: scaleX(-1); } }
+@keyframes bar-motion-look { 30% { transform: translate(-1.2px, -0.6px); } 65% { transform: translate(1px, -1px); } }
+@keyframes bar-motion-dip { 40% { transform: scaleY(0.45); } }
+@keyframes bar-motion-shrink { 40% { transform: scaleX(0.2); } }
+@keyframes bar-motion-tilt { 30% { transform: rotate(-12deg); } 65% { transform: rotate(8deg); } }

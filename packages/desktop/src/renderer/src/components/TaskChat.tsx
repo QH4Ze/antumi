@@ -1,3 +1,4 @@
+import { ChatBackdrop } from './ChatBackdrop'
 import { taskPlanActions } from './task-plan-actions'
 import { useSourceUpdateSummary } from '../source-updates'
 import { useAgentCallsSupported } from '../agent-calls'
@@ -159,6 +160,7 @@ export function TaskChat({ taskId }: { taskId: string }) {
 
   return (
     <section className="detail terminal-view" aria-label={t('TaskChat.chat', { value1: task.title })}>
+      <ChatBackdrop />
       <header className="detail-header task-terminal-header">
         <StatusIcon status={task.status} waiting={waitingOn(task, tasks)} decorative />
         <div className="task-header-text">
