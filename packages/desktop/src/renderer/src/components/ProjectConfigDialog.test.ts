@@ -12,6 +12,12 @@ describe('the project config form', () => {
     expect(configOf({ copy: '\n', setup: ' ', check: '' })).toEqual({})
   })
 
+  it('keeps pullRequest defaults when saving form fields or clearing them', () => {
+    const base = { setup: 'old', pullRequest: { base: 'release/1.x', draft: true } }
+    expect(configOf({ copy: '', setup: 'pnpm install', check: '' }, base)).toEqual({ setup: 'pnpm install', pullRequest: { base: 'release/1.x', draft: true } })
+    expect(configOf({ copy: '', setup: '', check: '' }, base)).toEqual({ pullRequest: { base: 'release/1.x', draft: true } })
+  })
+
   it("sums a config up for the project's row", () => {
     expect(projectConfigSummary({ copy: ['.env'], setup: 'uv sync', check: 'uv run pytest' })).toBe('复制 1 个文件 · setup · check')
     expect(projectConfigSummary({ check: 'cargo test' })).toBe('check')

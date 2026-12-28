@@ -253,7 +253,8 @@ export class AgentProxyService {
 }
 export function proxyTestErrorCode(error: unknown): AgentProxyTestErrorCode {
   const details = errorDetails(error)
-  if (/407|authentication (?:failed|required)/i.test(details)) return 'auth-required'
+  // In undici's own words, "Proxy response (407)": a bare 407 may be part of a port or a host name.
+  if (/\(407\)|authentication (?:failed|required)/i.test(details)) return 'auth-required'
   if (/ECONNREFUSED/.test(details)) return 'connection-refused'
   if (/timeout|timed out|AbortError|ETIMEDOUT/i.test(details)) return 'timeout'
   if (/CERT|UNABLE_TO_VERIFY_|ERR_TLS_|ERR_SSL_/.test(details)) return 'tls-error'

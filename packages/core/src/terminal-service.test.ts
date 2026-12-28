@@ -184,6 +184,13 @@ describe('TerminalService', () => {
     expect(emitted.at(-1)).toEqual([])
   })
 
+  it('runs an agent\'s command nowhere else when its folder is not there', async () => {
+    for (const cwd of [path.join(root, 'gone'), 'relative/dir']) {
+      await expect(service.run('conv-1', cwd, 'make clean')).rejects.toMatchObject({ reason: 'terminal-folder-missing' })
+    }
+    expect(daemon.spawns).toEqual([])
+  })
+
   it('runs an agent\'s command in a tab of its own, which outlives the command, saying how it ended', async () => {
     const run = await service.run('conv-1', root, 'pnpm dev')
     expect(run).toMatchObject({ conversationId: 'conv-1', command: 'pnpm dev', title: 'pnpm dev', cwd: root, exited: false })

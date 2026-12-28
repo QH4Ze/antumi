@@ -142,7 +142,7 @@ pnpm typecheck && pnpm test && pnpm build
 ## 第 6 步：文档和 PR
 
 - 新建 `docs/<AGENT>.md`，照 [Kimi Code](KIMI.md) 的结构写：运行要求、权限与边界、参考与验证（测过哪个 CLI 版本、fixture 怎么录的）。
-- `README.md` 和 `README.en.md`：「支持的 Agent」一节加一个图标，「使用」一行加上文档链接；`docs/GETTING-STARTED.md` 和 `docs/GETTING-STARTED.en.md` 的「常见权限模式」表各加一行。
+- `README.md` 和 `README.zh-CN.md`：「支持的 Agent」一节加一个图标，「使用」一行加上文档链接；`docs/GETTING-STARTED.md` 和 `docs/GETTING-STARTED.en.md` 的「常见权限模式」表各加一行。
 - `docs/ARCHITECTURE.md` 的「新增 Agent」末尾，用一段话写它的特别之处（如果有）。
 - `CHANGELOG.md` 的 `## 未发布` → `### 新功能` 加一句话，写用户能看到什么。
 - 提交信息按 [CONTRIBUTING.md](../CONTRIBUTING.md#提交信息) 的格式，比如 `feat: add CodeBuddy as an agent`，正文写清用的协议和测试方式。

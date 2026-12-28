@@ -1,7 +1,7 @@
 import { relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Task } from '@antumi/protocol'
-import { agentCallsNote, askCallerNote, callerQuestionsNote, coordinatorNote, handedOutNote, TEAMS_OFF_NOTE, handedOutTaskNote, agentPrompt, chatPlanPrompt, chatStartPrompt, knowledgeBaseNote, startNote, teamCallsNote, withoutStartNote } from './agent-prompt'
+import { agentCallsNote, askCallerNote, callerQuestionsNote, coordinatorNote, handedOutNote, TEAMS_OFF_NOTE, handedOutTaskNote, agentPrompt, chatPlanPrompt, chatStartPrompt, knowledgeBaseNote, leaderStartPrompt, startNote, teamCallsNote, withoutStartNote } from './agent-prompt'
 import { memoryNote } from './agent-memory-note'
 import { PLAN_NOTE } from './plan-replies'
 import { MEMORY_NOTE_TOOL } from '@antumi/protocol'
@@ -319,6 +319,28 @@ describe('chatStartPrompt', () => {
     const prompt = chatStartPrompt(task, workspace, [], null, undefined, null, false, 'readOnly')
     expect(prompt).toContain('这次只读，不要修改文件')
     expect(prompt).not.toContain('开始实现')
+  })
+})
+
+describe('the language a task is answered in', () => {
+  const NOTE = 'do not reply in Chinese'
+  const task = { title: 'Add a discount', details: 'Reject values over 100', source: null, sourceSnapshot: null }
+
+  it('is told last for a task with no Chinese, however it starts', () => {
+    const prompts = [
+      ...['plan', 'acceptEdits', 'readOnly'].map((mode) => chatStartPrompt(task, workspace, [], null, undefined, null, false, mode)),
+      chatPlanPrompt(task, refining(), []),
+      leaderStartPrompt(task, workspace, [], null, { attached: [], source: [] }, null, '派活')
+    ]
+    for (const prompt of prompts) expect(prompt.split('\n\n').at(-1)).toContain(NOTE)
+  })
+
+  it('is left open for a task with Chinese in it, or one imported from a tracker', () => {
+    const imported = { ...task, source: { provider: 'github', instance: 'default', name: 'GitHub', key: 'o/r#1', url: 'https://github.com/o/r/issues/1' } }
+    for (const each of [{ ...task, details: '超过 100 的拒绝' }, imported]) {
+      expect(chatStartPrompt(each, workspace, [])).not.toContain(NOTE)
+      expect(chatPlanPrompt(each, refining(), [])).not.toContain(NOTE)
+    }
   })
 })
 

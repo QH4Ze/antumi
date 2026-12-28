@@ -15,6 +15,7 @@ import packageJson from '../package.json' with { type: 'json' }
 import { claimEndpoint } from './endpoint-claim'
 import { createSessionHost } from './session-host'
 import { AwakeService } from './awake-service'
+import { DaemonClients } from './daemon-clients'
 
 // Packaged, the Electron binary runs the daemon as plain Node. Sessions inherit this process's
 // environment, and the flag must not leak into them: it would turn any Electron app a shell or
@@ -34,13 +35,9 @@ await claimEndpoint(paths.daemonSocket).catch((error: unknown) => {
   process.exit(1)
 })
 
-const clients = new Set<net.Socket>()
+const clients = new DaemonClients()
 const awake = new AwakeService()
-const host = createSessionHost((event) => {
-  if (clients.size === 0) return
-  const line = `${JSON.stringify(event)}\n`
-  clients.forEach((client) => client.write(line))
-}, awake, { version: packageJson.version, leave: () => shutdown() })
+const host = createSessionHost((event, source) => clients.publish(event, source), awake, { version: packageJson.version, leave: () => shutdown() })
 
 async function dispatch<M extends DaemonMethod>(method: M, raw: unknown): Promise<DaemonResult<M>> {
   const result = await host.handlers[method](daemonSchemas[method].params.parse(raw))
@@ -70,8 +67,6 @@ async function handleLine(socket: net.Socket, line: string): Promise<void> {
 const server = net.createServer((socket) => {
   clients.add(socket)
   socket.on('data', createLineDecoder((line) => { void handleLine(socket, line) }))
-  socket.on('close', () => clients.delete(socket))
-  socket.on('error', () => clients.delete(socket))
 })
 
 // claimEndpoint skips Windows, where a pipe leaves no stale file, so a daemon already serving it
@@ -89,12 +84,21 @@ server.listen(paths.daemonSocket, async () => {
   console.log(`[antumi-daemon] listening on ${paths.daemonSocket}`)
 })
 
+let shuttingDown = false
 function shutdown(): void {
+  if (shuttingDown) return
+  shuttingDown = true
   awake.dispose()
   host.killAll()
   // Clients still connected (core) would keep close waiting; they reconnect to the next daemon.
-  clients.forEach((client) => client.destroy())
-  server.close(() => process.exit(0))
+  clients.destroy()
+  // Windows ends this process's children with it, the taskkill still stopping an agent's own
+  // children among them: leave once nothing is left to wait for, or shortly after.
+  const finish = () => {
+    if (process.platform === 'win32') setTimeout(() => process.exit(0), 250).unref()
+    else process.exit(0)
+  }
+  server.close(finish)
 }
 process.on('SIGINT', shutdown)
 process.on('SIGTERM', shutdown)

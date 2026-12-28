@@ -252,6 +252,13 @@ it.each([
   expect(proxyTestErrorCode(new Error('fetch failed', { cause: Object.assign(new Error('request failed'), { code }) }))).toBe(expected)
 })
 
+it.each([
+  ['ECONNREFUSED', 'connect ECONNREFUSED 127.0.0.1:40712', 'connection-refused'],
+  ['ENOTFOUND', 'getaddrinfo ENOTFOUND proxy407.corp', 'dns-error']
+] as const)('does not read a 407 in an address as a proxy asking for a password: %s', (code, message, expected) => {
+  expect(proxyTestErrorCode(new Error('fetch failed', { cause: Object.assign(new Error(message), { code }) }))).toBe(expected)
+})
+
 it.each(['win32', 'linux'] as const)('materializes the caller inherited environment on %s', (platform) => {
   const value = service(settings('none'), { ...host, platform, env: { HTTPS_PROXY: 'http://core:80' } })
   const inherited = { HTTP_PROXY: 'http://caller:8080', NO_PROXY: '.caller', KEEP: 'caller' }

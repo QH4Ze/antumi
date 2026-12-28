@@ -90,7 +90,7 @@ export type PluginHostDeps = {
   profiles: Pick<AgentProfileService, 'saved' | 'heldMode' | 'list' | 'cancel' | 'cancelForParent'>
   projects: Pick<ProjectRegistry, 'recent'>
   chatSettings: Pick<ChatSettingsStore, 'current'>
-  conversations: Pick<ConversationService, 'setBeforeTool' | 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived' | 'interrupt' | 'delegatesOf' | 'addPluginCard' | 'changes' | 'diff' | 'chatCatalog' | 'quickProviderFor'>
+  conversations: Pick<ConversationService, 'setBeforeTool' | 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived' | 'setOption' | 'interrupt' | 'delegatesOf' | 'addPluginCard' | 'changes' | 'diff' | 'chatCatalog' | 'quickProviderFor'>
   terminals: Pick<TerminalService, 'list'>
   worktrees: Pick<WorktreeService, 'list'>
   sources: Pick<SourceService, 'list' | 'inbox'>
@@ -241,7 +241,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       // A plugin's start and accept are the user's own (rpc-handlers' tasks.start and tasks.move to done).
       const taskActs = taskUserActs({ tasks: core.tasks, automatic: core.automatic, squads: core.squads })
       host.register(pluginTaskMethods({
-        list: () => core.tasks.list(), find: (id) => core.tasks.find(id), profileName: (id) => profiles.saved(id)?.name ?? null, recentProjects: () => core.projects.recent(),
+        list: () => core.tasks.list(), find: (id) => core.tasks.find(id), profileName: (id) => profiles.saved(id)?.name ?? null, recentProjects: () => core.projects.recent(), pickedFolders: (id) => plugins.folders(id),
         profileAgent: (id) => profiles.saved(id)?.agent ?? null, disabledAgents: () => chatSettings.current().disabledAgents ?? [],
         create: (fields, plugin) => core.tasks.create(fields, undefined, undefined, plugin),
         start: (id) => taskActs.start(id, false),
@@ -251,7 +251,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
         limits
       }))
       host.register(pluginConversationMethods({
-        chats: core.conversations, origins, profiles, settings: () => chatSettings.current(), recentProjects: () => core.projects.recent(), limits,
+        chats: core.conversations, origins, profiles, settings: () => chatSettings.current(), recentProjects: () => core.projects.recent(), pickedFolders: (id) => plugins.folders(id), limits,
         // As rpc-handlers' conversations.interrupt.
         interrupt: async (id) => {
           core.automatic()?.cancelRepairReply(id)
@@ -267,7 +267,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       }))
       host.register(pluginPullRequestMethods({ locate: async (url) => await core.pullRequestService()?.locate(url) ?? null, limits }))
       host.register(pluginSourceMethods({ list: () => core.sources.list(), inbox: (provider, instance) => core.sources.inbox(provider, instance), tasks: () => core.tasks.list() }))
-      host.register(pluginAgentMethods({ readiness: (agent) => agentReadiness(agent, core.environment.current(), chatSettings.current().disabledAgents ?? [], core.modelProviders.list()), profiles: () => profiles.list(), squads: () => core.squads.list() }))
+      host.register(pluginAgentMethods({ readiness: (agent) => agentReadiness(agent, core.environment.current(), chatSettings.current().disabledAgents ?? [], core.modelProviders.list()), profiles: () => profiles.list(), squads: () => core.squads.list(), catalog: (agent, provider) => core.conversations.chatCatalog(agent, provider), defaultModel: (agent) => chatSettings.current().agentDefaultModels?.[agent]?.model ?? null, limits }))
       host.register(pluginUsageMethods({ standing: () => core.standingUsage.list() }))
       host.register(pluginRoutineMethods({ exists: (id) => core.routines.get(id) !== null, runNow: (id) => core.routines.runNow(id), limits }))
       host.register(pluginModelMethods({

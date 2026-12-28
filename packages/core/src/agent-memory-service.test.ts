@@ -581,7 +581,9 @@ describe('a saved agent\'s memory', () => {
         // One that answers to such a conversation, a tracker's task, and that task's chat.
         { conversations: [open({ parentId: browsing, profile: reviewer, callId: randomUUID() })] }, { tasks: [imported.id] }, { conversations: [open({ task: imported.id })] },
         // One deleted since it was read: nothing is known of it any more.
-        { conversations: [randomUUID()] }
+        { conversations: [randomUUID()] },
+        // Reviews and comments on a pull request, whoever wrote them.
+        { pullRequests: true }
       ]
       for (const read of reads) {
         const id = asReviewer()
@@ -602,6 +604,20 @@ describe('a saved agent\'s memory', () => {
       // And it stays: the conversation read from may go.
       conversations.delete(browsing)
       expect(await status(child)).toBe('pending')
+    })
+
+    it('waits for whoever takes on a task made of a scheduled run that had read a page', async () => {
+      const ran = open()
+      const made = tasks.create('日报 · 移交处理')
+      memories.handedOn(ran, made.id)
+      expect(await status(asReviewer({ task: made.id }))).toBe('active')
+      memories.readOutside(ran)
+      memories.handedOn(ran, made.id)
+      const working = asReviewer({ task: made.id })
+      expect(await status(working)).toBe('pending')
+      const reader = asReviewer()
+      memories.readHistory(reader, { tasks: [made.id] })
+      expect(await status(reader)).toBe('pending')
     })
 
     it('is what a caller writes once a page reached an agent it delegated to, and what its other agents write from then on', async () => {

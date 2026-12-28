@@ -66,7 +66,7 @@ describe('skills RPC', () => {
 
   // The graph these four asks are answered with, over the library and the memory store this test holds. An option
   // passed as null is what a machine with neither does, which is what every other collaborator is passed as.
-  function handlers(deps: { skills?: SkillsLibrary | null; memories?: AgentMemoryService | null } = {}): RpcHandlers {
+  function handlers(deps: { skills?: SkillsLibrary | null; memories?: AgentMemoryService | null; automatic?: object } = {}): RpcHandlers {
     const skills = 'skills' in deps ? deps.skills ?? undefined : library
     const memory = 'memories' in deps ? deps.memories ?? undefined : memories
     const worktreesRoot = path.join(root, 'worktrees')
@@ -74,6 +74,7 @@ describe('skills RPC', () => {
     const taskService = new TaskService(tasks, projects, worktreesRoot, () => {}, attachments, conversations)
     const worktrees = new WorktreeService(worktreesRoot, taskService, () => {})
     const sources = new SourceService([], undefined!, undefined!, undefined!, taskService, tasks, attachments, undefined!)
+    if (deps.automatic) Object.assign(sources, { automatic: deps.automatic })
     return createRpcHandlers(
       taskService,                                        // service
       conversations,                                        // conversations
@@ -236,6 +237,17 @@ describe('skills RPC', () => {
       const chat = await conversations.create('claude', [])
       await expect(handlers({ skills: null, memories: null })['skills.summarizeConversation']({ id: chat.id }, connection))
         .rejects.toMatchObject({ reason: 'skills-unavailable' })
+    })
+  })
+
+  describe('conversations.send', () => {
+    it('takes a run core stopped over before the message reaches its agent', async () => {
+      const chat = await conversations.create('claude', [])
+      const seen: string[] = []
+      const mark = (name: string) => (id: string) => { seen.push(`${name}:${said(id).includes('why did it stop')}`) }
+      const automatic = { userResuming: mark('resuming'), takeover: mark('takeover'), beforeUserReply: () => undefined, setRepairStarter() {} }
+      await handlers({ automatic })['conversations.send']({ id: chat.id, text: 'why did it stop', images: [], queue: false, steer: false, references: [] }, connection)
+      expect(seen).toEqual(['resuming:false', 'takeover:true'])
     })
   })
 
