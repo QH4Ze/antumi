@@ -13,7 +13,7 @@ const MAX_OPEN = 16
 type Waiting = {
   request: WebScanRequest
   tokenHash: string
-  answer: 'refused' | null
+  stage: 'opened' | 'waiting' | 'scanned' | 'refused'
   wake: ((state: WebScanState) => void) | null
 }
 
@@ -23,20 +23,29 @@ export class WebScanSignIns {
 
   constructor(private readonly now: () => number) {}
 
-  add(name: string, origin: string, tokenHash: string): string {
+  add(name: string, origin: string, tokenHash: string): string | null {
     this.dropExpired()
-    // The oldest gives way, so pages left open keep nobody out.
-    const oldest = this.open.keys().next().value
-    if (this.open.size >= MAX_OPEN && oldest !== undefined) this.end(oldest, 'expired')
+    if (this.open.size >= MAX_OPEN) {
+      // An open alone should not displace a page between waits. Only a
+      // paired phone can protect a request from other waiting pages.
+      const entries = [...this.open]
+      const victim = entries.find(([, page]) => page.stage === 'refused')
+        ?? entries.find(([, page]) => page.stage === 'opened')
+        ?? entries.find(([, page]) => page.stage === 'waiting')
+      if (!victim) return null
+      this.end(victim[0], 'expired')
+    }
     let code: string
     do code = String(randomInt(100_000_000)).padStart(8, '0')
     while (this.open.has(code))
-    this.open.set(code, { request: { name, origin, expiresAt: this.now() + SCAN_MS }, tokenHash, answer: null, wake: null })
+    this.open.set(code, { request: { name, origin, expiresAt: this.now() + SCAN_MS }, tokenHash, stage: 'opened', wake: null })
     return code
   }
 
   look(code: string): WebScanRequest {
-    return this.unanswered(code).request
+    const waiting = this.unanswered(code)
+    waiting.stage = 'scanned'
+    return waiting.request
   }
 
   // Taken off at once, so two phones cannot both let it in.
@@ -46,10 +55,10 @@ export class WebScanSignIns {
     return { name: request.name, tokenHash, signedIn: (done) => wake?.(done ? 'allowed' : 'expired') }
   }
 
-  // Kept until it expires, for a page between two waits to hear of it.
+  // Kept while there is room, for a page between two waits to hear of it.
   refuse(code: string): void {
     const waiting = this.unanswered(code)
-    waiting.answer = 'refused'
+    waiting.stage = 'refused'
     waiting.wake?.('refused')
   }
 
@@ -58,7 +67,8 @@ export class WebScanSignIns {
     const waiting = [...this.open.values()].find((each) => each.tokenHash === tokenHash)
     const left = waiting ? waiting.request.expiresAt - this.now() : 0
     if (!waiting || left <= 0) return Promise.resolve('expired')
-    if (waiting.answer) return Promise.resolve(waiting.answer)
+    if (waiting.stage === 'refused') return Promise.resolve('refused')
+    if (waiting.stage === 'opened') waiting.stage = 'waiting'
     waiting.wake?.('waiting')
     return new Promise((resolve) => {
       const wake = (state: WebScanState) => {
@@ -88,7 +98,7 @@ export class WebScanSignIns {
 
   private unanswered(code: string): Waiting {
     const waiting = this.open.get(code)
-    if (!waiting || waiting.answer || waiting.request.expiresAt <= this.now()) throw new Rejection('web-scan-unknown', 'no browser is waiting with this code')
+    if (!waiting || waiting.stage === 'refused' || waiting.request.expiresAt <= this.now()) throw new Rejection('web-scan-unknown', 'no browser is waiting with this code')
     return waiting
   }
 }
