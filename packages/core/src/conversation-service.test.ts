@@ -2431,7 +2431,7 @@ describe('ConversationService', () => {
     const manifest = { id: 'acme.board', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
     const open = (projectPaths: string[] = []) => pluginConversationMethods({
       chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-      settings: () => ({}), recentProjects: () => projectPaths, limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+      settings: () => ({}), recentProjects: () => projectPaths, pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
     })['conversations.create']!({ projects: projectPaths, agent: 'codex' }, { manifest, signal: AbortSignal.timeout(5000) })
     const refuseSignIn = async () => {
       await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ method: 'initialize' })))
@@ -6026,7 +6026,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'routine says ABC-1')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
       await host['conversations.send']!({ id: created.id, text: 'plugin says ABC-1' }, { manifest, signal: AbortSignal.timeout(5000) })
@@ -6044,7 +6044,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'long work')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, access: { antumi: [{ scope: 'conversations:read' as const }], network: [], files: [], processes: [] }, env: [] }
       const caller = { manifest, signal: AbortSignal.timeout(5000) }

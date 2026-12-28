@@ -4478,6 +4478,12 @@ export class ConversationService {
     return this.askInChat(id, { kind: 'pull-request', title, detail }).then((answer) => answer.decision)
   }
 
+  // Asks the user, in the running chat, whether the agent may do that with an app in an emulator
+  // (what, and on which); the same card and answers again.
+  askDeviceApp(id: string, title: string, detail: string): Promise<ChatDecision> {
+    return this.askInChat(id, { kind: 'device-app', title, detail }).then((answer) => answer.decision)
+  }
+
   private askInChat(id: string, ask: AntumiAsk): Promise<ChatAnswer> {
     return new Promise((resolve, reject) => { this.chats.ask(id, ask, (requestId) => this.asks.set(requestId, { resolve, reject })) })
   }

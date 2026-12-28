@@ -16,7 +16,7 @@ function setup(conversation: Partial<Conversation> = {}, { mayWake = true, follo
       find: () => ({ ...plain, ...conversation }), mayWake: () => mayWake, turnOver: () => turnOver, permissionModeOf: () => 'plan', continue: async () => plain, runScheduled, sendQueued,
       sourceDeliveryReceipt: () => held ? { state: 'held' } : null, placePullRequestNote: () => {}
     },
-    tasks: { get: () => task(status), resumeChat }, attachments: { putText: async () => '/tmp/x.md' }, followed: () => followed
+    tasks: { get: () => task(status), resumeChat }, attachments: { putText: async () => '/tmp/x.md' }, followed: () => followed, outside: () => {}
   })
   return { chat, runScheduled, sendQueued, resumeChat }
 }

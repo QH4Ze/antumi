@@ -286,6 +286,27 @@ describe('ChatHost', () => {
     expect(restarted.items(STAGE).find((item) => item.kind === 'approval')).toMatchObject({ resolution: 'allowed' })
   })
 
+  // The saved offset is written late, so a core that dies leaves one from before the last chunks.
+  it('picks a stage up from an offset older than what was read, losing and repeating nothing', async () => {
+    const first = recordingSink()
+    const { host, sessionId } = await started(first.sink)
+    daemon.reply = () => {}
+    await host.send(STAGE.conversationId, 'hello')
+    const stale = first.offsets.at(-1) ?? 0
+    const stream = (event: unknown) => daemon.emit(sessionId, { type: 'stream_event', event })
+    stream({ type: 'message_start', message: { id: 'm1', role: 'assistant' } })
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+    for (const text of ['one ', 'two ', 'three']) stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+    const plain = (from: ChatHost) => from.items(STAGE).map(({ revision: _revision, at: _at, ...item }) => item)
+    const before = plain(host)
+    expect(JSON.stringify(before)).toContain('one two three')
+    expect(first.offsets.at(-1)).toBeGreaterThan(stale)
+
+    const restarted = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    await restarted.open(STAGE, sessionId, stale, false)
+    expect(plain(restarted)).toEqual(before)
+  })
+
   describe('in a build', () => {
     beforeEach(() => { vi.stubGlobal('__ANTUMI_BUILD_ID__', 'build-1') })
     afterEach(() => {

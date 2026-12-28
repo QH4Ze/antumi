@@ -8130,6 +8130,8 @@ export interface MessageValues {
   "PluginSettingsForm.loadFailed": NoValues
   "PluginSettingsForm.required": NoValues
   "PluginSettingsForm.invalidUrl": NoValues
+  "PluginSettingsForm.invalidFolder": NoValues
+  "PluginSettingsForm.folderAllows": { name: unknown }
   "PluginSettingsForm.invalidValue": NoValues
   "PluginSettingsForm.secretSet": NoValues
   "PluginSettingsForm.secretWillClear": NoValues

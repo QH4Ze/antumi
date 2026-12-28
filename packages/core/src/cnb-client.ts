@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { PullRequestCheck, PullRequestComment, PullRequestRepo, PullRequestReview } from '@antumi/protocol'
 import { HostError, isoTime as at, type CreatePullFields, type HostPull, type PullRequestHost } from './pull-request-host'
+import { ProjectMembers } from './pull-request-members'
 import type { PullRequestRemotes, RemoteLocation } from './pull-request-remote'
 import type { SourceService } from './source-service'
 
@@ -13,7 +14,7 @@ const MAX_BYTES = 5 * 1024 * 1024
 const CACHE_MS = 5 * 60_000
 type Sources = Pick<SourceService, 'credentialsFor' | 'instanceSettings'>
 type Credential = { baseUrl: string; apiBaseUrl: string; token: string }
-type Choice = { credential: Credential; branch: string; at: number }
+type Choice = { credential: Credential; branch: string; closed: boolean; at: number }
 type Dependencies = { fetch?: typeof fetch; now?: () => number }
 
 const Token = z.object({ kind: z.literal('token'), payload: z.object({
@@ -88,6 +89,8 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
   private readonly choosing = new Map<string, Promise<Choice>>()
   private readonly limitedUntil = new Map<string, number>()
   private readonly names = new Map<string, string>()
+  // By username. Asking about a public repo takes repo-manage:r, which pull requests do without: a token may lack it.
+  private readonly members = new ProjectMembers((repo, names) => this.membersAmong(repo, names), () => this.now())
   private readonly readingReviews = new Map<string, Promise<z.infer<typeof Review>[]>>()
 
   constructor(private readonly sources: Sources, dependencies: Dependencies = {}) {
@@ -171,10 +174,11 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
 
   async reviews(repo: PullRequestRepo, number: number): Promise<PullRequestReview[]> {
     const reviews = await this.reviewRows(repo, number)
+    const standing = await this.members.standings(repo, reviews.map((review) => review.author.username))
     return reviews.flatMap((review): PullRequestReview[] => {
       if (!['approved', 'changes_requested', 'commented', 'dismissed'].includes(review.state)) return []
       const state = review.state === 'approved' ? 'approved' : review.state === 'changes_requested' ? 'changes_requested' : 'commented'
-      return [{ id: `review:${review.id}`, author: review.author.username.slice(0, 100), state, body: (review.body ?? '').slice(0, 20_000), submittedAt: at(review.updated_at) ?? at(review.created_at) ?? 0 }]
+      return [{ id: `review:${review.id}`, author: review.author.username.slice(0, 100), state, body: (review.body ?? '').slice(0, 20_000), submittedAt: at(review.updated_at) ?? at(review.created_at) ?? 0, ...standing(review.author.username) }]
     })
   }
 
@@ -189,7 +193,20 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
         ...this.comment(repo, number, row), id: `comment:${row.id}`, path: row.path?.slice(0, 2000) || null, line: row.end_line || row.start_line || null, reviewId: `review:${review.id}`
       })))
     }
-    return [...new Map([...comments.map((row) => this.comment(repo, number, row)), ...inline].map((row) => [row.id, row])).values()]
+    const all = [...new Map([...comments.map((row) => this.comment(repo, number, row)), ...inline].map((row) => [row.id, row])).values()]
+    const standing = await this.members.standings(repo, all.map((row) => row.author))
+    return all.map((row) => ({ ...row, ...standing(row.author) }))
+  }
+
+  private async membersAmong(repo: PullRequestRepo, names: readonly string[]): Promise<string[]> {
+    // Whoever can write in a repo that is not public was let into it.
+    if ((await this.choose(repo)).closed) return [...names]
+    const query = new URLSearchParams({ names: names.join(',') })
+    const members = (await this.pages(repo, `${repoPath(repo)}/-/list-members?${query}`, User)).map((member) => member.username)
+    if (names.every((name) => members.includes(name))) return members
+    // CNB lists apart those given a role in this repo alone, GitHub's collaborators.
+    const outside = await this.pages(repo, `${repoPath(repo)}/-/outside-collaborators`, User, MAX_PAGES, true)
+    return [...members, ...outside.map((person) => person.username)]
   }
 
   private comment(repo: PullRequestRepo, number: number, row: z.infer<typeof Comment>): PullRequestComment {
@@ -245,10 +262,12 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
 
   private async pick(repo: PullRequestRepo, credentials: Credential[]): Promise<Choice> {
     let readable: Credential | null = null
+    let closed = false
     let failure: unknown = new HostError('auth-failed', '没有可访问这个 CNB 仓库的凭据。')
     for (const credential of credentials) {
       try {
-        const project = z.object({ access: z.string().optional() }).parse(await this.request(credential, 'GET', repoPath(repo)))
+        const project = z.object({ access: z.string().optional(), visibility_level: z.string().optional().catch(undefined) }).parse(await this.request(credential, 'GET', repoPath(repo)))
+        closed = project.visibility_level === 'Private' || project.visibility_level === 'Secret'
         readable ??= credential
         if (['Developer', 'Master', 'Owner'].includes(project.access ?? '')) { readable = credential; break }
       } catch (error) {
@@ -258,7 +277,7 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
     }
     if (!readable) throw failure
     const head = z.object({ name: z.string().min(1) }).parse(await this.request(readable, 'GET', `${repoPath(repo)}/-/git/head`))
-    return { credential: readable, branch: refName(head.name), at: this.now() }
+    return { credential: readable, branch: refName(head.name), closed, at: this.now() }
   }
 
   private async call(repo: PullRequestRepo, method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
@@ -280,7 +299,7 @@ export class CnbClient implements PullRequestHost, PullRequestRemotes {
       if (!response.ok) {
         await response.body?.cancel()
         if (response.status === 401) throw new HostError('auth-failed', 'CNB 令牌无效或已过期，请重新登录。')
-        if (response.status === 403) throw new HostError('forbidden', 'CNB 令牌或仓库角色缺少权限；仓库需要 repo-basic-info:r，PR 需要 repo-pr:r、repo-pr:rw，代码检查需要 repo-code:r，评审和评论需要 repo-notes:r。')
+        if (response.status === 403) throw new HostError('forbidden', 'CNB 令牌或仓库角色缺少权限；仓库需要 repo-basic-info:r，PR 需要 repo-pr:r、repo-pr:rw，代码检查需要 repo-code:r，评审和评论需要 repo-notes:r，盯公开仓库的 PR 时认出项目成员需要 repo-manage:r。')
         if (response.status === 404) throw new HostError('not-found', 'CNB 仓库或 PR 不存在，或凭据无权查看。')
         if (response.status === 429) {
           const retry = response.headers.get('retry-after')

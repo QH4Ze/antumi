@@ -54,12 +54,14 @@ function harness(reply: Reply = (call) => (call.path.endsWith('/merge_requests/5
 }
 
 describe('GitLabClient accounts', () => {
-  it('names each credential\'s of the instance alone, and marks an access token\'s bot', async () => {
+  it('names each credential\'s of the instance alone, and marks its own access token\'s bot', async () => {
     const h = harness((call) => call.path.endsWith('/user') ? Response.json({ id: 1, username: 'me' })
-      : call.path.includes('/discussions') ? Response.json([{ id: 'd', notes: [{ id: 1, body: 'x', author: { username: 'project_9_bot_ab12' }, created_at: '2026-11-07T10:00:00Z' }, { id: 2, body: 'x', author: { username: 'bob' }, created_at: '2026-11-07T10:00:00Z' }] }]) : undefined)
+      : call.path.includes('/discussions') ? Response.json([{ id: 'd', notes: [{ id: 1, body: 'x', author: { id: 9, username: 'project_9_bot_ab12' }, created_at: '2026-11-07T10:00:00Z' }, { id: 2, body: 'x', author: { id: 2, username: 'bob' }, created_at: '2026-11-07T10:00:00Z' }, { id: 3, body: 'x', author: { id: 3, username: 'project_1_bottle' }, created_at: '2026-11-07T10:00:00Z' }] }])
+      : call.path.includes('/members/all?') ? Response.json([{ id: 9 }, { id: 2 }]) : undefined)
     expect(await h.client.accounts(self)).toEqual(['me'])
     expect(h.calls.filter((call) => call.path.endsWith('/user')).map((call) => call.token)).toEqual(['Bearer self-secret'])
-    expect((await h.client.comments(self, 5)).map(({ bot }) => bot)).toEqual([true, undefined])
+    // One who only took such a name is a stranger like any other.
+    expect((await h.client.comments(self, 5)).map(({ bot, association }) => [bot, association])).toEqual([[true, 'MEMBER'], [undefined, 'MEMBER'], [undefined, 'NONE']])
   })
 })
 
@@ -220,6 +222,28 @@ describe('GitLabClient', () => {
       { id: 'c', notes: [{ id: 3, body: 'Old line', author: { username: 'ann' }, created_at: '2026-11-07T10:02:00Z', system: false, resolvable: true, resolved: true, position: { new_path: null, old_path: 'gone.ts', new_line: null, old_line: 9 } }] }
     ]) : undefined))
     expect((await h.client.comments(self, 5)).map((comment) => [comment.id, comment.path, comment.line, comment.resolved])).toEqual([['note:2', null, null, null], ['note:3', 'gone.ts', 9, true]])
+  })
+
+  it('says who of the commenters is a member of the project, asked once in a while', async () => {
+    let members = () => Response.json([{ id: 2, username: 'bob' }])
+    const note = (id: number, author: unknown) => ({ id, body: 'x', author, created_at: '2026-11-07T10:00:00Z' })
+    const h = harness((call) => call.path.includes('/members/all?') ? members()
+      : call.path.includes('/discussions') ? Response.json([{ id: 'd', notes: [note(1, { id: 2, username: 'bob' }), note(2, { id: 7, username: 'stranger' }), note(3, { username: 'who' }), note(4, null)] }]) : undefined)
+    const standings = async () => (await h.client.comments(self, 5)).map((comment) => comment.association)
+    const asked = () => h.calls.filter((call) => call.path.includes('/members/all?')).map((call) => call.path)
+    expect(await standings()).toEqual(['MEMBER', 'NONE', undefined, undefined])
+    expect(asked()).toEqual([`${SELF_PROJECT}/members/all?user_ids%5B%5D=2&user_ids%5B%5D=7&per_page=100&page=1`])
+    await standings()
+    expect(asked()).toHaveLength(1)
+    // One the host will not answer leaves everybody's open, without failing the comments, and is asked again soon.
+    members = () => new Response('', { status: 403 })
+    h.advance(10 * 60_000)
+    expect(await standings()).toEqual([undefined, undefined, undefined, undefined])
+    await standings()
+    expect(asked()).toHaveLength(2)
+    members = () => Response.json([{ id: 7 }])
+    h.advance(60_000)
+    expect(await standings()).toEqual(['NONE', 'MEMBER', undefined, undefined])
   })
 
   it('reads the end of a job\'s log, following an archive redirect without the token', async () => {

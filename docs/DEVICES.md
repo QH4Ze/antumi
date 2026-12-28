@@ -72,5 +72,6 @@ Antumi 可以在面板里显示并操作这台电脑上的手机模拟器：Andr
 
 - 默认关闭。开关在「设置 → Antumi 工具」，手机模拟器页底部的「允许智能体使用模拟器」是同一个设置（`antumiTools.devices`）。MCP 服务只在开关打开、服务某个会话且 `devices.status` 为启用时提供，从 Agent 下次启动起生效。
 - 工具（`core/src/mcp-device-tools.ts`）：`device_list`、`device_open`、`device_close`、`device_snapshot`、`device_screenshot`、`device_tap`、`device_type`、`device_swipe`、`device_press`、`device_app`（安装、启动、结束、打开链接）、`device_logs`。MCP 进程记住最后用的模拟器，之后 `id` 可省。
-- 只读和计划模式只有列出、快照、截图、日志，这四个也不用审批；其余照浏览器的操作工具处理。`install` 只在模拟器里运行代码。
+- 只读和计划模式只有列出、快照、截图、日志，这四个也不用审批；其余照浏览器的操作工具处理。
+- `device_app` 安装、启动应用和打开链接要用户同意：iOS 模拟器里的应用是这台 Mac 上的进程，链接也不经过内置浏览器的网站确认。会自己审批 MCP 工具的 Agent（如 Claude Code）按用户选的权限模式问；不问的（如 Codex）由 core 在会话里问（`agent-device-apps.ts`），可以只允许这一次，或本会话都允许同一种操作。等了 20 秒没有回答就先回「还没有执行」，用户同意后 10 分钟内用同样的参数再调用一次即可。只管 `device_app` 这一个工具：智能体在屏幕上点应用图标、在模拟器的浏览器里输入网址，仍和其他点按一样不问。
 - `device_open` 启动模拟器可能要几分钟，而 Agent 的单次工具调用大约只等一分钟：45 秒没开好就先回「还在启动」，启动继续，再调用一次接着等。
