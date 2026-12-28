@@ -46,7 +46,7 @@ beforeEach(() => {
   setLocale('zh-CN')
   usePreferences.setState(usePreferences.getInitialState(), true)
   useHostPreferences.of(TEST_HOST).setState(DEFAULT_HOST_PREFERENCES, true)
-  testCore.setState({ unseen: {} })
+  testCore.setState({ conversations: {}, unseen: {} })
   delete (globalThis as { window?: unknown }).window
 })
 
@@ -89,10 +89,10 @@ describe('ProjectContextMenu', () => {
     updatedAt: 1
   })
 
-  it('offers project pin, edit, local settings, open folder, mark read, color and chat actions', () => {
+  it('offers project pin, edit, configuration, open folder, mark read, color and chat actions', () => {
     const openFile = vi.fn().mockResolvedValue('')
     Object.assign(globalThis, { window: { antumi: { platform: 'win32', openFile } } })
-    testCore.setState({ unseen: { [sampleChat.id]: true } })
+    testCore.setState({ conversations: { [sampleChat.id]: sampleChat }, unseen: { [sampleChat.id]: true } })
     const onEdit = vi.fn()
     const onSettings = vi.fn()
     const onClose = vi.fn()
@@ -115,7 +115,7 @@ describe('ProjectContextMenu', () => {
     expect(menuItemsList.map((node) => [node.props.label, node.props.shortcut])).toEqual([
       ['置顶项目', 'P'],
       ['编辑项目', undefined],
-      ['本地项目设置', 'E'],
+      ['项目配置', 'E'],
       ['在资源管理器中打开', 'O'],
       ['全部标为已读', undefined],
       ['归档全部会话', 'A'],
@@ -162,7 +162,7 @@ describe('ProjectContextMenu', () => {
     expect(onClose).toHaveBeenCalledTimes(8)
   })
 
-  it('disables mark all read when no conversations are unread and hides local settings when unavailable', () => {
+  it('disables mark all read when no conversations are unread and hides the configuration when unavailable', () => {
     const items = collect(insideTestHost(() => ProjectContextMenu({
       path: '/code/antumi',
       name: 'antumi',

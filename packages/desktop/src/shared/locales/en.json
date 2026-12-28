@@ -4544,7 +4544,6 @@
     "unpinProject": "Unpin project",
     "pinnedProject": "Pinned project",
     "editProject": "Edit project",
-    "localProjectSettings": "Local project settings",
     "openInFileManager": "Open in {FILE_MANAGER}",
     "markAllRead": "Mark all as read",
     "projectName": "Project name",
@@ -5780,11 +5779,8 @@
     "title": "Edit project",
     "sourceFolders": "Source folders",
     "addFolder": "Add folder",
-    "atLeastOneFolder": "Keep at least one source folder.",
-    "primaryChangeHint": "Changing the first folder moves idle standalone conversations to the new folder.",
-    "primaryMoveUnsupported": "This core cannot move conversations to another folder yet.",
-    "moveFailed": "Could not move conversations to the new folder.",
-    "someConversationsRemained": "{count, plural, one {# item could not move and stayed in the original folder.} other {# items could not move and stayed in the original folder.}}"
+    "mainFolder": "Main folder",
+    "addedFoldersHint": "New conversations started with this project’s + open with the added folders too."
   },
   "ProjectPicker": {
     "noProject": "No project",
@@ -9533,7 +9529,9 @@
     "fewWords": "Too few messages this year to make a card.",
     "hideWords": "Click a word to leave it out",
     "privacy": "Counted on this computer, never uploaded. Tools used outside Antumi are included where their logs can be read. Pictures hold no accounts or conversations.",
-    "loading": "Adding up the year…",
+    "loading": "Going through your {year}…",
+    "loadingDays": "Lighting up each day you worked with agents…",
+    "loadingFirst": "A year is a lot to read. The first time takes a little longer…",
     "failed": "Could not add up the year. Try again later.",
     "nothing": "No use recorded this year yet.",
     "card.days": "Calendar",

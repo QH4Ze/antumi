@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { ChatItem } from '@antumi/protocol'
 import type { ChatRecord, ChatStageOptions } from '../../chat-driver'
 import { parseChatRecord } from '../../chat-log'
+import { PLAN_RUN, PLAN_SAVED } from '../../plan-replies'
 import { CodexAppServer, commandDescription, unwrapShell } from './codex-app-server'
 
 const OPTIONS: ChatStageOptions = { cwd: '/work/repo', extraDirs: [], resume: null }
@@ -577,7 +578,7 @@ describe('CodexAppServer commands', () => {
     driver.apply({ dir: 'in', at, frame: { method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed', error: null } } } })
     expect(() => driver.respond('plan:p1', { decision: 'allowForSession' })).toThrow(expect.objectContaining({ reason: 'plan-only' }))
     const [kept] = driver.respond('plan:p1', { decision: 'deny', saved: true })
-    expect(kept).toMatchObject({ params: { input: [{ text: expect.stringContaining('计划已保存') }], sandboxPolicy: { type: 'readOnly', networkAccess: true }, collaborationMode: { mode: 'plan' } } })
+    expect(kept).toMatchObject({ params: { input: [{ text: PLAN_SAVED.en }], sandboxPolicy: { type: 'readOnly', networkAccess: true }, collaborationMode: { mode: 'plan' } } })
     driver.apply({ dir: 'out', at, frame: kept, ref: 'ref-2' })
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: 'denied' })
     expect(modeOf(driver)).toBe('plan')
@@ -798,7 +799,7 @@ describe('CodexAppServer commands', () => {
     const [execute] = driver.respond('plan:p1', { decision: 'allowForSession' })
     expect(execute).toMatchObject({
       method: 'turn/start',
-      params: { input: [{ text: '按这个计划开始执行。' }], approvalPolicy: 'on-request', sandboxPolicy: { type: 'workspaceWrite' }, collaborationMode: { mode: 'default' } }
+      params: { input: [{ text: PLAN_RUN.en }], approvalPolicy: 'on-request', sandboxPolicy: { type: 'workspaceWrite' }, collaborationMode: { mode: 'default' } }
     })
     driver.apply({ dir: 'out', at, frame: execute, ref: 'ref-2' })
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: 'allowedForSession' })
@@ -868,7 +869,7 @@ describe('CodexAppServer commands', () => {
   it('sends a plan back with a note, takes a message as more planning, and lets it go on exit', () => {
     const { driver, plan } = planned()
     const [again] = driver.respond('plan:p1', { decision: 'deny', message: 'Add a usage section' })
-    expect(again).toMatchObject({ params: { input: [{ text: '继续规划：Add a usage section' }], collaborationMode: { mode: 'plan' } } })
+    expect(again).toMatchObject({ params: { input: [{ text: 'Keep planning: Add a usage section' }], collaborationMode: { mode: 'plan' } } })
     driver.apply({ dir: 'out', at, frame: again, ref: 'ref-2' })
     expect(driver.items.get('a:plan:p1')).toMatchObject({ resolution: 'denied' })
     expect(modeOf(driver)).toBe('plan')

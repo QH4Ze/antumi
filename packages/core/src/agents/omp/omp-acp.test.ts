@@ -174,7 +174,7 @@ describe('omp ACP', () => {
     const plan = items(driver, 'approval').at(-1)!
     expect(isPlanApproval(plan)).toBe(true)
     expect(plan).toMatchObject({ tool: 'plan', detail: '# Plan\n\n1. Write notes.txt\n2. Done', resolution: 'allowedForSession', mode: 'acceptEdits' })
-    expect(items(driver, 'user').map((item) => item.text)).toEqual(['PLAN_IT', PLAN_RUN])
+    expect(items(driver, 'user').map((item) => item.text)).toEqual(['PLAN_IT', PLAN_RUN.zh])
     expect(items(driver, 'tool')).toMatchObject([{ status: 'failed', output: expect.stringContaining('规划模式下不能运行这条命令') }, { name: 'fileChange', title: 'notes.txt', status: 'done' }])
     expect(state(driver)?.permissionMode).toBe('acceptEdits')
     expect(driver.waitingPlans()).toEqual([])
@@ -190,7 +190,7 @@ describe('omp ACP', () => {
     receive(driver, { jsonrpc: '2.0', id: Frame.parse(sent.logged).id, result: { stopReason: 'end_turn' } })
     const [requestId] = driver.waitingPlans()
     expect(driver.activity()).toBe('awaiting')
-    expect(prompt(driver.respond(requestId!, { decision: 'allow', saved: true })[0])).toBe(`${PLAN_NOTE}\n\n${PLAN_SAVED}`)
+    expect(prompt(driver.respond(requestId!, { decision: 'allow', saved: true })[0])).toBe(`${PLAN_NOTE}\n\n${PLAN_SAVED.en}`)
     const back = driver.respond(requestId!, { decision: 'deny', message: '再细一点' })[0]
     expect(prompt(back)).toBe(`${PLAN_NOTE}\n\n继续规划：再细一点`)
     expect(() => driver.respond(requestId!, { decision: 'allow', mode: 'plan' })).toThrow()

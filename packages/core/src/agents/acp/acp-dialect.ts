@@ -2,6 +2,7 @@ import { CHAT_PERMISSION_MODES, type ChatContextUse, type ChatPermissionMode, ty
 import type { AcpModel } from './acp-schema'
 import type { ChatStageOptions } from '../../chat-driver'
 import type { UsageLimitHit } from '../../chat-items'
+import type { PlanReply } from '../../plan-replies'
 import type { AgentMcpServer } from '../../agent-command'
 
 export const ACP_LITERAL_PROMPT = 'antumi/literalPrompt'
@@ -166,7 +167,7 @@ export interface AcpDialect {
   taskSessionId?(rawOutput: unknown): string | undefined
   // Requests of its own: a question asked in passing, a plan to approve (accepted, it runs on in
   // the mode named), and requests Antumi just acknowledges.
-  readonly requests?: { question?: string; plan?: { method: string; approvalTool?: string; runMode: ChatPermissionMode; runModeLabel: string; prompt: string }; acknowledged?: readonly string[] }
+  readonly requests?: { question?: string; plan?: { method: string; approvalTool?: string; runMode: ChatPermissionMode; runModeLabel: string; prompt: PlanReply }; acknowledged?: readonly string[] }
   // Asks its questions as ACP form elicitation (elicitation/create), one choice per field: Antumi
   // says it takes forms in initialize, and answers with the labels picked.
   readonly formQuestions?: boolean

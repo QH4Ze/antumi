@@ -12978,6 +12978,7 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 .project-edit-folder-icon { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; color: var(--text-muted); }
 .project-edit-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-edit-folder-location { flex-shrink: 1; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
+.project-edit-folder-main { flex-shrink: 0; font-size: 12px; color: var(--text-muted); }
 .project-edit-folder-remove { flex-shrink: 0; color: var(--text-muted); }
 .project-edit-folder-remove:hover { color: var(--text); }
 .project-edit-add-button { color: var(--text-muted); cursor: pointer; }

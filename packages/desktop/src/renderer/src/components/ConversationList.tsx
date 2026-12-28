@@ -3,7 +3,7 @@ import { getLanguage, localized, t, tr } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
 import { ConversationSort, type Conversation, type ItemOrigin, type LineageNode, type OriginKind } from '@antumi/protocol'
-import { openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
+import { markConversationRead, openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
 import { useWindow } from '../window-store'
 import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { foldedChildren, originSource, type OriginTarget } from '../conversation-list-lineage'
@@ -47,7 +47,7 @@ import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
 import { FILE_MANAGER } from '../file-actions'
-import { canOpenProjectFolder, isProjectPinned, markProjectConversationsRead, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
+import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { ProjectEditDialog } from './ProjectEditDialog'
 
@@ -122,7 +122,7 @@ export function ProjectContextMenu({ path, name, places, at, conversations, unse
       }} />
       {onSettings && (
         <MenuItem
-          label={t('ConversationList.localProjectSettings')}
+          label={t('ProjectConfigDialog.projectConfiguration')}
           icon={<GearIcon />}
           shortcut="E"
           onSelect={() => {
@@ -179,7 +179,7 @@ export function ProjectContextMenu({ path, name, places, at, conversations, unse
         icon={<CheckIcon />}
         disabled={unseenIds.length === 0}
         onSelect={() => {
-          markProjectConversationsRead(unseenIds)
+          unseenIds.forEach(markConversationRead)
           onClose()
         }}
       />
@@ -921,7 +921,6 @@ export function ConversationList() {
         <ProjectEditDialog
           projectPath={editingProject.path}
           places={editingProject.places}
-          items={groups.find((group) => group.host === editingProject.host && group.project === editingProject.path)?.items ?? []}
           onClose={() => setEditingProject(null)}
         />
       </HostScope>}

@@ -12,7 +12,7 @@ import { startNote } from '../../agent-prompt'
 import { withoutCost } from '../../model-metering'
 import semver from 'semver'
 import { ACP_LITERAL_PROMPT, commandStartMode, type AcpDialect, type AcpSteer, type AcpTodos } from './acp-dialect'
-import { PLAN_RUN, PLAN_SAVED, planContinue } from '../../plan-replies'
+import { PLAN_RUN, PLAN_SAVED, planContinue, planLanguage } from '../../plan-replies'
 import { createRequestDraft, finalizeRequestDraft, recordOutput, recordVisibleText, separateOutputTokens, visibleOutputTokens, type RequestDraft } from '../../turn-requests'
 import { AcpConfig, AcpConfigs, AcpOptionValue, valuesOf } from './acp-schema'
 
@@ -714,8 +714,9 @@ export class AcpDriver implements ChatDriver {
   private respondPlan(requestId: string, answer: ChatAnswer): unknown[] {
     if (this.turn) throw new Rejection('chat-busy', `${this.name} 正在处理上一条消息`)
     const prompt = (text: string) => rpc(this.id(`prompt-${this.turns + 1}`), 'session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: `${this.planNote(text)}${text}` }] })
-    if (answer.saved) return [prompt(PLAN_SAVED)]
-    if (answer.decision === 'deny') return [prompt(planContinue(answer.message))]
+    const plan = this.planText(requestId)
+    if (answer.saved) return [prompt(PLAN_SAVED[planLanguage(plan)])]
+    if (answer.decision === 'deny') return [prompt(planContinue(answer.message, plan))]
     if (this.options.planOnly || this.options.readOnly) throw new Rejection('plan-only', '此阶段只能规划，请先保存计划')
     const wanted = answer.mode ?? (answer.decision === 'allowForSession' ? 'acceptEdits' : 'ask')
     const mode = this.commandModes().find((offered) => offered === wanted && offered !== 'plan')
@@ -735,6 +736,11 @@ export class AcpDriver implements ChatDriver {
   private answerPlans(at: number): void {
     const mode = this.held === 'plan' ? null : this.held
     for (const requestId of [...this.plans.keys()]) this.resolvePlan(requestId, mode === null ? 'denied' : mode === 'ask' ? 'allowed' : 'allowedForSession', mode, at)
+  }
+
+  private planText(requestId: string): string | null {
+    const item = this.items.get(this.plans.get(requestId) ?? '')
+    return item?.kind === 'approval' ? item.detail : null
   }
 
   private resolvePlan(requestId: string, resolution: 'allowed' | 'allowedForSession' | 'denied' | 'cancelled', mode: ChatPermissionMode | null, at: number): void {
@@ -932,7 +938,7 @@ export class AcpDriver implements ChatDriver {
       // CreatePlan acceptance creates an artifact and ends the planning turn. Execution needs
       // its own prompt; deriving it from the logged acceptance also survives a core restart.
       const plan = this.dialect.requests?.plan
-      if (pending.kind === 'plan' && plan && outcome?.outcome === 'accepted') this.execution = { text: plan.prompt, images: [], ref: `${this.id('plan')}:${this.stageId}:${id}` }
+      if (pending.kind === 'plan' && plan && outcome?.outcome === 'accepted') this.execution = { text: plan.prompt[planLanguage(item?.kind === 'approval' ? item.detail : null)], images: [], ref: `${this.id('plan')}:${this.stageId}:${id}` }
     } else if (item?.kind === 'question') {
       if (pending.kind === 'formQuestion') {
         const accepted = SkippedForm.safeParse(frame.result).success ? undefined : z.looseObject({ action: z.literal('accept'), content: z.record(z.string(), z.union([z.string(), z.array(z.string())])) }).safeParse(frame.result).data
@@ -1063,8 +1069,9 @@ export class AcpDriver implements ChatDriver {
       } else {
         this.held = change.mode
         if (change.plan) {
+          const plan = this.planText(change.plan)
           this.resolvePlan(change.plan, change.mode === 'ask' ? 'allowed' : 'allowedForSession', change.mode, at)
-          this.execution = { text: PLAN_RUN, images: [], ref: `${this.id('plan')}:${this.stageId}:${change.plan}` }
+          this.execution = { text: PLAN_RUN[planLanguage(plan)], images: [], ref: `${this.id('plan')}:${this.stageId}:${change.plan}` }
         }
       }
       this.publishConfig()

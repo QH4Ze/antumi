@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { ChatItem } from '@antumi/protocol'
 import type { ChatRecord, ChatStageOptions } from '../../chat-driver'
 import { parseChatRecord } from '../../chat-log'
+import { PLAN_RUN } from '../../plan-replies'
 import { PiRpc } from './pi-rpc'
 
 // Pi 1.0.4 as captured by orca (fixtures/pi-recordings.md), signed in to openai-codex.
@@ -356,7 +357,7 @@ describe('Pi over RPC', () => {
     expect(driver.waitingPlans()).toEqual(['plan:pi:1'])
     expect(driver.activity()).toBe('awaiting')
     const frames = driver.respond('plan:pi:1', { decision: 'allow' })
-    expect(frames.map((frame) => Sent.parse(frame).message)).toEqual(['/antumi-mode ask', '按这个计划开始执行。'])
+    expect(frames.map((frame) => Sent.parse(frame).message)).toEqual(['/antumi-mode ask', PLAN_RUN.en])
     frames.forEach((frame) => driver.apply({ dir: 'out', at: 6, frame }))
     expect(items(driver, 'approval').at(-1)).toMatchObject({ resolution: 'allowed', mode: 'ask' })
     expect(state(driver)?.permissionMode).toBe('ask')
@@ -378,12 +379,12 @@ describe('Pi over RPC', () => {
     send(driver, 'add a cache')
     reply(driver, 'the plan')
     const [denied] = driver.respond('plan:pi:1', { decision: 'deny', message: 'smaller' })
-    expect(Sent.parse(denied).message).toMatch(/继续规划：smaller$/)
+    expect(Sent.parse(denied).message).toMatch(/Keep planning: smaller$/)
     driver.apply({ dir: 'out', at: 6, frame: denied })
     expect(items(driver, 'approval').at(-1)).toMatchObject({ resolution: 'denied' })
     reply(driver, 'a smaller plan', 7)
     const [saved] = driver.respond('plan:pi:2', { decision: 'allow', saved: true })
-    expect(Sent.parse(saved).message).toMatch(/计划已保存到任务里/)
+    expect(Sent.parse(saved).message).toMatch(/The plan is saved to the task/)
     const readOnly = opened({ ...OPTIONS, planOnly: true })
     send(readOnly, 'plan it')
     reply(readOnly, 'the plan')

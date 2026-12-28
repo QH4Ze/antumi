@@ -4234,7 +4234,6 @@ export interface MessageValues {
   "ConversationList.unpinProject": NoValues
   "ConversationList.pinnedProject": NoValues
   "ConversationList.editProject": NoValues
-  "ConversationList.localProjectSettings": NoValues
   "ConversationList.openInFileManager": { FILE_MANAGER: unknown }
   "ConversationList.markAllRead": NoValues
   "ConversationList.projectName": NoValues
@@ -5346,11 +5345,8 @@ export interface MessageValues {
   "ProjectEditDialog.title": NoValues
   "ProjectEditDialog.sourceFolders": NoValues
   "ProjectEditDialog.addFolder": NoValues
-  "ProjectEditDialog.atLeastOneFolder": NoValues
-  "ProjectEditDialog.primaryChangeHint": NoValues
-  "ProjectEditDialog.primaryMoveUnsupported": NoValues
-  "ProjectEditDialog.moveFailed": NoValues
-  "ProjectEditDialog.someConversationsRemained": { count: number }
+  "ProjectEditDialog.mainFolder": NoValues
+  "ProjectEditDialog.addedFoldersHint": NoValues
   "ProjectPicker.noProject": NoValues
   "ProjectPicker.absoluteProjectPathEGIdeaprojectsApp": NoValues
   "ProjectPicker.projectPath": NoValues
@@ -8777,7 +8773,9 @@ export interface MessageValues {
   "AnnualReview.fewWords": NoValues
   "AnnualReview.hideWords": NoValues
   "AnnualReview.privacy": NoValues
-  "AnnualReview.loading": NoValues
+  "AnnualReview.loading": { year: unknown }
+  "AnnualReview.loadingDays": NoValues
+  "AnnualReview.loadingFirst": NoValues
   "AnnualReview.failed": NoValues
   "AnnualReview.nothing": NoValues
   "AnnualReview.card.days": NoValues

@@ -11,7 +11,7 @@ import { ChatQueue } from '../../chat-queue'
 import { StageState } from '../../chat-stage-state'
 import { keepImageBlocks, markKeptImages, stripImageBytes } from '../../image-frames'
 import { Rejection } from '../../rejection'
-import { PLAN_NOTE, PLAN_RUN, PLAN_SAVED, planContinue } from '../../plan-replies'
+import { PLAN_NOTE, PLAN_RUN, PLAN_SAVED, planContinue, planLanguage } from '../../plan-replies'
 import { piStartMode } from './pi-command'
 import { parsePiModelId, PiModel, piModelId, piModels } from './pi-models'
 import { isPiMode, PI_MODE_COMMAND, type PiMode } from './pi-modes'
@@ -332,13 +332,14 @@ export class PiRpc implements ChatDriver {
     if (this.turn) throw new Rejection('chat-busy', 'Pi 正在处理上一条消息')
     // Keeping it for later, or sending it back, is one more turn in plan mode; carrying it out is
     // the next turn, in the mode picked for it.
-    if (answer.saved) return [this.prompt(this.next('prompt'), PLAN_SAVED, []).wire]
-    if (answer.decision === 'deny') return [this.prompt(this.next('prompt'), planContinue(answer.message), []).wire]
+    const plan = this.planText(requestId)
+    if (answer.saved) return [this.prompt(this.next('prompt'), PLAN_SAVED[planLanguage(plan)], []).wire]
+    if (answer.decision === 'deny') return [this.prompt(this.next('prompt'), planContinue(answer.message, plan), []).wire]
     if (this.options.planOnly || this.options.readOnly) throw new Rejection('plan-only', '此阶段只能规划，请先保存计划')
     const mode = answer.mode ?? (answer.decision === 'allowForSession' ? 'acceptEdits' : 'ask')
     if (mode === 'plan' || !this.permissionModes().includes(mode)) throw new Rejection('chat-option-invalid', `Pi 不能在 ${mode} 模式执行计划`)
     const switched = { id: this.next('option'), type: 'prompt', message: `/${PI_MODE_COMMAND} ${mode}` }
-    const run = { id: `pi-prompt-${this.serial + 2}`, type: 'prompt', message: PLAN_RUN }
+    const run = { id: `pi-prompt-${this.serial + 2}`, type: 'prompt', message: PLAN_RUN[planLanguage(plan)] }
     return [switched, run]
   }
 
@@ -434,6 +435,11 @@ export class PiRpc implements ChatDriver {
   private answerPlans(at: number): void {
     const resolution = this.mode === 'plan' ? 'denied' : this.mode === 'ask' ? 'allowed' : 'allowedForSession'
     for (const requestId of [...this.plans.keys()]) this.resolvePlan(requestId, resolution, this.mode === 'plan' ? null : this.mode, at)
+  }
+
+  private planText(requestId: string): string | null {
+    const item = this.items.get(this.plans.get(requestId) ?? '')
+    return item?.kind === 'approval' ? item.detail : null
   }
 
   private resolvePlan(requestId: string, resolution: 'allowed' | 'allowedForSession' | 'denied' | 'cancelled', mode: PiMode | null, at: number): void {

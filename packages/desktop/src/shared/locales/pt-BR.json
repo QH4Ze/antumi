@@ -4544,7 +4544,6 @@
     "unpinProject": "Desafixar projeto",
     "pinnedProject": "Projeto fixado",
     "editProject": "Editar projeto",
-    "localProjectSettings": "Configurações locais do projeto",
     "openInFileManager": "Abrir no {FILE_MANAGER}",
     "markAllRead": "Marcar tudo como lido",
     "projectName": "Nome do projeto",
@@ -5780,11 +5779,8 @@
     "title": "Editar projeto",
     "sourceFolders": "Pastas de origem",
     "addFolder": "Adicionar pasta",
-    "atLeastOneFolder": "Mantenha pelo menos uma pasta de origem.",
-    "primaryChangeHint": "Alterar a primeira pasta move conversas autônomas ociosas para a nova pasta.",
-    "primaryMoveUnsupported": "Este core ainda não oferece suporte para mover conversas para outra pasta.",
-    "moveFailed": "Não foi possível mover as conversas para a nova pasta.",
-    "someConversationsRemained": "{count, plural, one {# item não pôde ser movido e permaneceu na pasta original.} other {# itens não puderam ser movidos e permaneceram na pasta original.}}"
+    "mainFolder": "Pasta principal",
+    "addedFoldersHint": "As novas conversas iniciadas pelo + deste projeto também abrem com as pastas adicionadas."
   },
   "ProjectPicker": {
     "noProject": "Nenhum projeto",
@@ -9533,7 +9529,9 @@
     "fewWords": "Poucas mensagens neste ano para fazer um cartão.",
     "hideWords": "Clique em uma palavra para ocultá-la",
     "privacy": "Contado neste computador, nunca enviado. Inclui ferramentas externas cujos registros podem ser lidos. As imagens não têm contas nem conversas.",
-    "loading": "Somando o ano…",
+    "loading": "Percorrendo o seu {year}…",
+    "loadingDays": "Acendendo cada dia de trabalho com agentes…",
+    "loadingFirst": "Um ano é muita coisa. A primeira vez demora um pouco mais…",
     "failed": "Não foi possível somar o ano. Tente de novo mais tarde.",
     "nothing": "Ainda não há uso registrado neste ano.",
     "card.days": "Calendário",

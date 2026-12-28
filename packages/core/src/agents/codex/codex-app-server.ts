@@ -13,6 +13,7 @@ import { messageText, QUESTION_REPLY_PREFIX, steerRefusedText, type ChatAnswer, 
 import { ChatItems, clip, clipInput, type UsageLimitHit } from '../../chat-items'
 import { ChatQueue } from '../../chat-queue'
 import { StageState } from '../../chat-stage-state'
+import { PLAN_RUN, PLAN_SAVED, planContinue, planLanguage } from '../../plan-replies'
 import { Rejection } from '../../rejection'
 import { codexCommand, codexCommands, codexMessageSkills, commandRequest, requestText, type CodexSkill } from './codex-commands'
 import { offeredCommand } from '../../agent-commands'
@@ -358,7 +359,6 @@ export const CODEX_MODES: Record<string, CodexMode> = {
   plan: { approvalPolicy: 'on-request', sandbox: 'read-only', network: true }
 }
 const PLAN_MODE = 'plan'
-const PLAN_SAVED = '计划已保存到任务里，等它依赖的任务完成后再执行。现在不要实现，也不要再修改计划，回复一句确认即可。'
 
 // The protocol spells a sandbox in kebab case on a thread and as a tagged object in a policy.
 function sandboxName(type: string | undefined): Sandbox | null {
@@ -989,9 +989,11 @@ export class CodexAppServer implements ChatDriver {
       if (!this.threadId || this.turn) throw new Rejection('chat-busy', 'the agent is still working on the last message')
       // Carrying the plan out is the next turn, out of plan mode, in the mode picked for it; sending
       // it back is one more plan-mode turn with the user's note, and so is keeping it for later.
-      if (answer.saved) return [this.turnStart(this.threadId, PLAN_SAVED, PLAN_MODE)]
+      const item = this.items.get(pending.itemId)
+      const plan = item?.kind === 'approval' ? item.detail : null
+      if (answer.saved) return [this.turnStart(this.threadId, PLAN_SAVED[planLanguage(plan)], PLAN_MODE)]
       if (answer.decision === 'deny') {
-        return [this.turnStart(this.threadId, answer.message ? `继续规划：${answer.message}` : '继续规划：请完善这个计划后再给我。', PLAN_MODE)]
+        return [this.turnStart(this.threadId, planContinue(answer.message, plan), PLAN_MODE)]
       }
       // Its checkout stays read-only however the plan is answered.
       if (this.options.planOnly || this.options.readOnly) throw new Rejection('plan-only', 'this stage may only plan')
@@ -999,7 +1001,7 @@ export class CodexAppServer implements ChatDriver {
       if (mode === PLAN_MODE || !this.state.current.permissionModes.includes(mode)) {
         throw new Rejection('chat-option-invalid', `this stage offers no permission mode ${mode} to carry out a plan in`)
       }
-      return [this.turnStart(this.threadId, '按这个计划开始执行。', mode)]
+      return [this.turnStart(this.threadId, PLAN_RUN[planLanguage(plan)], mode)]
     }
     return [{ id: pending.rawId, result: this.answerBody(pending, answer) }]
   }

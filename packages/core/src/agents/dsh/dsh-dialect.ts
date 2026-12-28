@@ -18,7 +18,7 @@ export const dshDialect: AcpDialect = {
   toolName: (_input, name) => name && BUILTINS.has(name) ? null : name?.startsWith('mcp__antumi__') ? `antumi.${name.slice('mcp__antumi__'.length)}` : name ?? null,
   requests: {
     question: '_antumi/question',
-    plan: { method: '_antumi/plan', approvalTool: 'plan', runMode: 'workspace-write', runModeLabel: 'workspace-write', prompt: '计划已批准，请开始实施。' }
+    plan: { method: '_antumi/plan', approvalTool: 'plan', runMode: 'workspace-write', runModeLabel: 'workspace-write', prompt: { zh: '计划已批准，请开始实施。', en: 'The plan is approved. Start implementing it.' } }
   },
   startNote: (options) => options.extraDirs.length ? `此会话还包含以下项目，请按绝对路径访问；命令分别指定各项目的工作目录：\n${options.extraDirs.map((dir) => `- ${dir}`).join('\n')}` : null
 }

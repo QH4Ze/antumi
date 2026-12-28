@@ -51,9 +51,6 @@
   background: none;
   color: var(--letter-ink);
   outline: 0;
-  /* It is drawn inside the ornament, which lets the pointer through. */
-  line-height: normal;
-  pointer-events: auto;
 }
 .letter::backdrop { background: rgb(24 18 10 / 52%); }
 
