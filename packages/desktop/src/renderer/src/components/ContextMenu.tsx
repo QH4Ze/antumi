@@ -261,13 +261,14 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
   )
 }
 
-export function MenuItem({ label, icon, hint, shortcut, danger, disabled, onSelect }: {
+export function MenuItem({ label, icon, hint, shortcut, title, danger, disabled, onSelect }: {
   label: string
   // Before the label; a menu gives every item one or none, so the labels line up.
   icon?: ReactNode
   hint?: string | null
   // Single-key menu shortcut shown at the right and triggered while this menu is open.
   shortcut?: string
+  title?: string
   danger?: boolean
   disabled?: boolean
   onSelect: () => void
@@ -280,6 +281,7 @@ export function MenuItem({ label, icon, hint, shortcut, danger, disabled, onSele
       className={danger ? 'menu-item menu-item-danger' : 'menu-item'}
       data-menu-shortcut={key ? key.toLowerCase() : undefined}
       aria-keyshortcuts={key ?? undefined}
+      title={title}
       disabled={disabled}
       onClick={onSelect}
     >

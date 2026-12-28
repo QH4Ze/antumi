@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { gitShortfall, taskGitCheck } from './git-requirement'
+import { gitShortfall, projectConfigDisabled, taskGitCheck } from './git-requirement'
 
 vi.mock('./core-store', () => ({ useCore: () => undefined, useStartBranchSupported: () => false }))
 
@@ -17,5 +17,12 @@ describe('what git a choice of projects lacks', () => {
     expect(taskGitCheck(['/a', '/b'], false, new Set(['/a']))).toEqual({ shortfall: 'not-git', blocks: true })
     expect(taskGitCheck(['/a', '/b'], true, new Set())).toEqual({ shortfall: 'git-missing', blocks: true })
     expect(taskGitCheck(['/a', '/b'], false, new Set())).toBeNull()
+  })
+
+  it('disables project configuration while checking or when git is unavailable', () => {
+    expect(projectConfigDisabled(null, true)).toBe(true)
+    expect(projectConfigDisabled('not-git', false)).toBe(true)
+    expect(projectConfigDisabled('git-missing', false)).toBe(true)
+    expect(projectConfigDisabled(null, false)).toBe(false)
   })
 })

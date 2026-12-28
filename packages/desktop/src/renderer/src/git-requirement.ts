@@ -26,10 +26,10 @@ export function useGitMissing(): boolean {
 // Which of the projects are not git repos, by what core says of each; one it has not answered
 // for yet counts as git, so a choice does not flicker away while it is asked. A core without
 // projects.branches cannot say, and none count.
-export function useNonGitProjects(projects: readonly string[]): ReadonlySet<string> {
+function useProjectGitState(projects: readonly string[]): { nonGit: ReadonlySet<string>; checking: boolean } {
   const rpc = useCore((s) => s.rpc)
   const supported = useStartBranchSupported()
-  const [known, setKnown] = useState<Record<string, boolean>>({})
+  const [known, setKnown] = useState<Record<string, boolean | null>>({})
   const asked = supported ? projects : []
   const key = asked.join('\n')
   useEffect(() => {
@@ -38,17 +38,28 @@ export function useNonGitProjects(projects: readonly string[]): ReadonlySet<stri
     for (const path of asked) {
       void rpc.call('projects.branches', { path }).then((next) => {
         if (live) setKnown((current) => ({ ...current, [path]: next.git }))
-      }, () => {})
+      }, () => {
+        if (live) setKnown((current) => ({ ...current, [path]: null }))
+      })
     }
     return () => { live = false }
   }, [rpc, key])
-  return new Set(asked.filter((path) => known[path] === false))
+  const checking = Boolean(rpc && asked.some((path) => !(path in known)))
+  return { nonGit: new Set(asked.filter((path) => known[path] === false)), checking }
 }
 
-export function useGitShortfall(paths: readonly string[]): { shortfall: GitShortfall | null; gitMissing: boolean; nonGit: ReadonlySet<string> } {
+export function useNonGitProjects(projects: readonly string[]): ReadonlySet<string> {
+  return useProjectGitState(projects).nonGit
+}
+
+export function useGitShortfall(paths: readonly string[]): { shortfall: GitShortfall | null; gitMissing: boolean; nonGit: ReadonlySet<string>; checking: boolean } {
   const gitMissing = useGitMissing()
-  const nonGit = useNonGitProjects(paths)
-  return { shortfall: gitShortfall(paths, gitMissing, nonGit), gitMissing, nonGit }
+  const { nonGit, checking } = useProjectGitState(paths)
+  return { shortfall: gitShortfall(paths, gitMissing, nonGit), gitMissing, nonGit, checking: !gitMissing && checking }
+}
+
+export function projectConfigDisabled(shortfall: GitShortfall | null, checking: boolean): boolean {
+  return checking || shortfall !== null
 }
 
 // Why a worktree cannot be offered.

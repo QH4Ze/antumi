@@ -47,6 +47,7 @@ import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
 import { FILE_MANAGER } from '../file-actions'
+import { projectConfigDisabled, useGitShortfall, worktreeBlockerText } from '../git-requirement'
 import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { ProjectEditDialog } from './ProjectEditDialog'
@@ -104,6 +105,8 @@ export function ProjectContextMenu({ path, name, places, at, conversations, unse
   const fallback = defaultProjectColor(path)
   const activeColor = chosen ?? fallback
   const archivable = conversations.filter((each) => each.archivedAt == null)
+  const configGit = useGitShortfall(onSettings ? [path] : [])
+  const configBlocker = configGit.shortfall ? worktreeBlockerText(configGit.shortfall) : undefined
   const swatch = (color: string) => <span className="project-color-swatch" data-project-color={color} aria-hidden="true" />
   return (
     <ContextMenu at={at} label={t('GitInspector.actionsFor', { value1: name })} onClose={onClose}>
@@ -125,6 +128,8 @@ export function ProjectContextMenu({ path, name, places, at, conversations, unse
           label={t('ProjectConfigDialog.projectConfiguration')}
           icon={<GearIcon />}
           shortcut="E"
+          title={configBlocker}
+          disabled={projectConfigDisabled(configGit.shortfall, configGit.checking)}
           onSelect={() => {
             onClose()
             onSettings()
