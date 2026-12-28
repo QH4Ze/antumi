@@ -43,8 +43,8 @@ export const listState = (s: CoreState): ListState => ({
   rpc: s.rpc, complete: s.attentionSummaryMode === 'complete'
 })
 
-export type ListPreferences = Pick<HostPreferences, 'pinnedAgentIds' | 'conversationSidebarOrder' | 'projectNames'>
-export const listPreferences = (p: HostPreferences): ListPreferences => ({ pinnedAgentIds: p.pinnedAgentIds, conversationSidebarOrder: p.conversationSidebarOrder, projectNames: p.projectNames })
+export type ListPreferences = Pick<HostPreferences, 'pinnedAgentIds' | 'pinnedProjects' | 'conversationSidebarOrder' | 'projectNames'>
+export const listPreferences = (p: HostPreferences): ListPreferences => ({ pinnedAgentIds: p.pinnedAgentIds, pinnedProjects: p.pinnedProjects, conversationSidebarOrder: p.conversationSidebarOrder, projectNames: p.projectNames })
 
 // What a host's core offers. One out of reach shows what it last had, so whatever it holds is taken
 // to be offered; with one host the list goes with its connection, as it did.
@@ -124,7 +124,7 @@ export function arrangePart({ state, preferences, rows, current, hits }: ListInp
   const all = arranged.rest.filter((item) => !itemArchived(item))
   const archivedAll = arranged.rest.filter(itemArchived)
   const visible = visibleItems(all, { by, selected: current, match: searching ? found : null })
-  const arrangedGroups = arrangeItems(visible, by === 'host' ? 'none' : by, sort, { flat: searching })
+  const arrangedGroups = arrangeItems(visible, by === 'host' ? 'none' : by, sort, { flat: searching, pinnedProjects: preferences.pinnedProjects })
   const mapped = arrangedGroups.map((group): HostGroup => by === 'host' && group.key === 'all'
     ? { ...group, key: `host:${host}`, label: hostName(host), hosts: [host], host }
     : { ...group, hosts: [host], ...(group.project ? { host } : {}) })
@@ -147,8 +147,12 @@ export function arrangePart({ state, preferences, rows, current, hits }: ListInp
   }
 }
 
-// 已置顶 heads the list whichever way the rest run.
-const listOrder = (by: GroupBy) => (a: HostGroup, b: HostGroup) => Number(b.key === 'pinned') - Number(a.key === 'pinned') || (by === 'month' ? b.rank - a.rank : a.rank - b.rank) || (a.label ?? '').localeCompare(b.label ?? '', getLanguage())
+// 已置顶 heads the list whichever way the rest run, followed by pinned projects when grouped by project.
+const listOrder = (by: GroupBy) => (a: HostGroup, b: HostGroup) =>
+  Number(b.key === 'pinned') - Number(a.key === 'pinned')
+  || (by === 'month' ? b.rank - a.rank : a.rank - b.rank)
+  || Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+  || (a.label ?? '').localeCompare(b.label ?? '', getLanguage())
 
 // One project's groups on several hosts as one. By hand, each host's rows keep the order they were
 // dragged into, one host after another.
@@ -159,7 +163,8 @@ function mergedProject(groups: readonly HostGroup[], places: readonly ProjectPla
   if (!lead) return
   const items = byHand ? ordered.flatMap((group) => group.items) : [...inOrder(ordered.map((group) => group.items), compareItems(sort))]
   const families = byHand ? ordered.flatMap((group) => group.families) : itemFamilies(items, { nest, sort })
-  return { ...lead, label: placesName(here), items, families, hosts: here.map(({ host }) => host), places: here }
+  const pinned = ordered.some((group) => group.pinned) ? { pinned: true as const } : {}
+  return { ...lead, ...pinned, label: placesName(here), items, families, hosts: here.map(({ host }) => host), places: here }
 }
 
 // The groups of every host as one list's. A project is its host's own, unless `projects` has it on
@@ -193,7 +198,7 @@ export function mergeGroups(parts: readonly ListPart[], { by, sort: savedSort, q
   if (by === 'host' || (by === 'project' && savedSort === 'manual')) {
     const places = new Map(parts.flatMap((part) => part.groups).map((group, index) => [`${group.host}\n${group.key}`, index]))
     const place = (group: HostGroup) => group.host ? places.get(`${group.host}\n${group.key}`) ?? 0 : 0
-    return merged.toSorted((a, b) => a.rank - b.rank || (a.host && b.host ? place(a) - place(b) : 0))
+    return merged.toSorted((a, b) => a.rank - b.rank || Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (a.host && b.host ? place(a) - place(b) : 0))
   }
   return merged.toSorted(listOrder(by))
 }
