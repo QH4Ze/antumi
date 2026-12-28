@@ -285,7 +285,7 @@ function ArchiveGroup({ items, defaultSort, query, row, current, monthly = false
   useLayoutEffect(() => setSearchOpen(true), [query])
   const expanded = query ? searchOpen : savedOpen
   const toggle = () => query ? setSearchOpen(!expanded) : setPreference('archivedConversationsOpen', !expanded)
-  const groups = monthly && expanded ? arrangeItems(items, 'month', sortBy, { separatePinned: false }) : []
+  const groups = useMemo(() => (monthly && expanded ? arrangeItems(items, 'month', sortBy, { separatePinned: false }) : []), [monthly, expanded, items, sortBy])
   const groupKey = (key: string) => `month:archived:${key}`
   const limitOf = (key: string) => query ? Infinity : limits[key] ?? GROUP_LIMIT
   return (

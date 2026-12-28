@@ -78,15 +78,48 @@ export async function highlightDiff(rows: readonly DiffRow[], path: string): Pro
   return result
 }
 
+const MAX_CACHED_PATCHES = 64
+const highlightCache = new Map<string, readonly HighlightedDiffRow[]>()
+
+function cacheKey(patch: string, path: string): string {
+  return `${path}\0${patch}`
+}
+
+export function clearDiffHighlightCache(): void {
+  highlightCache.clear()
+}
+
+export async function cachedHighlightDiff(patch: string, path: string, rows: readonly DiffRow[] = diffRows(patch)): Promise<readonly HighlightedDiffRow[]> {
+  const key = cacheKey(patch, path)
+  const hit = highlightCache.get(key)
+  if (hit) {
+    highlightCache.delete(key)
+    highlightCache.set(key, hit)
+    return hit
+  }
+  const result = await highlightDiff(rows, path)
+  if (result !== rows) {
+    if (highlightCache.size >= MAX_CACHED_PATCHES) {
+      const oldest = highlightCache.keys().next().value
+      if (oldest !== undefined) highlightCache.delete(oldest)
+    }
+    highlightCache.set(key, result)
+  }
+  return result
+}
+
 export function useDiffHighlight(patch: string, path: string): readonly HighlightedDiffRow[] {
   const rows = useMemo(() => diffRows(patch), [patch, getLanguage()])
+  const cached = highlightCache.get(cacheKey(patch, path))
   const [highlighted, setHighlighted] = useState<{ rows: readonly HighlightedDiffRow[]; source: readonly DiffRow[]; path: string } | null>(null)
   useEffect(() => {
+    if (cached) return
     let current = true
-    void highlightDiff(rows, path).then((highlighted) => {
+    void cachedHighlightDiff(patch, path, rows).then((highlighted) => {
       if (current) setHighlighted({ rows: highlighted, source: rows, path })
     }).catch(() => {})
     return () => { current = false }
-  }, [rows, path])
+  }, [patch, rows, path, cached])
+  if (cached) return cached
   return highlighted?.source === rows && highlighted.path === path ? highlighted.rows : rows
 }
