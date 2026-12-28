@@ -57,6 +57,22 @@ describe('copyListed', () => {
     symlinkSync(path.join(dir, 'outside'), path.join(source, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
     expect(await copyListed(source, worktree, ['../outside/secret', path.join(dir, 'outside', 'secret'), 'link'])).toEqual([])
   })
+
+  it('refuses destination directories that traverse symlinks or escape the worktree', async () => {
+    const outside = path.join(dir, 'outside')
+    mkdirSync(outside)
+    mkdirSync(path.join(source, 'nested', 'sub'), { recursive: true })
+    writeFileSync(path.join(source, 'nested', 'sub', 'payload.txt'), 'pwn')
+    mkdirSync(path.join(source, 'realdir', 'escape'), { recursive: true })
+    writeFileSync(path.join(source, 'realdir', 'escape', 'pwn.txt'), 'pwn')
+    symlinkSync(outside, path.join(worktree, 'nested'), process.platform === 'win32' ? 'junction' : 'dir')
+    mkdirSync(path.join(worktree, 'realdir'))
+    symlinkSync(outside, path.join(worktree, 'realdir', 'escape'), process.platform === 'win32' ? 'junction' : 'dir')
+
+    expect(await copyListed(source, worktree, ['nested/sub/payload.txt', 'realdir/escape/pwn.txt'])).toEqual([])
+    expect(existsSync(path.join(outside, 'sub', 'payload.txt'))).toBe(false)
+    expect(existsSync(path.join(outside, 'pwn.txt'))).toBe(false)
+  })
 })
 
 describe('WorktreeSetup', () => {
