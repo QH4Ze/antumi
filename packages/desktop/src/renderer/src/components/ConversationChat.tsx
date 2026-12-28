@@ -8,7 +8,7 @@ import { addQuote, quoteReply } from '../chat-quotes'
 import { jumpToEntry } from '../chat-jump'
 import { replyExcerpt } from '../sent-messages'
 import { focusChatInput } from '../helper-conversations'
-import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { heldReplies, agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, proposalOf, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
@@ -715,7 +715,7 @@ function foldText(steps: number, workMs: number | null): string {
 type FoldState = { reveal: (key: string | null, path: string) => void }
 const Folds = createContext<FoldState>({ reveal: () => {} })
 
-function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps, workMs }: { foldKey: string; conversationId: string; turn: TurnItem; blocks: readonly ChatBlock[]; task: boolean; replies: ReadonlyMap<string, number>; steps: number; workMs: number | null }) {
+const TurnFold = memo(function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps, workMs }: { foldKey: string; conversationId: string; turn: TurnItem; blocks: readonly ChatBlock[]; task: boolean; replies: ReadonlyMap<string, number>; steps: number; workMs: number | null }) {
   const compact = useContext(ChatVariant) === 'compact'
   const [open, setOpen] = useDisclosure(foldKey)
   // The header stays where the work is, so the fold opens under the line that opened it.
@@ -735,7 +735,7 @@ function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps,
       </div>
     </div>
   )
-}
+})
 
 // The files a finished turn changed, under its answer: three up front, then the rest on demand.
 // A file in the projects opens its current diff in the inspector, where changes are available; one
@@ -847,13 +847,13 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
   )
 }
 
-function ActivityBlock({ next, ...props }: Parameters<typeof Block>[0] & { next: ChatBlock | undefined }) {
+const ActivityBlock = memo(function ActivityBlock({ next, ...props }: Parameters<typeof Block>[0] & { next: ChatBlock | undefined }) {
   const activity = activityOf(props.block)
   return <ChatActivityStep activity={activity} connected={Boolean(activity && next && activityOf(next))}><Block {...props} /></ChatActivityStep>
-}
+})
 
 // `fresh` is a block that arrived while the chat was open: it enters with a motion.
-function Block({ conversationId, block, task, replies, fresh }: { conversationId: string; block: ChatBlock; task: boolean; replies: ReadonlyMap<string, number>; fresh?: boolean }) {
+const Block = memo(function Block({ conversationId, block, task, replies, fresh }: { conversationId: string; block: ChatBlock; task: boolean; replies: ReadonlyMap<string, number>; fresh?: boolean }) {
   const compact = useContext(ChatVariant) === 'compact'
   const entering = fresh || undefined
   if (block.kind === 'teamDelegation') return <div className="chat-entry" data-entry-key={block.key}>{block.calls.map((call) => <TeamCallCard key={call.id} call={call} />)}</div>
@@ -879,7 +879,7 @@ function Block({ conversationId, block, task, replies, fresh }: { conversationId
     </div>
     </ChatCopyRegion>
   )
-}
+})
 
 function ConversationExitNotice({ conversation }: { conversation: Conversation }) {
   const surface = useChatSurface()
@@ -1043,12 +1043,12 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     return notices
   }, [actualItems, deliveries])
   // A partial history must not label a later message as the original investigation prompt.
-  const firstPrompt = !page?.before ? items.find((item) => item.kind === 'user' && !isAgentCallDelivery(item)) : undefined
-  const investigation = conversation.source && !page?.before ? {
+  const firstPrompt = useMemo(() => (!page?.before ? items.find((item) => item.kind === 'user' && !isAgentCallDelivery(item)) : undefined), [page?.before, items])
+  const investigation = useMemo(() => (conversation.source && !page?.before ? {
     source: conversation.source,
     title: conversation.title,
     messageKey: firstPrompt ? itemKey(firstPrompt) : initialMessage ? itemKey({ stageId: 'pending', id: `u:${initialMessage.ref}` }) : ''
-  } : null
+  } : null), [conversation.source, conversation.title, page?.before, firstPrompt, initialMessage?.ref])
   const browserTabs = useWatchBrowserTabs(items.some((item) => item.kind === 'tool' && isBrowserTool(item.name)) ? id : null)
   useEffect(() => acknowledgeInitialMessage(id, items), [id, initialMessage?.phase, items])
   useEffect(() => acknowledgeChatDeliveries(id, actualItems), [id, actualItems, deliveries])
@@ -1227,7 +1227,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }, [find.open])
 
   // Scrolls to the nearest of the user's messages above what is in view.
-  const previous = () => {
+  const previous = useCallback(() => {
     const element = list.current
     if (!element) return
     const top = element.scrollTop
@@ -1236,7 +1236,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     if (!target) return
     pinned.current = false
     element.scrollTo({ top: target.offsetTop - IN_VIEW_SLACK, behavior: 'smooth' })
-  }
+  }, [])
 
   // Brings a call into view from the working line's list of background work: opens the fold that
   // holds it and the call itself, then marks it for a moment so the eye finds it.
@@ -1409,6 +1409,8 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }, [codingRulesEnabled, ruleSnapshots, stages, redoneAt, shown.inspector])
   const contextMenu = useChatContextMenu(list, fileScope)
   const stopBackground = useCallback(async (tool: { id: string }) => (await perform((rpc) => rpc.call('conversations.stopBackground', { id, itemId: tool.id }))) !== null, [id, perform])
+  const dockWaiting = useMemo(() => <><TaskReviews conversation={conversation} /><DelegationRequests conversation={conversation} /></>, [conversation])
+
   return (
     <ChatVariant.Provider value={variant}>
     <InvestigationPrompt.Provider value={investigation}>
@@ -1512,7 +1514,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
       </div>
       <ProjectRunNotice conversationId={conversation.id} />
       {variant !== 'compact' && <ConversationExitNotice conversation={conversation} />}
-      <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} onSendNow={followSentMessage} repairPermission={repair?.permission} waiting={<><TaskReviews conversation={conversation} /><DelegationRequests conversation={conversation} /></>} />
+      <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} onSendNow={followSentMessage} repairPermission={repair?.permission} waiting={dockWaiting} />
       {variant !== 'compact' && !isLocked(conversation) && <SelectionComment
         conversationId={id}
         container={list}
