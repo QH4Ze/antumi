@@ -121,27 +121,24 @@ export async function readListeningProcesses(platform: NodeJS.Platform = process
     return ProcessSnapshotData.parse(JSON.parse(await output('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script])))
   }
   if (platform !== 'darwin' && platform !== 'linux') throw new Error(`unsupported platform: ${platform}`)
+  let listeners: Listener[]
   if (platform === 'linux') {
     try {
-      const [ipv4, ipv6, processes] = await Promise.all([
-        output('ss', ['-H', '-ltnp', '-4']),
-        output('ss', ['-H', '-ltnp', '-6']),
-        readProcessTable(platform)
-      ])
-      return { processes, listeners: [...parseSs(ipv4, 4), ...parseSs(ipv6, 6)] }
+      const [ipv4, ipv6] = await Promise.all([output('ss', ['-H', '-ltnp', '-4']), output('ss', ['-H', '-ltnp', '-6'])])
+      listeners = [...parseSs(ipv4, 4), ...parseSs(ipv6, 6)]
+      return { processes: await readProcessTable(platform), listeners }
     } catch {
       // Minimal Linux installations may have lsof in place of iproute2.
     }
   }
-  const [listeners, processes] = await Promise.all([
-    output('lsof', ['-nP', '-a', '-iTCP', '-sTCP:LISTEN', '-Fptn']).then(parseLsof).catch((error: unknown) => {
-      // lsof uses exit 1 for an empty result, but a missing binary or permission failure is not empty.
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 1 && 'stderr' in error && error.stderr === '') return []
-      throw error
-    }),
-    readProcessTable(platform)
-  ])
-  return { processes, listeners }
+  try {
+    listeners = parseLsof(await output('lsof', ['-nP', '-a', '-iTCP', '-sTCP:LISTEN', '-Fptn']))
+  } catch (error) {
+    // lsof uses exit 1 for an empty result, but a missing binary or permission failure is not empty.
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 1 && 'stderr' in error && error.stderr === '') listeners = []
+    else throw error
+  }
+  return { processes: await readProcessTable(platform), listeners }
 }
 
 export async function stopListeningProcess(identity: ProcessIdentity): Promise<void> {

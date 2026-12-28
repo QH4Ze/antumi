@@ -92,7 +92,8 @@ function shutdown(): void {
   host.killAll()
   // Clients still connected (core) would keep close waiting; they reconnect to the next daemon.
   clients.destroy()
-  // Give Windows async taskkill spawns a brief window before terminating the daemon process.
+  // Windows ends this process's children with it, the taskkill still stopping an agent's own
+  // children among them: leave once nothing is left to wait for, or shortly after.
   const finish = () => {
     if (process.platform === 'win32') setTimeout(() => process.exit(0), 250).unref()
     else process.exit(0)
