@@ -34,6 +34,17 @@ function endsInNewline(file: string, size: number): boolean {
   }
 }
 
+function readRange(fd: number, start: number, end: number): Buffer {
+  const data = Buffer.alloc(end - start)
+  let got = 0
+  while (got < data.length) {
+    const read = readSync(fd, data, got, data.length - got, start + got)
+    if (read === 0) break
+    got += read
+  }
+  return data.subarray(0, got)
+}
+
 // What passed between core and each chat agent's process, kept apart from the stage's chat log:
 // that one is trimmed to what replaying the chat needs, this one keeps every line as it went, for
 // the user to debug with. Off unless the user turns it on; each stage's file stops at a limit.
@@ -145,68 +156,34 @@ export class WireLog {
     try {
       const size = fstatSync(fd).size
       const limit = Math.min(before ?? size, size)
-      if (limit <= 0) return { entries: [], before: null }
-      const CHUNK = 64 * 1024
-      const entries: WireEntry[] = []
-      let bytes = 0
-      let cursor = limit
-      let endOffset = limit
-      let carry: Buffer = Buffer.alloc(0)
-      let firstStart: number | null = null
-      let stopped = false
-
-      const consumeLine = (buf: Buffer, lineStartOffset: number, lineLen: number): boolean => {
-        if (entries.length >= PAGE_ENTRIES || (entries.length > 0 && bytes + lineLen > PAGE_BYTES)) {
-          stopped = true
-          return false
-        }
-        firstStart = lineStartOffset
-        bytes += lineLen
-        const entry = this.parse(buf.toString('utf8'), lineStartOffset)
-        if (entry) entries.push(entry)
-        return true
+      // A page's size is all it needs of the file, unless its one entry is longer than that.
+      for (let span = PAGE_BYTES; ; span *= 2) {
+        const from = Math.max(0, limit - span)
+        const page = this.pageWithin(readRange(fd, from, limit), from)
+        if (page.entries.length > 0 || from === 0) return page
       }
-
-      while (cursor > 0 && !stopped) {
-        const readSize = Math.min(CHUNK, cursor)
-        const nextCursor = cursor - readSize
-        const chunk = Buffer.allocUnsafe(readSize)
-        const got = readSync(fd, chunk, 0, readSize, nextCursor)
-        const slice = got === readSize ? chunk : chunk.subarray(0, got)
-        const combined = carry.length > 0 ? Buffer.concat([slice, carry]) : slice
-        const baseOffset = nextCursor
-        cursor = nextCursor
-
-        // Scan newlines from the end of `combined`; the leading fragment before the first newline
-        // is incomplete unless we have reached the start of the file (baseOffset === 0).
-        let pos = combined.length
-        while (pos > 0 && !stopped) {
-          const searchTo = pos - 1
-          const nl = searchTo > 0 ? combined.lastIndexOf(NEWLINE, searchTo - 1) : -1
-          if (nl === -1) {
-            if (baseOffset === 0) {
-              const lineLen = endOffset - baseOffset
-              consumeLine(combined.subarray(0, pos), baseOffset, lineLen)
-              pos = 0
-              endOffset = 0
-            }
-            break
-          }
-          const lineRelStart = nl + 1
-          const lineAbsStart = baseOffset + lineRelStart
-          const lineLen = endOffset - lineAbsStart
-          if (!consumeLine(combined.subarray(lineRelStart, pos), lineAbsStart, lineLen)) break
-          endOffset = lineAbsStart
-          pos = lineRelStart
-        }
-        carry = pos > 0 ? Buffer.from(combined.subarray(0, pos)) : Buffer.alloc(0)
-      }
-
-      entries.reverse()
-      return { entries, before: firstStart !== null && firstStart > 0 ? firstStart : null }
+    } catch {
+      return { entries: [], before: null }
     } finally {
       closeSync(fd)
     }
+  }
+
+  // The page ending where data does; data starts at `from` in the file, likely inside a line, which is left out.
+  private pageWithin(data: Buffer, from: number): { entries: WireEntry[]; before: number | null } {
+    const starts: number[] = []
+    for (let pos = from === 0 ? 0 : data.indexOf(NEWLINE) + 1 || data.length; pos < data.length; pos = data.indexOf(NEWLINE, pos) + 1 || data.length) starts.push(pos)
+    const entries: WireEntry[] = []
+    let first = data.length
+    for (let index = starts.length - 1; index >= 0; index--) {
+      const start = starts[index] ?? 0
+      if (entries.length >= PAGE_ENTRIES || (entries.length > 0 && data.length - start > PAGE_BYTES)) break
+      const entry = this.parse(data.subarray(start, first).toString('utf8'), from + start)
+      if (entry) entries.push(entry)
+      first = start
+    }
+    entries.reverse()
+    return { entries, before: from + first > 0 ? from + first : null }
   }
 
   private parse(line: string, pos: number): WireEntry | null {
