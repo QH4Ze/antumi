@@ -1,6 +1,6 @@
-import { AGENT_CALL_TOOLS, SQUAD_CALL_TOOLS, TASK_CALL_TOOLS, type SquadCall, type AgentCall, type ChatItem, type TaskCall } from '@antumi/protocol'
+import { AGENT_CALL_TOOLS, SQUAD_CALL_TOOLS, TASK_CALL_TOOLS, type SquadCall, type AgentCall, type AgentCallIndex, type ChatItem, type TaskCall } from '@antumi/protocol'
 import type { ChatBlock } from './chat-state'
-import { agentResultCallIds } from './delegation-delivery'
+import { agentQuestionCallIds, agentResultCallIds } from './delegation-delivery'
 
 function itemsOf(block: ChatBlock): readonly ChatItem[] {
   if (block.kind === 'entry') return block.entry.kind === 'item' ? [block.entry.item] : []
@@ -60,6 +60,25 @@ function placeDelegations<T extends { id: string; ref: string | null; createdAt:
     return calls?.length ? [blockFor(calls)] : []
   }
   return [...cards(-1), ...blocks.flatMap((block, index) => [block, ...cards(index)])]
+}
+
+// The dispatch can be older than the current page even when its result is on screen.
+export function visibleAgentCalls(items: readonly ChatItem[], index: readonly AgentCallIndex[], hasOlder: boolean): string[] {
+  // A stage cut short keeps its state item, as old as the stage itself: not where the page starts.
+  const first = hasOlder ? items.reduce((at, item) => item.kind === 'state' ? at : Math.min(at, item.at), Infinity) : -Infinity
+  const ids = new Set(items.flatMap((item) => [...agentResultCallIds(item), ...agentQuestionCallIds(item)]))
+  const refs = new Set<string>()
+  for (const item of items) {
+    if (item.kind !== 'tool' || !item.name.endsWith(AGENT_CALL_TOOLS.dispatch)) continue
+    for (const id of item.output?.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? []) ids.add(id)
+    if (item.input) {
+      try {
+        const input: unknown = JSON.parse(item.input)
+        if (typeof input === 'object' && input !== null && 'ref' in input && typeof input.ref === 'string') refs.add(input.ref)
+      } catch { /* An incomplete dispatch may not have JSON yet. */ }
+    }
+  }
+  return index.filter((row) => row.createdAt >= first || ids.has(row.id) || (row.ref && refs.has(row.ref))).map((row) => row.id)
 }
 
 export function withDelegations(blocks: readonly ChatBlock[], calls: readonly AgentCall[], hasOlder: boolean): ChatBlock[] {

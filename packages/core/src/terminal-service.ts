@@ -162,7 +162,8 @@ export class TerminalService {
     return terminal
   }
 
-  // An agent's command in a tab of its own, in the folder it asked for (else the conversation's).
+  // An agent's command in a tab of its own, in that folder or not at all: the user may have allowed
+  // it for there.
   async run(conversationId: string, cwd: string, command: string, options: RunOptions = {}): Promise<Terminal> {
     const pending = this.spawning.get(conversationId) ?? new Set<Promise<Terminal>>()
     this.spawning.set(conversationId, pending)
@@ -176,15 +177,19 @@ export class TerminalService {
     }
   }
 
+  async requireFolder(cwd: string): Promise<void> {
+    if (!path.isAbsolute(cwd) || !(await stat(cwd).catch(() => null))?.isDirectory()) throw new Rejection('terminal-folder-missing', `没有运行：文件夹 ${cwd} 不存在。`)
+  }
+
   private async spawnCommand(conversationId: string, cwd: string, command: string, options: RunOptions): Promise<Terminal> {
-    const folder = path.isAbsolute(cwd) && (await stat(cwd).catch(() => null))?.isDirectory() ? cwd : os.homedir()
+    await this.requireFolder(cwd)
     const shell = commandShell(command)
     // Owned by the conversation rather than the tab: a server it starts outlives a closed tab.
     const env = { ...terminalEnv(), ...options.env, ...ownedBy({ kind: 'conversation', id: conversationId }) }
-    const { sessionId } = await this.daemon.request('spawn', { command: shell.command, args: shell.args, cwd: folder, env, cols: 120, rows: 32 })
+    const { sessionId } = await this.daemon.request('spawn', { command: shell.command, args: shell.args, cwd, env, cols: 120, rows: 32 })
     const title = options.title ?? (command.length > 60 ? `${command.slice(0, 59)}…` : command)
     const purpose = options.purpose ?? null
-    const terminal = { id: randomUUID(), sessionId, cwd: folder, title, createdAt: this.now(), conversationId, command, purpose }
+    const terminal = { id: randomUUID(), sessionId, cwd, title, createdAt: this.now(), conversationId, command, purpose }
     this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at, conversation_id, command, purpose) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(terminal.id, terminal.sessionId, terminal.cwd, terminal.title, terminal.createdAt, conversationId, command, purpose)
     this.changed()

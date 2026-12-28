@@ -4,7 +4,8 @@ import appIcon from '../assets/antumi-icon-96.png'
 import wechatContact from '../assets/wechat-contact.jpg'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { contactAuthor } from '../contact-author'
-import { t } from '../i18n'
+import { getLocale, t } from '../i18n'
+import { DiscordLink } from './CommunityDialog'
 import { useSupportIssueUrl } from './ContactAuthor'
 import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, ExternalIcon, GroupChatIcon, HeartIcon, IssueIcon, MaximizeIcon } from './icons'
 import { ProjectStarSettings } from './ProjectStarSettings'
@@ -83,14 +84,21 @@ export function SupportSettings() {
           <a className="link-button" href={PROJECT_GITHUB_URL + '/issues'} target="_blank" rel="noreferrer">{t('SupportSettings.browseIssues')}<ChevronRightIcon /></a>
         </div>
       </section>
-      <section className="support-contact">
+      {getLocale() !== 'zh-CN' ? <section>
+        <h4><span className="support-badge"><GroupChatIcon /></span>{t('SupportSettings.discord')}</h4>
+        <p>{t('SupportSettings.discordDescription')}</p>
+        <div className="support-links">
+          <DiscordLink />
+          <button type="button" className="link-button" onClick={() => contactAuthor()}>{t('SupportSettings.wechat')}<ChevronRightIcon /></button>
+        </div>
+      </section> : <section className="support-contact">
         <h4><span className="support-badge"><GroupChatIcon /></span>{t('SupportSettings.wechat')}</h4>
         <p>{t('SupportSettings.communityDescription')}</p>
         <button type="button" className="link-button" onClick={() => contactAuthor()}><MaximizeIcon />{t('SupportSettings.enlarge')}</button>
         <button type="button" className="support-qr" onClick={() => contactAuthor()}>
           <img src={wechatContact} alt={t('SupportSettings.wechatQr')} width={108} height={108} />
         </button>
-      </section>
+      </section>}
     </div>
     <h3>{t('SupportSettings.support')}</h3>
     <div className="support-options">

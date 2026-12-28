@@ -27,7 +27,7 @@ const hostCalls = new Set<string>(PLUGIN_HOST_CALLS)
 const answeredMethods = new Set<string>(PLUGIN_ANSWERED_METHODS)
 
 const MAX_OUTPUT = 8 * 1024 * 1024
-const RESERVED_ENV = /^(?:NODE_|ELECTRON_|ANTUMI_HOME$|LD_|DYLD_)/
+const RESERVED_ENV = /^(?:NODE_|ELECTRON_|ANTUMI_HOME$|LD_|DYLD_)/i
 // What a plugin writes to stderr goes to core's log, as far as a log can take it from one call.
 const LOGGED_LINES = 50
 const LOGGED_LINE_LENGTH = 500

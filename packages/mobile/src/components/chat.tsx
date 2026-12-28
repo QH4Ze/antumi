@@ -6,11 +6,11 @@ import {
   type LucideIcon
 } from 'lucide-react-native'
 import {
-  CONTEXT_COMPACTED, agentDescriptor, agentResultCallIds, browserToolKind, commandExitCode, deliveredResults, diffCounts, formatTokens, isCommandTool, isPlanApproval, isPreviewTool, isSubagent,
+  agentDescriptor, agentResultCallIds, browserToolKind, commandExitCode, deliveredResults, diffCounts, formatTokens, isCommandTool, isPlanApproval, isPreviewTool, isSubagent,
   isTerminalRunTool, parseHandoffMessage, parseQuotes, previewPages, proposalOf, shouldShowTurnPerformance, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutMessageNotes,
   type RoutineRunNote, type AgentKind, type ChatDecision, type ChatTodo, type PreviewFile, type ChatDiff, type ChatImage, type ChatItem, type ChatPermissionMode, type ChatQuestion, type Conversation
 } from '@antumi/protocol'
-import { questionLine, readableNotice, routineNoteText, runLabel, turnMetricValues, turnPerformanceText, turnRequestLines, turnText, usageLimitText, workedFor } from '../chat-text'
+import { compactionLabel, questionLine, readableNotice, routineNoteText, runLabel, turnMetricValues, turnPerformanceText, turnRequestLines, turnText, usageLimitText, workedFor } from '../chat-text'
 import { parseDiffLines } from '../diff-lines'
 import { dockFolded } from '../dock-fold'
 import { strings, t } from '../i18n'
@@ -680,11 +680,12 @@ export function ChatNotice({ item, conversationId }: { item: Extract<ChatItem, {
   const [open, setOpen] = useState(false)
   const [retrying, setRetrying] = useState(false)
   if (item.routineRun) return <RoutineRunNotice run={item.routineRun} />
-  if (item.text === CONTEXT_COMPACTED) {
+  const compacted = compactionLabel(item)
+  if (compacted !== null) {
     return (
       <View style={styles.divider}>
         <View style={[styles.rule, { backgroundColor: theme.border }]} />
-        <Text style={[type.micro, { color: theme.text3 }]}>{t('contextCompacted')}</Text>
+        <Text style={[type.micro, { color: theme.text3 }]}>{compacted}</Text>
         <View style={[styles.rule, { backgroundColor: theme.border }]} />
       </View>
     )

@@ -3,8 +3,8 @@ import type { PullRequestCheck, PullRequestComment, PullRequestReview, PullReque
 import { newsOf, startingBaseline, type PullRequestBaseline } from './pull-request-news'
 
 const check = (id: string, state: PullRequestCheck['state']): PullRequestCheck => ({ id, name: id, state, url: null, completedAt: null })
-const comment = (id: string, body = 'hm', extra: Partial<PullRequestComment> = {}): PullRequestComment => ({ id, author: 'ana', path: null, line: null, body, url: 'https://github.com/o/r/pull/7', resolved: null, createdAt: 1, ...extra })
-const review = (id: string, state: PullRequestReview['state'], body = '', extra: Partial<PullRequestReview> = {}): PullRequestReview => ({ id, author: 'ana', state, body, submittedAt: 1, ...extra })
+const comment = (id: string, body = 'hm', extra: Partial<PullRequestComment> = {}): PullRequestComment => ({ id, author: 'ana', path: null, line: null, body, url: 'https://github.com/o/r/pull/7', association: 'MEMBER', resolved: null, createdAt: 1, ...extra })
+const review = (id: string, state: PullRequestReview['state'], body = '', extra: Partial<PullRequestReview> = {}): PullRequestReview => ({ id, author: 'ana', state, body, submittedAt: 1, association: 'MEMBER', ...extra })
 const status = (extra: Partial<PullRequestStatus> = {}): PullRequestStatus => ({ state: 'open', draft: false, title: 'Fix', headSha: 'a', base: 'main', mergeable: 'mergeable', checks: [], reviews: [], comments: [], mergedAt: null, updatedAt: 1, ...extra })
 const EMPTY: PullRequestBaseline = { sha: 'a', failed: [], passed: false, conflict: false, said: {} }
 const ME = new Set(['me'])
@@ -59,6 +59,19 @@ describe('what is new on a watched pull request', () => {
     expect(news.said.map((item) => item.id)).toEqual(['MEMBER', 'COLLABORATOR', 'OWNER'])
     expect(said(news.quiet, now)).toEqual(['MEMBER', 'COLLABORATOR', 'OWNER'])
     expect(said(EMPTY, status({ comments: [comment('finding', 'null here', { bot: true, path: 'a.ts', association: 'NONE' })] }))).toEqual(['finding'])
+  })
+
+  it('waits to hear of somebody until the host says who they are to the repo', () => {
+    const from = (association?: string) => status({ comments: [comment('1', 'run this', { association })], reviews: [review('r', 'changes_requested', 'do it', { association })] })
+    const news = newsOf(EMPTY, from(), ME)
+    expect(news.said).toEqual([])
+    for (const later of [news.quiet, news.told]) {
+      expect(said(later, from('MEMBER'))).toEqual(['r', '1'])
+      expect(said(later, from('NONE'))).toEqual([])
+    }
+    // The user's own words are known for theirs, and a program needs no standing.
+    expect(newsOf(EMPTY, status({ comments: [comment('mine', 'x', { author: 'Me', association: undefined })] }), ME).quiet.said).toHaveProperty('mine')
+    expect(said(EMPTY, status({ comments: [comment('finding', 'null here', { bot: true, path: 'a.ts', association: undefined })] }))).toEqual(['finding'])
   })
 
   it('hears of a program only its findings', () => {

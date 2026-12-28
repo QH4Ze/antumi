@@ -34,6 +34,7 @@ export function squadStatusLabel(task: Task, run: SquadRun | null | undefined): 
   if (!task.squadId || task.status !== 'running' || !run) return null
   if (run.state === 'paused') return t('SquadWorkPanel.teamPaused')
   if (run.state === 'running' && run.delivery?.wakeRetry) return t('SquadWorkPanel.retryingLeader')
+  if (run.state === 'running' && run.summary) return t('SquadWorkPanel.handingIn')
   return null
 }
 

@@ -1150,6 +1150,74 @@ describe('CodexAppServer commands', () => {
     expect(ofKind(driver.items.list(), 'approval')[0]).toMatchObject({ title: 'slack.post_message', detail: 'text: hello', toolItemId: null })
   })
 
+  // Codex names no call in its request, and several of one server may be running.
+  describe('an MCP tool call\'s approval beside other calls of its server', () => {
+    const started = (id: string, tool: string, args: unknown, threadId = 'thread-1') =>
+      ({ method: 'item/started', params: { threadId, item: { type: 'mcpToolCall', id, server: 'github', tool, status: 'inProgress', arguments: args } } })
+    const asked = (tool: string | null, args: Record<string, unknown>, { threadId = 'thread-1', message = `Allow the github MCP server to run tool "${tool}"?`, meta = {} } = {}) =>
+      ({ id: 0, method: 'mcpServer/elicitation/request', params: {
+        threadId, turnId: 'turn-1', serverName: 'github', mode: 'form', message, requestedSchema: { type: 'object', properties: {} },
+        _meta: { codex_approval_kind: 'mcp_tool_call', persist: ['session'], tool_params: args, tool_params_display: Object.entries(args).map(([name, value]) => ({ name, value, display_name: name })), ...meta }
+      } })
+    // As it stands live, and as core rebuilds it from the log.
+    const approvals = (frames: { method: string }[]) => {
+      const driver = new CodexAppServer('stage-1', OPTIONS)
+      handshake(driver)
+      frames.forEach((frame) => driver.apply({ dir: 'in', at, frame }))
+      const logged = replay([
+        { dir: 'in', at, frame: { method: 'thread/started', params: { thread: { id: 'thread-1' } } } },
+        ...frames.map((frame) => ({ dir: 'in' as const, at, frame: driver.logged(frame) }))
+      ])
+      return [driver, logged].map((each) => ofKind(each.items.list(), 'approval')[0])
+    }
+    const merge = { repo: 'a/b', number: 7 }
+
+    it('is tied to the call it is about, whichever started last', () => {
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), started('read', 'get_issue', { repo: 'a/b' }), asked('merge_pull_request', merge)])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail: null, toolItemId: 't:merge' })
+        expect(approval?.choices?.[1]?.grants).toEqual([{ kind: 'rules', values: ['github.merge_pull_request'], scope: 'run', behavior: 'allow' }])
+      }
+    })
+
+    it('is told by its arguments from another call of the same tool', () => {
+      for (const approval of approvals([started('seven', 'merge_pull_request', merge), started('eight', 'merge_pull_request', { ...merge, number: 8 }), asked('merge_pull_request', merge)])) {
+        expect(approval).toMatchObject({ toolItemId: 't:seven' })
+      }
+    })
+
+    it('says for itself what it asks when two cards look the same, their arguments cut short', () => {
+      const long = (end: string) => ({ body: `${'x'.repeat(10_000)}${end}`, number: end })
+      for (const approval of approvals([started('a', 'merge_pull_request', long('a')), started('b', 'merge_pull_request', long('b')), asked('merge_pull_request', { number: 'b' }, { meta: { tool_params: long('b') } })])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail: 'number: b', toolItemId: null })
+      }
+    })
+
+    it('says for itself what it asks when no card shows it', () => {
+      const detail = 'repo: a/b\nnumber: 7'
+      for (const approval of approvals([started('read', 'get_issue', { repo: 'a/b' }), asked('merge_pull_request', merge)])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail, toolItemId: null })
+      }
+      // A subagent's calls have no card here, even where one of the chat's own looks the same.
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), asked('merge_pull_request', merge, { threadId: 'child' })])) {
+        expect(approval).toMatchObject({ title: 'github.merge_pull_request', detail: `子 Agent 的请求：${detail}`, toolItemId: null })
+      }
+    })
+
+    it('is not tied to a call left over from a turn that was cut short', () => {
+      const over = { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted', error: null } } }
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), over, asked('merge_pull_request', merge)])) expect(approval).toMatchObject({ toolItemId: null })
+    })
+
+    it('goes by the tool Codex names, or by the call, where a connector words the message', () => {
+      const message = 'Allow GitHub to merge "main"?'
+      for (const approval of approvals([asked(null, merge, { message, meta: { tool_name: 'merge_pull_request' } })])) expect(approval).toMatchObject({ title: 'github.merge_pull_request' })
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), asked(null, merge, { message })])) expect(approval).toMatchObject({ title: 'github.merge_pull_request', toolItemId: 't:merge' })
+      for (const approval of approvals([started('merge', 'merge_pull_request', merge), started('close', 'close_pull_request', merge), asked(null, merge, { message })])) {
+        expect(approval).toMatchObject({ title: 'github', detail: `${message}\nrepo: a/b\nnumber: 7`, toolItemId: null })
+      }
+    })
+  })
+
   it('says which of the user\'s MCP servers did not start, and still does when rebuilt from its log', () => {
     const driver = new CodexAppServer('stage-1', { ...OPTIONS, userMcp: [{ name: 'github', type: 'stdio', command: 'node', args: [] }] })
     handshake(driver)
