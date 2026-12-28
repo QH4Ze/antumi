@@ -1,7 +1,7 @@
 import { DesktopPetWindow, desktopPetWindowOptions, supportsDesktopPetPlatform } from './desktop-pet'
 import { DesktopPetAction, PetDragEvent, PetEdge, PetOverlayRequest, PetWindowConfig } from '../shared/desktop-pet'
 import { existsSync } from 'node:fs'
-import { readFile, rm, stat } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { basename, dirname, join } from 'node:path'
@@ -38,8 +38,8 @@ import { startBrowserHost, type BrowserHost } from './browser/browser-host'
 import { BrowserPartitions } from './browser/browser-partitions'
 import type { AskedPermission, TabPermissionRequest } from './browser/tab-permissions'
 import { WindowSlot } from './browser/window-slot'
-import { findBookmarkSources, htmlBookmarks, readBookmarkSource, type BookmarkPlaces } from './browser/bookmark-import'
-import { defaultBrowserHomepage } from './browser/browser-homepage'
+import { registerBookmarkIpc } from './bookmark-ipc'
+import { sendIfAlive } from './window-send'
 import { installedApps, openWith, type InstalledApp } from './open-with'
 import { openRegisteredApp } from './checkin-app'
 import { AppUpdater, InstallBlocked } from './app-update'
@@ -454,7 +454,7 @@ function createPanelWindow(kind: PanelKind, slot: number): BrowserWindow {
 }
 
 const panelWindows = new PanelWindows(createPanelWindow, (message) => {
-  mainWindow?.webContents.send('antumi:panel-windows', message)
+  sendIfAlive(mainWindow, 'antumi:panel-windows', message)
 })
 
 function fromMain(sender: WebContents): boolean {
@@ -574,7 +574,7 @@ ipcMain.handle('antumi:panel-browser-context', (event, payload: unknown) => {
 ipcMain.on('antumi:panel-shortcut', (event, payload: unknown) => {
   if (!panelWindows.owns(event.sender)) return
   const parsed = PanelShortcut.safeParse(payload)
-  if (parsed.success) mainWindow?.webContents.send('antumi:panel-shortcut', parsed.data)
+  if (parsed.success) sendIfAlive(mainWindow, 'antumi:panel-shortcut', parsed.data)
 })
 
 // The version that runs, which a build may set apart from the source's package.json (a beta).
@@ -893,28 +893,7 @@ ipcMain.handle('antumi:pick-folder', async (event, host: unknown, start: unknown
   defaultPath: await hostCalls.folderStart(host, start)
 }))
 
-// Bookmarks to bring into the built-in browser: from another browser's profile on this machine, or
-// from a page of them a browser exported. Read here, where the user's files are; core keeps them.
-const bookmarkPlaces = (): BookmarkPlaces => ({ platform: process.platform, home: homedir(), env: process.env })
-ipcMain.handle('antumi:browser-homepage', async () => {
-  try { return await defaultBrowserHomepage(app.getApplicationNameForProtocol('https://'), bookmarkPlaces()) } catch { return null }
-})
-ipcMain.handle('antumi:bookmark-sources', () => findBookmarkSources(bookmarkPlaces()))
-ipcMain.handle('antumi:bookmark-read', (_event, id: unknown) => (typeof id === 'string' ? readBookmarkSource(id, bookmarkPlaces()) : []))
-ipcMain.handle('antumi:bookmark-pick-html', async (event) => {
-  const options: OpenDialogOptions = {
-    title: uiText('Native.chooseExportedBookmarks'),
-    properties: ['openFile'],
-    filters: [{ name: uiText('Native.bookmarksPage'), extensions: ['html', 'htm'] }]
-  }
-  const window = BrowserWindow.fromWebContents(event.sender)
-  const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
-  const file = result.canceled ? null : result.filePaths[0]
-  if (!file) return null
-  const info = await stat(file)
-  if (info.size > 64 * 1024 * 1024) return []
-  return htmlBookmarks(await readFile(file, 'utf8'))
-})
+registerBookmarkIpc(uiText)
 
 ipcMain.handle('antumi:reveal-file', (_event, host: unknown, candidates: unknown) => hostCalls.revealFile(host, candidates))
 ipcMain.handle('antumi:open-file', (_event, host: unknown, path: unknown) => hostCalls.openFile(host, path))
@@ -1119,7 +1098,7 @@ const updater = app.isPackaged || updateApi ? new AppUpdater({
     }
     app.quit()
   },
-  publish: (state) => mainWindow?.webContents.send('antumi:update', state)
+  publish: (state) => { sendIfAlive(mainWindow, 'antumi:update', state) }
 }) : null
 
 // What brings this machine's backend back after an install that did not happen. One that is switched
