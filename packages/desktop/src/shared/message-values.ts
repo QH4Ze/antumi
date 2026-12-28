@@ -1630,6 +1630,12 @@ export interface MessageValues {
   "ConversationChat.expandFullText": NoValues
   "ConversationChat.firstMessageNotSent": { value1: unknown }
   "ConversationChat.contextCompacted": NoValues
+  "ConversationChat.contextCompactedRange": { before: unknown; after: unknown }
+  "ConversationChat.contextCompactedBefore": { before: unknown }
+  "ConversationChat.contextCompactedAfter": { after: unknown }
+  "ConversationChat.contextCompactedRangeEstimated": { before: unknown; after: unknown }
+  "ConversationChat.contextCompactedBeforeEstimated": { before: unknown }
+  "ConversationChat.contextCompactedAfterEstimated": { after: unknown }
   "ConversationChat.nothingToSay": NoValues
   "ConversationChat.stopping": NoValues
   "ConversationChat.stopAndRetry": NoValues

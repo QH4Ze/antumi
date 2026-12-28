@@ -21,7 +21,7 @@ import { useFailedChatWatches, useHeldChat } from '../chat-watch'
 import { useOutOfReach } from '../host-links'
 import { useHostPlace } from '../host-place'
 import { ChatDisclosureScope, ChatFindExpansion, setOpened, useDisclosure } from '../chat-disclosure'
-import { isCompaction, noticeSummary, readableNotice } from '../chat-notices'
+import { compactionTitle, isCompaction, noticeSummary, readableNotice } from '../chat-notices'
 import { parseQuotes, withoutQuoteMarkers } from '../chat-quotes'
 import { formatTokens, isSubagent, thoughtFor, workedFor } from '../chat-tools'
 import { useCodingRulesEnabled, useConversationArchiveSupported, useConversationRuleSnapshots, useCore, usePerform, useHostKey } from '../core-store'
@@ -507,7 +507,7 @@ function RetryTurnButton({ conversationId, item, inline = false }: { conversatio
 function ChatNotice({ conversationId, item }: { conversationId: string; item: NoticeItem }) {
   const [open, setOpen] = useDisclosure(`notice:${itemKey(item)}`)
   const retries = useContext(RetryNotices)
-  if (isCompaction(item.text)) return <div className="chat-divider" role="separator">{t('ConversationChat.contextCompacted')}</div>
+  if (isCompaction(item.text)) return <div className="chat-divider" role="separator">{compactionTitle(item)}</div>
   const text = readableNotice(item.text, item.id)
   const { first, more } = noticeSummary(text)
   const action = item.action && retries.get(itemKey({ ...item, id: item.action.userItemId })) !== item && <RetryTurnButton conversationId={conversationId} item={item} />
