@@ -8,12 +8,7 @@ describe('WebScanSignIns', () => {
     scans = new WebScanSignIns(Date.now)
   })
   afterEach(() => { vi.useRealTimers() })
-  const open = (token: string) => scans.add('Chrome', 'http://localhost:7840', token)
-  const add = (token = 't1') => {
-    const code = open(token)
-    if (!code) throw new Error('expected a scan code')
-    return code
-  }
+  const add = (token = 't1') => scans.add('Chrome', 'http://localhost:7840', token)
 
   it('is answered once', async () => {
     const code = add()
@@ -93,14 +88,14 @@ describe('WebScanSignIns', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('reuses a refusal first and stops issuing codes when all are on phones', () => {
+  it('reuses a refusal first, and the oldest scanned code when all are on phones', () => {
     const codes = Array.from({ length: 15 }, (_, i) => add(String(i)))
     scans.refuse(add('refused'))
     codes.push(add('replacement'))
     for (const code of codes) scans.look(code)
-    expect(open('extra')).toBeNull()
-    vi.advanceTimersByTime(180_000)
-    expect(open('fresh')).not.toBeNull()
+    const extra = add('extra')
+    expect(() => scans.look(codes[0] ?? '')).toThrow('no browser is waiting')
+    for (const code of [...codes.slice(1), extra]) expect(scans.look(code).name).toBe('Chrome')
   })
 
   it('lets the oldest idle page go when too many are open', async () => {

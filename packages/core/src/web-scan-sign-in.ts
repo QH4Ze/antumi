@@ -9,11 +9,14 @@ const SCAN_MS = 3 * 60_000
 // Shorter than what proxies in front of the gateway give an answer.
 const WAIT_MS = 25_000
 const MAX_OPEN = 16
+// What gives way first when too many are open. Only a paired phone moves one to 'scanned', so
+// strangers opening pages cannot end what a phone is about to answer.
+const GIVES_WAY = ['refused', 'opened', 'waiting', 'scanned'] as const
 
 type Waiting = {
   request: WebScanRequest
   tokenHash: string
-  stage: 'opened' | 'waiting' | 'scanned' | 'refused'
+  stage: typeof GIVES_WAY[number]
   wake: ((state: WebScanState) => void) | null
 }
 
@@ -23,17 +26,12 @@ export class WebScanSignIns {
 
   constructor(private readonly now: () => number) {}
 
-  add(name: string, origin: string, tokenHash: string): string | null {
+  add(name: string, origin: string, tokenHash: string): string {
     this.dropExpired()
     if (this.open.size >= MAX_OPEN) {
-      // An open alone should not displace a page between waits. Only a
-      // paired phone can protect a request from other waiting pages.
       const entries = [...this.open]
-      const victim = entries.find(([, page]) => page.stage === 'refused')
-        ?? entries.find(([, page]) => page.stage === 'opened')
-        ?? entries.find(([, page]) => page.stage === 'waiting')
-      if (!victim) return null
-      this.end(victim[0], 'expired')
+      const first = GIVES_WAY.flatMap((stage) => entries.filter(([, page]) => page.stage === stage))[0]
+      if (first) this.end(first[0], 'expired')
     }
     let code: string
     do code = String(randomInt(100_000_000)).padStart(8, '0')

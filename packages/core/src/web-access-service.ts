@@ -420,7 +420,6 @@ export class WebAccessService {
     if (!computer) return null
     const token = newToken()
     const code = this.scans.add(shownName(name), origin, sha256(token).toString('hex'))
-    if (code === null) return null
     return { code, link: encodeWebScanLink({ computer, code }), token }
   }
 
