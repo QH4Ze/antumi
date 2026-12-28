@@ -1100,14 +1100,12 @@ export class TaskService {
     if (this.checking.has(task.id)) throw new Rejection('check-running')
     this.checking.add(task.id)
     try {
-      // Reference projects are read-only and have no worktree, so never ask trust or run check there.
-      const checked = task.repos.filter((repo) => !repo.reference).map((repo) => ({ path: repo.path, dir: repo.worktreePath ?? repo.path }))
-      const failures = await this.setup.check(conversationId, checked)
+      const failures = await this.projectChecks(id)
       // The user may have gone on with the agent while it ran.
       const now = this.get(id)
       const after = checkSubmit(now, this.turnOf(now))
       if (after) throw new Rejection(after)
-      if (failures?.length) {
+      if (failures.length) {
         if (tell) await this.requireChats().send(conversationId, checkFailedPrompt(failures))
         throw new Rejection('check-failed', failures.join('\n\n'))
       }
@@ -1115,6 +1113,19 @@ export class TaskService {
       this.checking.delete(task.id)
     }
     return this.submit(id)
+  }
+
+  // Each project's check that did not pass, as its agent is told of it.
+  async projectChecks(id: string): Promise<string[]> {
+    const task = this.get(id)
+    if (!this.setup || !task.conversationId) return []
+    // Reference projects are read-only and have no worktree, so never ask trust or run check there.
+    const checked = task.repos.filter((repo) => !repo.reference).map((repo) => ({ path: repo.path, dir: repo.worktreePath ?? repo.path }))
+    return (await this.setup.check(task.conversationId, checked)) ?? []
+  }
+
+  async requireCheckTrust(id: string): Promise<void> {
+    await this.setup?.requireTrusted(this.get(id).repos.flatMap((repo) => repo.reference ? [] : [repo.path]))
   }
 
   private turnOf(task: Task) {
@@ -1150,7 +1161,7 @@ export class TaskService {
   }
 
   // A chat task is handed in for review by the user: its agent does not end with the work. A squad
-  // hands its task in this way, without the projects' check.
+  // hands its task in this way, having run the projects' checks itself.
   submit(id: string): Task {
     const task = this.get(id)
     const turn = task.conversationId ? (this.requireChats().get(task.conversationId).chat?.turn ?? null) : null

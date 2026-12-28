@@ -124,7 +124,8 @@ export function sortItems(items: readonly ListItem[], sort: SortBy): ListItem[] 
   return [...items].sort(compareItems(sort))
 }
 
-function primaryProject(item: ListItem): string | undefined {
+// The project a row is listed under; a task goes by its own, as its chat is in a worktree.
+export function itemProject(item: ListItem): string | undefined {
   return conversationProject(item.kind === 'conversation' ? item.conversation : fields(item))
 }
 
@@ -151,7 +152,7 @@ function monthLabel(date: Date): string {
 export function groupOf(item: ListItem, by: Exclude<GroupBy, 'none'>): { label: string; rank: number } {
   switch (by) {
     case 'project': {
-      const project = primaryProject(item)
+      const project = itemProject(item)
       return { label: primaryProjectName(hostOf(item.id), project ? [project] : []), rank: project ? 0 : 1 }
     }
     case 'agent':
@@ -170,7 +171,7 @@ export function groupOf(item: ListItem, by: Exclude<GroupBy, 'none'>): { label: 
 
 export function groupKey(item: ListItem, by: Exclude<GroupBy, 'none'>): string {
   if (by === 'month') return activityMonth(item).key
-  const project = by === 'project' ? primaryProject(item) : undefined
+  const project = by === 'project' ? itemProject(item) : undefined
   return project ? `project:${project}` : `group:${groupOf(item, by).label}`
 }
 
@@ -226,7 +227,7 @@ export function arrangeItems(
   const groups = new Map<string, ItemGroup>()
   for (const item of rest) {
     const { label, rank } = groupOf(item, by)
-    const project = by === 'project' ? primaryProject(item) : undefined
+    const project = by === 'project' ? itemProject(item) : undefined
     const key = groupKey(item, by)
     const mark = by === 'agent' ? (item.kind !== 'discussion' ? { agent: item.conversation.agent } : { discussions: true as const }) : {}
     const projectPinned = project && pinnedRank.has(projectColorKey(project)) ? { pinned: true as const } : {}
@@ -266,7 +267,7 @@ export function itemMatches(item: ListItem, query: string): boolean {
   const needle = query.toLowerCase()
   const host = hostOf(item.id)
   const { title, projectPaths } = fields(item)
-  const project = primaryProject(item)
+  const project = itemProject(item)
   return [title, ...projectPaths.map((path) => projectName(host, path)), ...(project && project !== projectPaths[0] ? [projectName(host, project)] : [])]
     .some((text) => text.toLowerCase().includes(needle))
 }

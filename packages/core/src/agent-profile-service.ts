@@ -293,7 +293,7 @@ export class AgentProfileService {
   busy(id: string): boolean { return this.store.calls(id).some(agentCallOpen) }
   summary(id: string): Conversation['delegation'] {
     if (this.closed) return undefined
-    const calls = this.store.calls(id).filter(agentCallOpen)
+    const calls = this.store.openCalls(id)
     // A member in a worktree of its own edits nothing of the caller's.
     return calls.length ? { open: calls.length, awaiting: calls.filter((call) => call.state === 'awaiting').length, asksCaller: calls.filter((call) => call.state === 'awaiting' && openQuestion(call)).length,
       writing: calls.some((call) => !call.readOnly && call.state !== 'queued' && call.workspace !== 'worktree') } : undefined
@@ -437,7 +437,8 @@ export class AgentProfileService {
     if (modelProvider) return { state: 'provider', window: null, stale: false }
     return quotaVerdict(this.sources.usage().find((entry) => entry.agent === agent), Date.now(), model)
   }
-  calls(id: string): AgentCall[] { this.chats.get(id); return this.store.calls(id) }
+  callIndex(id: string) { this.chats.get(id); return this.store.callIndex(id) }
+  calls(id: string, ids?: string[]): AgentCall[] { this.chats.get(id); return this.store.calls(id, ids) }
   // The delegations to a saved agent that have not ended, whoever called.
   openCallsTo(profileId: string): AgentCall[] { return this.store.calls().filter((call) => call.profile.id === profileId && agentCallOpen(call)) }
   // The calls as the caller's own status tool reads them: a finished result it sees there counts as

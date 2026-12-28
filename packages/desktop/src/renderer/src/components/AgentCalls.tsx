@@ -1,7 +1,7 @@
 import { TeamCalls } from './TeamCalls'
 import { TaskCalls } from './TaskCalls'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { agentCallOpen, openQuestion, type AgentCall, type Conversation } from '@antumi/protocol'
+import { agentCallOpen, openQuestion, type AgentCall, type AgentCallIndex, type Conversation } from '@antumi/protocol'
 import { pathShortener } from '../chat-state'
 import { useCore, usePerform, useHostKey } from '../core-store'
 import { openGit, showError, useWindow } from '../window-store'
@@ -21,7 +21,7 @@ import './agent-calls.css'
 
 const PAGE_SIZE = 20
 
-function attemptKey(call: AgentCall) {
+function attemptKey(call: AgentCallIndex) {
   return `${call.id}:${call.attempt}`
 }
 
@@ -34,7 +34,7 @@ function readHidden(key: string): Set<string> {
 }
 
 export function AgentCalls({ conversation }: { conversation: Conversation }) {
-  const { calls, error } = useAgentCalls(conversation.id)
+  const { calls, error, index, request } = useAgentCalls(conversation.id)
   const storageKey = `antumi.hidden-agent-calls.${conversation.id}`
   const [hidden, setHidden] = useState(() => readHidden(storageKey))
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -42,10 +42,11 @@ export function AgentCalls({ conversation }: { conversation: Conversation }) {
   const [limit, setLimit] = useState(PAGE_SIZE)
   const list = useRef<HTMLOListElement>(null)
   const more = useRef<HTMLButtonElement>(null)
-  const focused = calls?.find((call) => call.id === focus)?.id ?? null
+  const records = index ?? calls
+  const focused = records?.find((call) => call.id === focus)?.id ?? null
   const opened = focused ?? expandedId
   const pendingDelivery = new Set([...conversation.delegationWaiting?.callIds ?? [], ...conversation.delegationDelivery?.callIds ?? []])
-  const ordered = [...(calls ?? [])].sort((a, b) => Number(agentCallOpen(b)) - Number(agentCallOpen(a)) || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+  const ordered = [...(records ?? [])].sort((a, b) => Number(agentCallOpen(b)) - Number(agentCallOpen(a)) || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
   const ended = ordered.filter((call) => !agentCallOpen(call))
   const hideable = ended.filter((call) => !pendingDelivery.has(call.id))
   const hiddenCount = hideable.filter((call) => hidden.has(attemptKey(call))).length
@@ -56,22 +57,26 @@ export function AgentCalls({ conversation }: { conversation: Conversation }) {
   const focusPageEnd = Math.ceil((focusIndex + 1) / PAGE_SIZE) * PAGE_SIZE
   const pageEnd = Math.max(limit, focusPageEnd)
   const hasMore = pageEnd < visible.length
+  const page = visible.slice(0, pageEnd)
+  const details = new Map(calls?.map((call) => [call.id, call]))
+  const focusReady = focused && details.has(focused)
+  useEffect(() => { request?.(page.map((entry) => entry.id)) }, [request, page])
 
   useEffect(() => {
-    if (!focused) return
+    if (!focused || !focusReady) return
     setLimit((current) => Math.max(current, focusPageEnd))
     list.current?.querySelector(`[data-call-id="${CSS.escape(focused)}"] .agent-call-summary`)?.scrollIntoView({ block: 'nearest' })
-  }, [focused, focusPageEnd])
+  }, [focused, focusPageEnd, focusReady])
 
   useEffect(() => {
     const button = more.current
-    if (!hasMore || !button || typeof IntersectionObserver === 'undefined') return
+    if (page.some((entry) => !details.has(entry.id)) || !hasMore || !button || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(([entry]) => {
       if (entry?.isIntersecting) setLimit((current) => Math.max(current, pageEnd + PAGE_SIZE))
     }, { root: button.closest('.inspector-body') })
     observer.observe(button)
     return () => observer.disconnect()
-  }, [hasMore, pageEnd])
+  }, [hasMore, pageEnd, calls])
 
   const updateHidden = (next: Set<string>) => {
     setHidden(next)
@@ -107,7 +112,7 @@ export function AgentCalls({ conversation }: { conversation: Conversation }) {
     {!error && calls === null && <p className="inspector-empty muted">{t('AgentProfiles.loadingCalls')}</p>}
     {calls && visible.length === 0 && <p className="inspector-empty muted">{t(ordered.length ? 'AgentProfiles.finishedCallsHidden' : 'AgentProfiles.noCalls')}</p>}
     {visible.length > 0 && <ol ref={list} className="delegation-list agent-call-history" aria-label={t('AgentProfiles.history')}>
-      {visible.slice(0, pageEnd).map((call) => <li className="delegation-item" key={call.id} data-call-id={call.id} data-focused={call.id === focused || undefined}>
+      {page.flatMap((entry) => details.get(entry.id) ?? []).map((call) => <li className="delegation-item" key={call.id} data-call-id={call.id} data-focused={call.id === focused || undefined}>
         <AgentCallRecord call={call} conversation={conversation} shorten={shorten} expanded={call.id === opened} deliveryPending={pendingDelivery.has(call.id)} focused={call.id === focused} onToggle={() => toggle(call.id)} />
       </li>)}
     </ol>}

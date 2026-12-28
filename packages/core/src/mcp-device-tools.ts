@@ -41,7 +41,7 @@ const SPECS: Record<DeviceToolKind, { title: string; description: string; proper
   type: { title: '输入文字', description: '输入文字；给 ref 时先点那个输入框。', properties: { text: string, ...ref, submit: { type: 'boolean', description: '输完按回车' }, ...id }, required: ['text'] },
   swipe: { title: '滑动', description: '滑动屏幕或 ref 指定的区域；up 让下面的内容露出来。', properties: { direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, ...ref, ...id }, required: ['direction'] },
   press: { title: '按设备按键', description: '按设备上的键。', properties: { button: { type: 'string', enum: [...DeviceButton.options] }, ...id }, required: ['button'] },
-  app: { title: '管理应用', description: '在模拟器上安装、启动、结束应用，或打开链接。', properties: { action: { type: 'string', enum: [...APP_ACTIONS] }, value: { type: 'string', description: 'install：安装包绝对路径；launch、terminate：应用包名；openUrl：链接' }, ...id }, required: ['action', 'value'] },
+  app: { title: '管理应用', description: '在模拟器上安装、启动、结束应用，或打开链接。除了结束，都可能要用户先确认。', properties: { action: { type: 'string', enum: [...APP_ACTIONS] }, value: { type: 'string', description: 'install：安装包绝对路径；launch、terminate：应用包名；openUrl：链接' }, ...id }, required: ['action', 'value'] },
   logs: { title: '读取模拟器日志', description: '读取模拟器最近的日志。', properties: { app: { type: 'string', description: '只看这个应用（包名）' }, lines: { type: 'integer', minimum: 1, maximum: 500 }, ...id } }
 }
 
@@ -67,6 +67,8 @@ function failure(error: unknown): ToolOutcome {
     case 'device-user-driving':
     case 'device-component-needed':
     case 'device-ref-not-found':
+    case 'device-awaiting-user':
+    case 'device-denied':
       return { text: message, isError: true }
     case 'device-not-found':
       return { text: `${message}。用 device_list 看有哪些。`, isError: true }

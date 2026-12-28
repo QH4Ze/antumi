@@ -87,6 +87,8 @@ export const PluginConversation = z.object({
   // Whether it only reads, as its workspace is given it. Absent from an Antumi that takes no
   // readOnly at conversations.create: there, one asked to read only was opened as any other.
   readOnly: z.boolean().optional(),
+  // The model its agent runs next, null for the agent's own default. Absent from an older Antumi.
+  model: z.string().max(200).nullable().optional(),
   createdAt: z.number(),
   updatedAt: z.number()
 })
@@ -223,6 +225,14 @@ export const PluginAgents = z.object({
   teams: z.array(z.object({ id: Id, name: z.string().max(200) }))
 })
 export type PluginAgents = z.infer<typeof PluginAgents>
+// The models an agent offers; empty where it names none. default: the one a new conversation starts
+// on when none is given, null where that is the agent's own business.
+export const PLUGIN_MODELS_LIMIT = 500
+export const PluginAgentModels = z.object({
+  models: z.array(z.object({ id: z.string().max(200), label: z.string().max(200), description: z.string().max(500).nullable() })).max(PLUGIN_MODELS_LIMIT),
+  default: z.string().max(200).nullable()
+})
+export type PluginAgentModels = z.infer<typeof PluginAgentModels>
 
 // Each agent's quota as what runs on it next sees it.
 export const PluginUsage = z.object({
@@ -247,6 +257,7 @@ const Ids = z.array(Id).max(20)
 // the whole task only to a plugin that may read tasks (tasks:read).
 const PluginTaskWritten = pluginWriteResult({ id: Id, status: PluginTaskStatus, task: PluginTask.optional() })
 const PluginConversationWritten = pluginWriteResult({ conversation: PluginConversation.optional() })
+const Model = z.string().trim().min(1).max(200)
 const Projects = z.array(Path).max(MAX_TASK_REPOS)
 const Paging = { limit: z.number().int().min(1).max(PLUGIN_LIST_LIMIT).optional(), offset: z.number().int().min(0).max(1_000_000).optional() }
 // A pull request by the address of its page on the host.
@@ -257,7 +268,8 @@ const WorkspaceTarget = z.union([z.object({ taskId: Id }), z.object({ conversati
 export const pluginDataMethods = {
   'tasks.list': { params: z.object({ status: z.array(PluginTaskStatus).max(5).optional(), ...Paging }), result: z.object({ tasks: z.array(PluginTask), total: z.number().int() }), scope: 'tasks:read' },
   'tasks.get': { params: z.object({ id: Id }), result: z.object({ task: PluginTask }), scope: 'tasks:read' },
-  // projects: folders the user already works in (its recent projects), the first one primary.
+  // projects: folders the user already works in (its recent projects) or picked in this plugin's settings
+  // (a setting that has folder), the first one primary.
   // Given to agent, or to the saved agent profileId, or to none for the user to pick.
   'tasks.create': {
     params: z.object({ title: z.string().trim().min(1).max(200), details: z.string().max(20_000).optional(), projects: Projects.optional(), agent: AgentKind.optional(), profileId: z.string().uuid().optional(), dependsOn: Ids.optional() }),
@@ -282,12 +294,15 @@ export const pluginDataMethods = {
     result: z.object({ items: z.array(PluginChatItem), before: z.string().max(1000).nullable() }), scope: 'conversations:content'
   },
   // With agent, or the saved agent profileId; in the mode the user starts new conversations in,
-  // or holds that agent to. No mode, model or account can be given. readOnly: it only reads, in its
+  // or holds that agent to. model: one of agents.models, else the saved agent's or the user's
+  // default. No mode or account can be given. readOnly: it only reads, in its
   // agent's read-only mode where it has one and told so either way; a plugin may narrow, never widen.
   'conversations.create': {
-    params: z.object({ projects: Projects, agent: AgentKind.optional(), profileId: z.string().uuid().optional(), title: z.string().trim().min(1).max(100).optional(), readOnly: z.boolean().optional() }),
+    params: z.object({ projects: Projects, agent: AgentKind.optional(), profileId: z.string().uuid().optional(), title: z.string().trim().min(1).max(100).optional(), model: Model.optional(), readOnly: z.boolean().optional() }),
     result: pluginWriteResult({ conversation: PluginConversation }), scope: 'conversations:send'
   },
+  // Another model for a conversation the plugin opened itself, from its next turn on.
+  'conversations.setModel': { params: z.object({ id: Id, model: Model }), result: PluginConversationWritten, scope: 'conversations:send' },
   // Into the conversation's current mode, waiting behind a turn that runs. ref: the message's own,
   // which the turn it starts is known by.
   'conversations.send': {
@@ -325,6 +340,9 @@ export const pluginDataMethods = {
     result: z.object({ item: PluginSourceItem.nullable(), detail: PluginSourceDetail.nullable() }), scope: 'sources:read'
   },
   'agents.list': { params: z.object({}), result: PluginAgents, scope: 'agents:read' },
+  // Of one agent, or of the saved agent profileId on the provider it keeps to. The first ask may
+  // have to start the agent to hear them.
+  'agents.models': { params: z.union([z.object({ agent: AgentKind }), z.object({ profileId: z.string().uuid() })]), result: PluginAgentModels, scope: 'agents:read' },
   'usage.summary': { params: z.object({}), result: PluginUsage, scope: 'usage:read' },
   'routines.run': {
     params: z.object({ id: z.string().uuid() }),

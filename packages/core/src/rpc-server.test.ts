@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
 import { PROTOCOL_VERSION, RPC_ERROR, connectRpc, coreUrl, isRpcMethod, rpcSchemas } from '@antumi/protocol'
+import { MAX_FRAME_BYTES } from '@antumi/protocol/mobile'
 import { until } from './fake-connection'
 import { Rejection } from './rejection'
 import { startRpcServer, type Connection, type RpcHandlers, type RpcServer } from './rpc-server'
@@ -186,6 +187,68 @@ describe('startRpcServer schema errors', () => {
       client.close()
       await server.close()
       logged.mockRestore()
+    }
+  })
+})
+
+describe('startRpcServer authentication and role boundaries', () => {
+  it('rejects connections with missing, mismatched, or wrong-length tokens', async () => {
+    const server = await startRpcServer({
+      port: 0,
+      token: 'secret-token-123',
+      handlers: stubHandlers({
+        'system.hello': () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: 'test', features: [] })
+      })
+    })
+    try {
+      for (const badUrl of [
+        `ws://127.0.0.1:${server.port}/`,
+        `ws://127.0.0.1:${server.port}/?token=`,
+        `ws://127.0.0.1:${server.port}/?token=short`,
+        `ws://127.0.0.1:${server.port}/?token=secret-token-999`
+      ]) {
+        await expect(new Promise<void>((resolve, reject) => {
+          const ws = new WebSocket(badUrl)
+          ws.once('open', () => { ws.close(); resolve() })
+          ws.once('error', reject)
+        })).rejects.toThrow()
+      }
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('enforces mobile/web revocation, web client-rebinding refusal, and mobile response size cap', async () => {
+    let conn: Connection | null = null
+    const server = await startRpcServer({
+      port: 0,
+      token: 'test-token',
+      handlers: stubHandlers({
+        'system.hello': (_params, connection) => {
+          conn = connection
+          return { protocolVersion: PROTOCOL_VERSION, serverVersion: 'test', features: [] }
+        },
+        'tasks.list': () => Array.from({ length: 1 }, () => ({}) as never),
+        'projects.recent': () => ['x'.repeat(MAX_FRAME_BYTES + 1024)]
+      })
+    })
+    const client = await connectRpc(coreUrl({ port: server.port, token: 'test-token' }))
+    try {
+      expect(conn).not.toBeNull()
+      conn!.mobile = { deviceId: 'dev-1', access: 'operate' }
+      await expect(client.call('projects.recent', {})).rejects.toMatchObject({ reason: 'mobile-response-too-large' })
+      conn!.mobile.revoked = true
+      await expect(client.call('tasks.list', {})).rejects.toMatchObject({ reason: 'mobile-revoked' })
+
+      conn!.mobile = undefined
+      conn!.web = { deviceId: 'web-1' }
+      await expect(client.call('system.hello', { protocolVersion: PROTOCOL_VERSION, client: { kind: 'web', deviceId: 'web-2' } }))
+        .rejects.toMatchObject({ reason: 'web-not-allowed' })
+      conn!.web.revoked = true
+      await expect(client.call('tasks.list', {})).rejects.toMatchObject({ reason: 'web-revoked' })
+    } finally {
+      client.close()
+      await server.close()
     }
   })
 })

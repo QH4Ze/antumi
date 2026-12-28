@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AgentCall, RpcRequest, createRpcClient, type RpcConnection } from '@antumi/protocol'
+import { AgentCall, RpcRequest, rpcSchemas, createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { agentCallsFeed, callDoingText, isAgentCallDelivery, isAgentCallQuestion, isAgentCallResult } from './agent-calls'
 import { pathShortener } from './chat-state'
 
@@ -17,6 +17,71 @@ function connection() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('delegation live feed', () => {
+  it('loads delegation pages on demand and preserves changes during both reads', async () => {
+    const { rpc, sent, reply, notify } = connection()
+    const feed = agentCallsFeed({ ...rpc, features: ['agent-profiles', 'agent-call-pages'] }, call.parentId)
+    const stop = feed.subscribe(() => {})
+    try {
+      expect(sent[0]?.method).toBe('agentCalls.index')
+      const history = Array.from({ length: 25 }, (_, createdAt) => ({ ...call, id: crypto.randomUUID(), createdAt, state: 'completed' as const }))
+      notify({ ...call, state: 'awaiting' })
+      reply(0, [call, ...history])
+      await settle()
+      expect(sent[1]?.params).toMatchObject({ ids: expect.arrayContaining([history.at(-1)!.id]) })
+      notify({ ...history.at(-1)!, state: 'running' })
+      reply(1, history.slice(-20))
+      await settle()
+      expect(feed.getSnapshot().calls?.find((row) => row.id === call.id)?.state).toBe('awaiting')
+      expect(feed.getSnapshot().calls?.find((row) => row.id === history.at(-1)!.id)?.state).toBe('running')
+      expect(sent).toHaveLength(2)
+      feed.getSnapshot().request?.([history[0]!.id])
+      expect(sent[2]?.params).toEqual({ id: call.parentId, ids: [history[0]!.id] })
+      stop()
+      reply(2, [history[0]])
+      await settle()
+      expect(feed.getSnapshot().calls?.some((row) => row.id === history[0]!.id)).toBe(false)
+    } finally { stop() }
+  })
+
+  it('keeps older delegations on screen while a chat come back to reads its pages, less those that moved on', async () => {
+    const { rpc, sent, reply, notify } = connection()
+    const feed = agentCallsFeed({ ...rpc, features: ['agent-profiles', 'agent-call-pages'] }, call.parentId)
+    const history = Array.from({ length: 22 }, (_, createdAt) => ({ ...call, id: crypto.randomUUID(), createdAt, state: 'completed' as const }))
+    const [resumed, older] = [history[0]!, history[1]!]
+    const shown = () => feed.getSnapshot().calls?.map((row) => row.id) ?? []
+    feed.subscribe(() => {})()
+    const leave = feed.subscribe(() => {})
+    reply(1, history)
+    await settle()
+    reply(2, history.slice(-20))
+    await settle()
+    feed.getSnapshot().request?.([resumed.id, older.id])
+    reply(3, [resumed, older])
+    await settle()
+    expect(shown()).toHaveLength(22)
+    leave()
+    const stop = feed.subscribe(() => {})
+    try {
+      notify({ ...history.at(-1)!, updatedAt: 99 })
+      expect(shown()).toHaveLength(22)
+      reply(4, history.map((row) => row === resumed ? { ...row, state: 'failed' as const, attempt: 1 } : row))
+      await settle()
+      expect(sent[5]?.params).not.toMatchObject({ ids: expect.arrayContaining([older.id]) })
+      reply(5, history.slice(-20))
+      await settle()
+      expect(shown()).toContain(older.id)
+      expect(shown()).not.toContain(resumed.id)
+      expect(new Set(shown()).size).toBe(21)
+    } finally { stop() }
+  })
+
+  it.each([0, 1, 40, 41])('bounds page size and refuses partial acknowledgement for %i IDs', (length) => {
+    const params = { id: call.parentId, ids: Array.from({ length }, () => crypto.randomUUID()) }
+    const schema = rpcSchemas['agentCalls.list'].params
+    expect(schema.safeParse(params).success).toBe(length >= 1 && length <= 40)
+    expect(schema.safeParse({ ...params, read: true }).success).toBe(false)
+  })
+
   it('shares chat and inspector subscriptions, buffers events during list loading and detaches after the last reader', async () => {
     const { rpc, sent, reply, notify } = connection()
     const feed = agentCallsFeed(rpc, call.parentId)

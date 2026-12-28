@@ -19,6 +19,8 @@ export const PluginSettingField = z.object({
   default: z.union([z.string().max(MAX_TEXT), z.boolean()]).optional(),
   options: z.array(Choice).min(1).max(100).optional(),
   mono: z.boolean().optional(),
+  // On a text: a folder the user picks, which lets the plugin have agents work in it (core's PluginSettingsStore.folders).
+  folder: z.boolean().optional(),
   // Changing it clears the plugin's secrets: a key must not follow an address to another host.
   bindsCredential: z.boolean().optional(),
   // With required: only while the setting of this key is empty too (unlessProblem).
@@ -26,6 +28,8 @@ export const PluginSettingField = z.object({
 }).superRefine((field, context) => {
   if (field.bindsCredential && field.type === 'secret') context.addIssue({ code: 'custom', path: ['bindsCredential'], message: `Setting ${field.key} is a secret: bindsCredential goes on the setting the secrets are for` })
   if (field.requiredUnless !== undefined && (!field.required || field.type === 'boolean')) context.addIssue({ code: 'custom', path: ['requiredUnless'], message: `Setting ${field.key} has requiredUnless, which needs required: true and a type other than boolean` })
+  // Picking it is the user's word, which a package cannot give for them.
+  if (field.folder && (field.type !== 'text' || field.default !== undefined)) context.addIssue({ code: 'custom', path: ['folder'], message: `Setting ${field.key} has folder, which needs type text and no default` })
   // A secret's value is the user's alone, so a package cannot ship one.
   if (field.default !== undefined && (field.type === 'secret' || (typeof field.default === 'boolean') !== (field.type === 'boolean') || !acceptsValue(field, field.default))) context.addIssue({ code: 'custom', path: ['default'], message: 'The default does not fit the field' })
   if ((field.type === 'select') !== (field.options !== undefined)) context.addIssue({ code: 'custom', path: ['options'], message: 'Options belong to a select, and a select needs them' })
@@ -46,12 +50,16 @@ export function unlessProblem(fields: readonly PluginSettingField[]): string | n
   return null
 }
 
-// Whether a value fits the field's type, the select's options and the url's form. Empty text fits
+// On core's machine, which may be neither this one nor of its kind.
+const ABSOLUTE = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
+
+// Whether a value fits the field's type, the select's options, the url's form and the folder's. Empty text fits
 // any text field: whether it may be empty is required's business.
 export function acceptsValue(field: PluginSettingField, value: PluginSettingValue): boolean {
   if (field.type === 'boolean') return typeof value === 'boolean'
   if (typeof value !== 'string' || value.length > (field.type === 'textarea' ? MAX_TEXTAREA : MAX_TEXT)) return false
   if (value === '') return true
+  if (field.folder) return ABSOLUTE.test(value)
   if (field.type === 'select') return field.options?.some((option) => option.value === value) ?? false
   if (field.type === 'url') {
     try { return ['http:', 'https:'].includes(new URL(value).protocol) } catch { return false }

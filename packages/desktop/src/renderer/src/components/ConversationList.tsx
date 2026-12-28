@@ -47,7 +47,7 @@ import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
 import { FILE_MANAGER } from '../file-actions'
-import { activeProjectPlace, canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
+import { activeProjectPlace, canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectPlacesUnseenIds } from '../project-settings'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { ProjectEditDialog } from './ProjectEditDialog'
 
@@ -619,7 +619,7 @@ export function ConversationList() {
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[]; items: ListItem[] } | null>(null)
+  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[] } | null>(null)
   const closeProjectMenu = useCallback(() => setProjectMenu(null), [])
   const [editingProject, setEditingProject] = useState<{ host: HostKey; path: string; places: readonly ProjectPlace[] } | null>(null)
   const [configProject, setConfigProject] = useState<{ host: HostKey; path: string } | null>(null)
@@ -836,7 +836,6 @@ export function ConversationList() {
                     name: placesName(places),
                     places,
                     at: menuPoint(event),
-                    items: group.items,
                     conversations: group.items.flatMap((item) => item.kind === 'conversation' && !item.conversation.parentConversationId && !item.conversation.squadRunId && !item.conversation.discussionId ? [item.conversation] : [])
                   })
                 } : undefined}
@@ -912,7 +911,7 @@ export function ConversationList() {
           places={projectMenu.places}
           at={projectMenu.at}
           conversations={projectMenu.conversations}
-          unseenIds={projectUnseenIds(projectMenu.items)}
+          unseenIds={projectPlacesUnseenIds(projects.places(projectMenu.host, projectMenu.path), rows)}
           onEdit={() => setEditingProject({ host: projectMenu.host, path: projectMenu.path, places: projectMenu.places })}
           onSettings={stateOf(projectMenu.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.host, path: projectMenu.path }) : undefined}
           onClose={closeProjectMenu}

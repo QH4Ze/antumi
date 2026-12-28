@@ -185,7 +185,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   const delegated = Boolean(conversation.parentConversationId)
   // A member at work for another conversation takes a message into its turn, or an interruption
   // to go on from; one that is done, what else the user wants of it; and nothing else.
-  const call = useAgentCalls(conversation.agentCallId ? conversation.parentConversationId ?? null : null).calls?.find((each) => each.id === conversation.agentCallId) ?? null
+  const call = useAgentCalls(conversation.agentCallId ? conversation.parentConversationId ?? null : null, conversation.agentCallId).calls?.find((each) => each.id === conversation.agentCallId) ?? null
   const managed = managedInput(conversation, Boolean(state?.steerable), useCore((s) => s.rpc?.features) ?? [], call)
   // What the header offers to do with the chat goes with the composer.
   const commandsShown = !waiting && !archived && !resting && !delegated

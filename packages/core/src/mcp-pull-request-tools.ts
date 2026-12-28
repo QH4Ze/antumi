@@ -62,6 +62,9 @@ export function pullRequestToolsOverCore(withCore: WithCore, conversationId: str
         const taskId = await ownerOf(rpc)
         if (!taskId) return text('这条会话没有 PR。')
         const links = await rpc.call('pullRequests.refresh', { taskId }).catch(() => rpc.call('pullRequests.list', { taskId }))
+        // Said before it is handed over, as history_read says it: what is shown of reviews and comments is written outside.
+        const written = links.some(({ status }) => status && (status.comments.length > 0 || status.reviews.some((review) => review.state === 'changes_requested')))
+        if (written && rpc.features.includes('agent-memory')) await rpc.call('agentMemories.readHistory', { conversationId, pullRequests: true })
         return text(links.length === 0 ? '还没有 PR。' : links.map(describeLink).join('\n\n'))
       }))
     },

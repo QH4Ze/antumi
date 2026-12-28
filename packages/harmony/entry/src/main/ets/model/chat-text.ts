@@ -1,4 +1,4 @@
-import type { ChatItem, Question, RunNote, ToolCall, TurnEnd, UsageLimit } from './chat'
+import type { ChatItem, Notice, Question, RunNote, ToolCall, TurnEnd, UsageLimit } from './chat'
 import { scheduledRunIn } from './message-notes'
 import { resourceKey, say, sayIfKnown } from './words'
 
@@ -122,6 +122,30 @@ export function formatTokens(count: number): string {
   if (count < 10000) return `${(count / 1000).toFixed(1)}k`
   if (count < 1000000) return `${Math.round(count / 1000)}k`
   return `${(count / 1000000).toFixed(1)}M`
+}
+
+export function compactionText(notice: Notice): string {
+  const counts = notice.compaction
+  if (counts === null) return say('context_compacted')
+  const before = counts.before
+  const after = counts.after
+  const estimated = counts.estimated
+  if (before !== null && after !== null) {
+    return estimated
+      ? say('context_compacted_range_estimated', formatTokens(before), formatTokens(after))
+      : say('context_compacted_range', formatTokens(before), formatTokens(after))
+  }
+  if (before !== null) {
+    return estimated
+      ? say('context_compacted_before_estimated', formatTokens(before))
+      : say('context_compacted_before', formatTokens(before))
+  }
+  if (after !== null) {
+    return estimated
+      ? say('context_compacted_after_estimated', formatTokens(after))
+      : say('context_compacted_after', formatTokens(after))
+  }
+  return say('context_compacted')
 }
 
 // How full the context is, as the chat's title says it: by share of the window, or only the tokens

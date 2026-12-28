@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ALLOW_SITE_ALWAYS, type ChatDecision } from '@antumi/protocol'
 import { AttachmentStore } from './attachment-store'
 import { BrowserService, type BrowserEvent } from './browser-service'
@@ -257,6 +257,40 @@ describe('BrowserService', () => {
       return last?.type === 'status' && last.status.running ? true : undefined
     })
     await expect(service.status()).resolves.toMatchObject({ state: 'ready', running: true })
+  })
+
+  it('moves to the other computer\'s app when its own goes, though the file does not change then', async () => {
+    const running = () => events.findLast((event) => event.type === 'status')?.status.running
+    service.hostFileChanged()
+    await until(() => running() || undefined)
+    // Another computer connects: the file names it from now on, while this link stays up.
+    const first = host
+    host = fakeBrowserHost()
+    await writePrivateJson(hostFile, host.endpoint(2))
+    service.hostFileChanged()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      first.drop()
+      expect(running()).toBe(false)
+      await vi.advanceTimersByTimeAsync(2_000)
+    } finally { vi.useRealTimers() }
+    await until(() => running() || undefined)
+  })
+
+  it('stops looking for an app that went and left its file', async () => {
+    let tries = 0
+    const stale = new BrowserService({ browserHostFile: hostFile }, new AttachmentStore(root), () => Promise.reject(new Error('unused')), () => {}, () => { tries++; return Promise.reject(new Rejection('browser-unavailable', 'browser host refused: ECONNREFUSED')) }, () => now)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      stale.hostFileChanged()
+      for (let expected = 1; expected <= 4; expected++) {
+        await vi.waitFor(() => expect(tries).toBe(expected))
+        if (expected < 4) await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+        await vi.advanceTimersByTimeAsync(30_000)
+      }
+      expect(vi.getTimerCount()).toBe(0)
+      expect(tries).toBe(4)
+    } finally { vi.useRealTimers() }
   })
 
   it('reads a file an app of another version left, or a port nothing answers on, as no app', async () => {
