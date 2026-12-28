@@ -1378,6 +1378,7 @@ daemon.onEvent((event) => {
 
 daemon.onConnect(() => {
   awake?.reconnect()
+  conversations.reconnected()
   const listedAt = Date.now()
   daemon
     .request('list', {})
