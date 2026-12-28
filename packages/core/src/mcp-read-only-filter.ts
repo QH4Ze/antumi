@@ -17,10 +17,11 @@ export class ReadOnlyToolFilter {
   private readonly listing = new Set<string>()
   private readonly allowed = new Set<string>()
 
-  // A message from the agent: passed on to the server, or answered straight back.
-  fromAgent(message: Message): { forward: Message } | { reply: Message } {
+  // A message from the agent: passed on to the server, answered straight back, or dropped.
+  fromAgent(message: Message): { forward: Message } | { reply: Message } | { drop: true } {
     if (message.method === 'tools/list' && message.id !== undefined) this.listing.add(key(message.id))
-    if (message.method === 'tools/call' && message.id !== undefined) {
+    if (message.method === 'tools/call') {
+      if (message.id === undefined) return { drop: true }
       const name = isObject(message.params) ? message.params.name : undefined
       if (typeof name !== 'string' || !this.allowed.has(name)) {
         return { reply: { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: `这里只能用只读工具，${String(name)} 不在其中` } } }
