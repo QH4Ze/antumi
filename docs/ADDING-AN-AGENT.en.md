@@ -142,7 +142,7 @@ pnpm typecheck && pnpm test && pnpm build
 ## Step 6: docs and the PR
 
 - Create `docs/<AGENT>.md` following [Kimi Code](KIMI.md): requirements, permissions and boundaries, references and verification (which CLI version was tested, how fixtures were recorded).
-- `README.md` and `README.en.md`: add its icon to the Supported agents section and link its doc in the Using row; add a row to the Common permission modes table in `docs/GETTING-STARTED.md` and `docs/GETTING-STARTED.en.md`.
+- `README.md` and `README.zh-CN.md`: add its icon to the Supported agents section and link its doc in the Using row; add a row to the Common permission modes table in `docs/GETTING-STARTED.md` and `docs/GETTING-STARTED.en.md`.
 - `docs/ARCHITECTURE.md`: at the end of 新增 Agent, add a paragraph on anything special about it (if there is).
 - `CHANGELOG.md`: one sentence under `## 未发布` → `### 新功能` on what users can now see or do.
 - Commit messages follow [CONTRIBUTING.md](../CONTRIBUTING.md#commit-messages), e.g. `feat: add CodeBuddy as an agent`, with a body on the protocol used and how it was tested.
