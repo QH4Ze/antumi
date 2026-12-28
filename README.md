@@ -80,7 +80,7 @@ Agents keep running on the computer when your phone disconnects. Keep the comput
 
 Tasks, conversations and settings live on the machine running your agents by default. Model requests go to the provider you choose. You can also run agents on a remote machine over [SSH](docs/REMOTE.md) (Chinese).
 
-[Changelog](CHANGELOG.md) · [Data storage](docs/GETTING-STARTED.en.md#where-your-data-is) · [FAQ](docs/GETTING-STARTED.en.md#faq) · [Add an agent](docs/ADDING-AN-AGENT.en.md) · [Contributing](CONTRIBUTING.md) · [Write a plugin](docs/PLUGIN-DEVELOPMENT.en.md) · [Architecture](docs/ARCHITECTURE.md) (Chinese)
+[Changelog](CHANGELOG.en.md) · [Data storage](docs/GETTING-STARTED.en.md#where-your-data-is) · [FAQ](docs/GETTING-STARTED.en.md#faq) · [Add an agent](docs/ADDING-AN-AGENT.en.md) · [Contributing](CONTRIBUTING.md) · [Write a plugin](docs/PLUGIN-DEVELOPMENT.en.md) · [Architecture](docs/ARCHITECTURE.md) (Chinese)
 
 <details>
 <summary><b>How do I run it from source?</b></summary>
