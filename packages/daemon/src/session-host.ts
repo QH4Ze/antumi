@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { basename, dirname } from 'node:path'
 import { processImage, type DaemonEvent, type DaemonMethod, type DaemonParsedParams, type DaemonResult, type SessionInfo, type SessionIo } from '@antumi/protocol/node'
 import { OutputBuffer } from './output-buffer'
+import type { OutputSource } from './daemon-clients'
 import { startPipe } from './pipe-session'
 import { startPty } from './pty-session'
 import type { AwakeBackendStatus } from './awake-service'
@@ -40,8 +41,8 @@ export type HostedProcess = {
 }
 
 export type ProcessEvents = {
-  output(data: string): void
-  errorOutput(data: string): void
+  output(data: string, source?: OutputSource): void
+  errorOutput(data: string, source?: OutputSource): void
   exit(exitCode: number): void
 }
 
@@ -81,7 +82,7 @@ const NO_AWAKE: AwakeController = {
 type Lifecycle = { version: string; leave(): void }
 const NO_LIFECYCLE: Lifecycle = { version: '0.0.0', leave() {} }
 
-export function createSessionHost(emit: (event: DaemonEvent) => void, awake: AwakeController = NO_AWAKE, lifecycle: Lifecycle = NO_LIFECYCLE, processes: () => Promise<ProcessIdentity[]> = readProcessTable): {
+export function createSessionHost(emit: (event: DaemonEvent, source?: OutputSource) => void, awake: AwakeController = NO_AWAKE, lifecycle: Lifecycle = NO_LIFECYCLE, processes: () => Promise<ProcessIdentity[]> = readProcessTable): {
   handlers: DaemonHandlers
   killAll(): void
 } {
@@ -122,10 +123,10 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     sessions.set(sessionId, session)
     try {
       session.process = start({
-        output: (data) => emit({ event: 'data', sessionId, data, offset: output.append(data) }),
-        errorOutput: (data) => {
+        output: (data, source) => emit({ event: 'data', sessionId, data, offset: output.append(data) }, source),
+        errorOutput: (data, source) => {
           stderr?.append(data)
-          emit({ event: 'stderr', sessionId, data })
+          emit({ event: 'stderr', sessionId, data }, source)
         },
         exit: (exitCode) => {
           if (session.timer) clearTimeout(session.timer)

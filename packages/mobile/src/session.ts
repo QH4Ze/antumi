@@ -1300,16 +1300,17 @@ export async function pushTurnedOff(): Promise<void> {
   await stopPush(connection)
 }
 
-// Everything again, from scratch: the list, the tasks, and each chat being looked at.
-// What an open chat's conversation is now, where the list no longer carries it. One that cannot be
-// read keeps the copy the page already shows.
+// A change received while opening the chat takes precedence over the snapshot.
 async function rereadOpen(link: MobileConnection, id: string): Promise<void> {
+  const previous = useSession.getState().conversations[id]
   try {
     const conversation = await link.call('conversations.get', { id })
-    if (connection === link && watched.has(id)) useSession.setState((state) => ({ conversations: { ...state.conversations, [id]: conversation } }))
+    if (connection !== link || !watched.has(id) || useSession.getState().conversations[id] !== previous) return
+    useSession.setState((state) => ({ conversations: { ...state.conversations, [id]: conversation } }))
   } catch {}
 }
 
+// Everything again, from scratch: the list, the tasks, and each chat being looked at.
 export async function refresh(): Promise<void> {
   const link = connection
   if (!link) return
@@ -1656,6 +1657,7 @@ export async function watch(id: string): Promise<void> {
   const at = opened.indexOf(id)
   if (at >= 0) opened.splice(at, 1)
   opened.push(id)
+  if (connection && watched.get(id) === 1) void rereadOpen(connection, id)
   try {
     await loadChat(id)
     saveCacheSoon()
@@ -1925,24 +1927,41 @@ export function submitDraft(id: string, expandedText?: string, steer = false): v
       const conversation = conversations[id]
       const task = conversation?.taskId ? tasks[conversation.taskId] : undefined
       const stopped = conversation && (!conversation.sessionId || conversation.chat === null)
-      if (!steer && conversation?.taskId && (stopped || conversation.planOnly || (task && task.status !== 'running'))) {
-        if (!link.welcome.features.includes('mobile-task-chat-resume')) throw new Error(t('taskChatUpgrade'))
-        const resumed = await link.call('tasks.resumeChat', { id: conversation.taskId })
-        if (connection !== link) throw new Error(t('offline'))
-        if (resumed.conversationId !== id) throw new Error(t('taskChatOpenFromTask'))
-        useSession.setState((state) => ({ tasks: { ...state.tasks, [resumed.id]: resumed } }))
-      } else if (!steer && stopped) {
-        const resumed = await link.call('conversations.continue', { id })
-        if (connection !== link) throw new Error(t('offline'))
-        useSession.setState((state) => ({ conversations: { ...state.conversations, [id]: resumed } }))
+      const resume = async () => {
+        if (conversation?.taskId) {
+          if (!link.welcome.features.includes('mobile-task-chat-resume')) throw new Error(t('taskChatUpgrade'))
+          const resumed = await link.call('tasks.resumeChat', { id: conversation.taskId })
+          if (connection !== link) throw new Error(t('offline'))
+          if (resumed.conversationId !== id) throw new Error(t('taskChatOpenFromTask'))
+          useSession.setState((state) => ({ tasks: { ...state.tasks, [resumed.id]: resumed } }))
+        } else {
+          const resumed = await link.call('conversations.continue', { id })
+          if (connection !== link) throw new Error(t('offline'))
+          useSession.setState((state) => ({ conversations: { ...state.conversations, [id]: resumed } }))
+        }
       }
-      if (connection !== link) throw new Error(t('offline'))
-      submitting = true
-      await link.call('conversations.send', {
-        id, ref: message.ref, text: message.text, images: message.images.map((image) => image.id),
-        ...(steer ? { steer: true } : { queue: true }),
-        ...(message.references?.length && link.welcome.features.includes('chat-references') ? { references: message.references } : {})
-      })
+      const prepare = !steer && (stopped || (conversation?.taskId && (conversation.planOnly || (task && task.status !== 'running'))))
+      if (prepare) await resume()
+      const send = async () => {
+        if (connection !== link) throw new Error(t('offline'))
+        submitting = true
+        await link.call('conversations.send', {
+          id, ref: message.ref, text: message.text, images: message.images.map((image) => image.id),
+          ...(steer ? { steer: true } : { queue: true }),
+          ...(message.references?.length && link.welcome.features.includes('chat-references') ? { references: message.references } : {})
+        })
+      }
+      try {
+        await send()
+      } catch (error) {
+        // Only an explicit refusal proves that a stale running state is safe to retry. A task's stopped
+        // chat is refused as task-chat-needs-resume, before the send reaches its agent.
+        const refused = error instanceof RpcError && (error.reason === 'chat-not-running' || error.reason === 'task-chat-needs-resume')
+        if (steer || prepare || !refused || connection !== link) throw error
+        submitting = false
+        await resume()
+        await send()
+      }
       if (useSession.getState().current === origin) update('sent', null)
     } catch (error) {
       if (useSession.getState().current !== origin) return
