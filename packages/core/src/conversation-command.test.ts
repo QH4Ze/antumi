@@ -192,6 +192,21 @@ describe('chatCommand', () => {
     expect(chatCommand('cursor', null, false, null, [], { nativeMemory: 'off' }).args).toEqual(['--trust', 'acp'])
   })
 
+  it('starts Codex without its own subagents when a squad leader launch says so', () => {
+    expect(chatCommand('codex', null, false, null, [], { nativeSubagents: 'off' }).args).toEqual([
+      'app-server', '-c', 'features.multi_agent=false', '-c', 'features.multi_agent_v2=false'
+    ])
+    expect(chatCommand('codex', null, false, null, []).args).toEqual(['app-server'])
+    expect(chatCommand('codex', null, false, null, [], { nativeSubagents: 'off', nativeMemory: 'off' }).args).toEqual(expect.arrayContaining([
+      'features.multi_agent=false', 'features.multi_agent_v2=false', 'features.memories=false'
+    ]))
+    // Locked down, Codex already has them off: the same command either way.
+    const locked = chatCommand('codex', null, false, null, [], { nativeSubagents: 'off', lockdown: { tools: ['project_read'] } }).args
+    expect(locked).toEqual(chatCommand('codex', null, false, null, [], { lockdown: { tools: ['project_read'] } }).args)
+    // An agent whose CLI has no such switch starts as before.
+    expect(chatCommand('cursor', null, false, null, [], { nativeSubagents: 'off' }).args).toEqual(['--trust', 'acp'])
+  })
+
   it.each(['markdown', 'obsidian'] as const)('passes %s instructions to Claude and Codex without changing folder access', (kind) => {
     const base = { path: '/notes', write: true, kind }
     const format = kind === 'markdown' ? '普通 Markdown' : 'Obsidian Markdown'

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import type { Server } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -102,7 +102,32 @@ describe('static server', () => {
   })
 
   it('marks every response uncached', async () => {
-    expect((await fetch(`${base}/`)).headers.get('cache-control')).toBe('no-store')
+    const response = await fetch(`${base}/`)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
+  it('refuses a link that leads outside the web root and follows one that stays inside', async () => {
+    // Directory junctions: Windows lets an ordinary account make those, but not file symlinks.
+    mkdirSync(path.join(parent, 'outside'))
+    writeFileSync(path.join(parent, 'outside', 'secret.txt'), 'secret')
+    symlinkSync(path.join(parent, 'outside'), path.join(root, 'escape'), 'junction')
+    symlinkSync(path.join(root, 'assets'), path.join(root, 'alias'), 'junction')
+    const escaped = await fetch(`${base}/escape/secret.txt`)
+    expect(escaped.status).toBe(404)
+    expect(await escaped.text()).not.toContain('secret')
+    expect((await fetch(`${base}/alias/app.js`)).status).toBe(200)
+  })
+
+  it('serves a web root that is itself reached through a link', async () => {
+    const linked = path.join(parent, 'linked')
+    symlinkSync(root, linked, 'junction')
+    const listening = await listenWeb(linked)
+    try {
+      expect((await fetch(`http://127.0.0.1:${listening.port}/assets/app.js`)).status).toBe(200)
+    } finally {
+      await close(listening.server)
+    }
   })
 })
 

@@ -86,6 +86,18 @@ describe('Codex CLI discovery', () => {
     expect((await codex.launch?.prepare(stage, undefined, launch))?.command).toBeUndefined()
   })
 
+  // Older than 0.145.0 it would refuse to start on agents.enabled.
+  it.each([
+    ['0.144.6', []], ['0.145.0', ['-c', 'agents.enabled=false']], ['0.180.0', ['-c', 'agents.enabled=false']], ['unreadable', []]
+  ])('turns the subagents of codex-cli %s off as far as it can', async (version, args) => {
+    writeTestNodeCommand(bin, 'codex', `console.log('codex-cli ${version}')`)
+    vi.stubEnv('PATH', bin)
+    const stage: AgentStage = { sessionsRoot: root, conversationId: 'conversation', stageId: 'stage', planOnly: false }
+    const launch: AgentLaunch = { providerSessionId: null, resume: false, handoffPath: null, extraProjects: [] }
+    expect((await codex.launch?.prepare(stage, undefined, { ...launch, nativeSubagents: 'off' }))?.args ?? []).toEqual(args)
+    expect((await codex.launch?.prepare(stage, undefined, launch))?.args).toBeUndefined()
+  }, 15_000)
+
   it.runIf(process.platform === 'win32')('starts the desktop CLI it found when PATH has none', async () => {
     const file = desktop('recent', 2_000_000)
     vi.stubEnv('PATH', bin)
