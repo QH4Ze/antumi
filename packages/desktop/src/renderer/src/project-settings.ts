@@ -7,33 +7,20 @@ import { coreOf, hostOf } from './hosts'
 import { projectColorKey } from './project-colors'
 import { showError } from './window-store'
 
-// Normalizes path syntax (separators, `.`, `..`, trailing slashes, and Windows drive/UNC casing)
-// so equivalent folder strings are detected as duplicates before core checks realpath.
+// One key for the ways of writing a folder that core takes as the same. Links, and case outside a
+// Windows drive, are left to core: a folder wrongly taken for a repeat would be dropped silently.
 export function canonicalFolderKey(raw: string): string {
-  const trimmed = raw.trim()
-  if (!trimmed) return ''
-  const slashed = trimmed.replace(/\\/g, '/')
-  const unc = slashed.startsWith('//')
-  const drive = !unc && /^[A-Za-z]:(?:\/|$)/.test(slashed) ? slashed.slice(0, 2).toLowerCase() : ''
-  const body = unc ? slashed.slice(2) : drive ? slashed.slice(2) : slashed
-  const rooted = unc || drive !== '' || body.startsWith('/')
+  const path = raw.trim()
+  const root = /^[\\/]{2}/.test(path) ? '//' : /^[\\/]/.test(path) ? '/' : ''
   const parts: string[] = []
-  for (const segment of body.split('/')) {
-    if (!segment || segment === '.') continue
-    if (segment === '..') {
-      if (parts.length > 0 && parts.at(-1) !== '..') parts.pop()
-      else if (!rooted) parts.push('..')
-      continue
-    }
-    parts.push(segment)
+  for (const part of path.split(/[\\/]+/)) {
+    // Without a root the first part is a drive or ~, which .. cannot leave.
+    if (part === '..') { if (parts.length > (root ? 0 : 1)) parts.pop() }
+    else if (part && part !== '.') parts.push(part)
   }
-  if (unc) {
-    if (parts.length === 0) return ''
-    return `//${parts.join('/')}`.toLowerCase()
-  }
-  if (drive) return parts.length ? `${drive}/${parts.join('/').toLowerCase()}` : `${drive}/`
-  if (rooted) return parts.length ? `/${parts.join('/')}` : '/'
-  return parts.join('/')
+  if (!parts.length) return ''
+  const key = root + parts.join('/')
+  return /^[a-z]:/i.test(key) ? key.toLowerCase() : key
 }
 
 function dedupeAdditionalFolders(primaryPath: string, folders: readonly string[]): string[] {

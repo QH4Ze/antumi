@@ -38,10 +38,23 @@ describe('project settings', () => {
     expect(isProjectPinned(TEST_HOST, '/code/app')).toBe(false)
   })
 
+  it('gives one key to the ways of writing a folder, and keeps folders that may differ apart', () => {
+    expect(canonicalFolderKey(' /code/x/.././app/ ')).toBe('/code/app')
+    expect(canonicalFolderKey('/../code//app')).toBe('/code/app')
+    expect(canonicalFolderKey('C:\\Code\\.\\App\\')).toBe(canonicalFolderKey('c:/code/sub/../app'))
+    expect(canonicalFolderKey('C:\\..\\app')).toBe('c:/app')
+    expect(canonicalFolderKey('\\\\server\\share\\app\\')).toBe(canonicalFolderKey('//server/share/app'))
+
+    // Case tells folders apart on Linux, also where Windows reaches them through \\wsl.localhost.
+    expect(canonicalFolderKey('/code/App')).not.toBe(canonicalFolderKey('/code/app'))
+    expect(canonicalFolderKey('//code/App')).not.toBe(canonicalFolderKey('//code/app'))
+    expect(canonicalFolderKey('\\\\wsl.localhost\\Ubuntu\\App')).not.toBe(canonicalFolderKey('\\\\wsl.localhost\\Ubuntu\\app'))
+    expect(canonicalFolderKey('/')).toBe('')
+  })
+
   it('stores deduplicated additional source folders excluding the primary and enforces the repo cap', () => {
     setProjectAdditionalFolders(TEST_HOST, '/code/app/', ['/code/app', '/code/./app', '/code/shared/', '/code/x/../shared', '/code/docs'])
     expect(projectAdditionalFolders(TEST_HOST, '/code/app')).toEqual(['/code/shared/', '/code/docs'])
-    expect(canonicalFolderKey('C:\\Code\\.\\App\\')).toBe(canonicalFolderKey('c:/code/sub/../app'))
 
     const tooMany = Array.from({ length: MAX_TASK_REPOS + 4 }, (_, index) => `/code/extra-${index}`)
     setProjectAdditionalFolders(TEST_HOST, '/code/app', tooMany)
