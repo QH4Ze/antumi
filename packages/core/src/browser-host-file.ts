@@ -2,7 +2,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { BrowserHostEndpoint, readJsonIfExists, type BrowserHostEndpoint as Endpoint } from '@antumi/protocol/node'
 
-// The app looks again this often for a host file a watcher missed (a home on a network mount).
+// Core looks again this often for the host file where its folder cannot be watched.
 const POLL_MS = 2_000
 
 // Where the desktop app's browser host listens, as the app wrote it; null with no app running.
@@ -13,8 +13,7 @@ export async function readBrowserHostEndpoint(file: string): Promise<Endpoint | 
 }
 
 // Says when the host file may have changed: the app came up, or went. Coarse on purpose; the
-// caller reads the file and decides. Uses fs.watch when available and falls back to polling only
-// if watching cannot start or errors out.
+// caller reads the file and decides. Polls only where the folder cannot be watched.
 export function watchBrowserHostFile(file: string, changed: () => void): () => void {
   let watcher: FSWatcher | null = null
   let poll: ReturnType<typeof setInterval> | null = null

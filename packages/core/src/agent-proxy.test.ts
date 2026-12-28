@@ -97,6 +97,46 @@ it('reports redacted OS, inherited, and draft global settings and applies update
   expect((await value.test()).errorCode).toBe('no-proxy-configured')
 })
 
+it('reads the system proxy on a timer only while the mode follows it', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    let reads = 0
+    let answer = () => {}
+    const value = service(settings('none'), { platform: 'darwin', env: {}, run: () => { reads++; return new Promise((resolve) => { answer = () => resolve('') }) } })
+    await value.start()
+    expect([reads, vi.getTimerCount()]).toEqual([0, 0])
+    // Changed back while the system is still being read: the timer must not start afterwards.
+    const slow = value.updateSettings(settings('system'))
+    await value.updateSettings(settings('manual'))
+    answer()
+    await slow
+    expect([reads, vi.getTimerCount()]).toEqual([1, 0])
+    const following = value.updateSettings(settings('system'))
+    answer()
+    await following
+    expect(vi.getTimerCount()).toBe(1)
+    await value.updateSettings(settings('none'))
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
+})
+
+it('lets go of a proxy nothing names any more, once its requests are answered', async () => {
+  const fixture = await proxyFixture()
+  const closed = vi.spyOn(ProxyAgent.prototype, 'close')
+  const url = 'http://127.0.0.1:' + fixture.proxyPort
+  try {
+    const value = service(AgentProxySettings.parse({ mode: 'manual', manual: { url }, agents: { codex: 'useProxy' } }))
+    const pending = value.fetchForAgent('codex', 'http://upstream.invalid/')
+    await vi.waitFor(() => expect(fixture.connections).toHaveLength(1))
+    // Another agent's policy changes: the proxy is still named.
+    await value.updateSettings(AgentProxySettings.parse({ mode: 'manual', manual: { url }, agents: { codex: 'useProxy', dsh: 'noProxy' } }))
+    expect(closed).not.toHaveBeenCalled()
+    await value.updateSettings(AgentProxySettings.parse({ mode: 'none' }))
+    expect(closed).toHaveBeenCalled()
+    expect((await pending).status).toBe(204)
+  } finally { closed.mockRestore(); await fixture.close() }
+})
+
 it('refreshes expired system settings before launch and deduplicates simultaneous checks', async () => {
   let now = 100_000, reads = 0, enabled = true
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)

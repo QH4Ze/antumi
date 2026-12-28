@@ -108,6 +108,7 @@ export class AgentProxyService {
   private checkedAt = 0
   private refreshPending: Promise<void> | null = null
   private timer?: ReturnType<typeof setInterval>
+  private closed = false
   private readonly direct = new Agent()
   private readonly proxies = new Map<string, ProxyAgent>()
   constructor(settings: AgentProxySettings = DEFAULT_AGENT_PROXY_SETTINGS, private readonly host?: ProxyHost) {
@@ -122,40 +123,37 @@ export class AgentProxyService {
       this.os = settings
       this.source = source
       this.checkedAt = Date.now()
+      this.pruneProxies()
     }).finally(() => { this.refreshPending = null })
     return this.refreshPending
   }
   async start(): Promise<void> {
-    if (this.settings.mode !== 'system') {
-      this.stopTimer()
-      return
-    }
-    await this.refresh()
-    this.ensureTimer()
+    if (this.settings.mode === 'system') await this.refresh()
+    this.syncTimer()
   }
   async updateSettings(settings: AgentProxySettings = DEFAULT_AGENT_PROXY_SETTINGS): Promise<void> {
     this.settings = AgentProxySettings.parse(settings)
-    if (this.settings.mode === 'system') {
-      await this.refresh()
-      this.ensureTimer()
-    } else {
-      this.stopTimer()
-    }
+    if (this.settings.mode === 'system') await this.refresh()
+    this.syncTimer()
     this.pruneProxies()
   }
-  private ensureTimer(): void {
-    if (this.timer) return
-    this.timer = setInterval(() => void this.refresh(), 30_000)
-    this.timer.unref()
-  }
-  private stopTimer(): void {
-    if (!this.timer) return
+  // Only the system's proxy changes behind Antumi's back. Reads the mode as it is now: the user may
+  // have changed it again while the system was being read.
+  private syncTimer(): void {
+    if (this.settings.mode === 'system' && !this.closed) {
+      this.timer ??= setInterval(() => void this.refresh(), 30_000)
+      this.timer.unref()
+      return
+    }
     clearInterval(this.timer)
     this.timer = undefined
   }
+  // Lets go of proxies nothing names any more. close() waits for the requests on them.
   private pruneProxies(): void {
     const active = new Set<string>()
-    for (const url of [this.os.http, this.os.https, this.os.socks, this.settings.manual.url, this.settings.manual.httpProxy, this.settings.manual.httpsProxy, this.settings.manual.allProxy]) {
+    const { manual } = this.settings
+    const env = readExplicitEnvProxy(this.env, this.platform)
+    for (const url of [this.os.http, this.os.https, this.os.socks, manual.url, manual.httpProxy, manual.httpsProxy, manual.allProxy, env.http, env.https, env.all]) {
       if (url) active.add(undiciProxyUrl(url))
     }
     for (const [key, agent] of this.proxies) {
@@ -245,7 +243,8 @@ export class AgentProxyService {
     }
   }
   async close(): Promise<void> {
-    clearInterval(this.timer)
+    this.closed = true
+    this.syncTimer()
     await this.refreshPending
     await Promise.all([this.direct.close(), ...[...this.proxies.values()].map((agent) => agent.close())])
     this.proxies.clear()
