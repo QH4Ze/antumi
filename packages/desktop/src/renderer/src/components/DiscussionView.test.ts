@@ -613,6 +613,22 @@ afterEach(() => {
 })
 
 describe('DiscussionView typing performance and reactivity', () => {
+  it('toggles the chat backdrop behind the whole page without replacing the history or the composer', () => {
+    useDiscussionPosts.setState({ [DISC_1]: makeMultiRoundPosts(DISC_1, 1) }, true)
+    const host = mount(createElement(DiscussionView, { id: DISC_1 }))
+    const history = host.querySelector('.discussion-list')
+    const composer = host.querySelector('textarea')
+    expect(host.querySelector('.chat-backdrop')).toBeNull()
+    act(() => usePreferences.setState({ backdropMode: 'preset', backdropScope: 'chat' }))
+    const layer = host.querySelector('.chat-backdrop')
+    expect(layer?.parentElement).toBe(host.querySelector('.discussion-view'))
+    expect(layer?.getAttribute('aria-hidden')).toBe('true')
+    act(() => setPreference('backdropScope', 'full'))
+    expect(host.querySelector('.chat-backdrop')).toBeNull()
+    expect(host.querySelector('.discussion-list')).toBe(history)
+    expect(host.querySelector('textarea')).toBe(composer)
+  })
+
   it('keeps historical Post and ChatMarkdown render counts unchanged across keystrokes in a 6-round discussion', () => {
     const posts = makeMultiRoundPosts(DISC_1, 6)
     useDiscussionPosts.setState({ [DISC_1]: posts }, true)

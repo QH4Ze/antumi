@@ -89,6 +89,23 @@ describe('ChatHost', () => {
     return { host, sessionId, stage, events }
   }
 
+  it('reads what went by while the daemon was out of reach, though newer output arrives first', async () => {
+    const { sink, items } = recordingSink()
+    const { host, sessionId } = await started(sink)
+    const deliver = daemon.deliver
+    const said = (text: string) => ({ type: 'assistant', uuid: text, message: { id: text, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
+    daemon.deliver = () => {}
+    daemon.emit(sessionId, said('missed'))
+    daemon.deliver = deliver
+    // Reconnected: the running agent goes on before core has asked for what it missed.
+    daemon.emit(sessionId, said('next'))
+    await flushMicrotasks()
+    await host.open(STAGE, sessionId, 0, false)
+    const texts = [...new Set(items.flatMap((item) => (item.kind === 'assistant' ? [item.text] : [])))]
+    expect(texts).toEqual(['missed', 'next'])
+    expect(items.filter((item) => item.kind === 'notice')).toEqual([])
+  })
+
   it('shows what an ended stage left asking as no longer waiting', () => {
     // An agent killed while core was down leaves no exit behind to close what it asked.
     ChatLog.of(root, STAGE.conversationId, STAGE.stageId).append([{ dir: 'in', at: 1, frame: canUseTool('req-1') }])
@@ -392,6 +409,20 @@ describe('ChatHost', () => {
     expect(host.activity(STAGE.conversationId)).toBe('awaiting')
     expect(host.request(STAGE.conversationId)).toMatchObject({ requestId: 'req-2', title: 'pwd', open: 1 })
     expect(recorded.activity()).toBeGreaterThan(told)
+  })
+
+  it('names what the turn asks ahead of a plan waiting', async () => {
+    const { host } = await started(recordingSink().sink)
+    const plan = { ...canUseTool('req-1'), request: { ...canUseTool('req-1').request, tool_name: 'ExitPlanMode', input: { plan: '1. Write README.md' } } }
+    daemon.reply = (id) => {
+      daemon.emit(id, plan)
+      daemon.emit(id, { ...canUseTool('req-2'), request: { ...canUseTool('req-2').request, tool_use_id: 'toolu_2' } })
+    }
+    await host.send(STAGE.conversationId, 'list the files')
+    await flushMicrotasks()
+    expect(host.request(STAGE.conversationId)).toMatchObject({ requestId: 'req-2', open: 2 })
+    await host.respond(STAGE.conversationId, 'req-2', { decision: 'allow' })
+    expect(host.request(STAGE.conversationId)).toMatchObject({ requestId: 'req-1', open: 1 })
   })
 
   it('tells what a running turn is on, and tells again when it moves on', async () => {
@@ -1338,6 +1369,8 @@ describe('ChatHost', () => {
     daemon.answerInit = false
     await host.open(STAGE, sessionId, 0, false)
     host.handleData(sessionId, 500, `"text":"cut"}}\n${JSON.stringify({ type: 'system', subtype: 'init', session_id: 's-1' })}\n`)
+    // The daemon is asked first, and does not hold it either.
+    await flushMicrotasks()
     const [notice] = host.items(STAGE).filter((item) => item.kind === 'notice')
     expect(notice).toMatchObject({ level: 'warning' })
   })

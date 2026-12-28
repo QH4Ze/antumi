@@ -1181,6 +1181,15 @@ export function FolderRemoveIcon() {
   )
 }
 
+// A folder with a plus, for adding a source folder to a project.
+export function FolderPlusIcon() {
+  return (
+    <svg {...stroked}>
+      <path d="M2.8 5.6A1.6 1.6 0 0 1 4.4 4h3l1.7 1.9h6.5a1.6 1.6 0 0 1 1.6 1.6v6.9a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6zM10 8.5v5M7.5 11h5" />
+    </svg>
+  )
+}
+
 // A pushpin, for keeping something at the top.
 export function PinIcon() {
   return (

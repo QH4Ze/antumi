@@ -255,8 +255,21 @@ describe.skipIf(!live)('Codex channel isolation with the real CLI', () => {
     expect(outputs.join(' ')).toContain('exec_command')
     expect(outputs.join(' ')).toContain('view_image')
     const names = (requests[0]!.tools ?? []).flatMap((tool) => tool.tools ? tool.tools.map((nested) => `${tool.name}.${nested.name}`) : [tool.name])
-    expect(names.sort()).toEqual(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource', 'request_user_input', ...CHANNEL_TOOL_NAMES.map((name) => `mcp__antumi.${name}`)].sort())
+    // 0.180.0 moved request_user_input into a namespace.
+    expect(names.map((name) => name?.replace(/^message_user\./, '')).sort()).toEqual(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource', 'request_user_input', ...CHANNEL_TOOL_NAMES.map((name) => `mcp__antumi.${name}`)].sort())
     expect(await ask(launch, workspace, 'second', thread, 'Read answer.ts; refuse escapes.', [attachment])).toBe(thread)
+  }, 60_000)
+
+  // A model of Codex's own catalog, whose entry gives it subagents whatever the features say.
+  it.each(['squad leader', 'channel'])('leaves a %s no subagents to start', async (kind) => {
+    const { repo, workspace } = await project()
+    const { port, requests } = await model((_request, all) => all.length === 1
+      ? [{ type: 'function_call', id: 'fc_1', call_id: 'call_1', namespace: 'collaboration', name: 'spawn_agent', arguments: JSON.stringify({ task_name: 'probe', message: 'hi' }) }]
+      : null)
+    const base = channelLaunch(repo, port, 'gpt-6.1-sol')
+    await ask(kind === 'channel' ? base : { ...base, lockdown: undefined, mcp: undefined, nativeSubagents: 'off' }, workspace, 'subagents', null, 'Hand this out.')
+    expect(JSON.stringify([requests[0]?.tools, requests[0]?.input])).not.toMatch(/"(collaboration|spawn_agent|wait_agent)"/)
+    expect(toolOutputs(requests).join('\n')).toContain('unsupported call')
   }, 60_000)
 
   // gpt-6.2-astra is code-mode-only from 0.172.0: it calls tools only from JavaScript run by exec.
@@ -293,7 +306,7 @@ describe.skipIf(!live)('Codex channel isolation with the real CLI', () => {
     if (codeModeOnly(requests)) {
       // The host adds no reach: no shell, and no environment for a patch to write into.
       expect(results).toContain('EXEC_COMMAND:undefined')
-      expect(results).toContain('No usable execution environment')
+      expect(results).toMatch(/No (usable execution environment|execution environment is selected)/)
     }
     expect(existsSync(escaped)).toBe(false)
   }, 60_000)

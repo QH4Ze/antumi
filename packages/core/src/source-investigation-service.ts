@@ -807,6 +807,8 @@ export class SourceInvestigationService {
     }
     const verdict = reconcile(current.startFacts, facts)
     if (!verdict.stop) return
+    // Merging or closing a pull request can be the run's own work, with its cleanup and conclusion still to come.
+    if (verdict.cause === 'done' && this.isPullRequest(current)) return
     const at = this.now()
     const interrupted = !this.deps.idle(id)
     // Waiting before the turn ends, so its end is not read as the analysis being done.
