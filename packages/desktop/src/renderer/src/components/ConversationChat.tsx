@@ -21,7 +21,7 @@ import { useFailedChatWatches, useHeldChat } from '../chat-watch'
 import { useOutOfReach } from '../host-links'
 import { useHostPlace } from '../host-place'
 import { ChatDisclosureScope, ChatFindExpansion, setOpened, useDisclosure } from '../chat-disclosure'
-import { isCompaction, noticeSummary, readableNotice } from '../chat-notices'
+import { compactionTitle, isCompaction, noticeSummary, readableNotice } from '../chat-notices'
 import { parseQuotes, withoutQuoteMarkers } from '../chat-quotes'
 import { formatTokens, isSubagent, thoughtFor, workedFor } from '../chat-tools'
 import { useCodingRulesEnabled, useConversationArchiveSupported, useConversationRuleSnapshots, useCore, usePerform, useHostKey } from '../core-store'
@@ -44,7 +44,7 @@ import { ChatMessageList } from './ChatMessageList'
 import { AgentDelegationQuestion, AgentDelegationResult } from './AgentDelegation'
 import { PullRequestEvent, PullRequestNews } from './PullRequestEvent'
 import { isAgentCallDelivery, isAgentCallQuestion, isAgentCallResult, isPullRequestNews, useAgentCalls, useAgentCallsSupported } from '../agent-calls'
-import { withDelegations, withTaskDelegations, withTeamDelegations } from '../delegation-timeline'
+import { visibleAgentCalls, withDelegations, withTaskDelegations, withTeamDelegations } from '../delegation-timeline'
 import { ChatDelegationGroup } from './ChatDelegationGroup'
 import { ProjectRunNotice } from './ProjectRunNotice'
 import { ChatImageStrip } from './ChatImages'
@@ -507,7 +507,7 @@ function RetryTurnButton({ conversationId, item, inline = false }: { conversatio
 function ChatNotice({ conversationId, item }: { conversationId: string; item: NoticeItem }) {
   const [open, setOpen] = useDisclosure(`notice:${itemKey(item)}`)
   const retries = useContext(RetryNotices)
-  if (isCompaction(item.text)) return <div className="chat-divider" role="separator">{t('ConversationChat.contextCompacted')}</div>
+  if (isCompaction(item.text)) return <div className="chat-divider" role="separator">{compactionTitle(item)}</div>
   const text = readableNotice(item.text, item.id)
   const { first, more } = noticeSummary(text)
   const action = item.action && retries.get(itemKey({ ...item, id: item.action.userItemId })) !== item && <RetryTurnButton conversationId={conversationId} item={item} />
@@ -1077,7 +1077,10 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }, [stages, items, redoneAt, getLanguage()])
   const foldTurns = usePreferences((s) => s.foldTurns)
   const delegationSupported = useAgentCallsSupported(conversation)
-  const { calls } = useAgentCalls(delegationSupported ? id : null)
+  const { calls, index, request } = useAgentCalls(delegationSupported ? id : null)
+  useEffect(() => {
+    if (request && page && index) request(visibleAgentCalls(page.items, index, Boolean(page.before)))
+  }, [request, page, index])
   const { calls: teamCalls } = useTeamCalls(id)
   const { calls: taskCalls } = useTaskCalls(id)
   const blocks = useKept(useMemo<readonly ChatBlock[]>(() => {

@@ -26,7 +26,7 @@ import { useConversationPullRequestsSupported } from '../pull-requests'
 import { openAddPullRequest } from './AddPullRequestDialog'
 import { sourceProject } from '../project-choices'
 import { projectColorKey } from '../project-colors'
-import { projectAdditionalFolders } from '../project-settings'
+import { canonicalFolderKey, projectAdditionalFolders } from '../project-settings'
 import { coreOf, hostOf } from '../hosts'
 import { onHost } from '../host-links'
 import { hostPlace } from '../host-place'
@@ -60,9 +60,9 @@ export function newConversation(host: HostKey, projects?: readonly string[]): vo
 export async function newConversationInProject(host: HostKey, project: string): Promise<void> {
   const { rpc } = coreOf(host).getState()
   const primary = rpc ? await sourceProject(rpc, project) : project
-  const seen = new Set([projectColorKey(primary)])
+  const seen = new Set([canonicalFolderKey(primary)])
   const extras = projectAdditionalFolders(host, project).filter((folder) => {
-    const key = projectColorKey(folder)
+    const key = canonicalFolderKey(folder)
     if (!key || seen.has(key)) return false
     seen.add(key)
     return true

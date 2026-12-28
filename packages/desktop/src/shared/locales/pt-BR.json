@@ -1712,6 +1712,12 @@
     "expandFullText": "Expandir texto completo",
     "firstMessageNotSent": "Primeira mensagem não enviada: {value1}",
     "contextCompacted": "Contexto compactado",
+    "contextCompactedRange": "Contexto compactado · {before} → {after} tokens",
+    "contextCompactedBefore": "Contexto compactado · antes {before} tokens",
+    "contextCompactedAfter": "Contexto compactado · depois {after} tokens",
+    "contextCompactedRangeEstimated": "Contexto compactado · {before} → {after} tokens (estimado)",
+    "contextCompactedBeforeEstimated": "Contexto compactado · antes {before} tokens (estimado)",
+    "contextCompactedAfterEstimated": "Contexto compactado · depois {after} tokens (estimado)",
     "nothingToSay": "Nada a relatar",
     "stopping": "Parando…",
     "stopAndRetry": "Pare e tente novamente",
@@ -3177,6 +3183,9 @@
     "getHelp": "Feedback e comunidade",
     "newIssue": "Criar issue",
     "browseIssues": "Ver issues",
+    "discord": "Antumi no Discord",
+    "discordDescription": "Tire dúvidas, compartilhe sua configuração e saiba das novas versões. A conversa é em inglês.",
+    "joinDiscord": "Entrar no Discord",
     "wechat": "Contato pelo WeChat",
     "enlarge": "Ampliar código QR",
     "support": "Apoie o Antumi",
@@ -4138,6 +4147,7 @@
     "upToImagesPerMessage": "Até {MAX_CHAT_IMAGES} {MAX_CHAT_IMAGES, plural, one {imagem} other {imagens}} por mensagem",
     "addContent": "Adicionar conteúdo",
     "addImages": "Adicionar imagens",
+    "uploadFiles": "Enviar arquivos",
     "addFiles": "Adicionar arquivos",
     "youCanAlsoPasteOrDragThemInto": "Você também pode colá-los ou arrastá-los para o compositor",
     "zoomIn": "Ampliar",
@@ -5259,6 +5269,9 @@
     "frontmatter": "Propriedades"
   },
   "FileMenu": {
+    "downloadFile": "Baixar arquivo",
+    "downloadTooLarge": "Arquivos acima de 100 MiB não podem ser baixados pelo navegador.",
+    "cannotDownloadFolder": "Não é possível baixar pastas, apenas arquivos.",
     "openInSidebar": "Abrir na barra lateral",
     "openInBrowser": "Abrir no navegador integrado",
     "copyAbsolutePath": "Copiar caminho absoluto",
@@ -5766,6 +5779,7 @@
     "filledReviewTheCommandsBeforeSaving": "Preenchido {value2}. Revise os comandos antes de salvar.",
     "filledBasedOnReviewTheCommandsBeforeSaving": "Baseado em {sources}, preenchido {value2}. Revise os comandos antes de salvar.",
     "projectConfiguration": "Configuração do projeto",
+    "needsGitRepository": "Este projeto não está em um repositório Git, portanto a configuração do projeto não se aplica.",
     "inspectingProject": "Inspecionando projeto…",
     "suggestFromProject": "Sugerir do projeto",
     "cannotReadExistingFileSavingOverwritesItWith": "Não é possível ler o arquivo existente: {value1}. Salvar substitui-o pelo conteúdo abaixo.",
@@ -5975,8 +5989,7 @@
   },
   "SidebarTasks": {
     "tasks": "Tarefas{value1}",
-    "needYourResponse": ", {waiting} aguardando sua resposta",
-    "tasksNeedYourResponse": "{waiting} {waiting, plural, one {tarefa precisa} other {tarefas precisam}} da sua resposta"
+    "needYourResponse": ", {waiting} aguardando sua resposta"
   },
   "SmallModelStats": {
     "smallModelUsage": "Uso de modelo pequeno",
@@ -6095,6 +6108,8 @@
     "pastRuns": "Corridas anteriores",
     "teamPaused": "Equipe pausada",
     "retryingLeader": "Tentando novamente a inicialização do líder",
+    "handingIn": "Enviando para revisão",
+    "checkBlocked": "A equipe fez uma pausa porque a verificação do projeto falhou repetidamente ou não pôde ser executada. Veja a aba da verificação na conversa do líder e selecione Retomar equipe.",
     "wakeTimeout": "A equipe fez uma pausa após repetidos tempos limite de inicialização do líder. Os resultados dos membros são salvos. Selecione Retomar equipe para tentar novamente.",
     "resumeSquad": "Retomar equipe",
     "stopSquad": "Pare a equipe",

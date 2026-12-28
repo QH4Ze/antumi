@@ -342,6 +342,12 @@ describe('the language a task is answered in', () => {
       expect(chatPlanPrompt(each, refining(), [])).not.toContain(NOTE)
     }
   })
+
+  it('is told for a task that only quotes Chinese, and gives way to what the task asks for', () => {
+    const prompt = chatStartPrompt({ ...task, details: 'Fix the "重试" button. Please reply in Chinese.' }, workspace, [])
+    expect(prompt).toContain(NOTE)
+    expect(prompt.endsWith('Only if the task itself says which language to reply in, use that one.')).toBe(true)
+  })
 })
 
 describe('chatPlanPrompt for a task waiting on others', () => {

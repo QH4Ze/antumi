@@ -157,7 +157,11 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   const [targetResult, setTargetResult] = useState<{ key: string; agents: readonly DelegationTarget[]; squads: readonly SquadCallTarget[] } | null>(null)
   const targets = targetResult?.key === targetKey ? targetResult.agents : NO_TARGETS
   const teams = targetResult?.key === targetKey ? targetResult.squads : NO_TEAMS
-  const callerProfile = conversation?.profile ?? (draftProfileId ? profiles[draftProfileId] : null)
+  // A saved profile's callable list can change after the conversation started: follow the live one,
+  // keeping the snapshot only once the profile is gone.
+  const callerProfile = conversation?.profile
+    ? profiles[conversation.profile.id] ?? conversation.profile
+    : draftProfileId ? profiles[draftProfileId] : null
   const disabledAgents = useHostPreferences((s) => s.disabledAgents)
   const callable = useMemo(
     () => Object.values(profiles).filter((profile) => delegates && profile.archivedAt === null && !forChannels(profile) && takesWork(profile) && profile.id !== callerProfile?.id

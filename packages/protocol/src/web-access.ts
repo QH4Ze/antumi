@@ -139,6 +139,7 @@ export const WebFrame = z.object({ id: z.string(), url: z.string() })
 export type WebFrame = z.infer<typeof WebFrame>
 
 export const MAX_WEB_DROP_BYTES = 100 * 1024 * 1024
+export const MAX_WEB_DOWNLOAD_BYTES = 100 * 1024 * 1024
 export const WebDrop = z.object({ path: z.string() })
 export type WebDrop = z.infer<typeof WebDrop>
 

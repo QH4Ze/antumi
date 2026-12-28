@@ -213,7 +213,10 @@ const PREDICT_TURN = `${PREDICT_PREFIX}turn:`
 const PREDICTION_PROMPT = 'Predict the message the user is most likely to send next, judging from this conversation. Reply with only that message as the user would type it, in the language they have been using, in at most 12 words. Do not call any tool. If nothing is clearly likely, reply with NONE.'
 // A prediction as a suggestion: one short line, or nothing when the model declined to guess.
 function predictedMessage(text: string): string | null {
-  const line = text.trim().replace(/\s*\n\s*/g, ' ').replace(/^["“'‘「]+|["”'’」]+$/g, '').trim()
+  // The model may end its guess with the footer it ends its replies with, below a rule. The rule is
+  // looked for within a line too, as the guess is asked for on one.
+  const message = text.trim().split(/(?:^|\s)-{3,}(?:\s|$)/, 1)[0] ?? ''
+  const line = message.trim().replace(/\s*\n\s*/g, ' ').replace(/^["“'‘「]+|["”'’」]+$/g, '').trim()
   return line === '' || /^none\.?$/i.test(line) ? null : line.slice(0, 200)
 }
 // The text of a turn/start or turn/steer's input, its text parts joined.
@@ -1040,6 +1043,10 @@ export class CodexAppServer implements ChatDriver {
 
   waitingPlans(): string[] {
     return this.turn ? [] : [...this.pending].filter(([, pending]) => pending.kind === 'plan').map(([requestId]) => requestId)
+  }
+
+  planAside(): boolean {
+    return this.turn !== null && [...this.pending.values()].some((pending) => pending.kind === 'plan')
   }
 
   interrupt(): unknown[] {

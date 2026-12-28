@@ -1,4 +1,4 @@
-import { MAX_FILE_CHUNK_BYTES, type FileBytes, type PluginPageFile } from '@antumi/protocol'
+import { MAX_FILE_CHUNK_BYTES, MAX_FILE_VIEW_BYTES, type FileBytes, type PluginPageFile } from '@antumi/protocol'
 import { base64ToBytes } from './base64'
 
 // Hands a file viewer's frame its file: read in pieces, again only when it changed on disk.
@@ -13,7 +13,7 @@ const ATTEMPTS = 3
 
 // The whole file, from pieces of one version of it: it starts over when the file changes meanwhile,
 // and gives up on one that will not hold still. Null once `wanted` says nobody waits for it.
-export async function readWholeFile(read: Read, wanted: () => boolean): Promise<Whole | { kind: 'unavailable'; reason: FileProblem } | null> {
+export async function readWholeFile(read: Read, wanted: () => boolean, limit = MAX_FILE_VIEW_BYTES): Promise<Whole | { kind: 'unavailable'; reason: FileProblem } | null> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     let whole: { version: Version; bytes: Uint8Array<ArrayBuffer> } | null = null
     let at = 0
@@ -21,6 +21,7 @@ export async function readWholeFile(read: Read, wanted: () => boolean): Promise<
       const piece = await read(at, MAX_FILE_CHUNK_BYTES)
       if (!wanted()) return null
       if (piece.kind === 'unavailable') return piece
+      if (piece.size > limit) return { kind: 'unavailable', reason: 'too-large' }
       whole ??= { version: { size: piece.size, mtimeMs: piece.mtimeMs }, bytes: new Uint8Array(piece.size) }
       const { version, bytes } = whole
       const part = base64ToBytes(piece.base64)

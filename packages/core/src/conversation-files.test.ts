@@ -42,6 +42,8 @@ describe('conversation files', () => {
     expect(await files.resolve('chat', 'src')).toMatchObject({ kind: 'directory' })
     expect(await files.resolve('chat', '~')).toMatchObject({ path: homedir(), kind: 'directory' })
     expect(await files.resolve('chat', path.join(root, 'outside.txt'))).toMatchObject({ root: null, relative: null })
+    expect(await files.read('chat', path.join(root, 'outside.txt'))).toMatchObject({ kind: 'text', text: 'outside' })
+    expect(await files.readBytes('chat', path.join(root, 'outside.txt'), 0, 7)).toMatchObject({ kind: 'bytes', size: 7 })
   })
 
   it('reads UTF-8 text and empty files, and distinguishes missing files and directories', async () => {
@@ -52,6 +54,23 @@ describe('conversation files', () => {
     expect(await files.read('chat', empty)).toMatchObject({ kind: 'text', text: '' })
     expect(await files.read('chat', path.join(primary, 'gone'))).toEqual({ kind: 'unavailable', reason: 'not-found' })
     expect(await files.read('chat', primary)).toEqual({ kind: 'unavailable', reason: 'is-directory' })
+  })
+
+  it.each([25, 100])('keeps preview and web download limits distinct around %i MiB', async (mib) => {
+    const file = path.join(primary, 'large.bin')
+    await writeFile(file, '')
+    for (const delta of [-1, 0, 1]) {
+      const size = mib * 1024 * 1024 + delta
+      await truncate(file, size)
+      for (const length of [0, 1]) {
+        for (const download of [false, true]) {
+          const result = await files.readBytes('chat', file, size - 1, length, download)
+          expect(result).toMatchObject(size > (download ? 100 : 25) * 1024 * 1024
+            ? { kind: 'unavailable', reason: 'too-large', size }
+            : { kind: 'bytes', size, base64: length ? 'AA==' : '' })
+        }
+      }
+    }
   })
 
   it('reads any file in pieces, saying its size and time with each', async () => {

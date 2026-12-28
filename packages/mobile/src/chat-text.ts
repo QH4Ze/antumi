@@ -1,4 +1,4 @@
-import { antigravityProviderError, cursorProviderError, formatTokens, formatTps, formatTtfb, hasRequestPerformanceDetails, proposalName, proposalOf, scheduledRunIn, turnPerformance, turnPerformanceVisibility, type ChatItem, type RoutineRunNote, type TurnMetricsCapability } from '@antumi/protocol'
+import { antigravityProviderError, CONTEXT_COMPACTED, cursorProviderError, formatTokens, formatTps, formatTtfb, hasRequestPerformanceDetails, proposalName, proposalOf, scheduledRunIn, turnPerformance, turnPerformanceVisibility, type ChatItem, type RoutineRunNote, type TurnMetricsCapability } from '@antumi/protocol'
 import { fill, locale, strings, t } from './i18n'
 
 // How the chat's own lines read (desktop ConversationChat, chat-notices and ChatUsageLimit), in this
@@ -22,6 +22,27 @@ export function clock(at: number, now = Date.now()): string {
   const date = new Date(at)
   const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`
   return date.toDateString() === new Date(now).toDateString() ? time : `${t('monthDay', { month: date.getMonth() + 1, day: date.getDate() })}${time}`
+}
+
+// Where the context was compacted, with the counts the agent reported on either side.
+export function compactionLabel(item: { text: string; compaction?: { before?: number; after?: number; estimated?: boolean } | null }): string | null {
+  if (item.text !== CONTEXT_COMPACTED) return null
+  const before = item.compaction?.before
+  const after = item.compaction?.after
+  const estimated = item.compaction?.estimated === true
+  if (before !== undefined && after !== undefined) {
+    const values = { before: formatTokens(before), after: formatTokens(after) }
+    return t(estimated ? 'contextCompactedRangeEstimated' : 'contextCompactedRange', values)
+  }
+  if (before !== undefined) {
+    const values = { before: formatTokens(before) }
+    return t(estimated ? 'contextCompactedBeforeEstimated' : 'contextCompactedBefore', values)
+  }
+  if (after !== undefined) {
+    const values = { after: formatTokens(after) }
+    return t(estimated ? 'contextCompactedAfterEstimated' : 'contextCompactedAfter', values)
+  }
+  return t('contextCompacted')
 }
 
 // How a turn ended, how long it ran and what it took.

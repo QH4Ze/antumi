@@ -59,3 +59,9 @@ export function markdownStart(text: string): string {
 export function showsPreview(tab: Pick<FileTab, 'preview' | 'largePreview'>, startOnly: boolean): boolean {
   return tab.preview && (tab.largePreview === true || !startOnly)
 }
+
+// What a preview renders of the text it is given, which may be an unsaved draft rather than the file's.
+export function markdownPreviewText(path: string, text: string): { text: string; truncated: boolean } {
+  const truncated = previewsStartOnly(path, text)
+  return truncated ? { text: markdownStart(text), truncated: true } : { text, truncated: false }
+}

@@ -812,9 +812,21 @@ export function selectConversation(id: string | null): void {
   markConversationRead(id)
 }
 
-export function markConversationRead(id: string): void {
+function markConversationRead(id: string): void {
   clearUnseen(id)
   markRoutineRunSeen(id)
+}
+
+// One store write for each host, not one for each id: a write has the notifications and the pet go
+// over every conversation again.
+export function markConversationsRead(ids: readonly string[]): void {
+  for (const [host, group] of Map.groupBy(ids, (id) => hostOf(id))) {
+    const read = new Set(group)
+    coreOf(host).setState((s) => (group.some((id) => s.unseen[id])
+      ? { unseen: Object.fromEntries(Object.entries(s.unseen).filter(([id]) => !read.has(id))) }
+      : s))
+  }
+  for (const id of ids) markRoutineRunSeen(id)
 }
 
 // Opens a conversation beside the one in front, which stays where it is; the new one comes forward.

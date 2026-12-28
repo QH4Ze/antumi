@@ -3,13 +3,15 @@ import { realpath } from 'node:fs/promises'
 import { setImmediate } from 'node:timers/promises'
 import type { ChatItem, SquadWork, Task } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
-import { within } from './delegation-scope'
+import { realOrPlanned, within } from './delegation-scope'
 import { execFileAsync } from './hidden-exec'
 import { gitTopLevel } from './workspace'
 
 const MAX_FILES = 200
 // Keep the file list within the leader's bounded result message, even for long filenames.
 const MAX_PATH_CHARS = 12_000
+// Enough to show a member strayed, without crowding its own result out of that message.
+const MAX_OUTSIDE = 20
 
 // Porcelain v1 with -z keeps the exact filename. Splitting renames into a deletion and an
 // addition lets Git apply the scope to either side of a move.
@@ -95,4 +97,35 @@ export async function squadChangedFiles(work: Pick<SquadWork, 'scope' | 'worktre
   }
   if (truncated) lines.push(`文件列表已截断，列出前 ${changedFiles.length} 项。`)
   return { changedFiles, changedFilesTruncated: truncated, note: lines.join('\n') }
+}
+
+// The files a scoped developer's chat shows it editing outside its directories. Only its edit tools
+// say whose a change in a shared checkout is; files its commands wrote are not known. One in no
+// project of the task (a scratch file, the agent's own notes) is nobody's to clash over.
+export async function squadOutOfScope(work: Pick<SquadWork, 'capability' | 'scope' | 'conversationId'>, task: { repos: readonly Pick<Task['repos'][number], 'path' | 'worktreePath' | 'reference'>[] }, chats: Pick<ConversationService, 'chatPage'>): Promise<{ files: string[]; truncated: boolean }> {
+  const files = new Set<string>()
+  const repo = task.repos.find((each) => !each.reference)
+  if (work.capability !== 'develop' || !work.scope?.length || !work.conversationId || !repo) return { files: [], truncated: false }
+  const primary = repo.worktreePath ?? repo.path
+  try {
+    // An agent may name a file by its real path where the project sits under a link (macOS /tmp).
+    const base = await realOrPlanned(primary)
+    const scopes = await Promise.all(work.scope.map((dir) => realOrPlanned(dir)))
+    const projects = await Promise.all(task.repos.flatMap((each) => each.worktreePath ? [each.worktreePath, each.path] : [each.path]).map((dir) => realOrPlanned(dir)))
+    const seen = new Set<string>()
+    for await (const entry of conversationEdits(chats, work.conversationId)) {
+      const named = path.resolve(primary, entry)
+      if (seen.has(named)) continue
+      seen.add(named)
+      const file = await realOrPlanned(named)
+      if (scopes.some((dir) => within(dir, file)) || !projects.some((dir) => within(dir, file))) continue
+      const shown = within(base, file) ? path.relative(base, file) : file
+      if (files.size >= MAX_OUTSIDE && !files.has(shown)) return { files: [...files], truncated: true }
+      files.add(shown)
+    }
+  } catch (error) {
+    // Only a note on the result: a chat or path that cannot be read must not keep the work from ending.
+    console.error('[antumi-core] checking a squad member\'s edits against its scope failed', error)
+  }
+  return { files: [...files], truncated: false }
 }

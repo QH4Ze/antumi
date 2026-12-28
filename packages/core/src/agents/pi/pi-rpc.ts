@@ -250,6 +250,7 @@ export class PiRpc implements ChatDriver {
   takeTurnRequests(): Array<{ turn: string; requests: ChatModelRequest[] }> { const taken = this.turnRequests; this.turnRequests = []; return taken }
   takeMessages(): StageMessage[] { const taken = this.messages; this.messages = []; return taken }
   waitingPlans(): string[] { return this.turn ? [] : [...this.plans.keys()] }
+  planAside(): boolean { return this.turn !== null && this.plans.size > 0 }
 
   explainFailure(stderr: string): string | null {
     if (/No API key found/i.test(stderr)) return '没有可用的模型：在终端运行 pi，用 /login 登录模型服务商，或设置模型服务商的 API key'

@@ -22,12 +22,23 @@ export function isPlanRun(text: string): boolean {
   return text === PLAN_RUN.zh || text === PLAN_RUN.en
 }
 
+// Code, links and short quotes (a button's label) are not what a text is written in.
+const NOT_PROSE = [/```[\s\S]*?```|~~~[\s\S]*?~~~/g, /`[^`\n]*`/g, /https?:\/\/[\x21-\x7e]+/g, /「[^」\n]{1,30}」|『[^』\n]{1,30}』|“[^”\n]{1,30}”|"[^"\n]{1,30}"|(?<!\w)'[^'\n]{1,30}'(?!\w)/g]
+
+// Texts are read together, as a Japanese title is often all Han. In doubt it is Chinese: a Chinese
+// task taken for another is told not to be answered in Chinese.
 export function planLanguage(...texts: readonly (string | null | undefined)[]): keyof PlanReply {
-  return texts.some((text) => text && /\p{Script=Han}/u.test(text)) ? 'zh' : 'en'
+  const whole = texts.filter(Boolean).join('\n')
+  const prose = NOT_PROSE.reduce((text, pattern) => text.replace(pattern, ' '), whole)
+  const text = /\p{L}/u.test(prose) ? prose : whole
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0
+  const kana = text.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0
+  // Chinese may name a Japanese word; Japanese runs on kana.
+  return han > 0 && kana * 8 < han ? 'zh' : 'en'
 }
 
 // What sends a plan back for more work, with the user's word on it if they gave one.
 export function planContinue(message: string | undefined, plan: string | null): string {
-  if (planLanguage(message, plan) === 'zh') return message ? `继续规划：${message}` : '继续规划：请完善这个计划后再给我。'
+  if (planLanguage(message) === 'zh' || planLanguage(plan) === 'zh') return message ? `继续规划：${message}` : '继续规划：请完善这个计划后再给我。'
   return message ? `Keep planning: ${message}` : 'Keep planning: improve this plan, then give it to me again.'
 }

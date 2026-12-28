@@ -4242,6 +4242,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .feedback-community-dialog .modal-body { gap: 12px; padding: 22px; }
 .feedback-community-description { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
 .feedback-community-qr { display: block; width: min(100%, 330px); max-height: calc(100dvh - 180px); margin: 0 auto; border-radius: var(--radius-sm); object-fit: contain; }
+.feedback-community-qr[data-second] { width: min(100%, 200px); }
+.feedback-community-discord { display: grid; justify-items: start; gap: 12px; padding-bottom: 16px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.feedback-community-discord .button svg { width: 16px; height: 16px; }
 
 .statusbar :is(.statusbar-settings, .statusbar-stats, .statusbar-help) {
   width: 24px;
@@ -7573,6 +7576,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* In a browser, saves the file the link before it names. */
+.tool-button.chat-file-download { display: inline-grid; width: 20px; height: 20px; margin-inline-start: 2px; border-radius: var(--radius-xs); vertical-align: middle; }
+.tool-button.chat-file-download svg { width: 14px; height: 14px; }
 
 /* Images a reply names: bigger than a message's attachments, as they are what the reply is showing.
    Whole and never enlarged, unlike an attachment's square crop: a strip, an icon or a texture is
@@ -12946,7 +12953,9 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 /* Asking before a project's own setup and check run (ProjectTrustDialog). */
 .project-trust-dialog .modal-footer, .project-config-dialog .modal-footer, .project-edit-dialog .modal-footer { justify-content: flex-end; }
 .project-edit-dialog { width: min(480px, calc(100vw - 32px)); }
-.project-edit-dialog .modal-body { gap: 16px; padding: 22px 24px 20px; }
+.project-edit-dialog .modal-body { gap: 16px; padding: 22px 24px 20px; max-height: calc(100dvh - 34px); overflow-y: auto; }
+/* Only the folder list gives way in a short window, down to two rows; past that the whole body scrolls. */
+.project-edit-dialog .modal-body > :not(.project-edit-section) { flex-shrink: 0; }
 .project-edit-name-field {
   display: flex;
   align-items: stretch;
@@ -12977,7 +12986,7 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
   font-size: 14px;
 }
 .project-edit-name-input:focus { outline: none; }
-.project-edit-section { display: flex; flex-direction: column; gap: 8px; }
+.project-edit-section { display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
 .project-edit-section-label { font-weight: 600; color: var(--text); }
 .project-edit-folders {
   display: flex;
@@ -12985,7 +12994,7 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg);
-  overflow: hidden;
+  overflow: hidden auto;
 }
 .project-edit-folder-row {
   display: flex;
@@ -13090,8 +13099,8 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 .server-folder-steps button + button::before { content: '/'; margin-right: 4px; color: var(--text-muted); }
 .server-folder-steps button:first-child + button::before { content: none; }
 .server-folder-list { height: min(320px, 50vh); overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.server-folder-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--radius-xs); background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.server-folder-list button:hover { background: var(--fill); }
+.server-folder-list :where([role='option']) button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--radius-xs); background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.server-folder-list :where([role='option']) button:hover { background: var(--fill); }
 .server-folder-list li[aria-selected='true'] button { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .server-folder-list svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--text-muted); }
 .server-folder-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,5 +1,5 @@
 import { localized, t, tr, useLocale } from '../i18n'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { keepsAwake, openConversationDraft, setAwakeMode, toggleTerminalPanel, useAwakeSupported, useFilesScope, useBrowserSupported, useCore, useDashboardSupported, useSchedulesSupported, useWorktreesSupported, useProductHelpEnabled, useHostKey } from '../core-store'
 import { HostScope, useHostKeys } from '../host-scope'
@@ -14,7 +14,7 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useCompactToolbar } from '../toolbar-layout'
 import { useDevicesHere } from '../devices'
-import { BoltIcon, BookIcon, BugIcon, ChartIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, CoffeeIcon, DanmakuIcon, EmulatorIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, SparkIcon, TerminalIcon } from './icons'
+import { BoltIcon, BookIcon, BugIcon, ChartIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CoffeeIcon, DanmakuIcon, EmulatorIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, SparkIcon, TerminalIcon } from './icons'
 import { pluginOwnerName } from '../plugin-owner-name'
 import { PLUGIN_VIEWS_FEATURE, pluginViewEntries, viewMark } from '../plugin-view-surfaces'
 import { pluginPanelKind } from '../utility-panel-order'
@@ -34,9 +34,8 @@ import { startFeatureTour } from '../feature-tour-controller'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 import { BarHostMark, HostMark, Mark } from './HostMark'
 import { EachHost } from './HostScopes'
-import { useOccludesBrowser } from '../browser-occlusion'
-import wechatGroup from '../assets/wechat-group.png'
 import { useSupportIssueUrl } from './ContactAuthor'
+import { CommunityDialog } from './CommunityDialog'
 import { SponsorDialog } from './SponsorDialog'
 import { SshConnectionStatus, useSshStartup } from './SshConnectionStatus'
 import { joinClauses } from '../text-punctuation'
@@ -166,27 +165,6 @@ function HelpButton() {
   )
 }
 
-function WechatGroupDialog({ onClose }: { onClose: () => void }) {
-  useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
-  const descriptionId = useId()
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
-  return <dialog ref={dialog} className="modal feedback-community-dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
-    onCancel={(event) => { event.preventDefault(); onClose() }}
-    onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="modal-body">
-      <header className="modal-header"><h2 id={titleId}>{t('StatusBar.joinCommunity')}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}><CloseIcon /></button></header>
-      <p id={descriptionId} className="feedback-community-description">{t('StatusBar.scanCommunityQr')}</p>
-      <img className="feedback-community-qr" src={wechatGroup} alt={t('StatusBar.communityQr')} />
-    </div>
-  </dialog>
-}
-
 function SupportButton() {
   const issueUrl = useSupportIssueUrl()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -222,7 +200,7 @@ function SupportButton() {
         <MenuItem icon={<CoffeeIcon />} label={t('SupportSettings.sponsor')} onSelect={() => { closeMenu(); setSponsorOpen(true) }} />
       </ContextMenu>}
       {/* Into the body: left in the bar, a dialog takes its one-line small type. */}
-      {communityOpen && createPortal(<WechatGroupDialog onClose={() => setCommunityOpen(false)} />, document.body)}
+      {communityOpen && createPortal(<CommunityDialog onClose={() => setCommunityOpen(false)} />, document.body)}
       {sponsorOpen && createPortal(<SponsorDialog onClose={() => setSponsorOpen(false)} />, document.body)}
     </>
   )

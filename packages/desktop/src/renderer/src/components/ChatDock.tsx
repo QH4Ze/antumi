@@ -174,7 +174,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   const inspectable = surface.changes !== null
   const runs = openRunsForConversation(useCore((s) => s.schedules), conversation.id)
   const running = conversation.sessionId !== null
-  const { shown: offered, holdsComposer: waiting } = dockRequests(pending, running, conversation.chat?.turn ?? null)
+  const { shown: offered, holdsComposer: waiting } = dockRequests(pending, running, conversation.chat?.turn ?? null, conversation.chat?.planActionable)
   const planWaiting = pending.some(isPlanApproval)
   // A plan whose approval is scheduled waits on that, not on the user: its card steps aside.
   const answerable = runs.some(approvesPlan) ? offered.filter((item) => !isPlanApproval(item)) : offered
@@ -185,7 +185,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   const delegated = Boolean(conversation.parentConversationId)
   // A member at work for another conversation takes a message into its turn, or an interruption
   // to go on from; one that is done, what else the user wants of it; and nothing else.
-  const call = useAgentCalls(conversation.agentCallId ? conversation.parentConversationId ?? null : null).calls?.find((each) => each.id === conversation.agentCallId) ?? null
+  const call = useAgentCalls(conversation.agentCallId ? conversation.parentConversationId ?? null : null, conversation.agentCallId).calls?.find((each) => each.id === conversation.agentCallId) ?? null
   const managed = managedInput(conversation, Boolean(state?.steerable), useCore((s) => s.rpc?.features) ?? [], call)
   // What the header offers to do with the chat goes with the composer.
   const commandsShown = !waiting && !archived && !resting && !delegated

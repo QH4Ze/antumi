@@ -910,7 +910,7 @@ All shortcuts can be viewed and changed in [Settings → Keyboard shortcuts](ant
 
 ### Other
 
-**Where do I report a problem or ask for a feature?** Open an issue in the GitHub repository `flyhero/antumi` (include the agent to connect, steps to reproduce and a screenshot); you can also join the WeChat group to talk about usage, give feedback and follow updates; **Settings → Support & feedback** in the app leads there too.
+**Where do I report a problem or ask for a feature?** Open an issue in the GitHub repository `flyhero/antumi` (include the agent to connect, steps to reproduce and a screenshot); you can also join the [Discord server](https://discord.gg/jch2nrv48n) or the WeChat group to talk about usage, give feedback and follow updates; **Settings → Support & feedback** in the app leads there too.
 
 ## Troubleshooting checklist
 
@@ -931,6 +931,6 @@ All shortcuts can be viewed and changed in [Settings → Keyboard shortcuts](ant
 - Project home and downloads: GitHub `flyhero/antumi` (installers for every system are under Releases).
 - Repository docs: the README (feature overview), `docs/ARCHITECTURE.md` (architecture), `docs/CHANNELS.md` (chat platform connections and the trust model), `docs/MOBILE.md` (phone app and WeChat remote), `docs/PLUGINS.md` (writing plugins) and `docs/REMOTE.md` (remote servers); most of these are in Chinese.
 - The online tutorial in Chinese (Feishu; it may be older than the installed version): <https://pcngf3c2fved.feishu.cn/wiki/K5P7wvMOnixyb0kdpoMcgZU3n3e>
-- Community: the WeChat group (scan the code in the README) and GitHub issues.
+- Community: the [Discord server](https://discord.gg/jch2nrv48n), the WeChat group (scan the code on the [community page](https://antumi.top/en/contributors/)) and GitHub issues.
 
 You can open this guide any time from **Help → User guide** at the bottom left.

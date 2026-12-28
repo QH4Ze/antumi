@@ -33,6 +33,7 @@ export const MOBILE_METHODS: Partial<Record<RpcMethod, MobileAccess>> = {
   'system.environment': 'view',
   // A conversation's to-dos, as its inspector shows them on the computer.
   'todos.list': 'view',
+  'agentCalls.index': 'view',
   'agentCalls.list': 'view',
   // Saved agents and what they have on their hands (agent-mobile); setting them up stays on the
   // computer. The tasks a conversation handed out, as its acceptance cards show them.

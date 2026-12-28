@@ -62,6 +62,9 @@ const ACTION_DEADLINE_MS = 90_000
 // After the user's last input on a tab, the agent's calls on it are refused for this long.
 const DRIVING_MS = 5_000
 const MAX_SNAPSHOT_CHARS = 60_000
+// When to look at the host file again after losing the app, or failing to reach it: nothing may
+// change the file then. After these, core waits for the file to change or for a call to need a page.
+const RELINK_MS = [2_000, 10_000, 30_000]
 
 const APP_CLOSED: BrowserStatus = { state: 'app-closed', running: false }
 const APP_CLOSED_TEXT = '浏览器在 Antumi 应用里运行，请打开 Antumi 应用后再试'
@@ -81,6 +84,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, error: () => Error): Pr
 export class BrowserService {
   private link: HostLink | null = null
   private starting: Promise<HostLink> | null = null
+  private relink: NodeJS.Timeout | null = null
+  private relinkTries = 0
   private statusValue: BrowserStatus = APP_CLOSED
   private tabs = new Map<string, HostTab>()
   private readonly allowed = new Map<string, Set<string>>()
@@ -131,8 +136,22 @@ export class BrowserService {
   // The host file may have changed: an app came up, or went. Connects when none is; a link that
   // is up learns of the app going from its socket.
   hostFileChanged(): void {
-    if (this.link || this.starting) return
-    void this.ensureLink().catch(() => {})
+    if (this.link) return
+    this.relinkTries = 0
+    void this.ensureLink().catch(() => this.relinkSoon())
+  }
+
+  // The file may name another computer's app already: it came while this link was up, when a change
+  // of the file is passed over.
+  private relinkSoon(): void {
+    const delay = RELINK_MS[this.relinkTries]
+    if (this.relink || delay === undefined) return
+    this.relinkTries += 1
+    this.relink = setTimeout(() => {
+      this.relink = null
+      if (!this.link) void this.ensureLink().catch(() => this.relinkSoon())
+    }, delay)
+    this.relink.unref()
   }
 
   private ensureLink(): Promise<HostLink> {
@@ -171,6 +190,7 @@ export class BrowserService {
       this.setTabs((await link.request('tabs.list', {})).tabs)
       // What was open when core connected is not a tab the user just opened.
       this.freshTabs.clear()
+      this.relinkTries = 0
     } catch (error) {
       link.close()
       this.hostGone(link)
@@ -197,6 +217,7 @@ export class BrowserService {
     this.freshTabs.clear()
     for (const conversationId of owners) this.emitTabs(conversationId)
     this.setStatus(APP_CLOSED)
+    this.relinkSoon()
   }
 
   private handleHostEvent(link: HostLink, event: BrowserHostEvent): void {

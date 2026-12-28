@@ -10,6 +10,7 @@ import { PluginData } from './plugin-data'
 import { pluginStorageMethods } from './plugin-storage'
 import { pluginTaskMethods } from './plugin-tasks'
 import { PluginRateLimits, PLUGIN_RATE_LIMITS } from './plugin-rate-limits'
+import { Rejection } from './rejection'
 
 const sdk = new URL('../../plugin-sdk/dist/index.js', import.meta.url).href
 const context = (dataDir: string) => ({ settings: { loud: true }, secrets: { token: 's3cret' }, locale: 'en' as const, dataDir })
@@ -115,7 +116,28 @@ runPlugin({ manifest: ${JSON.stringify(manifest)},
     expect(() => custom.register({ 'storage.get': async () => ({}) })).toThrow('已有处理者')
     const caller = { manifest, signal: AbortSignal.timeout(1000) }
     await expect(custom.call(caller, 'storage.get', { key: 'a' })).resolves.toEqual({ error: { code: 'rate-limited', message: 'slow down' } })
-    await expect(custom.call(caller, 'storage.keys', {})).resolves.toEqual({ error: { code: 'failed', message: 'disk gone' } })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(custom.call(caller, 'storage.keys', {})).resolves.toEqual({ error: { code: 'failed', message: 'disk gone' } })
+      expect(logged).toHaveBeenCalledOnce()
+      expect(logged.mock.calls[0]?.[0]).toContain(`plugin ${manifest.id}: host call storage.keys`)
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
+  it('logs neither a refusal nor a call that was ended', async () => {
+    const { manifest } = await sdkPlugin()
+    const custom = new PluginHost()
+    custom.register({ 'storage.keys': async () => { throw new Rejection('task-running', 'still running') } })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(custom.call({ manifest, signal: AbortSignal.timeout(1000) }, 'storage.keys', {})).resolves.toEqual({ error: { code: 'failed', message: 'still running' } })
+      await expect(custom.call({ manifest, signal: AbortSignal.abort() }, 'storage.keys', {})).resolves.toMatchObject({ error: { code: 'failed' } })
+      expect(logged).not.toHaveBeenCalled()
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('queues more than four calls at once in the SDK and caps one call at 64', async () => {

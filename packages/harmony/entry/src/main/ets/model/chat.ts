@@ -126,6 +126,23 @@ export interface Notice {
   retryStops: boolean
   // How a routine's run came out, noted in its agent's home conversation; null for any other notice.
   run: RunNote | null
+  // How full the context was before and after a compaction, when the agent reported either.
+  compaction: CompactionCounts | null
+}
+
+export interface CompactionCounts {
+  before: number | null
+  after: number | null
+  // Whether the agent derived the counts from a usage snapshot instead of the compaction event.
+  estimated: boolean
+}
+
+function compactionOf(value: JsonValue | undefined): CompactionCounts | null {
+  const record = recordOrNull(value)
+  if (record === null) return null
+  const before = numberOrNull(record['before'])
+  const after = numberOrNull(record['after'])
+  return before === null && after === null ? null : { before, after, estimated: flagOf(record['estimated']) }
 }
 
 // Protocol's RoutineRunNote.
@@ -561,7 +578,8 @@ export function parseChatItem(value: JsonValue | undefined): ChatItem | null {
       level: level === 'warning' || level === 'error' ? level : 'info',
       retry: action !== null && action['kind'] === 'retryTurn',
       retryStops: action !== null && flagOf(action['stop']),
-      run: runNoteOf(record['routineRun'])
+      run: runNoteOf(record['routineRun']),
+      compaction: compactionOf(record['compaction'])
     }
   } else if (kind === 'usageLimit') {
     const status = textOf(record['status'], 'cancelled')
@@ -584,7 +602,7 @@ export function parseChatItem(value: JsonValue | undefined): ChatItem | null {
   if (!known || unreadable) {
     const placeholder = blank(id, stageId, revision, at, 'notice')
     placeholder.text = say('unsupported_item')
-    placeholder.notice = { level: 'info', retry: false, retryStops: false, run: null }
+    placeholder.notice = { level: 'info', retry: false, retryStops: false, run: null, compaction: null }
     return placeholder
   }
   return item
@@ -635,7 +653,8 @@ export function parseCachedChatItem(value: JsonValue | undefined): ChatItem | nu
       level: level === 'warning' || level === 'error' ? level : 'info',
       retry: flagOf(notice['retry']),
       retryStops: flagOf(notice['retryStops']),
-      run: runNoteOf(notice['run'])
+      run: runNoteOf(notice['run']),
+      compaction: compactionOf(notice['compaction'])
     }
   } else if (kind === 'usageLimit') {
     const limit = recordOrNull(record['usageLimit'])

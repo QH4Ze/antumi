@@ -402,7 +402,9 @@ describe('Pi over RPC', () => {
       send(driver, 'say more about the second point')
       expect(items(driver, 'approval').at(-1)).toMatchObject({ resolution: null })
       expect(driver.activity()).toBe('running')
+      expect(driver.planAside()).toBe(true)
       reply(driver, 'more on it', 7)
+      expect(driver.planAside()).toBe(false)
       expect(driver.waitingPlans()).toEqual(['plan:pi:1'])
       expect(driver.activity()).toBe('awaiting')
       // Sent back, it is planned on in plan mode, not in the mode picked since.

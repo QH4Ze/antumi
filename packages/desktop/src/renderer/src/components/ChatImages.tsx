@@ -83,7 +83,7 @@ export function ChatAddMenu({ disabled, onAdd, onFiles, accept, fileLabel, more 
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const input = useRef<HTMLInputElement>(null)
-  const label = fileLabel ?? (onFiles ? t('ChatImages.addFiles') : t('ChatImages.addImages'))
+  const label = fileLabel ?? (onFiles ? t(typeof window !== 'undefined' && window.antumi?.web ? 'ChatImages.uploadFiles' : 'ChatImages.addFiles') : t('ChatImages.addImages'))
   return (
     <span className="menu-anchor">
       <button

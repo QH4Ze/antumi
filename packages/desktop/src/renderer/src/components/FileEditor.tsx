@@ -20,7 +20,7 @@ import { FileViewer, useFileViewers, useFileViewersSupported } from './FileViewe
 import { OpenWithButton } from './OpenWithButton'
 import { useFocusCount } from './Inspector'
 import { ContextMenu, MenuItem, MenuRadioItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
-import { FileMenu, FileMenuItems } from './FileMenu'
+import { FileMenu, FileMenuItems, WebDownloadButton } from './FileMenu'
 import { Segmented } from './SettingsControls'
 import { ChatIcon, CheckIcon, CloseIcon, FileChangesIcon, GlobeIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
 import { askConfirm } from '../confirm-dialog'
@@ -35,17 +35,6 @@ const REASON: Record<Extract<FileTextRead, { kind: 'unavailable' }>['reason'], s
   changing: t('FileViewer.changing'),
   unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
 }))
-
-// Why a file is only shown, or its Markdown not rendered whole.
-function LargeFileNotice({ size, readOnly, markdown, preview, onPreview }: { size: number; readOnly: boolean; markdown: boolean; preview: boolean; onPreview(): void }) {
-  const note = !markdown ? 'FileEditor.largeFile'
-    : readOnly ? preview ? 'FileEditor.largeMarkdownStart' : 'FileEditor.largeMarkdown'
-    : preview ? 'FileEditor.longMarkdownStart' : 'FileEditor.longMarkdown'
-  return <div className="file-notice" data-tone="info" role="status">
-    <span>{t(note, { size: formatBytes(size) })}</span>
-    {markdown && !preview && <button type="button" className="link-button" onClick={onPreview}>{t('FileEditor.previewStart')}</button>}
-  </div>
-}
 
 // What the panel around a file goes by: a plugin's viewer on screen, whether only the start of its
 // Markdown is previewed, and whether it is too large to edit.
@@ -62,7 +51,6 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, viewer, conv
   const [loading, setLoading] = useState(true)
   const path = tab.file.path
   const viewable = useFileViewersSupported()
-  const size = result?.kind === 'text' ? result.size : null
   const readOnly = result?.kind === 'text' && result.largeSize !== null
   const startOnly = result?.kind === 'text' && previewsStartOnly(path, result.text)
   const unsupported = result?.kind === 'unavailable' && (result.reason === 'binary' || result.reason === 'too-large')
@@ -87,13 +75,10 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, viewer, conv
     })
     return () => { current = false }
   }, [rpc, fileScopeKey(scope), path, refresh, hasViewer])
-  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs } : null, [result])
+  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs, size: result.size } : null, [result])
   return <div className="file-editor-content" data-file-path={path} aria-busy={loading}>
     {disk && !viewing
-      ? <>
-        {size !== null && (readOnly || startOnly) && <LargeFileNotice size={size} readOnly={readOnly} markdown={startOnly} preview={preview} onPreview={onPreview} />}
-        <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable && !readOnly} startOnly={startOnly} preview={preview} />
-      </>
+      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable && !readOnly} readOnly={readOnly} preview={preview} onPreview={onPreview} />
       : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
         ? <FileImage path={path} version={refresh} />
         : viewing ? <FileViewer key={`${viewer.plugin}/${viewer.viewer}`} scope={scope} file={tab.file} viewer={viewer} refresh={refresh} />
@@ -246,6 +231,7 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
           <div className="file-editor-location">
             <Breadcrumb file={active.file} onFolder={showFolder} />
             {markdown && preview && !viewing && <MarkdownThemePicker compact />}
+            <WebDownloadButton key={active.file.path} scope={scope} path={active.file.path} />
             {opensInBrowser && <button type="button" className="tool-button file-editor-browse" aria-label={t('FileMenu.openInBrowser')} title={t('FileMenu.openInBrowser')} onClick={() => void browseResolvedFile(host, active.file, conversationId)}><GlobeIcon /></button>}
             {(markdown || svg) && !viewing && <div className="file-editor-mode">
               <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : 'Markdown' })}</span>

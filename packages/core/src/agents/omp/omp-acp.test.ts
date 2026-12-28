@@ -210,6 +210,8 @@ describe('omp ACP', () => {
         out(logged)
         receive(driver, { jsonrpc: '2.0', method: 'session/update', params: { sessionId: SESSION, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
         expect(driver.activity()).toBe('running')
+        // Only with a plan of an earlier turn, not one this turn is still writing.
+        expect(driver.planAside()).toBe(items(driver, 'approval').length > 0)
         answer(logged)
       }
       turn('plan it', '1. Do it')

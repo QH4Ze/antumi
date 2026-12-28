@@ -1,8 +1,29 @@
 import { getLocale, t } from './i18n'
-import { antigravityProviderError, CONTEXT_COMPACTED, cursorProviderError } from '@antumi/protocol'
+import { antigravityProviderError, CONTEXT_COMPACTED, cursorProviderError, formatTokens } from '@antumi/protocol'
 
 export function isCompaction(text: string): boolean {
   return text === CONTEXT_COMPACTED
+}
+
+// Where the context was compacted, with the counts the agent reported on either side.
+export function compactionTitle(item: { text: string; compaction?: { before?: number; after?: number; estimated?: boolean } | null }): string {
+  if (!isCompaction(item.text)) return item.text
+  const before = item.compaction?.before
+  const after = item.compaction?.after
+  const estimated = item.compaction?.estimated === true
+  if (before !== undefined && after !== undefined) {
+    const values = { before: formatTokens(before), after: formatTokens(after) }
+    return t(estimated ? 'ConversationChat.contextCompactedRangeEstimated' : 'ConversationChat.contextCompactedRange', values)
+  }
+  if (before !== undefined) {
+    const values = { before: formatTokens(before) }
+    return t(estimated ? 'ConversationChat.contextCompactedBeforeEstimated' : 'ConversationChat.contextCompactedBefore', values)
+  }
+  if (after !== undefined) {
+    const values = { after: formatTokens(after) }
+    return t(estimated ? 'ConversationChat.contextCompactedAfterEstimated' : 'ConversationChat.contextCompactedAfter', values)
+  }
+  return t('ConversationChat.contextCompacted')
 }
 
 export function readableNotice(text: string, noticeId?: string): string {

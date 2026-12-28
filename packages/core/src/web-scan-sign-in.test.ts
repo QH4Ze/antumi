@@ -58,11 +58,50 @@ describe('WebScanSignIns', () => {
     expect(await second).toBe('refused')
   })
 
-  it('lets the oldest go when too many are open', async () => {
+  it('keeps a page between waits through a sequence of opens', async () => {
+    const first = add()
+    const waiting = scans.wait('t1')
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(await waiting).toBe('waiting')
+    for (let i = 0; i < 16; i++) {
+      add('other-' + i)
+      await vi.advanceTimersByTimeAsync(8_000)
+    }
+    expect(scans.allow(first).tokenHash).toBe('t1')
+  })
+
+  it('keeps a scanned code even when every other page waits', async () => {
+    const first = add('first')
+    scans.look(first)
+    const waiting = scans.wait('first')
+    const others = []
+    for (let i = 0; i < 16; i++) {
+      const token = 'other-' + i
+      add(token)
+      others.push(scans.wait(token))
+    }
+    expect(await others[0]).toBe('expired')
+    scans.allow(first).signedIn(true)
+    expect(await waiting).toBe('allowed')
+    scans.clear()
+    await Promise.all(others)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reuses a refusal first, and the oldest scanned code when all are on phones', () => {
+    const codes = Array.from({ length: 15 }, (_, i) => add(String(i)))
+    scans.refuse(add('refused'))
+    codes.push(add('replacement'))
+    for (const code of codes) scans.look(code)
+    const extra = add('extra')
+    expect(() => scans.look(codes[0] ?? '')).toThrow('no browser is waiting')
+    for (const code of [...codes.slice(1), extra]) expect(scans.look(code).name).toBe('Chrome')
+  })
+
+  it('lets the oldest idle page go when too many are open', async () => {
     const first = add('t0')
-    const waiting = scans.wait('t0')
     for (let index = 1; index <= 16; index++) add(`t${index}`)
-    expect(await waiting).toBe('expired')
+    expect(await scans.wait('t0')).toBe('expired')
     expect(() => scans.look(first)).toThrow('no browser is waiting')
     expect(vi.getTimerCount()).toBe(0)
   })

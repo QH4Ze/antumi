@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AgentCall, type ChatItem } from '@antumi/protocol'
 import { chatBlocks, type ChatBlock } from './chat-state'
 import { agentResultCallIds } from './delegation-delivery'
-import { withDelegations } from './delegation-timeline'
+import { visibleAgentCalls, withDelegations } from './delegation-timeline'
 
 const call = AgentCall.parse({ result: null, error: null, delivered: false,
   id: '11111111-1111-4111-8111-111111111111', parentId: '22222222-2222-4222-8222-222222222222', conversationId: '33333333-3333-4333-8333-333333333333',
@@ -18,6 +18,19 @@ const cards = (blocks: ChatBlock[]) => blocks.filter((block) => block.kind === '
 const itemsIn = (block: ChatBlock): ChatItem[] => block.kind === 'entry' ? (block.entry.kind === 'item' ? [block.entry.item] : []) : block.kind === 'fold' ? block.blocks.flatMap(itemsIn) : 'tools' in block ? [...block.tools] : []
 
 describe('delegation placement', () => {
+  it.each([true, false])('requests older details only where the page needs them (partial=%s)', (partial) => {
+    const old = { ...call, createdAt: 1 }
+    const unrelated = { ...old, id: crypto.randomUUID(), ref: 'other' }
+    for (const item of [dispatch(), user(`u:agent-result:${call.id}`, 10), user(`u:agent-question:${call.id}#1`, 10)]) {
+      expect(visibleAgentCalls([item], [old, unrelated], partial)).toEqual(partial ? [old.id] : [old.id, unrelated.id])
+    }
+  })
+
+  it('starts a stage cut short at its first message, not at the state it keeps from its start', () => {
+    const state: ChatItem = { ...base, kind: 'state', id: 'state', at: 0, model: null, permissionMode: null, permissionModes: [], models: [], commands: [], effort: null, context: null, todos: [], activity: null, turnUsage: null, queued: null, queue: [], steerable: false }
+    expect(visibleAgentCalls([state, user('u', 10)], [{ ...call, createdAt: 1 }], true)).toEqual([])
+  })
+
   it('keeps the card outside folded work and before the answer, with a stable key as state changes', () => {
     const blocks = grouped([user('u', 0), dispatch(), reply('answer', 20), { ...base, kind: 'turn', id: 'end', at: 25, state: 'completed', error: null, durationMs: 25 }])
     for (const state of ['queued', 'running', 'completed'] as const) {
