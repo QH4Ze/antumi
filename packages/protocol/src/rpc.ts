@@ -1710,7 +1710,8 @@ export const rpcMethods = {
   // Trusts the commands the user was shown, by their hash; ones changed since are refused again.
   'projects.trustConfig': { params: z.object({ path: z.string().min(1), hash: z.string().min(1).max(200) }), result: Ok },
   // Writes the project's .antumi/project.json as the user filled it in, its commands allowed as
-  // written; with nothing in it, the file goes. Answers with what it now holds. Needs project-config-edit.
+  // written; with nothing in it, the file goes. Without pullRequest, the file keeps the one it has.
+  // Answers with what it now holds. Needs project-config-edit.
   'projects.writeConfig': { params: z.object({ path: z.string().min(1), config: ProjectConfig }), result: ProjectConfigInfo.nullable() },
   // A config to start the form from, read off the project's files (its lockfiles, a setup written
   // for another worktree tool), and what it was read from. Needs project-config-edit.

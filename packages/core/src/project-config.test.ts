@@ -88,5 +88,7 @@ describe('ProjectConfigStore', () => {
       config: { pullRequest: { base: 'release/1.x', draft: true } }
     })
     expect(existsSync(path.join(repo, '.antumi', 'project.json'))).toBe(true)
+    expect(await store.write(repo, { pullRequest: {} })).toBeNull()
+    expect(existsSync(path.join(repo, '.antumi', 'project.json'))).toBe(false)
   })
 })
