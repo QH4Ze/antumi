@@ -93,13 +93,10 @@ describe('the start of a large Markdown text', () => {
     expect(markdownStart('short')).toBe('short')
   })
 
-  it('applies the same preview length cap to unsaved long Markdown drafts as saved files', () => {
-    const huge = `${'a'.repeat(99)}\n\n`.repeat(12_000)
-    const saved = markdownPreviewText('/repo/a.md', huge, true)
-    const unsavedDraft = markdownPreviewText('/repo/a.md', huge, false)
-    expect(unsavedDraft).toEqual(saved)
-    expect(unsavedDraft.truncated).toBe(true)
-    expect(unsavedDraft.text.length).toBeLessThanOrEqual(MARKDOWN_START_CHARS)
-    expect(markdownPreviewText('/repo/a.md', 'short draft', false)).toEqual({ text: 'short draft', truncated: false })
+  it('goes by the text being previewed, an unsaved draft included', () => {
+    const draft = `${'a'.repeat(99)}\n\n`.repeat(12_000)
+    expect(markdownPreviewText('/repo/a.md', draft)).toEqual({ text: markdownStart(draft), truncated: true })
+    expect(markdownPreviewText('/repo/a.md', 'cut down')).toEqual({ text: 'cut down', truncated: false })
+    expect(markdownPreviewText('/repo/a.svg', draft)).toEqual({ text: draft, truncated: false })
   })
 })

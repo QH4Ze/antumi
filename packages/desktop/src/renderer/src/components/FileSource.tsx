@@ -1,5 +1,5 @@
 import { getLanguage, t } from '../i18n'
-import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { languages } from '@codemirror/language-data'
 import { bracketMatching, codeFolding, foldGutter, foldKeymap, HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
@@ -9,9 +9,10 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import { indentationMarkers } from '@replit/codemirror-indentation-markers'
 import { tags } from '@lezer/highlight'
 import { usePerform, useHostKey } from '../core-store'
-import { markdownPreviewText, MAX_HIGHLIGHT_BYTES, readFileText } from '../file-text'
+import { markdownPreviewText, MAX_HIGHLIGHT_BYTES, previewsStartOnly, readFileText } from '../file-text'
 import { dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, saveFileScroll, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { copyFileText } from '../file-actions'
+import { formatBytes } from '../wire-entries'
 import { fileQuoteText, quoteFileInChat, selectedFilePassage, useFileQuoteTarget } from '../file-quotes'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { ChatIcon, CheckIcon, CopyIcon, DocumentIcon } from './icons'
@@ -84,15 +85,26 @@ function lineSeparator(text: string) {
   return text.includes('\r\n') ? [EditorState.lineSeparator.of('\r\n')] : []
 }
 
-// What is on disk: the text the editor was loaded from or last saved, and its mtime.
-export type FileDisk = { text: string; mtimeMs: number | null }
+// What is on disk: the text the editor was loaded from or last saved, its mtime and its bytes.
+export type FileDisk = { text: string; mtimeMs: number | null; size: number }
 export type FileSourceHandle = { search(): void; save(): void }
 // `disk`: the file changed on disk under unsaved edits; `conflict`: a save found it changed.
 type Notice = 'disk' | 'conflict' | null
 
-// `startOnly`: long Markdown, of which just the start is previewed.
-export function FileSource({ scope, tab, disk, wrap, writable, startOnly, preview, onPreviewTruncated, ref }: {
-  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; startOnly: boolean; preview: boolean; onPreviewTruncated?: (size: number | null) => void; ref?: Ref<FileSourceHandle>
+// Why a file is only shown, or its Markdown not rendered whole.
+function LargeFileNotice({ size, readOnly, markdown, preview, onPreview }: { size: number; readOnly: boolean; markdown: boolean; preview: boolean; onPreview(): void }) {
+  const note = !markdown ? 'FileEditor.largeFile'
+    : readOnly ? preview ? 'FileEditor.largeMarkdownStart' : 'FileEditor.largeMarkdown'
+    : preview ? 'FileEditor.longMarkdownStart' : 'FileEditor.longMarkdown'
+  return <div className="file-notice" data-tone="info" role="status">
+    <span>{t(note, { size: formatBytes(size) })}</span>
+    {markdown && !preview && <button type="button" className="link-button" onClick={onPreview}>{t('FileEditor.previewStart')}</button>}
+  </div>
+}
+
+// `readOnly`: too large to edit, which the notice says; `writable` is false then.
+export function FileSource({ scope, tab, disk, wrap, writable, readOnly, preview, onPreview, ref }: {
+  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; readOnly: boolean; preview: boolean; onPreview(): void; ref?: Ref<FileSourceHandle>
 }) {
   const hostKey = useHostKey()
   const perform = usePerform()
@@ -114,6 +126,12 @@ export function FileSource({ scope, tab, disk, wrap, writable, startOnly, previe
   const [previewText, setPreviewText] = useState(disk.text)
   const close = useCallback(() => setMenu(null), [])
   const path = tab.file.path
+  // The preview goes by the text in it: unsaved edits can make it longer or shorter than the file.
+  const previewed = useMemo(() => ({
+    ...markdownPreviewText(path, previewText),
+    size: previewText === disk.text ? disk.size : new TextEncoder().encode(previewText).length
+  }), [path, previewText, disk])
+  const startOnly = preview ? previewed.truncated : previewsStartOnly(path, disk.text)
   const writableNow = useRef(writable)
   writableNow.current = writable
 
@@ -251,16 +269,9 @@ export function FileSource({ scope, tab, disk, wrap, writable, startOnly, previe
   useEffect(() => { editor.current?.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) }) }, [wrap])
   useEffect(() => { editor.current?.dispatch({ effects: editing.reconfigure(editable(writable, path)) }) }, [writable, path])
   useEffect(() => {
-    if (preview) {
-      const actual = editor.current?.state.sliceDoc() ?? disk.text
-      setPreviewText(actual)
-      const { truncated } = markdownPreviewText(path, actual, startOnly)
-      onPreviewTruncated?.(truncated ? new TextEncoder().encode(actual).length : null)
-    } else {
-      onPreviewTruncated?.(null)
-      editor.current?.requestMeasure()
-    }
-  }, [preview, disk, path, startOnly, onPreviewTruncated])
+    if (preview) setPreviewText(editor.current?.state.sliceDoc() ?? disk.text)
+    else editor.current?.requestMeasure()
+  }, [preview, disk])
   useEffect(() => {
     const view = editor.current
     if (!view || tab.line === null) return
@@ -274,6 +285,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, startOnly, previe
   }, [key, path, tab.line, tab.reveal, hostKey])
 
   return <>
+    {(readOnly || startOnly) && <LargeFileNotice size={preview ? previewed.size : disk.size} readOnly={readOnly} markdown={startOnly} preview={preview} onPreview={onPreview} />}
     {notice && <div className="file-notice" role="alert">
       <span>{notice === 'conflict' ? t('FileSource.saveFailedFileChangedOnDisk') : t('FileSource.fileChangedOnDiskAndYouHaveUnsaved')}</span>
       <button type="button" className="link-button" onClick={() => void askConfirm({ message: t('FileSource.discardUnsavedChangesAndReloadTheFileFrom'), confirm: t('ConfirmDialog.discardAndReload'), danger: true }).then((confirmed) => { if (confirmed) void reload() })}>{t('FileSource.reload')}</button>
@@ -283,7 +295,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, startOnly, previe
     </div>}
     {preview && (/\.svg$/i.test(path)
       ? <FileImage path={path} text={previewText} />
-      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={markdownPreviewText(path, previewText, startOnly).text} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
+      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewed.text} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
     <div className="file-source" hidden={preview} ref={host} onContextMenu={(event) => {
       event.preventDefault()
       const view = editor.current

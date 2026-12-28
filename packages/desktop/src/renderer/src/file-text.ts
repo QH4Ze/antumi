@@ -60,9 +60,8 @@ export function showsPreview(tab: Pick<FileTab, 'preview' | 'largePreview'>, sta
   return tab.preview && (tab.largePreview === true || !startOnly)
 }
 
-// Caps Markdown preview text by the actual content being rendered (including unsaved editor drafts),
-// keeping the full source untouched while preventing multi-megabyte drafts from stalling the renderer.
-export function markdownPreviewText(path: string, text: string, startOnly = false): { text: string; truncated: boolean } {
-  const truncated = startOnly || previewsStartOnly(path, text)
+// What a preview renders of the text it is given, which may be an unsaved draft rather than the file's.
+export function markdownPreviewText(path: string, text: string): { text: string; truncated: boolean } {
+  const truncated = previewsStartOnly(path, text)
   return truncated ? { text: markdownStart(text), truncated: true } : { text, truncated: false }
 }
