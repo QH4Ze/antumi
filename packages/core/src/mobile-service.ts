@@ -443,6 +443,9 @@ export class MobileService {
   // system.hello from the gateway, for one phone: from here on core holds the connection to what
   // that device may do. A device revoked meanwhile is refused, and the gateway closes the link.
   authorize(connection: Connection, deviceId: string): void {
+    if (connection.mobile || connection.web || connection.channelTools) {
+      throw new Rejection('mobile-not-allowed', 'this connection is already another client\'s')
+    }
     const device = this.store.device(deviceId)
     if (!device) throw new Rejection('mobile-device-unknown', `no device ${deviceId}`)
     connection.mobile = { deviceId, access: device.access }

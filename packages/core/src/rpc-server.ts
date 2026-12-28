@@ -69,6 +69,9 @@ export function readsTask(connection: Connection, task: Pick<Task, 'agent' | 'pl
 // Holds a connection, for good, to the tools of one conversation opened for a chat platform's
 // asker: what Antumi's MCP server for it says of itself at its first word.
 export function holdToChannelTools(connection: Connection, conversationId: string): void {
+  if (connection.mobile || connection.web || connection.channelTools) {
+    throw new Rejection('channel-tools-only', 'this connection is already another client\'s')
+  }
   connection.channelTools = { conversationId }
 }
 
@@ -123,14 +126,24 @@ function errorFrame(id: number | null, code: number, message: string, reason?: s
   return JSON.stringify({ jsonrpc: '2.0', id, error: { code, message, data } })
 }
 
+const DEFAULT_MAX_CONNECTIONS = 256
+const DEFAULT_MAX_IN_FLIGHT = 128
+const DEFAULT_SEND_HIGH_WATER = 16 * 1024 * 1024
+
 export function startRpcServer(options: {
   port: number
   token: string
   handlers: RpcHandlers
   // Tests lower it to exercise an oversized frame; the real server keeps the protocol ceiling.
   maxPayload?: number
+  maxConnections?: number
+  maxInFlightPerConnection?: number
+  sendHighWater?: number
 }): Promise<RpcServer> {
   const { handlers, token } = options
+  const maxConnections = options.maxConnections ?? DEFAULT_MAX_CONNECTIONS
+  const maxInFlight = options.maxInFlightPerConnection ?? DEFAULT_MAX_IN_FLIGHT
+  const sendHighWater = options.sendHighWater ?? DEFAULT_SEND_HIGH_WATER
   const connections = new Set<Connection>()
 
   function dispatch<M extends RpcMethod>(method: M, raw: unknown, connection: Connection) {
@@ -158,7 +171,7 @@ export function startRpcServer(options: {
       return errorFrame(id, RPC_ERROR.rejected, 'This phone is no longer paired', 'mobile-revoked')
     }
     // Before any handler: a phone's request that its device may not make never reaches one.
-    if (connection.mobile && !mobileMayCall(method, connection.mobile.access)) {
+    if (connection.mobile && (!mobileMayCall(method, connection.mobile.access) || (method === 'system.hello' && namesClient(params)))) {
       return errorFrame(id, RPC_ERROR.rejected, `${method} is not available on this phone`, 'mobile-not-allowed')
     }
     if (connection.web?.revoked) {
@@ -197,14 +210,18 @@ export function startRpcServer(options: {
     host: '127.0.0.1',
     port: options.port,
     maxPayload: options.maxPayload ?? RPC_MAX_FRAME_BYTES,
-    verifyClient: ({ req }: { req: IncomingMessage }) => tokenMatches(req.url, token)
+    verifyClient: ({ req }: { req: IncomingMessage }) => connections.size < maxConnections && tokenMatches(req.url, token)
   })
 
   wss.on('connection', (socket) => {
-    const send = (frame: string) => {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(frame)
+    let inFlight = 0
+    const send = (frame: string, dropOnBackpressure = false) => {
+      if (socket.readyState !== WebSocket.OPEN) return
+      if (socket.bufferedAmount > sendHighWater) {
+        if (!dropOnBackpressure) socket.close(1013, 'slow consumer')
+        return
       }
+      socket.send(frame)
     }
     const closeListeners = new Set<() => void>()
     const connection: Connection = {
@@ -219,7 +236,7 @@ export function startRpcServer(options: {
         if (connection.channelTools) return
         const frame = JSON.stringify({ jsonrpc: '2.0', method: name, params })
         if (connection.mobile && Buffer.byteLength(frame) > MAX_FRAME_BYTES) return
-        send(frame)
+        send(frame, true)
       },
       onClose: (listener) => {
         closeListeners.add(listener)
@@ -229,7 +246,20 @@ export function startRpcServer(options: {
     }
     connections.add(connection)
     socket.on('message', (data) => {
-      void handleFrame(data.toString(), connection).then(send)
+      const text = data.toString()
+      if (inFlight >= maxInFlight) {
+        let id: number | null = null
+        try {
+          const parsed = JSON.parse(text) as { id?: unknown }
+          if (typeof parsed?.id === 'number') id = parsed.id
+        } catch { /* fall through with null id */ }
+        send(errorFrame(id, RPC_ERROR.rejected, 'too many concurrent requests', 'too-many-requests'))
+        return
+      }
+      inFlight += 1
+      void handleFrame(text, connection)
+        .then((frame) => send(frame))
+        .finally(() => { inFlight -= 1 })
     })
     // A frame over the ceiling makes ws emit here; without a listener the unhandled error
     // would take core down with it. The close that follows cleans the connection up.

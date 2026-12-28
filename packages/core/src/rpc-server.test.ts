@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { PROTOCOL_VERSION, RPC_ERROR, connectRpc, coreUrl, isRpcMethod, rpcSchemas } from '@antumi/protocol'
 import { until } from './fake-connection'
 import { Rejection } from './rejection'
-import { startRpcServer, type Connection, type RpcHandlers, type RpcServer } from './rpc-server'
+import { holdToChannelTools, startRpcServer, type Connection, type RpcHandlers, type RpcServer } from './rpc-server'
 
 function stubHandlers(implemented: Partial<RpcHandlers>): RpcHandlers {
   const missing = () => { throw new Rejection('not-in-test') }
@@ -186,6 +186,58 @@ describe('startRpcServer schema errors', () => {
       client.close()
       await server.close()
       logged.mockRestore()
+    }
+  })
+})
+
+describe('startRpcServer identity and concurrency limits', () => {
+  it('refuses re-binding a connection to channel tools once identified', async () => {
+    let identified: Connection | null = null
+    const server = await startRpcServer({
+      port: 0,
+      token: 'test-token',
+      handlers: stubHandlers({
+        'system.hello': (_params, connection) => {
+          identified = connection
+          holdToChannelTools(connection, 'conv-1')
+          return { protocolVersion: PROTOCOL_VERSION, serverVersion: 'test', features: [] }
+        }
+      })
+    })
+    const client = await connectRpc(coreUrl({ port: server.port, token: 'test-token' }))
+    try {
+      expect(identified).not.toBeNull()
+      expect(() => holdToChannelTools(identified!, 'conv-2')).toThrow(Rejection)
+    } finally {
+      client.close()
+      await server.close()
+    }
+  })
+
+  it('rejects requests exceeding per-connection concurrency and caps total connections', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const server = await startRpcServer({
+      port: 0,
+      token: 'test-token',
+      maxConnections: 1,
+      maxInFlightPerConnection: 1,
+      handlers: stubHandlers({
+        'system.hello': () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: 'test', features: [] }),
+        'conversations.list': async () => { await gate; return [] }
+      })
+    })
+    const url = coreUrl({ port: server.port, token: 'test-token' })
+    const first = await connectRpc(url)
+    try {
+      await expect(connectRpc(url)).rejects.toThrow()
+      const inflight = first.call('conversations.list', {})
+      await expect(first.call('conversations.list', {})).rejects.toMatchObject({ reason: 'too-many-requests' })
+      release()
+      expect(await inflight).toEqual([])
+    } finally {
+      first.close()
+      await server.close()
     }
   })
 })
