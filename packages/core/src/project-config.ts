@@ -75,7 +75,8 @@ export class ProjectConfigStore {
     const topLevel = await gitTopLevel(repoPath)
     if (!topLevel) throw new Rejection('worktree-not-git', `${repoPath} 不是 Git 仓库，用不到项目配置`)
     const file = path.join(topLevel, '.antumi', PROJECT_CONFIG_FILE)
-    const tidy = tidyProjectConfig(config)
+    const existing = config.pullRequest === undefined ? await readProjectConfig(topLevel).catch(() => null) : null
+    const tidy = tidyProjectConfig(existing?.config.pullRequest ? { ...config, pullRequest: existing.config.pullRequest } : config)
     if (Object.keys(tidy).length === 0) {
       await rm(file, { force: true })
       return null

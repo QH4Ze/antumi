@@ -45,8 +45,8 @@ export function fillFromSuggestion(draft: Draft, suggestion: { config: ProjectCo
   return { draft: next, note }
 }
 
-export function configOf(draft: Draft): ProjectConfig {
-  return tidyProjectConfig({ copy: draft.copy.split('\n'), setup: draft.setup, check: draft.check })
+export function configOf(draft: Draft, base?: ProjectConfig): ProjectConfig {
+  return tidyProjectConfig({ ...base, copy: draft.copy.split('\n'), setup: draft.setup, check: draft.check })
 }
 
 // A project's .antumi/project.json as a form: what a new worktree copies from the project, the
@@ -86,7 +86,7 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
     if (saving) return
     setSaving(true)
     try {
-      const config = configOf(draft)
+      const config = configOf(draft, loaded.state === 'ready' ? loaded.config : undefined)
       const saved = await perform((connection) => connection.call('projects.writeConfig', { path: projectPath, config }))
       if (saved !== null || Object.keys(config).length === 0) {
         onSaved?.(saved?.config ?? null)
