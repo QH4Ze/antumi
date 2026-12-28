@@ -43,6 +43,7 @@ import { MobileRelay, type RelayDeps } from './mobile-relay'
 import type { MobileSettings, MobileStore } from './mobile-store'
 import { projectLocation } from './conversation-files'
 import { hostName } from './host-identity'
+import { manageGatewayChild } from './gateway-child'
 import { Rejection } from './rejection'
 import { encryptWebPush, generateVapidKey, vapidAuthorization, vapidKeyFromJwk, type VapidKey } from './web-push'
 import { harmonyNotifyId, type HarmonyNotice, type HarmonyPushSender } from './harmony-push'
@@ -62,7 +63,7 @@ const OFFLINE_REFRESH_MS = 6 * 60 * 60_000
 // ntfy's priority names: a high one pops up rather than waiting in the notification centre.
 export type PushPriority = 'high' | 'default'
 
-export type GatewayLink = { send(message: CoreToGateway): void; stop(): void }
+export type GatewayLink = { send(message: CoreToGateway): void; stop(): Promise<void> | void }
 export type GatewayLauncher = (onMessage: (message: GatewayToCore) => void, onExit: () => void) => GatewayLink
 
 // From source, through the workspace's tsx, as mcp-command does; packaged, the gateway.mjs bundled
@@ -76,17 +77,7 @@ export const forkGateway: GatewayLauncher = (onMessage, onExit) => {
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     env: { ...process.env, ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }
   })
-  child.on('message', (raw) => {
-    const message = GatewayToCore.safeParse(raw)
-    if (message.success) onMessage(message.data)
-  })
-  child.once('exit', onExit)
-  return {
-    send: (message) => {
-      if (child.connected) child.send(message)
-    },
-    stop: () => child.kill('SIGTERM')
-  }
+  return manageGatewayChild(child, 'mobile gateway', (raw) => GatewayToCore.safeParse(raw), onMessage, onExit)
 }
 
 type OpenPairing = {
@@ -199,14 +190,14 @@ export class MobileService {
   async setEnabled(enabled: boolean): Promise<MobileStatus> {
     this.save({ ...this.settings, enabled })
     if (enabled) await this.launch()
-    else this.shutdown()
+    else await this.shutdown()
     return this.notify()
   }
 
   async setPort(port: number): Promise<MobileStatus> {
     this.save({ ...this.settings, port })
     if (this.settings.enabled) {
-      this.shutdown()
+      await this.shutdown()
       await this.launch()
     }
     return this.notify()
@@ -799,18 +790,19 @@ export class MobileService {
     this.notify()
   }
 
-  private shutdown(): void {
+  private async shutdown(): Promise<void> {
     this.retractOfflineArm()
     this.stopping = true
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.closePairing('shutdown')
-    this.link?.stop()
+    const link = this.link
     this.link = null
     this.relay.stop()
     this.bridge.setState('off', null)
     this.bridge.setNodeStates([])
     this.state = 'off'
     this.error = null
+    await link?.stop()
   }
 
   private onGateway(message: GatewayToCore): void {
