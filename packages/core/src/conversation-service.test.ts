@@ -1638,7 +1638,7 @@ describe('ConversationService', () => {
         const id = Reflect.get(frame, 'id')
         if (id === 'antigravity-init') daemon.emit(write.sessionId, { id, result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } }, authMethods: [{ id: 'oauth-personal' }] } })
         if (id === 'antigravity-auth') daemon.emit(write.sessionId, { id, result: {} })
-        if (id === 'antigravity-session') daemon.emit(write.sessionId, { id, result: { sessionId: 'provider-thread', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'auto_edit', name: 'Edit' }] } } })
+        if (id === 'antigravity-session') daemon.emit(write.sessionId, { id, result: { sessionId: 'provider-thread', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'auto_edit', name: 'Edit' }] }, configOptions: [{ id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] }] } })
         if (Reflect.get(frame, 'method') === 'session/set_mode') daemon.emit(write.sessionId, { id, result: {} })
         return result
       })
@@ -1831,6 +1831,7 @@ describe('ConversationService', () => {
       if (id === 'antigravity-auth') daemon.emit(write.sessionId, { id, result: {} })
       if (id === 'antigravity-session') daemon.emit(write.sessionId, {
         id, result: { sessionId: 'provider-thread', configOptions: [
+          { id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] },
           { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }
         ] }
       })
@@ -4350,6 +4351,7 @@ describe('ConversationService', () => {
       await answer('antigravity-init', { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } }, authMethods: [{ id: 'oauth-personal' }] })
       await answer('antigravity-auth', {})
       await answer('antigravity-session', { sessionId: 'live-agy', configOptions: [
+        { id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] },
         { id: 'mode', name: 'Session Mode', category: 'mode', currentValue: 'plan', options: [{ value: 'default', name: 'Default' }, { value: 'plan', name: 'Plan' }] }
       ] })
       return starting
@@ -4425,6 +4427,7 @@ describe('ConversationService', () => {
       await answer('antigravity-init', { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } }, authMethods: [{ id: 'oauth-personal' }] })
       await answer('antigravity-auth', {})
       await answer('antigravity-session', { sessionId: 'live-agy', configOptions: [
+        { id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] },
         { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }
       ] })
       const created = await creating
@@ -4688,11 +4691,71 @@ describe('ConversationService', () => {
       await vi.waitFor(() => expect(daemon.written('pipe-3')).toContainEqual(expect.objectContaining({ id: 'antigravity-session', method: 'session/new' })))
       daemon.emit('pipe-3', {
         id: 'antigravity-session',
-        result: { sessionId: 'agy-cold-ok', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }] }
+        result: {
+          sessionId: 'agy-cold-ok',
+          configOptions: [
+            { id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] },
+            { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }
+          ]
+        }
       })
       const created = await creating
       expect(created).toMatchObject({ sessionId: 'pipe-3', starting: false })
       expect(daemon.spawns).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+      backend.mockRestore()
+      prepare.mockRestore()
+    }
+  })
+
+  it('retries agy-cli start when session/new omits model options and succeeds once models arrive', async () => {
+    if (!antigravity.launch) throw new Error('missing Antigravity launch')
+    const prepare = vi.spyOn(antigravity.launch, 'prepare').mockResolvedValue({})
+    const backend = vi.spyOn(antigravity, 'resolveBackend').mockResolvedValue('agy-cli')
+    daemon.answerInit = false
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const creating = service.create('antigravity', [], false, { permissionMode: 'ask' })
+      // Attempt 1 opens without model/thought_level options (e.g. transient auth outage) -> backoff 500ms.
+      await vi.waitFor(() => expect(daemon.spawns).toHaveLength(1))
+      await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ id: 'antigravity-init', method: 'initialize' })))
+      daemon.emit('pipe-1', { id: 'antigravity-init', result: { protocolVersion: 1, authMethods: [{ id: 'oauth-personal' }] } })
+      await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ id: 'antigravity-auth', method: 'authenticate' })))
+      daemon.emit('pipe-1', { id: 'antigravity-auth', result: {} })
+      await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ id: 'antigravity-session', method: 'session/new' })))
+      daemon.emit('pipe-1', {
+        id: 'antigravity-session',
+        result: { sessionId: 'agy-empty-models', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }] }
+      })
+      await vi.advanceTimersByTimeAsync(500)
+
+      // Attempt 2 returns models and thought_level -> succeeds cleanly on a new session.
+      await vi.waitFor(() => expect(daemon.spawns).toHaveLength(2))
+      await vi.waitFor(() => expect(daemon.written('pipe-2')).toContainEqual(expect.objectContaining({ id: 'antigravity-init', method: 'initialize' })))
+      daemon.emit('pipe-2', { id: 'antigravity-init', result: { protocolVersion: 1, authMethods: [{ id: 'oauth-personal' }] } })
+      await vi.waitFor(() => expect(daemon.written('pipe-2')).toContainEqual(expect.objectContaining({ id: 'antigravity-auth', method: 'authenticate' })))
+      daemon.emit('pipe-2', { id: 'antigravity-auth', result: {} })
+      await vi.waitFor(() => expect(daemon.written('pipe-2')).toContainEqual(expect.objectContaining({ id: 'antigravity-session', method: 'session/new' })))
+      daemon.emit('pipe-2', {
+        id: 'antigravity-session',
+        result: {
+          sessionId: 'agy-full-models',
+          configOptions: [
+            { id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] },
+            { id: 'thought_level', name: 'Thinking Level', category: 'thought_level', currentValue: 'high', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
+            { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }
+          ]
+        }
+      })
+      const created = await creating
+      expect(created).toMatchObject({ sessionId: 'pipe-2', starting: false })
+      expect(daemon.spawns).toHaveLength(2)
+      const stage = service.stages(created.id).at(-1)!
+      expect(stage.providerSessionId).toBe('agy-full-models')
+      const state = service.stageChatItems(created.id, stage.id).findLast((item) => item.kind === 'state')
+      expect(state).toMatchObject({ model: 'gemini-4-neon', effort: 'high' })
+      expect(state?.kind === 'state' ? state.models.map((each) => [each.id, each.efforts]) : []).toEqual([['gemini-4-neon', ['low', 'high']]])
     } finally {
       vi.useRealTimers()
       backend.mockRestore()

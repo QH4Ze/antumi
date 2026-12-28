@@ -472,7 +472,7 @@ describe('antigravity turn metrics and thought token accounting', () => {
       await host.open(stage, sessionId, 0, false)
       daemon.emit(sessionId, { jsonrpc: '2.0', id: 'antigravity-init', result: { protocolVersion: 1, agentInfo: { version: '1.5.22' } } })
       await new Promise<void>((resolve) => setImmediate(resolve))
-      daemon.emit(sessionId, { jsonrpc: '2.0', id: 'antigravity-session', result: { sessionId: providerSessionId } })
+      daemon.emit(sessionId, { jsonrpc: '2.0', id: 'antigravity-session', result: { sessionId: providerSessionId, configOptions: [{ id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] }] } })
       await new Promise<void>((resolve) => setImmediate(resolve))
 
       clock = 10_000
@@ -597,7 +597,7 @@ describe('antigravity turn metrics and thought token accounting', () => {
       await host.open(stage, sessionId, 0, false)
       daemon.emit(sessionId, { jsonrpc: '2.0', id: 'antigravity-init', result: { protocolVersion: 1 } })
       await new Promise<void>((resolve) => setImmediate(resolve))
-      daemon.emit(sessionId, { jsonrpc: '2.0', id: 'antigravity-session', result: { sessionId: providerSessionId } })
+      daemon.emit(sessionId, { jsonrpc: '2.0', id: 'antigravity-session', result: { sessionId: providerSessionId, configOptions: [{ id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] }] } })
       await new Promise<void>((resolve) => setImmediate(resolve))
 
       clock = 10_000

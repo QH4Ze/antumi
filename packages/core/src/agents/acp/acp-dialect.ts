@@ -46,6 +46,9 @@ export interface AcpDialect {
   // On session/load, the model catalog arrives in a follow-up config_option_update rather than the
   // load response itself; hold saved model/effort preferences (and readiness) until it arrives.
   readonly asyncLoadModels?: boolean
+  // Opening a session must include at least one model: agy can return only modes after a transient
+  // auth outage, leaving prompts unable to run and the model/effort pickers stuck empty.
+  readonly requireSessionModels?: boolean
   // The mode list a session opens with may still lack some, the rest following in a
   // config_option_update: a start whose mode is not listed yet waits for it rather than fail.
   readonly lateModes?: boolean

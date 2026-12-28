@@ -1155,7 +1155,7 @@ describe('ChatHost', () => {
       await host.open(stage, sessionId, 0, false)
       daemon.emit(sessionId, { id: 'antigravity-init', result: { protocolVersion: 1, agentInfo: { version: backend === 'agy-cli' ? '1.5.18' : '1.4.1' } } })
       await flushMicrotasks()
-      daemon.emit(sessionId, { id: 'antigravity-session', result: { sessionId: 'provider-session' } })
+      daemon.emit(sessionId, { id: 'antigravity-session', result: { sessionId: 'provider-session', configOptions: [{ id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini Neon' }] }] } })
       await flushMicrotasks()
       const answer = (id: string, stopReason = 'end_turn') => daemon.emit(sessionId, { id, result: { stopReason } })
       const text = (text: string) => daemon.emit(sessionId, { method: 'session/update', params: { sessionId: 'provider-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })

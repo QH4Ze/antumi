@@ -624,8 +624,9 @@ describe('Antigravity ACP', () => {
     }
     step(initialized)
     step({})
-    expect(step({ sessionId: 'planned', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'plan', options: agyModeOptions }] }).method).toBe('session/resume')
-    const backToDefault = step({ configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] })
+    const agyModelOption = { id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-3.8-flash', options: [{ value: 'gemini-3.8-flash', name: 'Flash' }] }
+    expect(step({ sessionId: 'planned', configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'plan', options: agyModeOptions }] }).method).toBe('session/resume')
+    const backToDefault = step({ configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] })
     expect(backToDefault.method).toBe('session/set_config_option')
     expect(backToDefault.params).toMatchObject({ configId: 'mode', value: 'default' })
     expect(resumed.ready()).toBe(true)
@@ -705,15 +706,16 @@ describe('agy CLI backend', () => {
       { value: 'auto', name: 'Auto' },
       { value: 'plan', name: 'Plan' }
     ]
-    expect(answer({ sessionId: 'saved', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] }).method).toBe('session/resume')
-    const toAuto = answer({ configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'auto', options: agyModeOptions }] })
+    const agyModelOption = { id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-3.8-flash', options: [{ value: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }] }
+    expect(answer({ sessionId: 'saved', configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] }).method).toBe('session/resume')
+    const toAuto = answer({ configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'auto', options: agyModeOptions }] })
     expect(toAuto.method).toBe('session/set_config_option')
     expect(toAuto.params).toMatchObject({ configId: 'mode', value: 'auto' })
     expect(items(driver, 'state').at(-1)).toMatchObject({ permissionMode: 'auto', permissionModes: ['ask', 'acceptEdits', 'auto', 'plan', 'bypass'] })
     const toPlan = Request.parse(driver.setOption('permissionMode', 'plan')[0])
     expect(toPlan.params).toMatchObject({ configId: 'mode', value: 'plan' })
     driver.apply({ dir: 'out', at: 1, frame: toPlan })
-    driver.apply({ dir: 'in', at: 2, frame: { id: toPlan.id, result: { configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'plan', options: agyModeOptions }] } } })
+    driver.apply({ dir: 'in', at: 2, frame: { id: toPlan.id, result: { configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'plan', options: agyModeOptions }] } } })
     expect(items(driver, 'state').at(-1)?.permissionMode).toBe('plan')
     expect(() => driver.setOption('permissionMode', 'bypass')).toThrow(/重启/)
 
@@ -728,7 +730,7 @@ describe('agy CLI backend', () => {
     }
     answerBypass(initialized)
     answerBypass({})
-    expect(answerBypass({ sessionId: 'saved', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] }).method).toBe('session/resume')
+    expect(answerBypass({ sessionId: 'saved', configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] }).method).toBe('session/resume')
     expect(bypassDriver.due()).toEqual([])
     expect(bypassDriver.ready()).toBe(true)
     expect(items(bypassDriver, 'state').at(-1)).toMatchObject({ permissionMode: 'bypass', permissionModes: ['ask', 'acceptEdits', 'auto', 'plan', 'bypass'] })
@@ -744,7 +746,7 @@ describe('agy CLI backend', () => {
     }
     answerRestricted(initialized)
     answerRestricted({})
-    answerRestricted({ sessionId: 'no-bypass', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] })
+    answerRestricted({ sessionId: 'no-bypass', configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] })
     expect(items(restricted, 'state').at(-1)).toMatchObject({ permissionMode: 'ask', permissionModes: ['ask', 'acceptEdits', 'auto', 'plan'] })
 
     // Older agy returning only 2 modes without allowBypass: dynamically lists only those 2.
@@ -757,7 +759,7 @@ describe('agy CLI backend', () => {
     }
     answerOlder(initialized)
     answerOlder({})
-    answerOlder({ sessionId: 'old', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions.slice(0, 2) }] })
+    answerOlder({ sessionId: 'old', configOptions: [agyModelOption, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions.slice(0, 2) }] })
     expect(items(older, 'state').at(-1)).toMatchObject({ permissionMode: 'ask', permissionModes: ['ask', 'acceptEdits'] })
     expect(() => older.setOption('permissionMode', 'plan')).toThrow()
 
@@ -799,7 +801,7 @@ describe('agy CLI backend', () => {
     expect(driver.logged(replayedTool)).toBeNull()
     driver.apply({ dir: 'in', at: 4, frame: replayedMsg })
     driver.apply({ dir: 'in', at: 5, frame: replayedTool })
-    driver.apply({ dir: 'in', at: 6, frame: { id: load.id, result: { sessionId: 'valid-session', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] } } })
+    driver.apply({ dir: 'in', at: 6, frame: { id: load.id, result: { sessionId: 'valid-session', configOptions: [{ id: 'model', name: 'Model', category: 'model', currentValue: 'gemini-3.8-flash', options: [{ value: 'gemini-3.8-flash', name: 'Flash' }] }, { id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: agyModeOptions }] } } })
     expect(driver.ready()).toBe(true)
     expect(driver.providerSessionId()).toBe('valid-session')
     expect(items(driver, 'assistant')).toEqual([])
@@ -1181,5 +1183,60 @@ describe('agy cold-start retry policy', () => {
     expect(delays?.(baseLaunch, new Rejection('chat-start-failed', '此 Antigravity CLI 不支持恢复会话，请升级', undefined, undefined, true))).toBeUndefined()
     // The same Chinese text without the driver's mark is still retried: retry follows the mark, not the words.
     expect(delays?.(baseLaunch, new Rejection('chat-start-failed', 'Antigravity 未登录，请先在终端里登录后重试'))).toEqual([500, 1000, 2000])
+  })
+
+  it.each([
+    ['session/new without model config', null, { sessionId: 'empty-new', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }] }],
+    ['session/resume without model config', 'prev-session', { sessionId: 'prev-session', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }] }],
+    ['session/new with empty model options', null, { sessionId: 'empty-options', configOptions: [{ id: 'model', name: 'Model', category: 'model', currentValue: '', options: [] }] }]
+  ])('fails transiently so cold-start retry runs on %s', (_label, resume, result) => {
+    const driver = new AcpDriver(antigravityAgyCliDialect, 'stage', { cwd: '/project', extraDirs: [], resume })
+    const step = (response: unknown) => {
+      const frame = Request.parse(driver.due()[0])
+      driver.apply({ dir: 'out', at: 0, frame })
+      driver.apply({ dir: 'in', at: 0, frame: { id: frame.id, result: response } })
+      return frame
+    }
+    step(initialized)
+    step({})
+    step(result)
+    expect(driver.ready()).toBe(false)
+    expect(driver.failure()).toContain('未返回可用模型列表')
+    expect(driver.permanentFailure()).toBe(false)
+    expect(driver.providerSessionId()).toBeNull()
+    expect(driver.due()).toEqual([])
+    const error = new Rejection('chat-start-failed', driver.failure()!, undefined, undefined, driver.permanentFailure())
+    expect(antigravity.launch?.startRetry?.delaysMs(baseLaunch, error)).toEqual([500, 1000, 2000])
+  })
+
+  it('accepts legacy opened.models and still replays pre-fix logs that ran prompts without models', () => {
+    const legacy = new AcpDriver(antigravityAgyCliDialect, 'stage', { cwd: '/project', extraDirs: [], resume: null })
+    for (const response of [initialized, {}, { sessionId: 'legacy-models', models: { currentModelId: 'gemini-4-neon', availableModels: [{ modelId: 'gemini-4-neon', name: 'Gemini Neon' }] } }]) {
+      const frame = Request.parse(legacy.due()[0])
+      legacy.apply({ dir: 'out', at: 0, frame })
+      legacy.apply({ dir: 'in', at: 0, frame: { id: frame.id, result: response } })
+    }
+    expect(legacy.ready()).toBe(true)
+    expect(legacy.providerSessionId()).toBe('legacy-models')
+
+    // Replaying an older log recorded before this guard must keep its session ID and completed turns.
+    const replay = new AcpDriver(antigravityAgyCliDialect, 'stage', { cwd: '/project', extraDirs: [], resume: null })
+    const feed = (response: unknown) => {
+      const frame = Request.parse(replay.due()[0])
+      replay.apply({ dir: 'out', at: 0, frame })
+      replay.apply({ dir: 'in', at: 0, frame: { id: frame.id, result: response } })
+    }
+    feed(initialized)
+    feed({})
+    feed({ sessionId: 'older-session', configOptions: [{ id: 'mode', name: 'Mode', category: 'mode', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] }] })
+    expect(replay.failure()).toContain('未返回可用模型列表')
+    replay.apply({ dir: 'out', at: 1, ref: 'r1', frame: { jsonrpc: '2.0', id: 'antigravity-prompt-1', method: 'session/prompt', params: { sessionId: 'older-session', prompt: [{ type: 'text', text: 'hello' }] } } })
+    replay.apply({ dir: 'in', at: 2, frame: { jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'older-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'world' } } } } })
+    replay.apply({ dir: 'in', at: 3, frame: { jsonrpc: '2.0', id: 'antigravity-prompt-1', result: { stopReason: 'end_turn' } } })
+    expect(replay.ready()).toBe(true)
+    expect(replay.failure()).toBeNull()
+    expect(replay.providerSessionId()).toBe('older-session')
+    expect(items(replay, 'assistant').map((item) => item.text)).toEqual(['world'])
+    expect(items(replay, 'turn')).toMatchObject([{ state: 'completed', error: null }])
   })
 })

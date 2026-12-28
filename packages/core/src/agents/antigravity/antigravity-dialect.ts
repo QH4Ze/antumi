@@ -81,6 +81,7 @@ export const antigravityAgyCliDialect: AcpDialect = {
   processBypass: true,
   steer: { method: 'session/prompt', key: 'prompt', mode: 'takeover', outcome: () => null },
   preferResume: true,
+  requireSessionModels: true,
   authMethod: 'oauth-personal',
   outputIncludesThought: true,
   isSessionLostError: (message) => /conversation not found|invalid session|session.*not found|does not exist|failed to read session/i.test(message),
