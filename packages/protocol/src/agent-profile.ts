@@ -249,6 +249,9 @@ export const AgentCall = z.object({
   createdAt: z.number(), updatedAt: z.number()
 })
 export type AgentCall = z.infer<typeof AgentCall>
+// The history and timeline can place a call without transferring its instructions or result.
+export const AgentCallIndex = AgentCall.pick({ id: true, createdAt: true, ref: true, state: true, attempt: true })
+export type AgentCallIndex = z.infer<typeof AgentCallIndex>
 export function agentCallOpen(call: Pick<AgentCall, 'state'>): boolean {
   return ['queued', 'starting', 'running', 'awaiting'].includes(call.state)
 }

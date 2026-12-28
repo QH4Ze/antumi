@@ -281,7 +281,7 @@ describe('dragging in a project of two computers', () => {
       connected(BOX, { rpc: fakeCore({}, MOVES).rpc, conversations: byId(chat(2, 'Box old', { projectPaths: ['/srv/app'] }), chat(3, 'Box middle', { projectPaths: ['/srv/app'] }), chat(7, 'Box newest', { projectPaths: ['/code/other'] })) })
       useProjectKeys.of(HERE).setState({ '/code/app': KEY })
       useProjectKeys.of(BOX).setState({ '/srv/app': KEY })
-      for (const host of [HERE, BOX]) useHostPreferences.of(host).setState({ conversationSidebarOrder: { projects: [], rows: {}, children: {} } })
+      for (const host of [HERE, BOX]) useHostPreferences.of(host).setState({ pinnedProjects: [], conversationSidebarOrder: { projects: [], rows: {}, children: {} } })
     })
     draw()
   })
@@ -343,6 +343,31 @@ describe('dragging in a project of two computers', () => {
     expect(over(headingOf('notes'))).toBe(true)
     await drop(headingOf('notes'))
     expect(headings().map((each) => each.replace(/^[A-Z]+/, ''))).toEqual(['notes1', 'app4', 'otherbox1'])
+  })
+
+  it('orders a project pinned only on the other computer among the pinned ones', async () => {
+    const names = () => headings().map((each) => each.replace(/^[A-Z]+/, ''))
+    const heading = (name: string) => {
+      const found = withClass('conversation-group-fold').find((each) => each.textContent.includes(name))
+      if (!found) throw new Error(`no heading ${name}`)
+      return found
+    }
+    vi.stubGlobal('CSS', { escape: (value: string) => value })
+    const step = (name: string, key: string) => act(() => handler(heading(name), 'onKeyDown')({ key, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault: () => {} }))
+    act(() => {
+      useHostPreferences.of(HERE).setState({ pinnedProjects: ['/code/notes'] })
+      useHostPreferences.of(BOX).setState({ pinnedProjects: ['/srv/app'] })
+    })
+    expect(names()).toEqual(['notes1', 'app4', 'otherbox1'])
+    lift(heading('notes'))
+    expect(over(headingOf('app'))).toBe(true)
+    await drop(headingOf('app'))
+    expect(names()).toEqual(['app4', 'notes1', 'otherbox1'])
+    step('app', 'ArrowDown')
+    expect(names()).toEqual(['notes1', 'app4', 'otherbox1'])
+    step('app', 'ArrowUp')
+    expect(names()).toEqual(['app4', 'notes1', 'otherbox1'])
+    expect(orders().map(({ projects }) => projects)).toEqual([['project:/code/app', 'project:/code/notes'], []])
   })
 })
 

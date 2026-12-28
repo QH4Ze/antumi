@@ -91,6 +91,12 @@ describe('plugin settings form', () => {
     expect(localizedField(state.fields[2]!, 'en').options?.map((option) => option.label)).toEqual(['Alpha', '乙'])
     expect(localizedField(state.fields[0]!, 'zh-CN').label).toBe('名称')
   })
+
+  it('asks for a full path where a folder is meant', () => {
+    const library: PluginSettingsState = { fields: [{ key: 'library', type: 'text', label: '内容库', required: true, folder: true }], values: {}, secrets: {} }
+    expect(settingsErrors(library, { values: { library: 'notes' }, secrets: {} })).toEqual({ library: '请填写文件夹的完整路径' })
+    expect(settingsErrors(library, { values: { library: '/notes' }, secrets: {} })).toEqual({})
+  })
 })
 
 describe('what a plugin\'s settings hold', () => {

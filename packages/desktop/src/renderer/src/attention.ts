@@ -258,6 +258,8 @@ export function noticesBetween(prev: Snapshot, next: Snapshot, tellWaiting = tru
     for (const run of runs) {
       if (run.state === 'paused' && run.delivery?.wakeRetry?.retryAt === null && prev.squadRuns?.[run.id]?.state === 'running') {
         notices.push({ title: run.squad.name, body: t('SquadWorkPanel.wakeTimeout'), target: { kind: 'task', id: run.taskId } })
+      } else if (run.state === 'paused' && run.check?.blocked && prev.squadRuns?.[run.id]?.state === 'running') {
+        notices.push({ title: run.squad.name, body: t('SquadWorkPanel.checkBlocked'), target: { kind: 'task', id: run.taskId } })
       }
     }
   }

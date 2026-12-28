@@ -249,6 +249,11 @@ export class PluginService {
     } catch (error) { throw error instanceof Rejection ? error : new Rejection('plugin-failed', this.message(error)) }
   }
 
+  // The folders its user picked in its settings, none for a plugin that is gone.
+  folders(id: string): string[] {
+    return this.settingsStore?.folders(id, this.registry.find(id)?.manifest.contributes.settings ?? []) ?? []
+  }
+
   saveSettings(id: string, values: PluginSettingsChange): Promise<PluginSettingsState> {
     return this.registry.serialize(async () => {
       const state = await this.requireSettings().save(id, this.registry.record(id).manifest.contributes.settings ?? [], values)

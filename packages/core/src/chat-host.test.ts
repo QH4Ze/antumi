@@ -106,6 +106,79 @@ describe('ChatHost', () => {
     expect(items.filter((item) => item.kind === 'notice')).toEqual([])
   })
 
+  describe('told of an exit right after reconnecting', () => {
+    async function missed() {
+      const deferredExits: Array<{ sessionId: string; exitCode: number | null }> = []
+      const recorded = recordingSink()
+      const { host, sessionId } = await started({ ...recorded.sink, deferredExit: (id, exitCode) => deferredExits.push({ sessionId: id, exitCode }) })
+      const deliver = daemon.deliver
+      daemon.deliver = () => {}
+      daemon.emit(sessionId, { type: 'assistant', uuid: 'final-reply', message: { id: 'final-reply', content: [{ type: 'text', text: 'final-reply' }] }, parent_tool_use_id: null })
+      daemon.deliver = deliver
+      host.reconnected()
+      const replies = () => recorded.items.flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))
+      return { host, sessionId, deferredExits, replies }
+    }
+
+    it('reads the final reply before ending the stage', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      expect(host.handleExit(sessionId, 0)).toBe(false)
+      expect(host.owns(sessionId)).toBe(true)
+      expect(deferredExits).toEqual([])
+      expect(daemon.released).toEqual([])
+      await flushMicrotasks()
+      expect(replies()).toEqual(['final-reply'])
+      expect(host.owns(sessionId)).toBe(false)
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+      expect(daemon.released).toEqual([sessionId])
+    })
+
+    it('reads and ends once, though recovery opens the stage at the same time', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      const request = vi.spyOn(daemon, 'request')
+      const opened = host.open(STAGE, sessionId, 0, false)
+      expect(host.handleExit(sessionId, 0)).toBe(false)
+      await opened
+      await flushMicrotasks()
+      expect(request.mock.calls.filter(([method]) => method === 'attach')).toHaveLength(1)
+      expect(replies()).toEqual(['final-reply'])
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+      expect([...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].filter((record) => record.dir === 'exit')).toHaveLength(1)
+    })
+
+    it('leaves the stage to the next connection when this one goes too', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Rejection('daemon-unavailable'))
+      host.handleExit(sessionId, 0)
+      await flushMicrotasks()
+      expect(host.owns(sessionId)).toBe(true)
+      expect(deferredExits).toEqual([])
+      host.reconnected()
+      await host.open(STAGE, sessionId, 0, false)
+      expect(replies()).toEqual(['final-reply'])
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+    })
+
+    it('ends the stage all the same when the daemon has nothing left of it', async () => {
+      const { host, sessionId, deferredExits } = await missed()
+      daemon.sessions.clear()
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      host.handleExit(sessionId, 1)
+      await flushMicrotasks()
+      error.mockRestore()
+      expect(host.owns(sessionId)).toBe(false)
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 1 }])
+    })
+
+    it('ends the stage at once when newer output shows nothing was missed', async () => {
+      const { host, sessionId } = await started()
+      host.reconnected()
+      daemon.emit(sessionId, { type: 'system', subtype: 'status', status: null })
+      expect(host.handleExit(sessionId, 0)).toBe(true)
+      expect(host.owns(sessionId)).toBe(false)
+    })
+  })
+
   it('shows what an ended stage left asking as no longer waiting', () => {
     // An agent killed while core was down leaves no exit behind to close what it asked.
     ChatLog.of(root, STAGE.conversationId, STAGE.stageId).append([{ dir: 'in', at: 1, frame: canUseTool('req-1') }])
@@ -284,6 +357,27 @@ describe('ChatHost', () => {
     await restarted.respond(STAGE.conversationId, 'req-1', { decision: 'allow' })
     expect(daemon.written(sessionId).at(-1)).toMatchObject({ type: 'control_response', response: { request_id: 'req-1' } })
     expect(restarted.items(STAGE).find((item) => item.kind === 'approval')).toMatchObject({ resolution: 'allowed' })
+  })
+
+  // The saved offset is written late, so a core that dies leaves one from before the last chunks.
+  it('picks a stage up from an offset older than what was read, losing and repeating nothing', async () => {
+    const first = recordingSink()
+    const { host, sessionId } = await started(first.sink)
+    daemon.reply = () => {}
+    await host.send(STAGE.conversationId, 'hello')
+    const stale = first.offsets.at(-1) ?? 0
+    const stream = (event: unknown) => daemon.emit(sessionId, { type: 'stream_event', event })
+    stream({ type: 'message_start', message: { id: 'm1', role: 'assistant' } })
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+    for (const text of ['one ', 'two ', 'three']) stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+    const plain = (from: ChatHost) => from.items(STAGE).map(({ revision: _revision, at: _at, ...item }) => item)
+    const before = plain(host)
+    expect(JSON.stringify(before)).toContain('one two three')
+    expect(first.offsets.at(-1)).toBeGreaterThan(stale)
+
+    const restarted = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    await restarted.open(STAGE, sessionId, stale, false)
+    expect(plain(restarted)).toEqual(before)
   })
 
   describe('in a build', () => {

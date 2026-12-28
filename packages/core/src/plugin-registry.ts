@@ -420,7 +420,7 @@ export class PluginRegistry {
       this.registry = next
       if (parted) this.clearBrowserSessions(id, [...sites, ...record.manifest.browserSites ?? []], lastNamespace)
       // A new version's settings: what it no longer declares goes.
-      await settings?.retain(id, record.manifest.contributes.settings ?? []).catch((error: unknown) => console.error(`[plugins] settings of ${id} could not be updated: ${message(error)}`))
+      await settings?.retain(id, record.manifest.contributes.settings ?? [], before?.manifest.contributes.settings ?? []).catch((error: unknown) => console.error(`[plugins] settings of ${id} could not be updated: ${message(error)}`))
       this.loaded.get(id)?.process?.stop()
       if (candidate) this.loaded.set(id, candidate)
       else this.loaded.delete(id)

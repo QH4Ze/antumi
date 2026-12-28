@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { BridgeAdmission, readBridgeState, writeBridgeFile, type BridgeRecord, type BridgeState } from './bridge-admission'
 import { BridgeLink, type BridgeLinkState } from './bridge-link'
@@ -110,6 +110,26 @@ describe('the bridge', () => {
       socket.on('open', () => resolve(101))
     })
     expect(status).toBe(404)
+  })
+
+  it('outlives callers that are refused and hang up on it', async () => {
+    const { address } = await bridge()
+    const port = Number(address.split(':')[1])
+    const failed = vi.fn()
+    process.on('uncaughtException', failed)
+    try {
+      await Promise.all(Array.from({ length: 20 }, () => new Promise<void>((resolve) => {
+        const caller = connect(port, '127.0.0.1', () => {
+          caller.write('GET /nobody HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n', () => caller.resetAndDestroy())
+        })
+        caller.on('error', () => {})
+        caller.on('close', () => resolve())
+      })))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(failed).not.toHaveBeenCalled()
+    } finally {
+      process.off('uncaughtException', failed)
+    }
   })
 
   it('refuses a malformed upgrade URL with 400 and stays up', async () => {

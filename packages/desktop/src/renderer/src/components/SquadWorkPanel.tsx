@@ -201,6 +201,7 @@ function RunSection({ run, current, now, onConversation }: { run: SquadRun; curr
       {current && run.state === 'paused' && run.delivery?.wakeRetry?.retryAt === null && (
         <p className="squad-run-note muted">{t('SquadWorkPanel.wakeTimeout')}</p>
       )}
+      {current && run.state === 'paused' && run.check?.blocked && <p className="squad-run-note muted">{t('SquadWorkPanel.checkBlocked')}</p>}
       {live && (run.canGrantBypass || run.allowBypass) && (
         <p className="squad-run-note muted">{members.flatMap(({ member, leader, conversationId }) => {
           const chat = conversationId ? conversations[conversationId] : undefined
