@@ -664,6 +664,8 @@ export class ChannelService {
       }
     }
     if (tool.startsWith(PLATFORM_PREFIX)) return this.callPlatform(channel, calling, tool, args)
+    const refused = calling.refused()
+    if (refused) return { text: refused, isError: true }
     const tasks = this.options.tasks
     const result = await runChannelTool({
       roots: channel.projectPaths,
@@ -761,8 +763,11 @@ export class ChannelService {
     const email = await this.options.identity?.(this.options.profile(channel.profileId)?.agent ?? 'claude').catch(() => null) ?? null
     const current = this.store.channel(channel.id)
     if (!current) return
+    let conversation: Conversation | null = null
+    try { conversation = this.options.conversations.get(conversationId) } catch { conversation = null }
+    const fits = conversation !== null && conversation.archivedAt == null && stillFits(conversation.channel, opensFor(current, latest.asker), isOwner(current, latest.asker))
     // A turn that said nothing has nothing to post.
-    const allowed = Boolean(text) && !this.refusedFor(current.id, latest) && (!latest.wecom || this.wecomAllowed(current, latest.place, latest.wecom))
+    const allowed = Boolean(text) && fits && !this.refusedFor(current.id, latest) && (!latest.wecom || this.wecomAllowed(current, latest.place, latest.wecom))
     const roots = projectsOf({ roots: current.projectPaths }).map(({ name, root }) => ({ name, root }))
     const secret = latest.wecom ? this.options.credentials.get(credentialProvider(current), current.id)?.payload.secret : null
     const hide = [email, secret].filter((value): value is string => !!value)
