@@ -6095,6 +6095,8 @@
     "pastRuns": "历史运行",
     "teamPaused": "团队已暂停",
     "retryingLeader": "正在重试唤醒队长",
+    "handingIn": "正在提交验收",
+    "checkBlocked": "项目检查多次没有通过或无法运行，团队已暂停。可在队长会话的检查终端里查看，处理后点击「继续团队」。",
     "wakeTimeout": "队长多次启动超时，团队已暂停。成员结果已保留，点击「继续团队」重试。",
     "resumeSquad": "继续团队",
     "stopSquad": "停止团队",

@@ -6095,6 +6095,8 @@
     "pastRuns": "Corridas anteriores",
     "teamPaused": "Equipe pausada",
     "retryingLeader": "Tentando novamente a inicialização do líder",
+    "handingIn": "Enviando para revisão",
+    "checkBlocked": "A equipe fez uma pausa porque a verificação do projeto falhou repetidamente ou não pôde ser executada. Veja a aba da verificação na conversa do líder e selecione Retomar equipe.",
     "wakeTimeout": "A equipe fez uma pausa após repetidos tempos limite de inicialização do líder. Os resultados dos membros são salvos. Selecione Retomar equipe para tentar novamente.",
     "resumeSquad": "Retomar equipe",
     "stopSquad": "Pare a equipe",

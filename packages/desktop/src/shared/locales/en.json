@@ -6095,6 +6095,8 @@
     "pastRuns": "Past runs",
     "teamPaused": "Team paused",
     "retryingLeader": "Retrying leader startup",
+    "handingIn": "Submitting for review",
+    "checkBlocked": "The team paused because the project check kept failing or could not run. Look at the check tab in the leader’s conversation, then select Resume team.",
     "wakeTimeout": "The team paused after repeated leader startup timeouts. Member results are saved. Select Resume team to retry.",
     "resumeSquad": "Resume team",
     "stopSquad": "Stop team",

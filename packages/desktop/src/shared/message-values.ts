@@ -5615,6 +5615,8 @@ export interface MessageValues {
   "SquadWorkPanel.pastRuns": NoValues
   "SquadWorkPanel.teamPaused": NoValues
   "SquadWorkPanel.retryingLeader": NoValues
+  "SquadWorkPanel.handingIn": NoValues
+  "SquadWorkPanel.checkBlocked": NoValues
   "SquadWorkPanel.wakeTimeout": NoValues
   "SquadWorkPanel.resumeSquad": NoValues
   "SquadWorkPanel.stopSquad": NoValues
