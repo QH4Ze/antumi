@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, closeSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, closeSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { WireDirection, type WireEntry, type WireUsage } from '@antumi/protocol'
@@ -136,29 +136,77 @@ export class WireLog {
   // The newest entries before `before`, oldest first, up to a count and a size (always at least
   // one); before is where the next older page ends, null when none is left.
   page(conversationId: string, stageId: string, before?: number): { entries: WireEntry[]; before: number | null } {
-    let data: Buffer
+    let fd: number
     try {
-      data = readFileSync(this.file(conversationId, stageId))
+      fd = openSync(this.file(conversationId, stageId), 'r')
     } catch {
       return { entries: [], before: null }
     }
-    const limit = Math.min(before ?? data.length, data.length)
-    const starts: number[] = []
-    for (let pos = 0; pos < limit; pos = data.indexOf(NEWLINE, pos) + 1 || data.length) starts.push(pos)
-    const entries: WireEntry[] = []
-    let bytes = 0
-    let first = starts.length
-    for (let index = starts.length - 1; index >= 0; index--) {
-      const start = starts[index] ?? 0
-      const end = Math.min(starts[index + 1] ?? limit, limit)
-      if (entries.length >= PAGE_ENTRIES || (entries.length > 0 && bytes + end - start > PAGE_BYTES)) break
-      first = index
-      bytes += end - start
-      const entry = this.parse(data.subarray(start, end).toString('utf8'), start)
-      if (entry) entries.push(entry)
+    try {
+      const size = fstatSync(fd).size
+      const limit = Math.min(before ?? size, size)
+      if (limit <= 0) return { entries: [], before: null }
+      const CHUNK = 64 * 1024
+      const entries: WireEntry[] = []
+      let bytes = 0
+      let cursor = limit
+      let endOffset = limit
+      let carry: Buffer = Buffer.alloc(0)
+      let firstStart: number | null = null
+      let stopped = false
+
+      const consumeLine = (buf: Buffer, lineStartOffset: number, lineLen: number): boolean => {
+        if (entries.length >= PAGE_ENTRIES || (entries.length > 0 && bytes + lineLen > PAGE_BYTES)) {
+          stopped = true
+          return false
+        }
+        firstStart = lineStartOffset
+        bytes += lineLen
+        const entry = this.parse(buf.toString('utf8'), lineStartOffset)
+        if (entry) entries.push(entry)
+        return true
+      }
+
+      while (cursor > 0 && !stopped) {
+        const readSize = Math.min(CHUNK, cursor)
+        const nextCursor = cursor - readSize
+        const chunk = Buffer.allocUnsafe(readSize)
+        const got = readSync(fd, chunk, 0, readSize, nextCursor)
+        const slice = got === readSize ? chunk : chunk.subarray(0, got)
+        const combined = carry.length > 0 ? Buffer.concat([slice, carry]) : slice
+        const baseOffset = nextCursor
+        cursor = nextCursor
+
+        // Scan newlines from the end of `combined`; the leading fragment before the first newline
+        // is incomplete unless we have reached the start of the file (baseOffset === 0).
+        let pos = combined.length
+        while (pos > 0 && !stopped) {
+          const searchTo = pos - 1
+          const nl = searchTo > 0 ? combined.lastIndexOf(NEWLINE, searchTo - 1) : -1
+          if (nl === -1) {
+            if (baseOffset === 0) {
+              const lineLen = endOffset - baseOffset
+              consumeLine(combined.subarray(0, pos), baseOffset, lineLen)
+              pos = 0
+              endOffset = 0
+            }
+            break
+          }
+          const lineRelStart = nl + 1
+          const lineAbsStart = baseOffset + lineRelStart
+          const lineLen = endOffset - lineAbsStart
+          if (!consumeLine(combined.subarray(lineRelStart, pos), lineAbsStart, lineLen)) break
+          endOffset = lineAbsStart
+          pos = lineRelStart
+        }
+        carry = pos > 0 ? Buffer.from(combined.subarray(0, pos)) : Buffer.alloc(0)
+      }
+
+      entries.reverse()
+      return { entries, before: firstStart !== null && firstStart > 0 ? firstStart : null }
+    } finally {
+      closeSync(fd)
     }
-    entries.reverse()
-    return { entries, before: first > 0 ? (starts[first] ?? null) : null }
   }
 
   private parse(line: string, pos: number): WireEntry | null {
