@@ -327,6 +327,19 @@ describe('reusable agent roles and delegated work', () => {
     // Named by its agent kind, a saved agent is refused with how to name the ones it may call.
     await expect(profiles.dispatch(parentId, { agent: 'claude' }, 'Wrongly named')).rejects.toMatchObject({ reason: 'agent-call-forbidden', message: expect.stringContaining(`「Developer」（只传 profileId ${developer.id}）`) })
   })
+  it('goes by whom its agent may call now in a conversation already open', async () => {
+    const lead = profiles.save({ name: 'Lead', agent: 'claude', capability: 'develop', callableProfiles: [] })
+    const open = await chats.create('claude', chats.get(parentId).projectPaths, false, { profile: lead, deferStart: true })
+    const allow = (callableProfiles: string[]) => profiles.save({ ...lead, callableProfiles }, lead.id)
+    expect(profiles.targets(open.id)).toEqual([])
+    allow([reviewer.id])
+    expect(profiles.targets(open.id).map((target) => target.profileId)).toEqual([reviewer.id])
+    expect(profiles.delegates(open.id)).toBe(true)
+    expect(await profiles.dispatch(open.id, reviewer.id, 'Review it')).toMatchObject({ parentId: open.id })
+    allow([])
+    expect(profiles.targets(open.id)).toEqual([])
+    await expect(profiles.dispatch(open.id, reviewer.id, 'Once more')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+  })
   it('answers for the agent taking a conversation over, not the one without Antumi\'s tools it still names', () => {
     expect(profiles.delegates(parentId)).toBe(true)
     expect(profiles.delegates(parentId, 'penguin')).toBe(false)
@@ -1359,6 +1372,18 @@ describe('reusable agent roles and delegated work', () => {
     await waitFor(() => store.call(first.id).delivered)
     expect(chats.get(multi.id).delegationWaiting).toBeNull()
     expect(chats.messages(multi.id).some((message) => message.text.includes('Project A analysis done'))).toBe(true)
+  })
+
+  it('tells the caller when a delegation result was cut and which tool returns the whole one', async () => {
+    const call = await profiles.dispatch(parentId, reviewer.id, 'Review the module')
+    await waitFor(() => store.call(call.id).state === 'running')
+    const full = `start ${'y'.repeat(20_000)} TAIL`
+    complete(chats.get(call.conversationId).sessionId!, full)
+    await waitFor(() => store.call(call.id).delivered)
+    const message = chats.messages(parentId).find((entry) => entry.text.includes('已截断'))!
+    expect(message.text).toContain('完整结果用 antumi_agent_status 查看')
+    expect(message.text).not.toContain('TAIL')
+    expect((await profiles.read(parentId)).find((each) => each.id === call.id)?.result).toBe(full)
   })
 
   it('does not block delivery on reference-only or fenced read-only overlap with another conversation writer', async () => {

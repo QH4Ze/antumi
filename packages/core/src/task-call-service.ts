@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  CallerQuestion, MAX_TASK_CALL_CHECKS, TaskCall, agentBypassMode, agentDescriptor, agentMode, answerRef, answerToSend, callerAnswerMessage, callerReadOnly, checkAnswerQuestion,
+  CallerQuestion, MAX_TASK_CALL_CHECKS, TASK_CALL_TOOLS, TaskCall, agentBypassMode, agentDescriptor, agentMode, answerRef, answerToSend, callerAnswerMessage, callerReadOnly, checkAnswerQuestion,
   checkAskCaller, checkTaskDispatch, handedOutMode, type DelegationMode, checkTaskMessage, checkTaskProfile, latestQuestion, openQuestion, sendBackOf, taskCallOpen, taskCallStep, taskFollowUpMessage, taskOutcomeText,
   withSendBack, withoutMessageNotes,
   type AgentProfile, type AnswerQuestionBlocker, type AskCallerBlocker, type CallerQuestionAnswerer, type ChatPermissionMode, type Conversation, type Task,
@@ -18,6 +18,7 @@ import { Rejection } from './rejection'
 import type { TaskCallStore } from './task-call-store'
 import type { TaskService } from './task-service'
 import { gitTopLevel } from './workspace'
+import { deliveredResult } from './delivered-result'
 
 type Tasks = Pick<TaskService, 'find' | 'createLinkedTask' | 'start' | 'submitChecked' | 'cancel' | 'resumeChat'>
 type Chats = Pick<ConversationService, 'get' | 'chatPage' | 'messages' | 'capacityAvailable' | 'allowsBypass' | 'send' | 'turnOver' | 'steerUnsettled' | 'waitingPlanRequest' | 'setOption' | 'validateStartOptions'>
@@ -300,7 +301,7 @@ export class TaskCallService {
       name: 'task', parents: () => [...new Set(this.store.unsettled().filter((call) => taskCallOpen(call) || call.version > call.deliveredVersion).map((call) => call.parentId))],
       pending: (id) => this.store.list(id).filter((call) => call.version > call.deliveredVersion).map((call) => ({
         source: 'task', key: call.id, version: call.version,
-        body: { kind: 'task', callId: call.id, name: call.name, title: call.title, state: call.state, result: call.result?.slice(0, 20000) ?? null, error: call.error, taskId: call.taskId,
+        body: { kind: 'task', callId: call.id, name: call.name, title: call.title, state: call.state, result: deliveredResult(call.result, TASK_CALL_TOOLS.status), error: call.error, taskId: call.taskId,
           ...userSentBack(call) }
       })),
       acknowledge: (entries) => { for (const entry of entries) { const call = this.store.get(entry.key); if (entry.version > call.deliveredVersion) this.patch(call.id, { deliveredVersion: entry.version }) } },

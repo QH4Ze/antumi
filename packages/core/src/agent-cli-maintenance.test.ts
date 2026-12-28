@@ -220,6 +220,20 @@ describe('CLI maintenance lifecycle', () => {
     expect(first.deps.terminals.upgradeCli).not.toHaveBeenCalled()
   })
 
+  it('looks at the daemon every second only while an upgrade runs, one from before a restart included', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const { service, restart } = setup()
+      expect(vi.getTimerCount()).toBe(0)
+      await service.upgrade('codex')
+      expect(vi.getTimerCount()).toBe(1)
+      const recovered = restart()
+      expect(vi.getTimerCount()).toBe(1)
+      await recovered.cancel('codex')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally { vi.useRealTimers() }
+  })
+
   it('restores a running upgrade after core restarts, and supports cancellation', async () => {
     const { service, restart, deps } = setup()
     const started = await service.upgrade('codex')

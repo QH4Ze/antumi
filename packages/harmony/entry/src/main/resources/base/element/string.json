@@ -189,6 +189,30 @@
       "value": "上下文已压缩"
     },
     {
+      "name": "context_compacted_range",
+      "value": "上下文已压缩 · %s → %s tokens"
+    },
+    {
+      "name": "context_compacted_before",
+      "value": "上下文已压缩 · 压缩前 %s tokens"
+    },
+    {
+      "name": "context_compacted_after",
+      "value": "上下文已压缩 · 压缩后 %s tokens"
+    },
+    {
+      "name": "context_compacted_range_estimated",
+      "value": "上下文已压缩 · %s → %s tokens（估算）"
+    },
+    {
+      "name": "context_compacted_before_estimated",
+      "value": "上下文已压缩 · 压缩前 %s tokens（估算）"
+    },
+    {
+      "name": "context_compacted_after_estimated",
+      "value": "上下文已压缩 · 压缩后 %s tokens（估算）"
+    },
+    {
       "name": "stop_and_retry",
       "value": "停止并重试"
     },

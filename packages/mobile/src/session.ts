@@ -28,6 +28,7 @@ import {
   prependChatItems,
   replaceChatStage,
   shiftChatReferences,
+  followAgentCalls,
   type AgentCall,
   type AgentMemory,
   type AgentProfile,
@@ -1485,34 +1486,24 @@ async function loadChat(id: string): Promise<void> {
 }
 
 // Subscribe before the snapshot so a running member cannot revert to queued when the list arrives.
-export function watchAgentCalls(id: string, receive: (calls: AgentCall[]) => void, failed: (message: string) => void): () => void {
+export function watchAgentCalls(id: string, receive: (calls: AgentCall[], more?: () => void) => void, failed: (message: string) => void): () => void {
   const link = connection
   if (!link) return () => {}
   if (!link.welcome.features.includes('mobile-agent-calls')) {
     failed(t('delegationsUnavailable'))
     return () => {}
   }
-  let active = true
-  const updates = new LiveListUpdates<AgentCall>()
-  const merge = updates.snapshot()
-  let latest: AgentCall[] = []
-  const off = link.on('agentCalls.changed', ({ call }) => {
-    if (!active || connection !== link || call.parentId !== id) return
-    updates.changed(call)
-    // Before the snapshot the list would hold only the members that changed.
-    if (!updates.hasSnapshot) return
-    latest = [...latest.filter((entry) => entry.id !== call.id), call]
-    receive(latest)
-  })
-  void link.call('agentCalls.list', { id }).then((calls) => {
-    if (active && connection === link) {
-      latest = Object.values(merge(calls))
-      receive(latest)
-    }
-  }).catch((error: unknown) => {
-    if (active && connection === link) failed(failure(error))
-  })
-  return () => { active = false; off() }
+  return followAgentCalls(link, id, link.welcome.features.includes('agent-call-pages'), (snapshot) => {
+    if (connection !== link) return
+    if (snapshot.error) { failed(snapshot.error); return }
+    // The chat waits for the first list so it never shows just the members that changed.
+    if (!snapshot.index) return
+    const calls = [...(snapshot.calls ?? [])]
+    const loaded = new Set(calls.map((call) => call.id))
+    const next = snapshot.index.filter((row) => !loaded.has(row.id)).slice(-20).reverse()
+    if (next.length) receive(calls, () => snapshot.request?.(next.map((row) => row.id)))
+    else receive(calls)
+  }, failure)
 }
 
 // The tasks a conversation handed out, followed as watchAgentCalls follows its members.

@@ -546,7 +546,15 @@ export const ChatItem = z.discriminatedUnion('kind', [
     routineRun: RoutineRunNote.optional().catch(undefined),
     // What happened on a pull request core watches for the agent (feature pull-request-watch); text
     // says the same.
-    pullRequest: PullRequestNote.optional().catch(undefined)
+    pullRequest: PullRequestNote.optional().catch(undefined),
+    // How full the context was before and after a compaction, when the agent reports either count.
+    // Older cores and agents that do not report counts leave it out. estimated is set when the
+    // agent derived the counts from a usage snapshot instead of the compaction event itself.
+    compaction: z.object({
+      before: z.number().nonnegative().optional(),
+      after: z.number().nonnegative().optional(),
+      estimated: z.boolean().optional()
+    }).optional().catch(undefined)
   }),
   // The turn before it (turn:<ref> for limit:<ref>) failed because the account's usage limit was
   // reached. The agent's words come from the stage; what is done about it is core's, kept apart.

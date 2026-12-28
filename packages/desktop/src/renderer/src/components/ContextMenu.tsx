@@ -93,14 +93,16 @@ export function menuItems<T = HTMLElement>(menu: { querySelectorAll(selector: st
   return [...menu.querySelectorAll(ITEMS)]
 }
 
-// A single-key menu shortcut fires only on plain keystrokes outside text inputs.
+// A single-key menu shortcut fires only on plain keystrokes meant for the menu: not ones already
+// handled, typed into a text input, or typed while the focus is elsewhere, as in the composer.
 export function shortcutTarget<T extends { dataset: { menuShortcut?: string } }>(
   items: readonly T[],
-  event: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; isComposing?: boolean; keyCode?: number },
-  activeTag?: string | null
+  event: { key: string; defaultPrevented?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; isComposing?: boolean; keyCode?: number },
+  activeTag?: string | null,
+  focusElsewhere = false
 ): T | null {
-  if (!shouldHandleMenuKey(event) || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return null
-  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return null
+  if (event.defaultPrevented || !shouldHandleMenuKey(event) || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return null
+  if (focusElsewhere || activeTag === 'INPUT' || activeTag === 'TEXTAREA') return null
   const key = event.key.toLowerCase()
   return items.find((item) => item.dataset.menuShortcut === key) ?? null
 }
@@ -207,7 +209,11 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
           items[next]?.focus()
           return
         }
-        const match = shortcutTarget(items, event, document.activeElement?.tagName)
+        const active = document.activeElement
+        // Clicking a separator or a disabled item leaves the focus on what holds the menu (the body
+        // or its dialog), and the keys are still the menu's.
+        const focusElsewhere = active !== null && !panel.current.contains(active) && !active.contains(panel.current)
+        const match = shortcutTarget(items, event, active?.tagName, focusElsewhere)
         if (match) {
           event.preventDefault()
           match.click()

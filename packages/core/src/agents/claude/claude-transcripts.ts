@@ -5,7 +5,7 @@ import { clip, type ChatItemBody } from '../../chat-items'
 import { findFiles, parseLine, readHead, readLines, SummaryCache, timeOf, titleOf, type Transcript, type TranscriptEntry, type TranscriptMessage, type TranscriptSource, type TranscriptSummary } from '../../agent-transcripts'
 import { claudeDefaultHome } from './claude-account'
 import { CLAUDE_TASK_TOOLS, ClaudeTasks } from './claude-tasks'
-import { COMMAND_TOOLS, describeClaudeTool, HAND_BACK, HIDDEN_TOOLS, inputDiffs, inputText, resultDiffs, toolResult } from './claude-stream'
+import { COMMAND_TOOLS, compactionCounts, describeClaudeTool, HAND_BACK, HIDDEN_TOOLS, inputDiffs, inputText, resultDiffs, TokenCount, toolResult } from './claude-stream'
 
 // Claude Code keeps each session in projects/<its folder, dashed>/<session id>.jsonl, one record
 // a line: the user's and the model's messages, each content block of a reply on a line of its own,
@@ -38,6 +38,8 @@ const Line = z.looseObject({
   isMeta: z.boolean().optional(),
   isCompactSummary: z.boolean().optional(),
   subtype: z.string().optional(),
+  // The transcript's own spelling: the same counts are compact_metadata.pre_tokens on the wire.
+  compactMetadata: z.looseObject({ preTokens: TokenCount, postTokens: TokenCount }).optional().catch(undefined),
   timestamp: z.string().optional(),
   cwd: z.string().optional(),
   message: z.looseObject({ content: z.union([z.string(), Blocks]).catch('') }).optional(),
@@ -186,7 +188,8 @@ export function claudeTranscript(texts: readonly string[]): Transcript {
     if (!line.uuid || !kept.has(line.uuid)) continue
     const at = timeOf(line.timestamp) ?? 0
     if (line.type === 'system' && line.subtype === 'compact_boundary') {
-      entries.push({ at, item: { id: `n:${line.uuid}`, kind: 'notice', level: 'info', text: CONTEXT_COMPACTED } })
+      const counts = compactionCounts(line.compactMetadata?.preTokens, line.compactMetadata?.postTokens)
+      entries.push({ at, item: { id: `n:${line.uuid}`, kind: 'notice', level: 'info', text: CONTEXT_COMPACTED, ...counts } })
       continue
     }
     if (line.type === 'user') {

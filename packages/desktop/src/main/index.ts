@@ -1,7 +1,7 @@
 import { DesktopPetWindow, desktopPetWindowOptions, supportsDesktopPetPlatform } from './desktop-pet'
 import { DesktopPetAction, PetDragEvent, PetEdge, PetOverlayRequest, PetWindowConfig } from '../shared/desktop-pet'
 import { existsSync } from 'node:fs'
-import { readFile, rm, stat } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { basename, dirname, join } from 'node:path'
@@ -39,8 +39,8 @@ import { startBrowserHost, type BrowserHost } from './browser/browser-host'
 import { BrowserPartitions } from './browser/browser-partitions'
 import type { AskedPermission, TabPermissionRequest } from './browser/tab-permissions'
 import { WindowSlot } from './browser/window-slot'
-import { findBookmarkSources, htmlBookmarks, readBookmarkSource, type BookmarkPlaces } from './browser/bookmark-import'
-import { defaultBrowserHomepage } from './browser/browser-homepage'
+import { registerBookmarkIpc } from './bookmark-ipc'
+import { sendIfAlive } from './window-send'
 import { installedApps, openWith, type InstalledApp } from './open-with'
 import { openRegisteredApp } from './checkin-app'
 import { AppUpdater, InstallBlocked } from './app-update'
@@ -67,9 +67,7 @@ let mainRendererReady = false
 // The interface language the renderer chose: any language with a catalog file.
 let uiLanguage = 'en'
 function broadcast(channel: string, ...payload: unknown[]): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, ...payload)
-  }
+  for (const win of BrowserWindow.getAllWindows()) sendIfAlive(win, channel, ...payload)
 }
 const broadcastCoreReady = (host: HostKey, endpoint: CoreEndpoint) => broadcast('antumi:core-ready', host, endpoint)
 const localCoreReady = (endpoint: CoreEndpoint) => broadcastCoreReady('local', endpoint)
@@ -85,11 +83,7 @@ const backend = new AppBackend({
   platform: process.platform,
   resources: process.resourcesPath,
   nodeCache: join(app.getPath('userData'), 'linux-node'),
-  onSshStartup: (startup) => {
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-      mainWindow.webContents.send('antumi:ssh-startup', startup)
-    }
-  },
+  onSshStartup: (startup) => { sendIfAlive(mainWindow, 'antumi:ssh-startup', startup) },
   onCoreReady: broadcastCoreReady,
   onHostsChanged: (hosts) => {
     broadcast('antumi:hosts-changed', hosts)
@@ -119,9 +113,7 @@ function saveCloseBehavior(behavior: CloseBehavior): Promise<void> {
   return write
 }
 function sendCloseBehavior(behavior: CloseBehavior): void {
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send('antumi:close-behavior-changed', behavior)
-  }
+  sendIfAlive(mainWindow, 'antumi:close-behavior-changed', behavior)
 }
 const closeController = new WindowCloseController({
   getBehavior: () => closeBehavior,
@@ -232,7 +224,7 @@ const voiceCipher = {
   decryptString: (encrypted: Buffer) => safeStorage.decryptString(encrypted)
 }
 const tellMainWindow = (channel: string, state: unknown) => {
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(channel, state)
+  sendIfAlive(mainWindow, channel, state)
 }
 const voiceService = new VoiceService({
   voiceDir,
@@ -410,12 +402,10 @@ const desktopPet = new DesktopPetWindow({
     return win
   },
   onPositionSaved: (position) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('antumi:desktop-pet-position-saved', position)
-    else desktopPet.notifyPositionSaved(position)
+    if (!sendIfAlive(mainWindow, 'antumi:desktop-pet-position-saved', position)) desktopPet.notifyPositionSaved(position)
   },
   onMiniChanged: (edge) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('antumi:desktop-pet-mini-changed', edge)
-    else desktopPet.notifyMiniChanged(edge)
+    if (!sendIfAlive(mainWindow, 'antumi:desktop-pet-mini-changed', edge)) desktopPet.notifyMiniChanged(edge)
   }
 })
 
@@ -455,7 +445,7 @@ function createPanelWindow(kind: PanelKind, slot: number): BrowserWindow {
 }
 
 const panelWindows = new PanelWindows(createPanelWindow, (message) => {
-  mainWindow?.webContents.send('antumi:panel-windows', message)
+  sendIfAlive(mainWindow, 'antumi:panel-windows', message)
 })
 
 function fromMain(sender: WebContents): boolean {
@@ -580,7 +570,7 @@ ipcMain.handle('antumi:panel-browser-context', (event, payload: unknown) => {
 ipcMain.on('antumi:panel-shortcut', (event, payload: unknown) => {
   if (!panelWindows.owns(event.sender)) return
   const parsed = PanelShortcut.safeParse(payload)
-  if (parsed.success) mainWindow?.webContents.send('antumi:panel-shortcut', parsed.data)
+  if (parsed.success) sendIfAlive(mainWindow, 'antumi:panel-shortcut', parsed.data)
 })
 
 // The version that runs, which a build may set apart from the source's package.json (a beta).
@@ -902,29 +892,7 @@ ipcMain.handle('antumi:pick-folder', async (event, host: unknown, start: unknown
   })
 })
 
-// Bookmarks to bring into the built-in browser: from another browser's profile on this machine, or
-// from a page of them a browser exported. Read here, where the user's files are; core keeps them.
-const bookmarkPlaces = (): BookmarkPlaces => ({ platform: process.platform, home: homedir(), env: process.env })
-ipcMain.handle('antumi:browser-homepage', async () => {
-  try { return await defaultBrowserHomepage(app.getApplicationNameForProtocol('https://'), bookmarkPlaces()) } catch { return null }
-})
-ipcMain.handle('antumi:bookmark-sources', () => findBookmarkSources(bookmarkPlaces()))
-ipcMain.handle('antumi:bookmark-read', (event, id: unknown) => (ipcGuards.isAppWindow(event) && typeof id === 'string' ? readBookmarkSource(id, bookmarkPlaces()) : []))
-ipcMain.handle('antumi:bookmark-pick-html', async (event) => {
-  if (!ipcGuards.isAppWindow(event)) return null
-  const options: OpenDialogOptions = {
-    title: uiText('Native.chooseExportedBookmarks'),
-    properties: ['openFile'],
-    filters: [{ name: uiText('Native.bookmarksPage'), extensions: ['html', 'htm'] }]
-  }
-  const window = BrowserWindow.fromWebContents(event.sender)
-  const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
-  const file = result.canceled ? null : result.filePaths[0]
-  if (!file) return null
-  const info = await stat(file)
-  if (info.size > 64 * 1024 * 1024) return []
-  return htmlBookmarks(await readFile(file, 'utf8'))
-})
+registerBookmarkIpc(uiText, ipcGuards.isAppWindow)
 
 // The request card and the pet show plans too, whose file links reveal: showing never runs a file.
 ipcMain.handle('antumi:reveal-file', (event, host: unknown, candidates: unknown) => ipcGuards.isMainFrame(event) ? hostCalls.revealFile(host, candidates) : null)
@@ -1072,9 +1040,7 @@ ipcMain.handle('antumi:desktop-pet-action', (event, action: unknown) => {
   revealMainWindow()
   const win = mainWindow
   if (!win || parsed.data.kind === 'reveal') return
-  const deliver = () => {
-    if (!win.isDestroyed()) win.webContents.send('antumi:desktop-pet-action', parsed.data)
-  }
+  const deliver = () => { sendIfAlive(win, 'antumi:desktop-pet-action', parsed.data) }
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
   else deliver()
 })
@@ -1130,7 +1096,7 @@ const updater = app.isPackaged || updateApi ? new AppUpdater({
     }
     app.quit()
   },
-  publish: (state) => mainWindow?.webContents.send('antumi:update', state)
+  publish: (state) => { sendIfAlive(mainWindow, 'antumi:update', state) }
 }) : null
 
 // What brings this machine's backend back after an install that did not happen. One that is switched
@@ -1208,9 +1174,7 @@ function publishDaemonBuilds(): void {
   daemonBuildsRead = daemonBuildsRead.then(async () => {
     daemonBuildsAsked = false
     const builds = await backend.daemonBuilds()
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-      mainWindow.webContents.send('antumi:daemon-builds', builds)
-    }
+    sendIfAlive(mainWindow, 'antumi:daemon-builds', builds)
   }).catch((error: unknown) => console.error('[antumi] leftover daemon state was not read', error))
 }
 
@@ -1241,7 +1205,7 @@ function followConversationLink(args: readonly string[]): void {
   if (!conversationLinks.receive(args) || !mainWindowInitialized) return
   const win = bringMainWindowUp()
   // One still loading asks for it by itself.
-  win?.webContents.send('antumi:conversation-linked')
+  sendIfAlive(win, 'antumi:conversation-linked')
 }
 app.on('open-url', (event, url) => {
   event.preventDefault()

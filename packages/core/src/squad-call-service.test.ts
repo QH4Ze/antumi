@@ -409,6 +409,18 @@ describe('a chat invoking a team', () => {
     const another = await chats.create('claude', [repo], false, { profile: allowed, permissionMode: 'ask' })
     expect(calls.targets(another.id).map((entry) => entry.squad.id)).toEqual([squad.id])
   })
+  it('goes by the teams its agent is allowed now in a conversation already open', async () => {
+    const profile = profiles.save({ name: 'Role', agent: 'claude', capability: 'develop' })
+    const parent = await chats.create('claude', [repo], false, { profile, permissionMode: 'ask' })
+    const allow = (callableSquads: string[]) => profiles.save({ ...profile, callableSquads }, profile.id)
+    allow([squad.id])
+    expect(calls.targets(parent.id).map((entry) => entry.squad.id)).toEqual([squad.id])
+    const call = await calls.dispatch(parent.id, squad.id, 'Implement feature', 'live-1')
+    allow([])
+    expect(calls.targets(parent.id)).toEqual([])
+    await expect(calls.dispatch(parent.id, squad.id, 'Implement more', 'live-2')).rejects.toMatchObject({ reason: 'squad-call-forbidden' })
+    expect(store.get(call.id).parentId).toBe(parent.id)
+  })
   it.each(['auto', 'plan', 'bypass'] as const)('previews the same teams and restrictions for a %s draft', async (permissionMode) => {
     const parent = await chats.create('claude', [repo], true, { permissionMode })
     const before = chats.listAll().length
