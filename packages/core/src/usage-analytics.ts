@@ -111,9 +111,14 @@ export class UsageAnalytics {
     return identity
   }
 
-  attribute(event: UsageEvent): UsageEvent {
+  attribute(event: UsageEvent, stageCache?: Map<string, readonly ConversationStage[]>): UsageEvent {
     if (!event.session || (event.origin !== 'transcript' && event.origin !== 'cursor')) return event
-    const candidates = this.deps.stages(event.session).filter((stage) => stage.agent === event.agent && stage.providerSessionId === event.session &&
+    let stages = stageCache?.get(event.session)
+    if (!stages) {
+      stages = this.deps.stages(event.session)
+      stageCache?.set(event.session, stages)
+    }
+    const candidates = stages.filter((stage) => stage.agent === event.agent && stage.providerSessionId === event.session &&
       event.at >= stage.startedAt && event.at <= (stage.endedAt ?? Infinity))
     const stage = candidates.length === 1 ? candidates[0] : undefined
     if (!stage) return event
@@ -126,8 +131,9 @@ export class UsageAnalytics {
     try {
       if (reset) this.db.prepare('DELETE FROM usage_records WHERE file = ?').run(file)
       const insert = this.db.prepare('INSERT INTO usage_records(file,id,at,data) VALUES (?,?,?,?) ON CONFLICT(file,id) DO UPDATE SET at=excluded.at,data=excluded.data')
+      const stageCache = new Map<string, readonly ConversationStage[]>()
       for (const event of events) {
-        const attributed = this.attribute(event)
+        const attributed = this.attribute(event, stageCache)
         insert.run(file, `${event.agent}/${event.id}`, event.at, JSON.stringify(attributed))
       }
       this.db.exec('COMMIT')

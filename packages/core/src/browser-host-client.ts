@@ -11,8 +11,8 @@ import {
 } from '@antumi/protocol/node'
 import { Rejection } from './rejection'
 
-// Core's side of the browser host's socket. No reconnecting: the socket going is the app going,
-// and the service connects again when the app writes a new host file.
+// Core's side of the browser host's socket. No reconnecting here: the socket going is the app
+// going, and the service reads the host file again to find the next one.
 export type HostLink = {
   request<M extends BrowserHostMethod>(method: M, params: BrowserHostParams<M>): Promise<BrowserHostResult<M>>
   onEvent(listener: (event: BrowserHostEvent) => void): () => void

@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, closeSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, closeSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { WireDirection, type WireEntry, type WireUsage } from '@antumi/protocol'
@@ -32,6 +32,17 @@ function endsInNewline(file: string, size: number): boolean {
   } finally {
     closeSync(fd)
   }
+}
+
+function readRange(fd: number, start: number, end: number): Buffer {
+  const data = Buffer.alloc(end - start)
+  let got = 0
+  while (got < data.length) {
+    const read = readSync(fd, data, got, data.length - got, start + got)
+    if (read === 0) break
+    got += read
+  }
+  return data.subarray(0, got)
 }
 
 // What passed between core and each chat agent's process, kept apart from the stage's chat log:
@@ -136,29 +147,43 @@ export class WireLog {
   // The newest entries before `before`, oldest first, up to a count and a size (always at least
   // one); before is where the next older page ends, null when none is left.
   page(conversationId: string, stageId: string, before?: number): { entries: WireEntry[]; before: number | null } {
-    let data: Buffer
+    let fd: number
     try {
-      data = readFileSync(this.file(conversationId, stageId))
+      fd = openSync(this.file(conversationId, stageId), 'r')
     } catch {
       return { entries: [], before: null }
     }
-    const limit = Math.min(before ?? data.length, data.length)
+    try {
+      const size = fstatSync(fd).size
+      const limit = Math.min(before ?? size, size)
+      // A page's size is all it needs of the file, unless its one entry is longer than that.
+      for (let span = PAGE_BYTES; ; span *= 2) {
+        const from = Math.max(0, limit - span)
+        const page = this.pageWithin(readRange(fd, from, limit), from)
+        if (page.entries.length > 0 || from === 0) return page
+      }
+    } catch {
+      return { entries: [], before: null }
+    } finally {
+      closeSync(fd)
+    }
+  }
+
+  // The page ending where data does; data starts at `from` in the file, likely inside a line, which is left out.
+  private pageWithin(data: Buffer, from: number): { entries: WireEntry[]; before: number | null } {
     const starts: number[] = []
-    for (let pos = 0; pos < limit; pos = data.indexOf(NEWLINE, pos) + 1 || data.length) starts.push(pos)
+    for (let pos = from === 0 ? 0 : data.indexOf(NEWLINE) + 1 || data.length; pos < data.length; pos = data.indexOf(NEWLINE, pos) + 1 || data.length) starts.push(pos)
     const entries: WireEntry[] = []
-    let bytes = 0
-    let first = starts.length
+    let first = data.length
     for (let index = starts.length - 1; index >= 0; index--) {
       const start = starts[index] ?? 0
-      const end = Math.min(starts[index + 1] ?? limit, limit)
-      if (entries.length >= PAGE_ENTRIES || (entries.length > 0 && bytes + end - start > PAGE_BYTES)) break
-      first = index
-      bytes += end - start
-      const entry = this.parse(data.subarray(start, end).toString('utf8'), start)
+      if (entries.length >= PAGE_ENTRIES || (entries.length > 0 && data.length - start > PAGE_BYTES)) break
+      const entry = this.parse(data.subarray(start, first).toString('utf8'), from + start)
       if (entry) entries.push(entry)
+      first = start
     }
     entries.reverse()
-    return { entries, before: first > 0 ? (starts[first] ?? null) : null }
+    return { entries, before: from + first > 0 ? from + first : null }
   }
 
   private parse(line: string, pos: number): WireEntry | null {

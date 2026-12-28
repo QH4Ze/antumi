@@ -81,7 +81,7 @@ function DelegationRow({ call, online, reducedMotion }: { call: AgentCall; onlin
   </View>
 }
 
-type Snapshot = { calls: AgentCall[] | null; error: string | null }
+type Snapshot = { calls: AgentCall[] | null; error: string | null; more?: () => void }
 
 export function DelegationsScreen({ id }: { id: string }) {
   const theme = useTheme()
@@ -95,15 +95,16 @@ export function DelegationsScreen({ id }: { id: string }) {
   useEffect(() => {
     setSnapshot({ calls: null, error: null })
     if (!online) return
-    return watchAgentCalls(id, (calls) => setSnapshot({ calls, error: null }), (error) => setSnapshot((before) => ({ ...before, error })))
+    return watchAgentCalls(id, (calls, more) => setSnapshot({ calls, error: null, more }), (error) => setSnapshot((before) => ({ ...before, error })))
   }, [id, online, welcome, computer, retry])
   const calls = [...(snapshot.calls ?? [])].sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-  return <Screen title={t('delegations')} onBack={() => pop()}
+  return <Screen onEndReached={snapshot.error ? undefined : snapshot.more} title={t('delegations')} onBack={() => pop()}
     actions={online && snapshot.error ? <IconButton icon={RefreshCw} label={t('retry')} onPress={() => setRetry((value) => value + 1)} /> : null}>
     {snapshot.error ? <Text accessibilityRole="alert" style={[type.secondary, { color: theme.danger }]}>{snapshot.error}</Text>
       : online && snapshot.calls === null ? <Muted>{t('loadingDelegations')}</Muted>
       : snapshot.calls?.length === 0 ? <EmptyState icon={Users} title={t('noDelegations')} /> : null}
     <View>{calls.map((call) => <DelegationRow key={call.id} call={call} online={online} reducedMotion={reducedMotion} />)}</View>
+    {snapshot.more && !snapshot.error && <Button label={t('moreDelegations')} onPress={snapshot.more} />}
   </Screen>
 }
 

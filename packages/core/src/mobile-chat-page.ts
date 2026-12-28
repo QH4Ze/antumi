@@ -1,8 +1,26 @@
-import type { ChatItem } from '@antumi/protocol'
+import { agentCallOpen, type AgentCall, type ChatItem } from '@antumi/protocol'
 import { MAX_FRAME_BYTES } from '@antumi/protocol/mobile'
 
 // Leave room for the JSON-RPC envelope, cursor and notification metadata.
 const ITEMS_BYTES = MAX_FRAME_BYTES - 1024
+
+// A phone predating agent-call-pages cannot ask for the rest. Only where the whole
+// list would be refused, prefer the members it can still answer, then recent history.
+export function fitMobileCalls(calls: AgentCall[]): AgentCall[] {
+  const sizes = calls.map((call) => Buffer.byteLength(JSON.stringify(call)) + 1)
+  let remaining = ITEMS_BYTES - 1
+  if (sizes.reduce((sum, size) => sum + size, 0) <= remaining) return calls
+  const keep = new Set<string>()
+  for (const open of [true, false]) {
+    for (let i = calls.length - 1; i >= 0; i--) {
+      const call = calls[i]!
+      if (agentCallOpen(call) !== open || sizes[i]! > remaining) continue
+      remaining -= sizes[i]!
+      keep.add(call.id)
+    }
+  }
+  return calls.filter((call) => keep.has(call.id))
+}
 
 type ChatPage = { items: ChatItem[]; before: string | null; truncated?: boolean }
 

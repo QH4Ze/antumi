@@ -1,5 +1,6 @@
 import { screen, type BrowserWindow, type BrowserWindowConstructorOptions, type WebContents } from 'electron'
 import { islandDisplay, POPUP_WIDTH, popupArea, popupBounds, popupMaxHeight, type PopupPlacement } from './popup-placement'
+import { sendIfAlive } from './window-send'
 
 // Up only when a request comes while the user is away, or kept up always, as an island at the
 // notch (macOS) that the page draws small until pointed at or asked to expand.
@@ -33,7 +34,7 @@ export class RequestPopup {
       this.open()
       return
     }
-    this.window?.webContents.send('antumi:request-popup-wanted', wanted)
+    sendIfAlive(this.window, 'antumi:request-popup-wanted', wanted)
   }
 
   // Only macOS has the island, over the menu bar: elsewhere always means when asked.
@@ -85,7 +86,7 @@ export class RequestPopup {
 
   setAttention(unseen: string[]): void {
     this.unseen = unseen
-    this.window?.webContents.send('antumi:request-popup-attention', unseen)
+    sendIfAlive(this.window, 'antumi:request-popup-attention', unseen)
   }
 
   owns(contents: WebContents): boolean {
@@ -123,7 +124,7 @@ export class RequestPopup {
     const { island, notch, area } = this.placement
     // The page keeps the card within the tallest height the window can take, so it scrolls inside
     // the card with the answers at its foot, instead of the page scrolling them off the window.
-    this.window.webContents.send('antumi:request-popup-geometry', { island, notch, maxHeight: popupMaxHeight(area) })
+    sendIfAlive(this.window, 'antumi:request-popup-geometry', { island, notch, maxHeight: popupMaxHeight(area) })
     // Clear until pointed at; a page that never asks (one too old to) keeps the whole window.
     this.setInteractive(false)
   }

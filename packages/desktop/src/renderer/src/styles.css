@@ -4242,6 +4242,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .feedback-community-dialog .modal-body { gap: 12px; padding: 22px; }
 .feedback-community-description { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
 .feedback-community-qr { display: block; width: min(100%, 330px); max-height: calc(100dvh - 180px); margin: 0 auto; border-radius: var(--radius-sm); object-fit: contain; }
+.feedback-community-qr[data-second] { width: min(100%, 200px); }
+.feedback-community-discord { display: grid; justify-items: start; gap: 12px; padding-bottom: 16px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.feedback-community-discord .button svg { width: 16px; height: 16px; }
 
 .statusbar :is(.statusbar-settings, .statusbar-stats, .statusbar-help) {
   width: 24px;
@@ -12898,8 +12901,9 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 .plugin-setting-error { color: var(--danger); }
 .plugin-setting-toggle { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
 .plugin-setting-toggle-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.plugin-secret { display: flex; align-items: center; gap: 8px; }
-.plugin-secret-input { flex: 1; min-width: 0; }
+.plugin-secret, .plugin-setting-folder { display: flex; align-items: center; gap: 8px; }
+.plugin-secret-input, .plugin-setting-folder .input { flex: 1; min-width: 0; }
+.plugin-setting-folder .button { flex: none; }
 .plugin-secret-state { flex: 1; min-width: 0; color: var(--text-muted); }
 .plugin-secret-state[data-cleared], .plugin-secret-rebound { color: var(--warning-text); }
 .plugin-tag-button { border: 0; font-family: inherit; cursor: pointer; }
@@ -13091,8 +13095,8 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 .server-folder-steps button + button::before { content: '/'; margin-right: 4px; color: var(--text-muted); }
 .server-folder-steps button:first-child + button::before { content: none; }
 .server-folder-list { height: min(320px, 50vh); overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.server-folder-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--radius-xs); background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.server-folder-list button:hover { background: var(--fill); }
+.server-folder-list :where([role='option']) button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--radius-xs); background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.server-folder-list :where([role='option']) button:hover { background: var(--fill); }
 .server-folder-list li[aria-selected='true'] button { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .server-folder-list svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--text-muted); }
 .server-folder-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

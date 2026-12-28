@@ -100,10 +100,14 @@ function message(row: Record<string, unknown>): ConversationMessage {
   return ConversationMessage.parse({ ...row, complete: Boolean(row.complete) })
 }
 
+// A streaming agent moves its offset with every chunk, and each write is a commit that some systems
+// sync to disk. Written late it costs nothing: the chat log holds the offsets of the frames it kept.
+export const CHAT_OFFSET_WRITE_MS = 250
+
 export class ConversationStore {
   private readonly db: DatabaseSync
   private readonly pendingChatOffsets = new Map<string, number>()
-  private chatOffsetRetry: NodeJS.Timeout | null = null
+  private chatOffsetTimer: NodeJS.Timeout | null = null
   // Writes whose turn met another node's lock on a shared home; kept in arrival order.
   private readonly pendingChatOptions = new Map<string, ChatOptions[]>()
   private chatOptionsRetry: NodeJS.Timeout | null = null
@@ -116,7 +120,9 @@ export class ConversationStore {
   }
 
   close(): void {
-    if (this.chatOffsetRetry) clearTimeout(this.chatOffsetRetry)
+    if (this.chatOffsetTimer) clearTimeout(this.chatOffsetTimer)
+    this.writeChatOffsets()
+    if (this.chatOffsetTimer) clearTimeout(this.chatOffsetTimer)
     if (this.chatOptionsRetry) clearTimeout(this.chatOptionsRetry)
     if (this.stageContextRetry) clearTimeout(this.stageContextRetry)
     this.db.close()
@@ -531,37 +537,30 @@ export class ConversationStore {
   }
 
   setChatOffset(id: string, offset: number): void {
-    const end = Math.max(offset, this.pendingChatOffsets.get(id) ?? 0)
-    try {
-      this.writeChatOffset(id, end)
-      this.pendingChatOffsets.delete(id)
-    } catch (error) {
-      if (!isSqliteBusy(error)) throw error
-      this.pendingChatOffsets.set(id, end)
-      if (!this.chatOffsetRetry) this.retryChatOffsets()
-    }
+    this.pendingChatOffsets.set(id, Math.max(offset, this.pendingChatOffsets.get(id) ?? 0))
+    if (!this.chatOffsetTimer) this.writeChatOffsetsIn(CHAT_OFFSET_WRITE_MS)
   }
 
-  private writeChatOffset(id: string, offset: number): void {
-    this.db.prepare('UPDATE conversation_stages SET chat_offset = MAX(chat_offset, ?) WHERE id = ?').run(offset, id)
+  private writeChatOffsetsIn(ms: number): void {
+    this.chatOffsetTimer = setTimeout(() => {
+      this.chatOffsetTimer = null
+      this.writeChatOffsets()
+    }, ms).unref()
   }
 
-  private retryChatOffsets(): void {
-    this.chatOffsetRetry = setTimeout(() => {
-      this.chatOffsetRetry = null
-      for (const [id, offset] of this.pendingChatOffsets) {
-        try {
-          this.writeChatOffset(id, offset)
-        } catch (error) {
-          if (isSqliteBusy(error)) {
-            this.retryChatOffsets()
-            break
-          }
-          console.error('[antumi-core] saving chat output progress failed:', error)
+  private writeChatOffsets(): void {
+    for (const [id, offset] of this.pendingChatOffsets) {
+      try {
+        this.db.prepare('UPDATE conversation_stages SET chat_offset = MAX(chat_offset, ?) WHERE id = ?').run(offset, id)
+      } catch (error) {
+        if (isSqliteBusy(error)) {
+          this.writeChatOffsetsIn(1000)
+          break
         }
-        this.pendingChatOffsets.delete(id)
+        console.error('[antumi-core] saving chat output progress failed:', error)
       }
-    }, 1000).unref()
+      this.pendingChatOffsets.delete(id)
+    }
   }
 
   setStageContext(id: string, context: ChatContextUse | null): boolean {

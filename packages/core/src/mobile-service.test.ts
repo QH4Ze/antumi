@@ -167,6 +167,69 @@ describe('MobileService', () => {
     expect(service.status()).toMatchObject({ state: 'running', addresses: ['192.168.1.2'], pairing: { id: pairing.id, request: null } })
   })
 
+  describe('while the last gateway is still going', () => {
+    let running: { port: number | null; gone: () => void }[]
+    let slow: MobileService
+
+    beforeEach(async () => {
+      running = []
+      slow = new MobileService(store, {
+        dir: path.join(dir, 'mobile'), connections: () => [], changed() {}, addresses: async () => [],
+        launch: () => {
+          let gone = () => {}
+          const exited = new Promise<void>((resolve) => { gone = resolve })
+          const gateway: (typeof running)[number] = { port: null, gone }
+          running.push(gateway)
+          return { send: (message) => { if (message.type === 'start') gateway.port = message.config.port }, stop: () => exited }
+        }
+      })
+      await slow.start('ws://127.0.0.1:1/?token=t')
+      await slow.setEnabled(true)
+      expect(running).toHaveLength(1)
+    })
+    afterEach(() => slow.stop())
+
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+    it('starts the next one only once its port is free', async () => {
+      const off = slow.setEnabled(false)
+      const on = slow.setEnabled(true)
+      await settled()
+      expect(running).toHaveLength(1)
+      running[0]!.gone()
+      await Promise.all([off, on])
+      expect(running).toHaveLength(2)
+      expect(slow.status()).toMatchObject({ enabled: true, state: 'starting' })
+    })
+
+    it('starts one gateway, on the last port chosen', async () => {
+      const first = slow.setPort(8001)
+      const second = slow.setPort(8002)
+      await settled()
+      running[0]!.gone()
+      await Promise.all([first, second])
+      expect(running.map(({ port }) => port).slice(1)).toEqual([8002])
+    })
+
+    it('stays off when turned off meanwhile', async () => {
+      const moved = slow.setPort(8001)
+      const off = slow.setEnabled(false)
+      await settled()
+      running[0]!.gone()
+      await Promise.all([moved, off])
+      expect(running).toHaveLength(1)
+      expect(slow.status()).toMatchObject({ enabled: false, state: 'off' })
+    })
+
+    it('starts none once core is stopping', async () => {
+      const moved = slow.setPort(8001)
+      slow.stop()
+      running[0]!.gone()
+      await moved
+      expect(running).toHaveLength(1)
+    })
+  })
+
   it('gives phones the user\'s own addresses after the computer\'s, in the code and on each connection', async () => {
     await service.start('ws://127.0.0.1:1/?token=t')
     await service.setEnabled(true)

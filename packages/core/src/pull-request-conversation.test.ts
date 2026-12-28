@@ -83,7 +83,7 @@ describe('pull requests of plain conversations', () => {
     const gitService = new GitService(taskService, { get: (id) => conversations.get(id)!, listAll: () => conversations.list(), recordGitChange: () => {}, isGitPending: () => false }, favorites)
     service = new PullRequestService(taskService, gitService, store, client, {
       now: () => now, changed, conversation: (id) => conversations.get(id),
-      chat: { turnOver: () => true, resumeChat: async () => {}, ready, send: sent, putText: async () => '/tmp/x.md' }
+      chat: { outside: () => {}, turnOver: () => true, resumeChat: async () => {}, ready, send: sent, putText: async () => '/tmp/x.md' }
     })
   })
   afterEach(() => { service.stop(); store.close(); favorites.close(); conversations.close(); tasks.close(); rmSync(root, { recursive: true, force: true }) })

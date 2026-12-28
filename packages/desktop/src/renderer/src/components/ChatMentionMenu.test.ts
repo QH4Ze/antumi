@@ -150,6 +150,17 @@ describe('ChatMentionMenu agent grouping', () => {
     expect(html).not.toContain('chat-mention-option-badge')
   })
 
+  it('follows a saved profile\'s new callable agents in an existing conversation', () => {
+    const lead = profile('cccccccc-cccc-4ccc-8ccc-ccccccccccc1', '开发负责人', null)
+    const snapshot = AgentProfile.parse({ ...lead, capability: 'develop', callableProfiles: [frontReviewer.id] })
+    const updated = AgentProfile.parse({ ...snapshot, callableProfiles: [frontReviewer.id, frontUi.id] })
+    setupCore([], [updated, frontReviewer, frontUi])
+    testCore.setState({ conversations: { [conversation.id]: { ...conversation, profile: snapshot } } })
+    const { html } = renderMentionMenu('@')
+    expect(html).toContain('审查员')
+    expect(html).toContain('组件专家')
+  })
+
   it('ignores IME composition keys and selects the highlighted grouped agent on Enter', () => {
     setupCore([frontGroup, backGroup], [frontReviewer, backReviewer])
     let picked: MentionedText | null = null

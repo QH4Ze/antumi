@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askServerFolder, choosable, parentFolder, pathSteps, useServerFolderDialog } from './server-folder-dialog'
+import { askServerFolder, choosable, loadServerFolder, parentFolder, pathSteps, resolveServerStartFolder, useServerFolderDialog } from './server-folder-dialog'
 
 describe('server folder dialog', () => {
   it('goes up to the root and no further', () => {
@@ -29,5 +29,28 @@ describe('server folder dialog', () => {
     useServerFolderDialog.getState().asking?.answer('/home/dev/plugin.zip')
     expect(await second).toBe('/home/dev/plugin.zip')
     expect(useServerFolderDialog.getState().asking).toBeNull()
+  })
+
+  it('reports disconnected state without hanging and loads once rpc reconnects', async () => {
+    expect(await loadServerFolder(null, '/home/dev')).toEqual({ status: 'disconnected', path: '/home/dev' })
+    expect(await resolveServerStartFolder(null, '/home/dev')).toBeNull()
+
+    const resolveRpc = { call: async () => ({ path: '/home/dev', kind: 'directory' }) }
+    const listRpc = {
+      call: async () => ({
+        entries: [{ name: 'app', path: '/home/dev/app', kind: 'directory' as const, symlink: false }],
+        truncated: false
+      })
+    }
+    expect(await resolveServerStartFolder(resolveRpc, '/home/dev')).toBe('/home/dev')
+    expect(await loadServerFolder(listRpc, '/home/dev')).toEqual({
+      status: 'ready',
+      path: '/home/dev',
+      entries: [{ name: 'app', path: '/home/dev/app', kind: 'directory', symlink: false }],
+      truncated: false
+    })
+
+    const failingRpc = { call: async () => { throw new Error('EACCES') } }
+    expect(await loadServerFolder(failingRpc, '/root')).toEqual({ status: 'error', path: '/root', error: 'EACCES' })
   })
 })

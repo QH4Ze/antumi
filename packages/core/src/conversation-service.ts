@@ -509,6 +509,7 @@ export class ConversationService {
         if (!grace) return
         void this.stopAfterCancel(sessionId, grace).catch(() => {})
       },
+      deferredExit: (sessionId, exitCode) => this.handleExit(sessionId, exitCode),
       leftOpen: (conversationId, requestId) => this.userQuestions?.isOpen(conversationId, requestId) ?? false,
       maySendQueued: (sessionId) => !this.stopping.has(sessionId),
       sessionLost: (stage, sessionId) => {
@@ -802,7 +803,7 @@ export class ConversationService {
     const mark = adapterOf(agent).launch?.markStale
     if (!mark || !stage) return
     try {
-      await mark(this.agentStage(conversationId, stage))
+      await mark(this.agentStage(this.get(conversationId), stage))
     } catch (error) {
       console.error(`[antumi-core] marking what ${agent} started for this conversation stale failed:`, error instanceof Error ? error.message : error)
     }
@@ -2872,7 +2873,7 @@ export class ConversationService {
     const { options } = this.chatStage(current, stage, forkAt, knowledgeBase, userMcp, skills, effectiveDefault)
     const { launch, skipsProjectConfig } = adapterOf(agent)
     const recovery = locked ? undefined : launch?.recovery
-    const agentStage = this.agentStage(id, stage)
+    const agentStage = this.agentStage(current, stage)
     const pastedText = this.attachments.pastedTextDir(id)
     const referencePaths = [...current.referencePaths ?? [], ...(current.discussionId ? [pastedText] : [])]
     const nativeMemory = this.withoutNativeMemory(current) ? { nativeMemory: 'off' as const } : {}
@@ -3356,7 +3357,7 @@ export class ConversationService {
         // Replaying a finished stage never sends startup instructions.
         instructions: stage.endedAt != null ? undefined : locked ? channelPrompt(conversation.profile, this.channelTools?.instructions?.(conversation.id), channelPlatform(locked.platform).features.tasks !== false) : this.roleInstructions(conversation, stage.agent, undefined, stage.id),
         cwd: stage.workspacePath ?? conversation.workspacePath,
-        ...(mcp ? { mcp: launch ? launch.mcp(mcp, this.agentStage(conversation.id, stage)) : mcp } : {}),
+        ...(mcp ? { mcp: launch ? launch.mcp(mcp, this.agentStage(conversation, stage)) : mcp } : {}),
         extraDirs: [
           ...(stage.workspacePath && stage.workspacePath !== conversation.workspacePath ? [] : conversation.projectPaths.slice(1)),
           ...(!locked && this.mcp ? [this.previewRoot(conversation.id).path] : [])
@@ -3398,8 +3399,8 @@ export class ConversationService {
     return { preferred: effort, dropped: preferred.model, instead: fallback ? fallback.label : null }
   }
 
-  private agentStage(conversationId: string, stage: ConversationStage): AgentStage {
-    return { sessionsRoot: this.sessionsRoot, conversationId, stageId: stage.id, planOnly: Boolean(stage.planOnly || workspaceReadOnlyFor(this.get(conversationId))) }
+  private agentStage(conversation: Conversation, stage: ConversationStage): AgentStage {
+    return { sessionsRoot: this.sessionsRoot, conversationId: conversation.id, stageId: stage.id, planOnly: Boolean(stage.planOnly || workspaceReadOnlyFor(conversation)) }
   }
 
   // Remembered for the conversation's next start once the stage took it: a model or effort here,
@@ -4478,6 +4479,12 @@ export class ConversationService {
     return this.askInChat(id, { kind: 'pull-request', title, detail }).then((answer) => answer.decision)
   }
 
+  // Asks the user, in the running chat, whether the agent may do that with an app in an emulator
+  // (what, and on which); the same card and answers again.
+  askDeviceApp(id: string, title: string, detail: string): Promise<ChatDecision> {
+    return this.askInChat(id, { kind: 'device-app', title, detail }).then((answer) => answer.decision)
+  }
+
   private askInChat(id: string, ask: AntumiAsk): Promise<ChatAnswer> {
     return new Promise((resolve, reject) => { this.chats.ask(id, ask, (requestId) => this.asks.set(requestId, { resolve, reject })) })
   }
@@ -5144,7 +5151,7 @@ export class ConversationService {
     try {
       await this.daemon.request('kill', { sessionId, ...(force ? { force: true } : {}) })
     } catch (error) {
-      if (error instanceof Rejection && error.reason === 'session-not-found') this.handleExit(sessionId, null)
+      if (error instanceof Rejection && error.reason === 'session-not-found') this.handleMissing(sessionId)
       else if (!force) throw error
     }
   }
@@ -5274,6 +5281,11 @@ export class ConversationService {
     this.changed(this.store.touch(conversation.id))
   }
 
+  // Before anything the daemon sends on a new connection is handled.
+  reconnected(): void {
+    this.chats.reconnected()
+  }
+
   // Output before the host has opened the stage (core just restarted) is left: open() reads it from
   // the daemon's buffer.
   handleData(event: Extract<DaemonEvent, { event: 'data' }>): void {
@@ -5287,7 +5299,7 @@ export class ConversationService {
   handleExit(sessionId: string, exitCode: number | null): void {
     // On Windows taskkill /F exits with code 1; mask intentional stops so stderr diagnostics are not reported as crashes.
     const stopped = this.stopping.has(sessionId)
-    this.chats.handleExit(sessionId, stopped ? null : exitCode)
+    if (!this.chats.handleExit(sessionId, stopped ? null : exitCode)) return
     this.readied.delete(sessionId)
     const current = this.store.bySession(sessionId)
     const pending = current && this.store.pendingLaunch(current.id)?.stage
@@ -5307,6 +5319,12 @@ export class ConversationService {
     }
     this.exitWaiters.get(sessionId)?.()
     if (current) this.capacityReleased?.()
+  }
+
+  // A process the daemon no longer knows has no output left to wait for.
+  private handleMissing(sessionId: string): void {
+    this.chats.endMissing(sessionId)
+    this.handleExit(sessionId, null)
   }
 
   workingCount(): number {
@@ -5353,7 +5371,7 @@ export class ConversationService {
         // Started, or spawned, since the list was taken.
         if (!info && stage && (stage.startedAt >= listedAt || (this.launches.get(conversation.sessionId)?.at ?? -Infinity) >= listedAt)) continue
         if (!info || !stage) {
-          this.handleExit(conversation.sessionId, null)
+          this.handleMissing(conversation.sessionId)
         } else {
           // Still its process's, until it exits; one the daemon says exited goes whatever else fails.
           const launched = { sessionsRoot: this.sessionsRoot, conversationId: conversation.id, stageId: stage.id }
