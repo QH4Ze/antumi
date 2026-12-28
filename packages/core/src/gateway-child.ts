@@ -17,8 +17,8 @@ export type ManagedGatewayChild<Out extends Serializable> = {
   stop(): Promise<void>
 }
 
-// Wraps a forked gateway child process with error handling and bounded SIGTERM -> SIGKILL shutdown
-// so spawn errors never crash core and restarts can await port release.
+// A child core forked: a gateway, or the device process. One that cannot start, or a message that
+// cannot reach it, is an 'error' event, which would end core if nobody listened.
 export function manageGatewayChild<In, Out extends Serializable>(
   child: GatewayChildProcess,
   label: string,
@@ -31,7 +31,7 @@ export function manageGatewayChild<In, Out extends Serializable>(
     const parsed = parse(raw)
     if (parsed.success) onMessage(parsed.data)
   })
-  // A program that could not start at all emits 'error' with no 'exit'.
+  // A program that could not start at all has an error and no exit.
   const gone = new Promise<void>((resolve) => {
     child.once('exit', () => resolve())
     child.on('error', (error: Error) => {
@@ -44,12 +44,10 @@ export function manageGatewayChild<In, Out extends Serializable>(
     send: (message) => {
       if (child.connected) child.send(message)
     },
+    // Its port is free once this ends.
     stop: async () => {
-      try { child.kill('SIGTERM') } catch { return }
-      const force = setTimeout(() => {
-        try { child.kill('SIGKILL') } catch { /* already exited */ }
-      }, stopTimeoutMs)
-      force.unref?.()
+      child.kill('SIGTERM')
+      const force = setTimeout(() => child.kill('SIGKILL'), stopTimeoutMs)
       await gone
       clearTimeout(force)
     }

@@ -2,6 +2,7 @@ import { fork } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEVICE_PLATFORMS, type DeviceAction, type DeviceActionResult, type DevicePlatform, type DeviceSettingsChange, type DevicesStatus, type DeviceStream } from '@antumi/protocol'
+import { manageGatewayChild } from '../gateway-child'
 import { Rejection } from '../rejection'
 import { DeviceHostToCore, type CoreToDeviceHost, type DeviceHostAnswer, type DeviceHostRequest, type DeviceHostState } from './device-ipc'
 import { DeviceSettingsFile, type StoredDeviceSettings } from './device-settings-file'
@@ -11,7 +12,6 @@ import { DeviceSettingsFile, type StoredDeviceSettings } from './device-settings
 // someone uses it.
 
 const IDLE_MS = 10 * 60_000
-const STOP_TIMEOUT_MS = 3_000
 // Changes that come together are told together.
 const TELL_MS = 100
 // Asked again this soon, what was just looked up still holds.
@@ -31,30 +31,7 @@ export const forkDeviceHost: DeviceHostLauncher = (onMessage, onExit) => {
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     env: { ...process.env, ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }
   })
-  child.on('message', (raw) => {
-    const message = DeviceHostToCore.safeParse(raw)
-    if (message.success) onMessage(message.data)
-  })
-  // A program that could not start at all has an error and no exit.
-  const gone = new Promise<void>((resolve) => {
-    child.once('exit', () => resolve())
-    child.on('error', (error) => {
-      console.error('[antumi-core] device process:', error.message)
-      if (child.pid === undefined) resolve()
-    })
-  })
-  void gone.then(onExit)
-  return {
-    send: (message) => {
-      if (child.connected) child.send(message)
-    },
-    stop: async () => {
-      child.kill('SIGTERM')
-      const force = setTimeout(() => child.kill('SIGKILL'), STOP_TIMEOUT_MS)
-      await gone
-      clearTimeout(force)
-    }
-  }
+  return manageGatewayChild(child, 'device process', (raw) => DeviceHostToCore.safeParse(raw), onMessage, onExit)
 }
 
 export type DeviceServiceOptions = {

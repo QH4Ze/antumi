@@ -125,6 +125,8 @@ export class MobileService {
   private error: string | null = null
   private link: GatewayLink | null = null
   private stopping = false
+  // Ends once the last gateway stopped has exited, and its port is free.
+  private lastGone: Promise<void> | void = undefined
   private attempts = 0
   private restartTimer: NodeJS.Timeout | null = null
   private key: NoiseKeyPair | null = null
@@ -157,6 +159,7 @@ export class MobileService {
   }
 
   stop(): void {
+    this.coreUrl = null
     this.stopOfflineRefresh()
     this.stopping = true
     if (this.restartTimer) clearTimeout(this.restartTimer)
@@ -190,14 +193,14 @@ export class MobileService {
   async setEnabled(enabled: boolean): Promise<MobileStatus> {
     this.save({ ...this.settings, enabled })
     if (enabled) await this.launch()
-    else await this.shutdown()
+    else this.shutdown()
     return this.notify()
   }
 
   async setPort(port: number): Promise<MobileStatus> {
     this.save({ ...this.settings, port })
     if (this.settings.enabled) {
-      await this.shutdown()
+      this.shutdown()
       await this.launch()
     }
     return this.notify()
@@ -744,6 +747,9 @@ export class MobileService {
   private async launch(): Promise<void> {
     if (this.link || !this.coreUrl) return
     const key = await this.loadKey()
+    await this.lastGone
+    // Turned off, stopped or started by another call meanwhile.
+    if (this.link || !this.coreUrl || !this.settings.enabled) return
     this.stopping = false
     this.state = 'starting'
     this.error = null
@@ -790,19 +796,18 @@ export class MobileService {
     this.notify()
   }
 
-  private async shutdown(): Promise<void> {
+  private shutdown(): void {
     this.retractOfflineArm()
     this.stopping = true
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.closePairing('shutdown')
-    const link = this.link
+    if (this.link) this.lastGone = this.link.stop()
     this.link = null
     this.relay.stop()
     this.bridge.setState('off', null)
     this.bridge.setNodeStates([])
     this.state = 'off'
     this.error = null
-    await link?.stop()
   }
 
   private onGateway(message: GatewayToCore): void {

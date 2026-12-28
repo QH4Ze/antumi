@@ -1,4 +1,6 @@
+import { fork } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { manageGatewayChild } from './gateway-child'
 
@@ -16,6 +18,18 @@ class FakeChild extends EventEmitter {
     return true
   }
 }
+
+it('outlives a program that cannot start, and a message sent to it', async () => {
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const child = fork('gateway.mjs', [], { execPath: path.join(import.meta.dirname, 'no-such-program'), stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+  const link = await new Promise<{ stop(): Promise<void> }>((resolve) => {
+    const started = manageGatewayChild(child, 'mobile gateway', () => ({ success: false }), () => {}, () => resolve(started))
+    started.send({ type: 'start' })
+  })
+  await link.stop()
+  expect(errorSpy).toHaveBeenCalledWith('[antumi-core] mobile gateway:', expect.stringContaining('ENOENT'))
+  errorSpy.mockRestore()
+})
 
 describe('manageGatewayChild', () => {
   beforeEach(() => { vi.useFakeTimers() })
