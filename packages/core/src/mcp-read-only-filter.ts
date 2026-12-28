@@ -21,6 +21,7 @@ export class ReadOnlyToolFilter {
   fromAgent(message: Message): { forward: Message } | { reply: Message } | { drop: true } {
     if (message.method === 'tools/list' && message.id !== undefined) this.listing.add(key(message.id))
     if (message.method === 'tools/call') {
+      // No id, no way to answer; a server may run the tool all the same.
       if (message.id === undefined) return { drop: true }
       const name = isObject(message.params) ? message.params.name : undefined
       if (typeof name !== 'string' || !this.allowed.has(name)) {
