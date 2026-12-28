@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
 
@@ -142,18 +142,26 @@ async function serve(base: string, req: http.IncomingMessage, res: http.ServerRe
     return
   }
   try {
-    const info = await stat(target)
+    // The check above is on the name alone; a link inside the root could still lead out of it.
+    const realBase = await realpath(base)
+    const realTarget = await realpath(target)
+    if (!realTarget.startsWith(realBase + path.sep)) {
+      plain(res, 404, 'Not found')
+      return
+    }
+    const info = await stat(realTarget)
     if (!info.isFile()) {
       plain(res, 404, 'Not found')
       return
     }
-    const extension = path.extname(target).toLowerCase()
+    const extension = path.extname(realTarget).toLowerCase()
     if (extension === '.html') {
-      const html = allowOwnOriginConnections(await readFile(target, 'utf8'))
+      const html = allowOwnOriginConnections(await readFile(realTarget, 'utf8'))
       res.writeHead(200, {
         'content-type': CONTENT_TYPES[extension] ?? 'text/html; charset=utf-8',
         'content-length': String(Buffer.byteLength(html)),
-        'cache-control': 'no-store'
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff'
       })
       res.end(req.method === 'HEAD' ? undefined : html)
       return
@@ -161,13 +169,14 @@ async function serve(base: string, req: http.IncomingMessage, res: http.ServerRe
     res.writeHead(200, {
       'content-type': CONTENT_TYPES[extension] ?? 'application/octet-stream',
       'content-length': String(info.size),
-      'cache-control': 'no-store'
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff'
     })
     if (req.method === 'HEAD') {
       res.end()
       return
     }
-    createReadStream(target).on('error', () => res.destroy()).pipe(res)
+    createReadStream(realTarget).on('error', () => res.destroy()).pipe(res)
   } catch {
     plain(res, 404, 'Not found')
   }
@@ -205,11 +214,14 @@ async function serveApi(api: WebApi, req: http.IncomingMessage, res: http.Server
 
 export function createStaticServer(root: string, api?: WebApi): http.Server {
   const base = path.resolve(root)
-  return http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     void serve(base, req, res, api).catch((error: Error) => {
       console.error(`[antumi] request failed: ${error.message}`)
     })
   })
+  // One page and its shell need a handful; the rest is a bound on whatever else reaches loopback.
+  server.maxConnections = 128
+  return server
 }
 
 export function listenWeb(root: string, preferredPort?: number, api?: WebApi): Promise<{ server: http.Server; port: number }> {
