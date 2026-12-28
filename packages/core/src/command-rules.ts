@@ -43,31 +43,34 @@ const NEVER_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
   brew: new Set(['uninstall', 'remove', 'rm', 'cleanup'])
 }
 // Interpreters, and the flags that hand them a script inline: node -e '…' remembered would let
-// any script through.
-const INLINE_CODE: Record<string, ReadonlySet<string>> = {
-  node: new Set(['-e', '--eval', '-p', '--print']),
-  python: new Set(['-c']),
-  python3: new Set(['-c']),
-  ruby: new Set(['-e']),
-  perl: new Set(['-e', '-E']),
-  php: new Set(['-r']),
-  deno: new Set(['eval']),
-  bun: new Set(['-e', '--eval'])
+// any script through. Attached and bundled short forms (-e'…', -pe'…', -uc '…') match as well.
+const INLINE_CODE: Record<string, RegExp> = {
+  node: /^(?:-[a-zA-Z]*[ep]|--(?:eval|print)(?:=|$))/,
+  python: /^(?:-[a-zA-Z]*c|--command(?:=|$))/,
+  python3: /^(?:-[a-zA-Z]*c|--command(?:=|$))/,
+  ruby: /^-[a-zA-Z]*e/,
+  perl: /^-[a-zA-Z]*[eE]/,
+  php: /^-[a-zA-Z]*r/,
+  deno: /^(?:eval|-e|--eval(?:=|$))/,
+  bun: /^(?:-[a-zA-Z]*[ep]|--(?:eval|print)(?:=|$))/
 }
 const OPERATORS = new Set(['&&', '||', ';', '|', '&', '\n'])
 
-type Token = { word: string; operator: boolean }
+type Token = { word: string; operator: boolean; redirect?: boolean }
 
 // Shell words and the operators between them; null for what cannot be read as plain words
-// (a command or process substitution, an unclosed quote).
+// (a command or process substitution, an unclosed quote, carriage return or NUL).
 function tokens(command: string): Token[] | null {
+  if (/[\r\0]/.test(command)) return null
   const out: Token[] = []
   let word = ''
   let inWord = false
+  let quoted = false
   const end = () => {
     if (inWord) out.push({ word, operator: false })
     word = ''
     inWord = false
+    quoted = false
   }
   for (let at = 0; at < command.length; at++) {
     const char = command.charAt(at)
@@ -77,6 +80,7 @@ function tokens(command: string): Token[] | null {
       if (close < 0) return null
       word += command.slice(at + 1, close)
       inWord = true
+      quoted = true
       at = close
     } else if (char === '"') {
       let at2 = at + 1
@@ -88,18 +92,50 @@ function tokens(command: string): Token[] | null {
       if (at2 >= command.length) return null
       word += command.slice(at + 1, at2).replace(/\\(.)/g, '$1')
       inWord = true
+      quoted = true
       at = at2
     } else if (char === '\\') {
       word += next
       inWord = true
+      quoted = true
       at++
     } else if (char === '`' || (char === '$' && next === '(') || ((char === '<' || char === '>') && next === '(')) {
       return null
     } else if (char === ' ' || char === '\t') {
       end()
-    } else if (char === '&' && inWord && word.endsWith('>')) {
-      // 2>&1: a redirection to another stream, not a command sent to the background.
-      word += char
+    } else if (char === '&' && next === '>') {
+      end()
+      if (command.charAt(at + 2) === '>') {
+        out.push({ word: '&>>', operator: false, redirect: true })
+        at += 2
+      } else {
+        out.push({ word: '&>', operator: false, redirect: true })
+        at++
+      }
+    } else if (char === '>' || char === '<') {
+      const fd = inWord && !quoted && /^\d+$/.test(word) ? word : ''
+      if (fd) {
+        word = ''
+        inWord = false
+        quoted = false
+      } else {
+        end()
+      }
+      let op: string
+      if (char === '>') {
+        if (next === '>' || next === '|' || next === '&') { op = char + next; at++ }
+        else op = '>'
+      } else if (next === '>' || next === '&') {
+        op = char + next
+        at++
+      } else if (next === '<') {
+        const third = command.charAt(at + 2)
+        if (third === '<' || third === '-') { op = char + next + third; at += 2 }
+        else { op = '<<'; at++ }
+      } else {
+        op = '<'
+      }
+      out.push({ word: fd + op, operator: false, redirect: true })
     } else if ((char === '&' || char === '|') && next === char) {
       end()
       out.push({ word: char + char, operator: true })
@@ -116,22 +152,42 @@ function tokens(command: string): Token[] | null {
   return out
 }
 
+// Strips safe stream redirections (2>&1, >/dev/null, 2>/dev/null) and returns plain command words,
+// or null when any redirection writes to a file, duplicates to a non-fd, or redirects input.
+function stripSafeRedirects(part: readonly Token[]): string[] | null {
+  const words: string[] = []
+  for (let i = 0; i < part.length; i++) {
+    const token = part[i]!
+    if (!token.redirect) {
+      words.push(token.word)
+      continue
+    }
+    const target = part[i + 1]
+    if (!target || target.redirect) return null
+    if (/^\d*>&$/.test(token.word)) {
+      if (!/^\d+$/.test(target.word)) return null
+    } else if (/^(?:\d*>>?|&>>?)$/.test(token.word)) {
+      if (target.word !== '/dev/null') return null
+    } else {
+      return null
+    }
+    i++
+  }
+  return words
+}
+
 // One simple command's prefix: its words up to what it does, or null when it may not be kept.
-function prefixOf(words: readonly string[]): string[] | null {
+function prefixOf(part: readonly Token[]): string[] | null {
+  const words = stripSafeRedirects(part)
+  if (!words) return null
   // FOO=bar before the command sets its environment; the command is what follows.
   const first = words.findIndex((word) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(word))
   const [tool, ...args] = first < 0 ? [] : words.slice(first)
   if (!tool) return null
-  // Output written to a file is a write, whatever the command; to /dev/null or another stream it is not.
-  for (const [index, arg] of args.entries()) {
-    if (!/^\d?>>?/.test(arg) && arg !== '&>') continue
-    const target = /^\d?>>?(.+)$/.exec(arg)?.[1] ?? args[index + 1] ?? ''
-    if (!/^(&\d|\/dev\/null)$/.test(target)) return null
-  }
   const base = tool.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase()
   if (NEVER.has(base)) return null
   const inline = INLINE_CODE[base]
-  if (inline && args.some((arg) => inline.has(arg))) return null
+  if (inline && args.some((arg) => inline.test(arg))) return null
   if (!SUBCOMMAND_TOOLS.has(tool) && !SUBCOMMAND_TOOLS.has(base)) return [tool]
   const sub = args[0]
   if (!sub) return [tool]
@@ -147,11 +203,11 @@ function prefixOf(words: readonly string[]): string[] | null {
 export function commandPrefixes(command: string): string[][] | null {
   const read = tokens(command.trim())
   if (!read || read.length === 0) return null
-  const parts: string[][] = []
-  let part: string[] = []
+  const parts: Token[][] = []
+  let part: Token[] = []
   for (const token of read) {
     if (!token.operator) {
-      part.push(token.word)
+      part.push(token)
       continue
     }
     parts.push(part)
