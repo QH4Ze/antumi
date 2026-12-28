@@ -34,4 +34,24 @@ describe('OutputBuffer', () => {
       endOffset: 800
     })
   })
+
+  it('keeps the text and offsets exact while a large chunk is evicted bit by bit', () => {
+    const limit = 20_000
+    // The cut may fall inside an emoji, whose other half is nothing to compare.
+    const whole = (text: string) => text.replace(/^[\uDC00-\uDFFF\uFFFD]/, '')
+    const buffer = new OutputBuffer(limit)
+    let written = '输出é😀x'.repeat(limit)
+    buffer.append(written)
+    for (let i = 0; i < 3000; i++) {
+      const line = `第 ${i} 行\n`
+      written += line
+      buffer.append(line)
+      if (i % 100 === 0) {
+        const { buffer: text, bufferStart, endOffset } = buffer.snapshot({ maxChars: limit - 1 })
+        expect([bufferStart, endOffset]).toEqual([written.length - limit + 1, written.length])
+        expect(whole(text)).toBe(whole(written.slice(bufferStart)))
+      }
+    }
+    expect(whole(buffer.snapshot().buffer)).toBe(whole(written.slice(-limit)))
+  })
 })

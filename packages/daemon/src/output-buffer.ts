@@ -3,6 +3,8 @@
 export class OutputBuffer {
   private chunks: string[] = []
   private head = 0
+  // Length of the string the first chunk is cut from, which stays in memory whole; 0 while uncut.
+  private headSource = 0
   private size = 0
   // Characters written over the session's life; offsets count from the first one.
   private total = 0
@@ -23,10 +25,18 @@ export class OutputBuffer {
       const first = this.chunks[this.head]!
       const excess = this.size - this.limit
       if (first.length <= excess) {
+        // Let go of it now rather than when the array is next compacted.
+        this.chunks[this.head] = ''
         this.head++
+        this.headSource = 0
         this.size -= first.length
       } else {
-        this.chunks[this.head] = first.slice(excess)
+        const rest = first.slice(excess)
+        this.headSource ||= first.length
+        // Copied once half is gone, so small evictions cost little and never hold more than twice what is left.
+        const copy = this.headSource > 4096 && rest.length * 2 < this.headSource
+        this.chunks[this.head] = copy ? Buffer.from(rest).toString() : rest
+        if (copy) this.headSource = rest.length
         this.size -= excess
       }
     }
@@ -54,6 +64,7 @@ export class OutputBuffer {
       const buffer = active.join('')
       this.chunks = buffer ? [buffer] : []
       this.head = 0
+      this.headSource = 0
       return { buffer, bufferStart: this.total - buffer.length, endOffset: this.total }
     }
     // Walk backwards so incremental or tail snapshots never join older chunks they will discard.
