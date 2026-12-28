@@ -565,6 +565,51 @@ export function chatBlocks(entries: readonly TimelineEntry[], { foldTurns = true
   return [...blocks, ...gatherMemory(body)]
 }
 
+// Chat items are compared by reference: an item that changed is a new object, and one is told from
+// its copy elsewhere (ChatNotice).
+const sameList = <T>(a: readonly T[], b: readonly T[], same: (a: T, b: T) => boolean = Object.is): boolean =>
+  a.length === b.length && a.every((each, index) => {
+    const other = b[index]
+    return other !== undefined && same(each, other)
+  })
+
+function sameEntry(a: TimelineEntry, b: TimelineEntry): boolean {
+  if (a.kind === 'stage') return b.kind === 'stage' && a.stage === b.stage
+  return b.kind === 'item' && a.item === b.item
+}
+
+const sameTurnFile = (a: TurnFile, b: TurnFile): boolean =>
+  a.path === b.path && a.added === b.added && a.removed === b.removed && a.change === b.change
+
+function sameBlock(a: ChatBlock, b: ChatBlock): boolean {
+  if (a === b) return true
+  if (a.key !== b.key) return false
+  switch (a.kind) {
+    case 'entry': return b.kind === a.kind && sameEntry(a.entry, b.entry)
+    case 'teamDelegation': return b.kind === a.kind && sameList(a.calls, b.calls)
+    case 'taskDelegation': return b.kind === a.kind && sameList(a.calls, b.calls)
+    case 'delegation': return b.kind === a.kind && sameList(a.calls, b.calls)
+    case 'edits': return b.kind === a.kind && a.path === b.path && sameList(a.tools, b.tools)
+    case 'tools':
+    case 'browser':
+    case 'agents':
+    case 'previews': return b.kind === a.kind && sameList(a.tools, b.tools)
+    case 'fold': return b.kind === a.kind && a.turn === b.turn && a.steps === b.steps && a.workMs === b.workMs && sameList(a.blocks, b.blocks, sameBlock)
+    case 'changes': return b.kind === a.kind && a.fold === b.fold && a.turn === b.turn && a.collapsible === b.collapsible &&
+      a.reply?.key === b.reply?.key && a.reply?.text === b.reply?.text && sameList(a.files, b.files, sameTurnFile)
+  }
+}
+
+// The blocks as they now are, with the object from before for each that did not change, so its
+// memoized row is left alone while another streams.
+export function keepBlocks(previous: readonly ChatBlock[], next: readonly ChatBlock[]): readonly ChatBlock[] {
+  const known = new Map(previous.map((block) => [block.key, block]))
+  return next.map((block) => {
+    const before = known.get(block.key)
+    return before && sameBlock(before, block) ? before : block
+  })
+}
+
 // macOS reaches /tmp, /var and /etc through /private, and agents report either spelling.
 function aliases(root: string): string[] {
   const own = /^\/(?:tmp|var|etc)(?:\/|$)/.test(root) ? [`/private${root}`] : []

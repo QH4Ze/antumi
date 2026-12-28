@@ -3177,6 +3177,9 @@
     "getHelp": "Feedback and community",
     "newIssue": "New issue",
     "browseIssues": "Browse issues",
+    "discord": "Antumi on Discord",
+    "discordDescription": "Ask questions, share your setup and hear about new releases.",
+    "joinDiscord": "Join Discord",
     "wechat": "Contact via WeChat",
     "enlarge": "Enlarge QR code",
     "support": "Support Antumi",
@@ -5975,8 +5978,7 @@
   },
   "SidebarTasks": {
     "tasks": "Tasks{value1}",
-    "needYourResponse": ", {waiting} awaiting your response",
-    "tasksNeedYourResponse": "{waiting} {waiting, plural, one {task needs} other {tasks need}} your response"
+    "needYourResponse": ", {waiting} awaiting your response"
   },
   "SmallModelStats": {
     "smallModelUsage": "Small-model usage",
@@ -6095,6 +6097,8 @@
     "pastRuns": "Past runs",
     "teamPaused": "Team paused",
     "retryingLeader": "Retrying leader startup",
+    "handingIn": "Submitting for review",
+    "checkBlocked": "The team paused because the project check kept failing or could not run. Look at the check tab in the leader’s conversation, then select Resume team.",
     "wakeTimeout": "The team paused after repeated leader startup timeouts. Member results are saved. Select Resume team to retry.",
     "resumeSquad": "Resume team",
     "stopSquad": "Stop team",
@@ -7563,7 +7567,7 @@
     "blocker.detachedHead": "The worktree has no branch checked out",
     "blocker.auth": "No GitHub credential on {place, select, there {{host}} other {this machine}}: sign in with gh, or in Settings → Task sources → GitHub",
     "blocker.notHostedCnb": "The project’s origin is not on GitHub or a GitLab or CNB instance you are signed in to",
-    "blocker.authCnb": "Install the CNB plugin and sign in to this site in Settings → Task sources → CNB; PRs also need repo-basic-info:r, repo-code:r, repo-pr:r, repo-pr:rw and repo-notes:r permissions",
+    "blocker.authCnb": "Install the CNB plugin and sign in to this site in Settings → Task sources → CNB; PRs also need repo-basic-info:r, repo-code:r, repo-pr:r, repo-pr:rw and repo-notes:r permissions, and watching a PR of a public repo needs repo-manage:r",
     "draftUnsupportedCnb": "CNB currently supports creating regular PRs only",
     "mergeOnCnb": "Merge on CNB",
     "blocker.authGitlab": "No credential for this GitLab on {place, select, there {{host}} other {this machine}}: sign in with glab, or in Settings → Task sources → GitLab",
@@ -8824,6 +8828,8 @@
     "loadFailed": "Could not load the settings",
     "required": "Required",
     "invalidUrl": "Enter an address starting with http:// or https://",
+    "invalidFolder": "Enter the full path of a folder",
+    "folderAllows": "Once saved, {name} can have agents read and write files and run commands in this folder.",
     "invalidValue": "This value is not valid",
     "secretSet": "Set",
     "secretWillClear": "Cleared when you save",

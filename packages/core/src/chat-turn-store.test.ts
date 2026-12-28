@@ -125,6 +125,21 @@ describe('ChatTurnStore', () => {
     expect(turns.stats()).toEqual([])
     expect(conversations.get(id).sessionId).toBeNull()
   })
+
+  it('keeps nothing of a stage it could not finish counting, and counts it whole the next time', async () => {
+    await chat('one', 'two')
+    await conversations.releaseIdle(Date.now() + 31 * 60_000)
+    const raw = new DatabaseSync(database)
+    raw.exec(`DELETE FROM chat_turns; DELETE FROM chat_turn_stages;
+      CREATE TRIGGER stop_counting BEFORE INSERT ON chat_turn_stages BEGIN SELECT RAISE(ABORT, 'stopped'); END;`)
+    await expect(turns.catchUp()).rejects.toThrow('stopped')
+    expect(turns.stats()).toEqual([])
+
+    raw.exec('DROP TRIGGER stop_counting')
+    raw.close()
+    await turns.catchUp()
+    expect(turns.stats()[0]).toMatchObject({ conversations: 1, turns: 2 })
+  })
 })
 
 describe('summarizeTurns', () => {

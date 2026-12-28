@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { createConnection } from 'node:net'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import type { DeviceInput } from '@antumi/protocol'
 import { allowedOrigin, DeviceSocket, type DeviceDoor } from './device-socket'
@@ -47,6 +48,26 @@ describe('the device process\' socket', () => {
     await connect(url, 'file://')
     // Again, as after a decoder's failure.
     await connect(url)
+  })
+
+  it('outlives a caller that is refused and hangs up on it', async () => {
+    const { url } = await open()
+    const { port } = new URL(url)
+    const failed = vi.fn()
+    process.on('uncaughtException', failed)
+    try {
+      await Promise.all(Array.from({ length: 20 }, () => new Promise<void>((resolve) => {
+        const caller = createConnection(Number(port), '127.0.0.1', () => {
+          caller.write('GET /nobody HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n', () => caller.resetAndDestroy())
+        })
+        caller.on('error', () => {})
+        caller.on('close', () => resolve())
+      })))
+      await connect(url)
+      expect(failed).not.toHaveBeenCalled()
+    } finally {
+      process.off('uncaughtException', failed)
+    }
   })
 
   it('carries pictures out and valid input in', async () => {

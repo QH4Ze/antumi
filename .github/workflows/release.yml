@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           node --input-type=module <<'NODE'
-          import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+          import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
           import { execFileSync } from 'node:child_process';
 
           const tag = process.env.RELEASE_TAG;
@@ -57,12 +57,27 @@ jobs:
             if (pkg.version !== version) throw new Error(`${dir}: ${pkg.version} does not match ${tag}`);
           }
 
-          const lines = readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
-          const start = lines.findIndex((line) => line === `## ${version}` || line.startsWith(`## ${version} — `));
-          if (start === -1) throw new Error(`CHANGELOG.md has no entry for ${version}`);
-          const next = lines.findIndex((line, index) => index > start && line.startsWith('## '));
-          const notes = lines.slice(start + 1, next === -1 ? undefined : next).join('\n').trim();
-          if (!notes) throw new Error(`CHANGELOG.md entry for ${version} is empty`);
+          const entry = (file) => {
+            const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+            const start = lines.findIndex((line) => line === `## ${version}` || line.startsWith(`## ${version} — `));
+            if (start === -1) return null;
+            const next = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+            const text = lines.slice(start + 1, next === -1 ? undefined : next).join('\n').trim();
+            if (!text) throw new Error(`${file} entry for ${version} is empty`);
+            return text;
+          };
+          const notes = entry('CHANGELOG.md');
+          if (notes === null) throw new Error(`CHANGELOG.md has no entry for ${version}`);
+          // Betas may go out in Chinese only, and so do rebuilds of tags from before the English file.
+          const english = existsSync('CHANGELOG.en.md') ? entry('CHANGELOG.en.md') : null;
+          if (english === null && existsSync('CHANGELOG.en.md') && !version.includes('-')) {
+            throw new Error(`CHANGELOG.en.md has no entry for ${version}`);
+          }
+          // Entries under each heading, in order: a missing translation shows up as a different count.
+          const shape = (text) => text.split(/^### .*$/m).map((part) => part.split('\n').filter((line) => line.startsWith('- ')).length).join(', ');
+          if (english !== null && shape(english) !== shape(notes)) {
+            throw new Error(`CHANGELOG.en.md entries for ${version} do not match the Chinese: ${shape(english)} against ${shape(notes)}`);
+          }
           // In macOS, Windows, Linux order: GitHub lists the assets themselves by name.
           const download = (name) => `[${name}](https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${tag}/${name})`;
           const installers = [
@@ -72,7 +87,10 @@ jobs:
             ['Linux · x64（AppImage）', `Antumi-${version}-linux-x86_64.AppImage`],
             ['Linux · x64（deb）', `Antumi-${version}-linux-amd64.deb`]
           ].map(([system, name]) => `| ${system} | ${download(name)} |`).join('\n');
-          writeFileSync('release-notes.md', `${notes}\n\n### 安装包\n\n| 平台 | 下载 |\n| --- | --- |\n${installers}\n\nmacOS 若提示无法打开，到「系统设置 → 隐私与安全性」点「仍要打开」；Windows 被 SmartScreen 拦住时，点「更多信息 → 仍要运行」；Linux 的 AppImage 需先 \`chmod +x\`，Ubuntu 22.04 及以上还要装 libfuse2。\n`);
+          // The website reads the Chinese entries up to 安装包 and the English ones between
+          // `## English` and `### Installation`.
+          const hints = `### Installation\n\nThe downloads are in the table above. If macOS says the app cannot be opened, go to System Settings → Privacy & Security and click Open Anyway. If Windows SmartScreen stops it, click More info → Run anyway. On Linux, \`chmod +x\` the AppImage first; Ubuntu 22.04 and later also need libfuse2.\n`;
+          writeFileSync('release-notes.md', `${english === null ? '' : '_English notes are below the download table._\n\n'}${notes}\n\n### 安装包 · Downloads\n\n| 平台 | 下载 |\n| --- | --- |\n${installers}\n\nmacOS 若提示无法打开，到「系统设置 → 隐私与安全性」点「仍要打开」；Windows 被 SmartScreen 拦住时，点「更多信息 → 仍要运行」；Linux 的 AppImage 需先 \`chmod +x\`，Ubuntu 22.04 及以上还要装 libfuse2。\n${english === null ? '' : `\n---\n\n## English\n\n${english}\n\n${hints}`}`);
           const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
           appendFileSync(process.env.GITHUB_OUTPUT, `commit=${commit}\nprerelease=${version.includes('-')}\n`);
           NODE
