@@ -65,10 +65,11 @@ export function startPty({ command, args, cwd, env, unsetEnv }: Launch, cols: nu
   return {
     pid: proc.pid,
     write: (data) => proc.write(data),
-    resize: (cols, rows) => proc.resize(cols, rows),
+    // Both can throw where the process has gone and its exit is still on its way here.
+    resize: (cols, rows) => { try { proc.resize(cols, rows) } catch { /* Gone. */ } },
     // Interrupt the foreground command without typing a shell command into an arbitrary TUI.
     requestExit: () => proc.write('\x03'),
     // node-pty refuses a signal name on Windows, where every kill is forceful anyway.
-    kill: (force) => (force && process.platform !== 'win32' ? proc.kill('SIGKILL') : proc.kill())
+    kill: (force) => { try { if (force && process.platform !== 'win32') proc.kill('SIGKILL'); else proc.kill() } catch { /* Gone. */ } }
   }
 }

@@ -147,6 +147,6 @@ export async function stopListeningProcess(identity: ProcessIdentity): Promise<v
     return
   }
   const startedAt = identity.startedAt.replace(/'/g, "''")
-  const script = `$ErrorActionPreference='Stop'; $p=Get-CimInstance Win32_Process -Filter 'ProcessId=${identity.pid}'; if ($null -eq $p -or $p.CreationDate.ToUniversalTime().ToString('o') -ne '${startedAt}') {throw 'port-process-changed'}; Stop-Process -Id ${identity.pid}`
+  const script = `$ErrorActionPreference='Stop'; $p=Get-CimInstance Win32_Process -Filter 'ProcessId=${identity.pid}'; if ($null -eq $p -or $null -eq $p.CreationDate -or $p.CreationDate.ToUniversalTime().ToString('o') -ne '${startedAt}') {throw 'port-process-changed'}; Stop-Process -Id ${identity.pid}`
   await output('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script])
 }
