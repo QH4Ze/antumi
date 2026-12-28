@@ -2,9 +2,10 @@
 
 # Antumi（安图米）
 
-**让 Claude Code、Codex 分头写代码，在电脑或手机上验收。**
+**Agent 干活，你拍板。**
 
-Antumi 是开源的多智能体工作台，支持 [24 种 Agent](#支持的-agent)，沿用你已有的账号。
+Antumi 是开源的多智能体工作台，让 Claude Code、Codex 等 [24 种 Agent](#支持的-agent) 分头写代码。<br>
+沿用你已有的账号，在电脑或手机上验收。
 
 [![稳定版](https://img.shields.io/github/v/release/flyhero/antumi?label=stable&color=1677ff)](https://github.com/flyhero/antumi/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/flyhero/antumi/total?label=downloads&color=1677ff)](https://github.com/flyhero/antumi/releases)
@@ -16,7 +17,7 @@ Antumi 是开源的多智能体工作台，支持 [24 种 Agent](#支持的-agen
 [![HarmonyOS](https://img.shields.io/badge/HarmonyOS-000000?logo=harmonyos&logoColor=white)](https://github.com/flyhero/antumi/releases?q=tag:harmony-v0&expanded=true)
 [![Web](https://img.shields.io/badge/Web-1677ff?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjEwIi8+PGVsbGlwc2UgY3g9IjEyIiBjeT0iMTIiIHJ4PSI0LjUiIHJ5PSIxMCIvPjxwYXRoIGQ9Ik0yIDEyaDIwIi8+PC9zdmc+)](docs/GETTING-STARTED.md#在浏览器里使用)
 
-**[下载](#下载)** · [无缝衔接](#无缝衔接) · [团队](#把一个任务交给团队) · [手机端](#在手机上接着做) · [使用指南](docs/GETTING-STARTED.md) · [English](README.md)
+**[下载](#下载)** · [团队](#把一个任务交给团队) · [手机端](#在手机上接着做) · [使用指南](docs/GETTING-STARTED.md) · [English](README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/desktop-dark-zh.webp" />

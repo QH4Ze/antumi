@@ -2,9 +2,10 @@
 
 # Antumi
 
-**Run Claude Code and Codex in parallel. Review their work from your desk or your phone.**
+**Agents build. You decide.**
 
-Antumi is an open-source workspace for [24 coding agents](#supported-agents). Bring your existing accounts.<br>
+Antumi is an open-source workspace that runs Claude Code, Codex and [22 more coding agents](#supported-agents) side by side.<br>
+Bring your existing accounts, and review their work from your desk or your phone.<br>
 Each Git task gets its own branch and worktree. Overview collects questions, approvals and work ready for review.
 
 [![Stable release](https://img.shields.io/github/v/release/flyhero/antumi?label=stable&color=1677ff)](https://github.com/flyhero/antumi/releases/latest)
@@ -17,7 +18,7 @@ Each Git task gets its own branch and worktree. Overview collects questions, app
 [![HarmonyOS](https://img.shields.io/badge/HarmonyOS-000000?logo=harmonyos&logoColor=white)](https://github.com/flyhero/antumi/releases?q=tag:harmony-v0&expanded=true)
 [![Web](https://img.shields.io/badge/Web-1677ff?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjEwIi8+PGVsbGlwc2UgY3g9IjEyIiBjeT0iMTIiIHJ4PSI0LjUiIHJ5PSIxMCIvPjxwYXRoIGQ9Ik0yIDEyaDIwIi8+PC9zdmc+)](docs/GETTING-STARTED.en.md#in-a-browser)
 
-**[Download](#download)** · [Pick up where you left off](#pick-up-where-you-left-off) · [Teams](#give-a-task-to-a-team) · [Mobile](#pick-up-on-your-phone) · [User guide](docs/GETTING-STARTED.en.md) · [简体中文](README.zh-CN.md)
+**[Download](#download)** · [Teams](#give-a-task-to-a-team) · [Mobile](#pick-up-on-your-phone) · [User guide](docs/GETTING-STARTED.en.md) · [简体中文](README.zh-CN.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/desktop-dark-en.webp" />
@@ -100,7 +101,7 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
 
 ## Community and support
 
-[Report a bug or request a feature](https://github.com/flyhero/antumi/issues), or join the WeChat group from the [community page](https://antumi.top/en/contributors/) on the website. Thanks to the [LINUX DO](https://linux.do) and [V2EX](https://www.v2ex.com) communities.
+[Report a bug or request a feature](https://github.com/flyhero/antumi/issues), or join the WeChat group from the [community page](https://antumi.top/en/contributors/) on the website.
 
 ## Sponsor
 
