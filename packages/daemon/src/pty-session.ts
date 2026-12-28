@@ -36,11 +36,11 @@ export function startPty({ command, args, cwd, env, unsetEnv }: Launch, cols: nu
   proc.onExit(({ exitCode }) => events.exit(exitCode ?? -1))
   return {
     pid: proc.pid,
-    write: (data) => proc.write(data),
-    resize: (cols, rows) => proc.resize(cols, rows),
+    write: (data) => { try { proc.write(data) } catch { /* ConPTY may have exited concurrently */ } },
+    resize: (cols, rows) => { try { proc.resize(cols, rows) } catch { /* ConPTY may have exited concurrently */ } },
     // Interrupt the foreground command without typing a shell command into an arbitrary TUI.
-    requestExit: () => proc.write('\x03'),
+    requestExit: () => { try { proc.write('\x03') } catch { /* ConPTY may have exited concurrently */ } },
     // node-pty refuses a signal name on Windows, where every kill is forceful anyway.
-    kill: (force) => (force && process.platform !== 'win32' ? proc.kill('SIGKILL') : proc.kill())
+    kill: (force) => { try { if (force && process.platform !== 'win32') proc.kill('SIGKILL'); else proc.kill() } catch { /* ConPTY may have exited concurrently */ } }
   }
 }

@@ -23,10 +23,14 @@ export class OutputBuffer {
       const first = this.chunks[this.head]!
       const excess = this.size - this.limit
       if (first.length <= excess) {
+        // Drop reference immediately so evicted chunks can be GC'd before array compaction.
+        this.chunks[this.head] = ''
         this.head++
         this.size -= first.length
       } else {
-        this.chunks[this.head] = first.slice(excess)
+        const rest = first.slice(excess)
+        // Flatten tiny slices of large chunks so V8 SlicedString does not pin the parent string.
+        this.chunks[this.head] = first.length > 4096 && rest.length * 4 < first.length ? Buffer.from(rest).toString() : rest
         this.size -= excess
       }
     }

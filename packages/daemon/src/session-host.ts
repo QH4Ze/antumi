@@ -29,6 +29,8 @@ const PTY_SCROLLBACK_CHARS = 512 * 1024
 // JSON lines are replayed into core's own log after a restart, so a pipe keeps more of them.
 const PIPE_OUTPUT_CHARS = 8 * 1024 * 1024
 const PIPE_STDERR_CHARS = 64 * 1024
+// Reclaim exited sessions if core crashes or disconnects before calling release().
+const DEFAULT_EXITED_TTL_MS = 30 * 60_000
 
 // A running process as the registry drives it, whether it sits behind a PTY or plain pipes.
 export type HostedProcess = {
@@ -59,6 +61,7 @@ type Session = {
   owner?: string
   stopReason?: 'cancelled' | 'timed-out'
   timer?: ReturnType<typeof setTimeout>
+  evictTimer?: ReturnType<typeof setTimeout>
 }
 
 export type DaemonHandlers = {
@@ -81,7 +84,13 @@ const NO_AWAKE: AwakeController = {
 type Lifecycle = { version: string; leave(): void }
 const NO_LIFECYCLE: Lifecycle = { version: '0.0.0', leave() {} }
 
-export function createSessionHost(emit: (event: DaemonEvent) => void, awake: AwakeController = NO_AWAKE, lifecycle: Lifecycle = NO_LIFECYCLE, processes: () => Promise<ProcessIdentity[]> = readProcessTable): {
+export function createSessionHost(
+  emit: (event: DaemonEvent) => void,
+  awake: AwakeController = NO_AWAKE,
+  lifecycle: Lifecycle = NO_LIFECYCLE,
+  processes: () => Promise<ProcessIdentity[]> = readProcessTable,
+  exitedTtlMs = DEFAULT_EXITED_TTL_MS
+): {
   handlers: DaemonHandlers
   killAll(): void
 } {
@@ -130,6 +139,13 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
         exit: (exitCode) => {
           if (session.timer) clearTimeout(session.timer)
           session.exitCode = exitCode
+          if (exitedTtlMs > 0 && !session.evictTimer) {
+            session.evictTimer = setTimeout(() => {
+              session.evictTimer = undefined
+              if (sessions.get(sessionId) === session && session.exitCode !== null) sessions.delete(sessionId)
+            }, exitedTtlMs)
+            session.evictTimer.unref()
+          }
           emit({ event: 'exit', sessionId, exitCode })
         }
       })
@@ -148,9 +164,13 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     if (session.stopReason) return
     session.stopReason = reason
     if (session.timer) clearTimeout(session.timer)
-    session.process.kill(false)
+    try { session.process.kill(false) } catch { /* process may have exited concurrently */ }
     if (session.exitCode !== null) return
-    session.timer = setTimeout(() => { if (session.exitCode === null) session.process.kill(true) }, 2000)
+    session.timer = setTimeout(() => {
+      if (session.exitCode === null) {
+        try { session.process.kill(true) } catch { /* process may have exited concurrently */ }
+      }
+    }, 2000)
     session.timer.unref()
   }
 
@@ -234,6 +254,10 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
       if (session.exitCode === null) {
         throw new Error('session-running')
       }
+      if (session.evictTimer) {
+        clearTimeout(session.evictTimer)
+        session.evictTimer = undefined
+      }
       sessions.delete(sessionId)
       return { ok: true }
     },
@@ -274,8 +298,12 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     handlers,
     killAll() {
       sessions.forEach((session) => {
+        if (session.evictTimer) {
+          clearTimeout(session.evictTimer)
+          session.evictTimer = undefined
+        }
         if (session.exitCode === null) {
-          session.process.kill(false)
+          try { session.process.kill(false) } catch { /* ignore concurrent ConPTY/process exit */ }
         }
       })
     }
