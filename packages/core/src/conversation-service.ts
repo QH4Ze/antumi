@@ -5539,6 +5539,7 @@ export class ConversationService {
     const stuckSince = turn === 'running' ? this.chats.stuckSince(conversation.id) : null
     // Also while it awaits: a background subagent may ask after the turn that sent it has ended.
     const betweenTurns = (turn === 'running' || turn === 'awaiting') && this.chats.betweenTurns(conversation.id)
+    const planActionable = turn ? this.chats.planActionable(conversation.id) : undefined
     const starting = this.launching.has(conversation.id) || this.configurationChanges.has(conversation.id)
     const activeKey = turn && turn !== 'idle' && !betweenTurns && !starting ? this.chats.interruptTurnKey(conversation.id) : null
     // Managed calls, teams and startup cancellation keep their existing stop workflows.
@@ -5562,7 +5563,8 @@ export class ConversationService {
         ...(silentSince !== null ? { silentSince } : {}),
         ...(stuckSince !== null ? { stuckSince } : {}),
         ...(suggestion ? { suggestion } : {}),
-        ...(request ? { request } : {}), ...(doing ? { doing } : {}), ...(betweenTurns ? { betweenTurns } : {})
+        ...(request ? { request } : {}), ...(doing ? { doing } : {}), ...(betweenTurns ? { betweenTurns } : {}),
+        ...(planActionable !== undefined ? { planActionable } : {})
       } : null,
       ...(userQuestion ? { userQuestion } : {}),
       chatOptions, agentChoices, route

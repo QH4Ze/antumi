@@ -174,7 +174,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   const inspectable = surface.changes !== null
   const runs = openRunsForConversation(useCore((s) => s.schedules), conversation.id)
   const running = conversation.sessionId !== null
-  const { shown: offered, holdsComposer: waiting } = dockRequests(pending, running, conversation.chat?.turn ?? null)
+  const { shown: offered, holdsComposer: waiting } = dockRequests(pending, running, conversation.chat?.turn ?? null, conversation.chat?.planActionable)
   const planWaiting = pending.some(isPlanApproval)
   // A plan whose approval is scheduled waits on that, not on the user: its card steps aside.
   const answerable = runs.some(approvesPlan) ? offered.filter((item) => !isPlanApproval(item)) : offered

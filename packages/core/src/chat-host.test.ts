@@ -519,6 +519,48 @@ describe('ChatHost', () => {
     expect(host.request(STAGE.conversationId)).toMatchObject({ requestId: 'req-1', open: 1 })
   })
 
+  it('marks a waiting Codex plan unactionable while another turn awaits a tool approval', async () => {
+    const stage: ChatStage = { ...STAGE, agent: 'codex' }
+    const host = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    daemon.deliver = (event) => {
+      if (event.event === 'data') host.handleData(event.sessionId, event.offset, event.data)
+      if (event.event === 'exit') host.handleExit(event.sessionId, event.exitCode)
+    }
+    const { sessionId } = await daemon.request('spawnPipe', { command: 'codex', args: [], cwd: '/work/repo', env: {} })
+    await host.open(stage, sessionId, 0, false)
+    daemon.emit(sessionId, { id: 'antumi-init', result: {} })
+    await flushMicrotasks()
+    daemon.emit(sessionId, { id: 'antumi-thread', result: { thread: { id: 'thread-1' } } })
+    await flushMicrotasks()
+    await host.setOption(stage.conversationId, 'permissionMode', 'plan')
+    await host.send(stage.conversationId, 'make a plan')
+    daemon.emit(sessionId, { method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 't1', status: 'inProgress' } } })
+    daemon.emit(sessionId, { method: 'item/completed', params: { threadId: 'thread-1', turnId: 't1', item: { id: 'p1', type: 'plan', text: '1. Edit file' } } })
+    daemon.emit(sessionId, { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 't1', status: 'completed', error: null } } })
+    await flushMicrotasks()
+
+    expect(host.planActionable(stage.conversationId)).toBe(true)
+    expect(host.request(stage.conversationId)).toMatchObject({ requestId: 'plan:p1', open: 1 })
+
+    // An ordinary message starts a new turn that pauses on a tool approval: the older plan waits aside.
+    await host.setOption(stage.conversationId, 'permissionMode', 'ask')
+    await host.send(stage.conversationId, 'check the status first')
+    daemon.emit(sessionId, { method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 't2', status: 'inProgress' } } })
+    daemon.emit(sessionId, { id: 99, method: 'item/commandExecution/requestApproval', params: { threadId: 'thread-1', turnId: 't2', itemId: 'cmd_1', command: 'ls' } })
+    await flushMicrotasks()
+
+    expect(host.activity(stage.conversationId)).toBe('awaiting')
+    expect(host.planActionable(stage.conversationId)).toBe(false)
+    expect(host.request(stage.conversationId)).toMatchObject({ requestId: '99', open: 1 })
+
+    // Once the ordinary turn finishes, the waiting plan becomes actionable again.
+    daemon.emit(sessionId, { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 't2', status: 'completed', error: null } } })
+    await flushMicrotasks()
+
+    expect(host.planActionable(stage.conversationId)).toBe(true)
+    expect(host.request(stage.conversationId)).toMatchObject({ requestId: 'plan:p1', open: 1 })
+  })
+
   it('tells what a running turn is on, and tells again when it moves on', async () => {
     const recorded = recordingSink()
     const { host, sessionId } = await started(recorded.sink)
