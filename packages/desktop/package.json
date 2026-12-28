@@ -23,12 +23,11 @@
     "dist:linux": "electron-vite build && node scripts/bundle-backend.mjs --platform linux && USE_HARD_LINKS=false electron-builder --linux --publish never"
   },
   "dependencies": {
-    "@fontsource-variable/geist-mono": "5.3.0",
-    "playwright-core": "catalog:",
-    "qrcode": "1.5.4"
+    "playwright-core": "catalog:"
   },
   "devDependencies": {
     "@antumi/protocol": "workspace:*",
+    "@fontsource-variable/geist-mono": "5.3.0",
     "@codemirror/commands": "6.11.1",
     "@codemirror/lang-markdown": "6.5.2",
     "@codemirror/language": "6.12.4",
@@ -58,6 +57,7 @@
     "esbuild": "0.25.12",
     "intl-messageformat": "12.2.1",
     "lowlight": "3.3.0",
+    "qrcode": "1.5.4",
     "lucide": "1.17.0",
     "material-icon-theme": "5.39.0",
     "mermaid": "12.1.0",

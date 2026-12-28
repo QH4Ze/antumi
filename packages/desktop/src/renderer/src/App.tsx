@@ -1,13 +1,10 @@
-import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { selectTask, useCore, useSplitPanes } from './core-store'
 import { BesideScope, ConfigurationScope, EachHost, FrontScope, ItemScope, OpenedScope } from './components/HostScopes'
 import { useEachHost } from './host-scope'
 import { conversationDraftKey, maximizedUtilityPanel, setSettingsOpen, useWindow } from './window-store'
 import { NewTaskDialog } from './components/NewTaskDialog'
-import { SettingsPage } from './components/SettingsPage'
-import { SourceInboxView } from './components/SourceInboxView'
 import { InboxEntry } from './components/InboxEntry'
 import { SourceLoginDialog } from './components/SourceLoginDialog'
 import { ProjectTrustDialog } from './components/ProjectTrustDialog'
@@ -31,20 +28,16 @@ import { StatusBar } from './components/StatusBar'
 import { UtilityPanelDock } from './components/UtilityPanelDock'
 import { isPluginPanel } from './utility-panel-order'
 import { SearchPalette } from './components/SearchPalette'
-import { WorktreeManager } from './components/WorktreeManager'
-import { RoutinesView } from './components/RoutinesView'
 import { RoutinesEntry } from './components/RoutinesEntry'
 import { PluginPageEntries } from './components/PluginPageEntries'
 import { PluginPageStack } from './components/PluginPageStack'
 import { MarketEntry } from './components/MarketEntry'
-import { PluginMarketPage } from './components/PluginMarketPage'
 import { useMenuCollapsed } from './components/SidebarNavigation'
 import { DiscussionView } from './components/DiscussionView'
 import { DiscussionDraft } from './components/DiscussionDraft'
 import { SaveDiscussionPresetDialog } from './components/SaveDiscussionPresetDialog'
 import { BackendLocationMenu } from './components/BackendLocationMenu'
 import { OverviewEntry } from './components/OverviewEntry'
-import { OverviewView } from './components/OverviewView'
 import { GuideView } from './components/GuideView'
 import { SetupGuide } from './components/SetupGuide'
 import { useFirstRunSetup } from './setup-controller'
@@ -63,6 +56,14 @@ import { useStaleDaemonFeed } from './stale-daemon-state'
 import { AppPet } from './components/AppPet'
 import { AppDanmaku } from './components/AppDanmaku'
 import { closesSettings, escapesMarket, modalOverlayOpen, recordingPanelShortcut, usePanelShortcuts } from './panel-shortcuts'
+
+const AgentsView = lazy(() => import('./components/AgentProfiles').then((module) => ({ default: module.AgentsView })))
+const OverviewView = lazy(() => import('./components/OverviewView').then((module) => ({ default: module.OverviewView })))
+const PluginMarketPage = lazy(() => import('./components/PluginMarketPage').then((module) => ({ default: module.PluginMarketPage })))
+const RoutinesView = lazy(() => import('./components/RoutinesView').then((module) => ({ default: module.RoutinesView })))
+const SettingsPage = lazy(() => import('./components/SettingsPage').then((module) => ({ default: module.SettingsPage })))
+const SourceInboxView = lazy(() => import('./components/SourceInboxView').then((module) => ({ default: module.SourceInboxView })))
+const WorktreeManager = lazy(() => import('./components/WorktreeManager').then((module) => ({ default: module.WorktreeManager })))
 
 // Esc goes from a task's details back to the board (its chat stays, as any chat does), unless it is
 // meant for what has the focus: typing, a terminal, or a menu or dialog, which close first.
@@ -181,6 +182,7 @@ export function App() {
   return (
     <div className="app" data-framed={framed || undefined} data-focused={focused || undefined} style={{ '--sidebar-navigation-width': `${!menuCollapsed ? 0 : marketOpen && marketMenuWide ? NAMED_NAVIGATION_WIDTH : COLLAPSED_NAVIGATION_WIDTH}px` }}>
       <main className="workspace" data-utility-maximized={maximizedUtility}>
+        <Suspense fallback={null}>
         {settingsOpen ? (
           <ConfigurationScope><SettingsPage /></ConfigurationScope>
         ) : (
@@ -240,6 +242,7 @@ export function App() {
             )}
           </>
         )}
+        </Suspense>
         <PluginPageStack open={!settingsOpen && !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && section === 'plugin' ? pluginPage : null} />
         {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen || devicesPanelOpen || utilityPanelOrder.some(isPluginPanel)) && (
           <FrontScope><UtilityPanelDock
