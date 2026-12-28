@@ -93,6 +93,23 @@ describe('createRpcClient', () => {
       expect(result.safeParse([codex, invalid]).success).toBe(false)
     }
   })
+
+  it('isolates failing notification listeners and cleans up pending calls if send throws', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const client = createRpcClient(() => { throw new Error('socket closed') })
+      await expect(client.call('tasks.list', {})).rejects.toThrow('socket closed')
+
+      const seen: string[] = []
+      client.on('tasks.deleted', () => { throw new Error('listener boom') })
+      client.on('tasks.deleted', ({ id }) => seen.push(id))
+      client.receive(JSON.stringify({ jsonrpc: '2.0', method: 'tasks.deleted', params: { id: 't1' } }))
+      expect(seen).toEqual(['t1'])
+      expect(logged).toHaveBeenCalled()
+    } finally {
+      logged.mockRestore()
+    }
+  })
 })
 
 // Just enough of a WebSocket for connectRpc: frames sent are kept, the test plays the core.

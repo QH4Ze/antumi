@@ -53,14 +53,18 @@ export function createRpcClient(send: (frame: string) => void): RpcClient {
       const id = nextId++
       const raw = await new Promise<unknown>((resolve, reject) => {
         pending.set(id, { resolve, reject })
-        send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+        try {
+          send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+        } catch (error) {
+          pending.delete(id)
+          reject(error instanceof Error ? error : new Error(String(error)))
+        }
       })
       // Validating results keeps a newer/older core from silently corrupting UI state.
       return rpcSchemas[method].result.parse(raw)
     },
     on(name, listener) {
-      const schema = rpcNotificationSchemas[name]
-      const wrapped: Listener = (params) => listener(schema.parse(params))
+      const wrapped: Listener = (params) => listener(params as RpcNotificationParams<typeof name>)
       const set = listeners.get(name) ?? new Set()
       set.add(wrapped)
       listeners.set(name, set)
@@ -91,7 +95,17 @@ export function createRpcClient(send: (frame: string) => void): RpcClient {
       } else if (!('id' in msg) && isRpcNotificationName(msg.method)) {
         // Unknown notifications are dropped so an older client survives a newer core.
         if (msg.method === 'system.agentCliChanged' && UnknownAgentCliChange.safeParse(msg.params).success) return
-        listeners.get(msg.method)?.forEach((listener) => listener(msg.params))
+        const set = listeners.get(msg.method)
+        if (!set || set.size === 0) return
+        // Parse once per notification frame instead of once per subscriber.
+        const parsed = rpcNotificationSchemas[msg.method].parse(msg.params)
+        for (const listener of [...set]) {
+          try {
+            listener(parsed)
+          } catch (error) {
+            console.error(`[antumi-rpc] ${msg.method} listener failed:`, error)
+          }
+        }
       }
     },
     failAll(error) {

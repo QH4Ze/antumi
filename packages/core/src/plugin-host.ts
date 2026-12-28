@@ -61,6 +61,7 @@ export class PluginHost {
       return { result: await dispatch(params, caller) }
     } catch (error) {
       if (error instanceof PluginHostError) return refusal(error.code, error.message)
+      console.error(`[antumi-core] plugin host ${method} failed:`, error)
       return refusal('failed', error instanceof Error ? error.message.slice(0, 500) : '宿主调用失败')
     }
   }
