@@ -817,6 +817,36 @@ export function markConversationRead(id: string): void {
   markRoutineRunSeen(id)
 }
 
+// Marks many conversations read with one store write per host instead of copying unseen per id.
+export function markConversationsRead(ids: readonly string[]): void {
+  if (ids.length === 0) return
+  const byHost = new Map<HostKey | null, Set<string>>()
+  for (const id of ids) {
+    const host = hostOf(id)
+    let group = byHost.get(host)
+    if (!group) {
+      group = new Set()
+      byHost.set(host, group)
+    }
+    group.add(id)
+  }
+  for (const [host, targets] of byHost) {
+    coreOf(host).setState((s) => {
+      let changed = false
+      for (const id of targets) {
+        if (s.unseen[id]) { changed = true; break }
+      }
+      if (!changed) return s
+      const unseen: Record<string, true> = {}
+      for (const [id, value] of Object.entries(s.unseen)) {
+        if (!targets.has(id)) unseen[id] = value
+      }
+      return { unseen }
+    })
+    for (const id of targets) markRoutineRunSeen(id)
+  }
+}
+
 // Opens a conversation beside the one in front, which stays where it is; the new one comes forward.
 export function openBeside(id: string): void {
   const w = useWindow.getState()

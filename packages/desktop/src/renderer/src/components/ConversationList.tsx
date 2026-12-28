@@ -3,7 +3,7 @@ import { getLanguage, localized, t, tr } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
 import { ConversationSort, type Conversation, type ItemOrigin, type LineageNode, type OriginKind } from '@antumi/protocol'
-import { markConversationRead, openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
+import { markConversationsRead, openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
 import { useWindow } from '../window-store'
 import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { foldedChildren, originSource, type OriginTarget } from '../conversation-list-lineage'
@@ -179,7 +179,7 @@ export function ProjectContextMenu({ path, name, places, at, conversations, unse
         icon={<CheckIcon />}
         disabled={unseenIds.length === 0}
         onSelect={() => {
-          unseenIds.forEach(markConversationRead)
+          markConversationsRead(unseenIds)
           onClose()
         }}
       />
