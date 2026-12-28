@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { TaskCall } from '@antumi/protocol'
 import { Rejection } from './rejection'
 import type { TaskCreationLink } from './task-store'
@@ -6,7 +7,7 @@ import type { TaskCreationLink } from './task-store'
 // The tasks conversations handed out, each with the task it made (SquadCallStore keeps teams').
 export class TaskCallStore {
   private readonly db: DatabaseSync
-  constructor(file: string) { this.db = new DatabaseSync(file); this.db.exec('PRAGMA journal_mode = WAL') }
+  constructor(file: string) { this.db = openDatabase(file) }
   close(): void { this.db.close() }
   list(parentId?: string): TaskCall[] {
     const rows = parentId

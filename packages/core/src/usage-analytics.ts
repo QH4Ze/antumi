@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
@@ -46,8 +47,7 @@ export class UsageAnalytics {
   private readonly folders = new Map<string, string>()
 
   constructor(private readonly file: string, private readonly deps: UsageAnalyticsDeps, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   start(): void {

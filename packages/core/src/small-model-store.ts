@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import {
   AgentKind, CostBaseline, ModelMetering, ModelPrice, SmallModelCost, SmallModelKind,
@@ -83,8 +84,7 @@ export class SmallModelStore {
   private readonly priceVersions = new Map<string, ModelPrice[]>()
 
   constructor(file: string, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
     this.migrateSnapshots()
   }
 

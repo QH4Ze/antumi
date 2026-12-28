@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 
 // What befell an automatic source run, in the order it did; never changed once written. kind is a
@@ -47,7 +48,7 @@ const Detail = z.record(z.string(), z.unknown())
 export class SourceRunEvents {
   private readonly db: DatabaseSync
   constructor(file: string) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000')
   }
   close(): void { this.db.close() }

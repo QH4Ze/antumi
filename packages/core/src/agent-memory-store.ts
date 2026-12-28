@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { AgentMemory, AgentMemorySource, MAX_MEMORY_HISTORY, MEMORY_HISTORY_DAYS, MemoryChange, MemoryHistoryRecord, type KnownMemory, type MemorySnapshot, type MemoryOrigin, type MemoryStatus } from '@antumi/protocol'
 import { Rejection } from './rejection'
@@ -56,8 +57,7 @@ export class AgentMemoryStore {
   private readonly db: DatabaseSync
   private open = false
   constructor(file: string, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

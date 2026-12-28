@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import type { ChatItem } from '@antumi/protocol'
 
@@ -16,8 +17,7 @@ export class PluginOrigins {
   private any: boolean
 
   constructor(file: string, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
     this.any = this.db.prepare('SELECT 1 FROM plugin_messages LIMIT 1').get() !== undefined
   }
 

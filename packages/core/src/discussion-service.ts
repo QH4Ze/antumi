@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { type DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import type { z } from 'zod'
 import {
   agentDescriptor, agentBypassMode, restorePermissionMode,
@@ -149,8 +150,7 @@ export class DiscussionService {
     // When a turn's reply is read: after the chat items that end it, which come before its message is recorded.
     private readonly later: (run: () => void) => void = (run) => setImmediate(run)
   ) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void { this.db.close() }

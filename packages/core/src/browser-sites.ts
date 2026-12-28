@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import type { BrowserSite } from '@antumi/protocol'
 
 // Sites the user allowed the agents' browser in every conversation, by exact host name: allowing
@@ -8,8 +9,7 @@ export class BrowserSiteStore {
   private readonly db: DatabaseSync
 
   constructor(file: string, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

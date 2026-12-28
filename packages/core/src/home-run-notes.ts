@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { KEPT_RUN_NOTES, RoutineRunNote, routineRunsNote, runNotesThatFit } from '@antumi/protocol'
 
 type Row = { note: RoutineRunNote; stageId: string | null; toldRef: string | null }
@@ -12,7 +13,7 @@ export class HomeRunNotes {
   // place: shows the notice in the conversation as it stands, and says in which stage; null where it
   // has none to show it in yet, its agent never started.
   constructor(file: string, private readonly place: (conversationId: string, note: RoutineRunNote) => string | null, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file, { foreignKeys: true })
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
   }
 

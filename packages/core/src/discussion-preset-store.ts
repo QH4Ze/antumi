@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { DiscussionPreset, DiscussionPresetFields } from '@antumi/protocol'
 import { Rejection } from './rejection'
 
@@ -7,8 +8,7 @@ export class DiscussionPresetStore {
   private readonly db: DatabaseSync
 
   constructor(file: string, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import {
   MAX_PATROL_TODOS, MAX_TODO_GROUPS, MAX_TODO_ITEMS, refusedTodo, sameTodoMatter, TODO_REMOVED_MS, TodoList, todoGroupDone, todoMatterKey,
   type RpcParsedParams, type RpcResult, type TodoBatchFailure, type TodoBatchTarget, type TodoGroup, type TodoItem
@@ -25,8 +26,7 @@ const applyDone = (item: TodoItem, done: boolean, at: number, byAgent = false): 
 export class TodoStore {
   private readonly db: DatabaseSync
   constructor(file: string, private readonly changed: (conversationId: string, groups: TodoGroup[]) => void = () => {}, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

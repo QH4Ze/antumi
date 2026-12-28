@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { type DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import {
   conversationRunRule,
   hasReadOnlyFence,
@@ -172,8 +173,7 @@ export class ScheduleService {
     private readonly deps: ScheduleDeps,
     private readonly now: () => number = Date.now
   ) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   start(): void {

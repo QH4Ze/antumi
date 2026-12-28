@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { PullRequestLink, PullRequestPause } from '@antumi/protocol'
 import { PullRequestBaseline } from './pull-request-news'
@@ -41,7 +42,7 @@ export class PullRequestStore {
   private readonly db: DatabaseSync
 
   constructor(file: string) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000')
   }
 

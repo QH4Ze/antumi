@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { ProjectChoice } from '@antumi/protocol'
 import { describeProjects, type KnownChoice } from './project-choices'
@@ -23,8 +24,7 @@ export class ProjectRegistry {
     private readonly now: () => number = Date.now,
     private readonly keys = new ProjectKeys(now)
   ) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

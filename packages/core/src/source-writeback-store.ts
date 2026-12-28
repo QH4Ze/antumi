@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { SourceReport, SourceWrite, type SourceUpdateTarget } from '@antumi/protocol'
 import type { TaskWriteLink } from './task-store'
@@ -30,7 +31,7 @@ const insertIntent = (db: DatabaseSync, taskId: string, intent: SourceIntent) =>
 export class SourceWritebackStore {
   private readonly db: DatabaseSync
   constructor(file: string) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000')
   }
   close(): void { this.db.close() }

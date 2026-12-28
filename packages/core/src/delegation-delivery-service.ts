@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { AGENT_CALL_TOOLS, SQUAD_CALL_TOOLS, TASK_CALL_TOOLS, agentQuestionMessage, DeliveredQuestion, type Conversation, type DelegationWriter } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
@@ -73,8 +74,7 @@ export class DelegationDeliveryService {
   private held: (parentId: string) => boolean = () => false
   private readonly waiting = new Map<string, NonNullable<Conversation['delegationWaiting']>>()
   constructor(file: string, private readonly chats: Chats, private readonly changed: (id: string) => void = () => {}, private readonly now = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
   register(source: DelegationResultSource): void { this.sources.set(source.name, source) }
   // Callers something else has stopped (a source run core stopped): their results wait, and go once it is lifted and ticked.

@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { Rejection } from './rejection'
 import type { TaskCreationLink } from './task-store'
@@ -32,7 +33,7 @@ export const investigationInstance = (provider: string, instance: string) => `${
 export class SourceInvestigationStore {
   private readonly db: DatabaseSync
   constructor(file: string) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000')
   }
   close(): void { this.db.close() }

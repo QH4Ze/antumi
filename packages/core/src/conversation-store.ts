@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { AgentKind, AgentProfile, BACKGROUND_ASSISTANT_PREFIX, ChatContextUse, ChatServiceTierId, Conversation, ConversationChannel, ConversationMessage, ConversationStage, ProviderRoute, TaskSource, type AgentTold, type RenewalReason, UNNAMED_CONVERSATION } from '@antumi/protocol'
 import { isSqliteBusy } from './sqlite-busy'
@@ -111,7 +112,7 @@ export class ConversationStore {
   private stageContextRetry: NodeJS.Timeout | null = null
 
   constructor(file: string, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file, { foreignKeys: true })
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
   }
 

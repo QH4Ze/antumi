@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import type { Milestones } from '@antumi/protocol'
 
@@ -19,8 +20,7 @@ export class MilestoneStore {
 
   // databaseBornAt: when the database file was made; null for one made just now.
   constructor(file: string, databaseBornAt: number | null, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
     if (this.recorded() === null) {
       this.db.prepare('INSERT OR IGNORE INTO first_use (id, at) VALUES (1, ?)').run(this.reckoned(databaseBornAt))
     }

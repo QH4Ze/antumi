@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { CommentCheckpoint, SourceComment, SourceDelivery, SourceSnapshot, SourceUpdateTarget, TaskSource } from '@antumi/protocol'
 
@@ -36,7 +37,7 @@ export function transferSourceUpdates(db: DatabaseSync, from: SourceUpdateTarget
 export class SourceUpdateStore {
   private readonly db: DatabaseSync
   constructor(file: string) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000')
   }
   close(): void { this.db.close() }

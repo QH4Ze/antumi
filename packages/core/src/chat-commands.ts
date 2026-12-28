@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { MAX_CHAT_COMMANDS, MAX_PINNED_CHAT_COMMANDS, SavedChatCommand } from '@antumi/protocol'
 import { Rejection } from './rejection'
@@ -28,8 +29,7 @@ export class ChatCommandStore {
     private readonly emit: (commands: SavedChatCommand[]) => void,
     private readonly now: () => number = Date.now
   ) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

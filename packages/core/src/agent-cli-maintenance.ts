@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { AGENT_KINDS, agentCliOwner, agentsUsingCli, AgentCliStatus, initialAgentCliStatus, isAgentKind, type AgentKind, type AgentCliUpgrade, Environment } from '@antumi/protocol'
 import type { SessionInfo } from '@antumi/protocol/node'
@@ -47,7 +48,7 @@ export class AgentCliMaintenance {
   private readonly now: () => number
 
   constructor(file: string, private readonly deps: Dependencies) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file)
     this.now = deps.now ?? Date.now
     for (const row of this.db.prepare('SELECT data FROM agent_cli_operations').all()) {
       if (typeof row.data !== 'string') continue

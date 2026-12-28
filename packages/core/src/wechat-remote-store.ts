@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { WechatRemoteNotification, WechatRemoteNotifications } from '@antumi/protocol'
 
@@ -21,7 +22,7 @@ export class WechatRemoteStore {
   private readonly db: DatabaseSync
 
   constructor(path: string) {
-    this.db = new DatabaseSync(path)
+    this.db = openDatabase(path)
     this.db.exec('PRAGMA busy_timeout = 5000')
   }
 

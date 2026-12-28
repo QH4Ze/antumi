@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { AGENT_KINDS, AgentKind, type ChatItem, type ConversationStats } from '@antumi/protocol'
 import type { ChatStageRef } from './conversation-service'
@@ -40,8 +41,7 @@ export class ChatTurnStore {
     private readonly source: TurnSource,
     private readonly now: () => number = Date.now
   ) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

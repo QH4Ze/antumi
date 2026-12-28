@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import {
   ChatQuestion, MAX_OPEN_PROPOSALS, Proposal, ProposalOutcome, UserQuestionState, UserQuestionsInput, declinedProposalNote, dismissedQuestionNote, proposalChoice, proposalItem,
@@ -78,7 +79,7 @@ export class UserQuestions {
   private wake: { at: number; timer: ReturnType<typeof setTimeout> } | null = null
 
   constructor(file: string, private readonly deps: UserQuestionDeps, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file, { foreignKeys: true })
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
     for (const row of this.rows("WHERE state = 'open' OR (state = 'answered' AND told = 0) ORDER BY rowid")) {
       if (row.state === 'open') this.keepOpen(row)

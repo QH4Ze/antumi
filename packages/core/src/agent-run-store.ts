@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { type DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { AGENT_KINDS, AgentKind, isFinished, type AgentStats, type Task } from '@antumi/protocol'
 import { median } from './median'
@@ -51,8 +52,7 @@ export class AgentRunStore {
     file: string,
     private readonly now: () => number = Date.now
   ) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void {

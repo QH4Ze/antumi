@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { UsageAutomationEntry, UsageAutomationPolicy, accountUsage, agentDescriptor, quotaVerdict, type AgentAccounts, type AgentKind,
   type AgentUsage, type ResetCreditOutcome, type UsageAutomationState, type UsageWindow } from '@antumi/protocol'
@@ -58,8 +59,7 @@ export class UsageAutomation {
   private readonly nextRead = new Map<string, number>()
 
   constructor(file: string, private readonly deps: AutomationDeps, private readonly now: () => number = Date.now) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
     this.stoppedPromise = new Promise<void>((resolve) => { this.stopWaiting = resolve })
   }
 

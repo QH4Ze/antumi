@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { ChannelFields, ChannelPlatform, ChannelRequest, ChannelRequestState, ChannelTaskFeedback, ChannelTaskReport, TaskCards, type ChannelTaskReportState, type ChannelToolCall } from '@antumi/protocol'
 import { WecomPost, WecomReply } from './channel-gateway-ipc'
@@ -113,8 +114,7 @@ export class ChannelStore {
   private readonly db: DatabaseSync
 
   constructor(file: string) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
 
   close(): void { this.db.close() }

@@ -1,11 +1,12 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { SquadCall } from '@antumi/protocol'
 import type { TaskCreationLink } from './task-store'
 import { Rejection } from './rejection'
 
 export class SquadCallStore {
   private readonly db: DatabaseSync
-  constructor(file: string) { this.db = new DatabaseSync(file); this.db.exec('PRAGMA journal_mode = WAL') }
+  constructor(file: string) { this.db = openDatabase(file) }
   close(): void { this.db.close() }
   list(parentId?: string): SquadCall[] {
     const rows = parentId

@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { SourceUpdateTarget, SourceUser, TaskSource } from '@antumi/protocol'
 
@@ -58,7 +59,7 @@ const Row = z.object({ data: z.string() })
 export class SourceQuestionStore {
   private readonly db: DatabaseSync
   constructor(file: string) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000')
   }
   close(): void { this.db.close() }

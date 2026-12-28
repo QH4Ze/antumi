@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { type DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { z } from 'zod'
 import { databaseSchemaChecks } from './database-schema'
 import { Rejection } from './rejection'
@@ -956,10 +957,8 @@ export class TaskStore {
     file: string,
     private readonly now: () => number = Date.now
   ) {
-    this.db = new DatabaseSync(file)
+    this.db = openDatabase(file, { foreignKeys: true })
     try {
-      this.db.exec('PRAGMA journal_mode = WAL')
-      this.db.exec('PRAGMA foreign_keys = ON')
       this.migrate()
     } catch (error) {
       this.db.close()

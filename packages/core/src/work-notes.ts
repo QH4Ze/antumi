@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { openDatabase } from './sqlite-database'
 import { workNote, type HandedOutItem } from '@antumi/protocol'
 
 // What a caller's next message carries of the work it handed out (workNote), and what it was last
@@ -6,8 +7,7 @@ import { workNote, type HandedOutItem } from '@antumi/protocol'
 export class WorkNotes {
   private readonly db: DatabaseSync
   constructor(file: string, private readonly items: (conversationId: string) => readonly HandedOutItem[]) {
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db = openDatabase(file)
   }
   close(): void { this.db.close() }
   // The note for its next message, or null when nothing changed since it was last told.
