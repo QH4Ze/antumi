@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ConversationStore } from './conversation-store'
+import { CHAT_OFFSET_WRITE_MS, ConversationStore } from './conversation-store'
 import { TaskStore } from './task-store'
 
 // A shared home (the HPC case) puts the database on a filesystem whose locks another node's core
@@ -108,5 +108,61 @@ describe('ConversationStore while another writer holds the database', () => {
     expect(store.setStageContext(stage.id, { used: 5_000, window: 200_000 })).toBe(true)
     settled()
     expect(store.get(conversation.id)?.context?.used).toBe(5_000)
+  })
+})
+
+describe('ConversationStore saving how far a streaming agent was read', () => {
+  let root: string
+  let tasks: TaskStore
+  let store: ConversationStore
+  let reader: DatabaseSync
+  let stageId: string
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    root = mkdtempSync(path.join(os.tmpdir(), 'antumi-store-'))
+    const database = path.join(root, 'antumi.db')
+    tasks = new TaskStore(database)
+    store = new ConversationStore(database)
+    reader = new DatabaseSync(database)
+    stageId = store.startStage(store.create('claude', root, []).id, 'claude', null, 0).id
+  })
+
+  afterEach(() => {
+    reader.close()
+    tasks.close()
+    vi.useRealTimers()
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const onDisk = () => reader.prepare('SELECT chat_offset FROM conversation_stages WHERE id = ?').get(stageId)?.chat_offset
+
+  it('writes the chunks of a stretch once, and answers with the latest meanwhile', () => {
+    for (const offset of [10, 30, 20]) store.setChatOffset(stageId, offset)
+    expect(onDisk()).toBe(0)
+    expect(store.chatOffset(stageId)).toBe(30)
+    vi.advanceTimersByTime(CHAT_OFFSET_WRITE_MS)
+    expect(onDisk()).toBe(30)
+
+    store.setChatOffset(stageId, 40)
+    vi.advanceTimersByTime(CHAT_OFFSET_WRITE_MS)
+    expect(onDisk()).toBe(40)
+    store.close()
+  })
+
+  it('keeps writing while chunks never pause', () => {
+    for (let offset = 1; offset <= 10; offset++) {
+      store.setChatOffset(stageId, offset)
+      vi.advanceTimersByTime(CHAT_OFFSET_WRITE_MS / 5)
+    }
+    expect(onDisk()).toBeGreaterThanOrEqual(5)
+    store.close()
+  })
+
+  it('writes what is waiting as it closes, and nothing after', () => {
+    store.setChatOffset(stageId, 50)
+    store.close()
+    expect(onDisk()).toBe(50)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

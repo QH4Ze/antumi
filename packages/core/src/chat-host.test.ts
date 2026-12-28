@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatReference, ChatItem } from '@antumi/protocol'
 import type { StageMessage } from './chat-driver'
 import type { UsageReport } from './usage-source'
-import { ChatHost, OFFSET_FLUSH_MS, STEER_TIMING, STUCK_TIMING, type ChatSink, type ChatStage } from './chat-host'
+import { ChatHost, STEER_TIMING, STUCK_TIMING, type ChatSink, type ChatStage } from './chat-host'
 import { AttachmentStore } from './attachment-store'
 import { ChatLog } from './chat-log'
 import { ChatStageSnapshot } from './chat-stage-snapshot'
@@ -284,6 +284,27 @@ describe('ChatHost', () => {
     await restarted.respond(STAGE.conversationId, 'req-1', { decision: 'allow' })
     expect(daemon.written(sessionId).at(-1)).toMatchObject({ type: 'control_response', response: { request_id: 'req-1' } })
     expect(restarted.items(STAGE).find((item) => item.kind === 'approval')).toMatchObject({ resolution: 'allowed' })
+  })
+
+  // The saved offset is written late, so a core that dies leaves one from before the last chunks.
+  it('picks a stage up from an offset older than what was read, losing and repeating nothing', async () => {
+    const first = recordingSink()
+    const { host, sessionId } = await started(first.sink)
+    daemon.reply = () => {}
+    await host.send(STAGE.conversationId, 'hello')
+    const stale = first.offsets.at(-1) ?? 0
+    const stream = (event: unknown) => daemon.emit(sessionId, { type: 'stream_event', event })
+    stream({ type: 'message_start', message: { id: 'm1', role: 'assistant' } })
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+    for (const text of ['one ', 'two ', 'three']) stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+    const plain = (from: ChatHost) => from.items(STAGE).map(({ revision: _revision, at: _at, ...item }) => item)
+    const before = plain(host)
+    expect(JSON.stringify(before)).toContain('one two three')
+    expect(first.offsets.at(-1)).toBeGreaterThan(stale)
+
+    const restarted = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    await restarted.open(STAGE, sessionId, stale, false)
+    expect(plain(restarted)).toEqual(before)
   })
 
   describe('in a build', () => {
@@ -1611,35 +1632,5 @@ describe('ChatHost', () => {
 
     expect([...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].at(-1)).toMatchObject({ dir: 'exit', code: null })
     expect(host.items(STAGE).filter((item) => item.kind === 'notice' && item.level === 'warning')).toEqual([])
-  })
-
-  it('coalesces streaming offset persistence during an active turn and flushes on idle or exit', async () => {
-    vi.useFakeTimers()
-    try {
-      const events = recordingSink()
-      const { host, sessionId } = await started(events.sink)
-      events.offsets.length = 0
-
-      // Start an active turn via assistant streaming deltas without auto-reply finishing it.
-      daemon.reply = () => {}
-      await host.send(STAGE.conversationId, 'hello')
-      daemon.emit(sessionId, { type: 'stream_event', event: { type: 'message_start', message: { id: 'm1', role: 'assistant' } } })
-      daemon.emit(sessionId, { type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
-      daemon.emit(sessionId, { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'a' } } })
-      daemon.emit(sessionId, { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'b' } } })
-      daemon.emit(sessionId, { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'c' } } })
-      // Multiple chunks during an active turn should not invoke sink.offset per chunk.
-      expect(events.offsets).toEqual([])
-
-      await vi.advanceTimersByTimeAsync(OFFSET_FLUSH_MS)
-      expect(events.offsets).toHaveLength(1)
-
-      // Finishing the turn flushes immediately without waiting for the timer.
-      daemon.emit(sessionId, { type: 'result', subtype: 'success', result: 'abc', is_error: false })
-      expect(events.offsets).toHaveLength(2)
-      expect(events.offsets[1]).toBeGreaterThan(events.offsets[0]!)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
