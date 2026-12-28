@@ -1197,7 +1197,7 @@ export class AcpDriver implements ChatDriver {
       this.catalog(opened.data, false, at)
       if (this.dialect.requireSessionModels && !this.hasSessionModels()) {
         this.rejectedSession = sessionId
-        this.failStart(`${this.name} 未返回可用模型列表`)
+        this.failStart(`${this.name} 没有返回可用模型，可能是网络或登录暂时异常，请稍后重试`)
         return
       }
       this.session = sessionId
