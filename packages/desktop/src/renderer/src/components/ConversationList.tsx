@@ -47,7 +47,7 @@ import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
 import { FILE_MANAGER } from '../file-actions'
-import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
+import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectPlacesUnseenIds } from '../project-settings'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { ProjectEditDialog } from './ProjectEditDialog'
 
@@ -344,7 +344,7 @@ function ArchiveGroup({ items, defaultSort, query, row, current, monthly = false
   useLayoutEffect(() => setSearchOpen(true), [query])
   const expanded = query ? searchOpen : savedOpen
   const toggle = () => query ? setSearchOpen(!expanded) : setPreference('archivedConversationsOpen', !expanded)
-  const groups = monthly && expanded ? arrangeItems(items, 'month', sortBy, { separatePinned: false }) : []
+  const groups = useMemo(() => (monthly && expanded ? arrangeItems(items, 'month', sortBy, { separatePinned: false }) : []), [monthly, expanded, items, sortBy])
   const groupKey = (key: string) => `month:archived:${key}`
   const limitOf = (key: string) => query ? Infinity : limits[key] ?? GROUP_LIMIT
   return (
@@ -498,7 +498,8 @@ export function ConversationList() {
   const partOf = (host: HostKey) => eachPart.find((each) => each.host === host)?.value
   const agents = parts.flatMap((part) => part.agents)
   const discussions = inOrder(parts.map((part) => part.discussions.map(discussionItem)), compareItems(sortBy)).flatMap((item) => item.kind === 'discussion' ? [item.discussion] : [])
-  const archived = parts.flatMap((part) => part.archived)
+  // The same list until a part changes, for the archive's own memo to go on.
+  const archived = useMemo(() => eachPart.flatMap(({ value }) => value.archived), [eachPart])
   const sum = (count: (part: ListPart) => number) => parts.reduce((total, part) => total + count(part), 0)
   const visibleCount = sum((part) => part.grouped)
   const sectioned = agents.length > 0 || discussions.length > 0
@@ -618,7 +619,7 @@ export function ConversationList() {
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[]; items: ListItem[] } | null>(null)
+  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[] } | null>(null)
   const closeProjectMenu = useCallback(() => setProjectMenu(null), [])
   const [editingProject, setEditingProject] = useState<{ host: HostKey; path: string; places: readonly ProjectPlace[] } | null>(null)
   const [configProject, setConfigProject] = useState<{ host: HostKey; path: string } | null>(null)
@@ -835,7 +836,6 @@ export function ConversationList() {
                     name: placesName(places),
                     places,
                     at: menuPoint(event),
-                    items: group.items,
                     conversations: group.items.flatMap((item) => item.kind === 'conversation' && !item.conversation.parentConversationId && !item.conversation.squadRunId && !item.conversation.discussionId ? [item.conversation] : [])
                   })
                 } : undefined}
@@ -911,7 +911,7 @@ export function ConversationList() {
           places={projectMenu.places}
           at={projectMenu.at}
           conversations={projectMenu.conversations}
-          unseenIds={projectUnseenIds(projectMenu.items)}
+          unseenIds={projectPlacesUnseenIds(projects.places(projectMenu.host, projectMenu.path), rows)}
           onEdit={() => setEditingProject({ host: projectMenu.host, path: projectMenu.path, places: projectMenu.places })}
           onSettings={stateOf(projectMenu.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.host, path: projectMenu.path }) : undefined}
           onClose={closeProjectMenu}

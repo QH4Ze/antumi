@@ -46,7 +46,7 @@ describe('plugin tasks', () => {
     const acts = taskUserActs({ tasks: service, automatic: () => ({ takeover }) })
     // As main.ts wires it.
     host.register(pluginTaskMethods({
-      list: () => service.list(), find: (id) => service.find(id), profileName: () => null, recentProjects: () => projects.recent(),
+      list: () => service.list(), find: (id) => service.find(id), profileName: () => null, recentProjects: () => projects.recent(), pickedFolders: () => [],
       profileAgent: () => null, disabledAgents: () => disabled,
       create: (fields, plugin) => service.create(fields, undefined, undefined, plugin),
       start: (id) => acts.start(id, false),

@@ -90,6 +90,16 @@ describe('a window on one host', () => {
     expect(draw(ConversationList)).toMatchSnapshot()
   })
 
+  it.each([[0, '任务'], [2, '任务，2 个等你处理']] as const)('names the collapsed task entry on hover with %i waiting tasks', (waiting, label) => {
+    setLocale('zh-CN')
+    usePreferences.setState({ sidebarMenuCollapsed: true })
+    const tasks = Array.from({ length: waiting }, (_, i) => task(60 + i, { status: 'running', awaitingInput: true }))
+    testCore.setState({ tasks: Object.fromEntries(tasks.map((each) => [each.id, each])) })
+    const entry = draw(App).match(/<nav class="sidebar-tasks".*?<\/nav>/s)?.[0]
+    expect(entry?.match(/\btitle="[^"]*"/g)).toEqual([`title="${label}"`])
+    expect(entry).toContain(`aria-label="${label}" title="${label}"`)
+  })
+
   it('draws the sidebar as before', () => {
     useWindow.setState({ section: 'tasks', selectedConversationId: null, overviewOpen: true })
     expect(draw(App).match(/<aside id="sidebar".*?<\/aside>/s)?.[0]).toMatchSnapshot()
