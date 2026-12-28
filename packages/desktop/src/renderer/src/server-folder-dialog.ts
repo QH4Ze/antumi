@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { DirectoryEntry } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
 
 // Choosing a folder or file on the machine core runs on when that is not this one (a server over
@@ -56,4 +57,44 @@ export function pathSteps(path: string): [name: string, path: string][] {
 export function choosable(name: string, files: readonly string[] | undefined): boolean {
   const lower = name.toLowerCase()
   return files?.some((extension) => lower.endsWith(`.${extension.toLowerCase()}`)) ?? false
+}
+
+export type ServerFolderState =
+  | { status: 'loading'; path: string }
+  | { status: 'ready'; path: string; entries: DirectoryEntry[]; truncated: boolean }
+  | { status: 'disconnected'; path: string }
+  | { status: 'error'; path: string; error: string }
+
+export type ServerFolderListRpc = {
+  call(method: 'files.list', params: { roots: string[]; path: string }): Promise<{ entries: DirectoryEntry[]; truncated: boolean }>
+}
+
+export type ServerFolderResolveRpc = {
+  call(method: 'files.resolve', params: { roots: string[]; path: string }): Promise<{ path: string; kind: string } | null>
+}
+
+const EVERYWHERE = ['/']
+
+// Loads a directory on the target host, distinguishing disconnected, error, and ready states.
+export async function loadServerFolder(
+  rpc: ServerFolderListRpc | null,
+  targetPath: string
+): Promise<ServerFolderState> {
+  if (!rpc) return { status: 'disconnected', path: targetPath }
+  try {
+    const found = await rpc.call('files.list', { roots: EVERYWHERE, path: targetPath })
+    return { status: 'ready', path: targetPath, entries: found.entries, truncated: found.truncated }
+  } catch (error) {
+    return { status: 'error', path: targetPath, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export async function resolveServerStartFolder(
+  rpc: ServerFolderResolveRpc | null,
+  start?: string
+): Promise<string | null> {
+  if (!rpc) return null
+  const resolved = start ? await rpc.call('files.resolve', { roots: EVERYWHERE, path: start }).catch(() => null) : null
+  const home = resolved?.kind === 'directory' ? null : await rpc.call('files.resolve', { roots: EVERYWHERE, path: '~' }).catch(() => null)
+  return resolved?.kind === 'directory' ? resolved.path : home?.path ?? '/'
 }

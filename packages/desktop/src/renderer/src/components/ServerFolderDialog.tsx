@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { DirectoryEntry } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useCore } from '../core-store'
 import { HostScope } from '../host-scope'
 import { t } from '../i18n'
-import { choosable, parentFolder, pathSteps, useServerFolderDialog } from '../server-folder-dialog'
+import { choosable, loadServerFolder, parentFolder, pathSteps, resolveServerStartFolder, useServerFolderDialog, type ServerFolderState } from '../server-folder-dialog'
 import { NamedTitle } from './HostPicker'
 import { ArrowUpIcon, DocumentIcon, FolderIcon, PersonIcon } from './icons'
 
@@ -13,8 +12,6 @@ import { ArrowUpIcon, DocumentIcon, FolderIcon, PersonIcon } from './icons'
 
 // Core lists any folder under these: the dialog is for the whole machine, not one project.
 const EVERYWHERE = ['/']
-
-type Listing = { path: string; entries: DirectoryEntry[]; truncated: boolean } | { path: string; error: string }
 
 export function ServerFolderDialog() {
   const asking = useServerFolderDialog((state) => state.asking)
@@ -27,66 +24,90 @@ function ServerFolderForm() {
   const submit = useRef<HTMLButtonElement>(null)
   const asking = useServerFolderDialog((state) => state.asking)
   const rpc = useCore((state) => state.rpc)
-  const [listing, setListing] = useState<Listing | null>(null)
+  const [state, setState] = useState<ServerFolderState>(() => rpc ? { status: 'loading', path: '' } : { status: 'disconnected', path: '' })
   const [typed, setTyped] = useState('')
   const [hidden, setHidden] = useState(false)
   const [chosenFile, setChosenFile] = useState<string | null>(null)
   const files = asking?.files
   const asked = useRef(0)
+  const lastPath = useRef('')
 
   const open = async (path: string) => {
-    if (!rpc) return
     const ask = ++asked.current
+    lastPath.current = path
     setChosenFile(null)
-    try {
-      const found = await rpc.call('files.list', { roots: EVERYWHERE, path })
-      if (ask === asked.current) setListing({ path, ...found })
-    } catch (error) {
-      if (ask === asked.current) setListing({ path, error: error instanceof Error ? error.message : String(error) })
+    if (!rpc) {
+      setState({ status: 'disconnected', path })
+      return
     }
-    if (ask === asked.current) setTyped(path)
+    setState({ status: 'loading', path })
+    const next = await loadServerFolder(rpc, path)
+    if (ask === asked.current) {
+      setState(next)
+      if (next.status !== 'disconnected') setTyped(path)
+    }
   }
 
-  // Where it begins: the folder asked for if it is there, else the server's home.
   useEffect(() => {
     dialog.current?.showModal()
-    void (async () => {
-      if (!rpc) return
-      const start = asking?.start
-      const resolved = start ? await rpc.call('files.resolve', { roots: EVERYWHERE, path: start }).catch(() => null) : null
-      const home = resolved?.kind === 'directory' ? null : await rpc.call('files.resolve', { roots: EVERYWHERE, path: '~' }).catch(() => null)
-      await open(resolved?.kind === 'directory' ? resolved.path : home?.path ?? '/')
-    })()
     return () => dialog.current?.close()
   }, [])
+
+  // Where it begins: the folder asked for if it is there, else the server's home. Re-runs when
+  // the SSH/core connection comes back so the dialog recovers without being closed and reopened.
+  useEffect(() => {
+    const ask = ++asked.current
+    if (!rpc) {
+      setState((current) => ({ status: 'disconnected', path: current.path }))
+      return
+    }
+    void (async () => {
+      const target = lastPath.current || await resolveServerStartFolder(rpc, asking?.start)
+      if (!target || ask !== asked.current) return
+      await open(target)
+    })()
+  }, [rpc, asking?.start])
 
   // The choice takes focus once the first folder is shown: a disabled button takes none.
   const focused = useRef(false)
   useEffect(() => {
-    if (!listing || focused.current) return
+    if (state.status !== 'ready' || focused.current) return
     focused.current = true
     submit.current?.focus()
-  }, [listing])
+  }, [state.status])
 
   if (!asking) return null
   const { answer } = asking
-  const path = listing?.path ?? ''
+  const path = state.path
   const up = path ? parentFolder(path) : null
-  const entries = listing && 'entries' in listing
-    ? listing.entries.filter((entry) => (hidden || !entry.name.startsWith('.')) && (entry.kind === 'directory' || choosable(entry.name, files)))
+  const entries = state.status === 'ready'
+    ? state.entries.filter((entry) => (hidden || !entry.name.startsWith('.')) && (entry.kind === 'directory' || choosable(entry.name, files)))
     : []
   const picking = files?.length ? chosenFile : path || null
+  const retry = () => {
+    if (!rpc) return
+    if (path) {
+      void open(path)
+      return
+    }
+    const ask = ++asked.current
+    setState({ status: 'loading', path: '' })
+    void resolveServerStartFolder(rpc, asking.start).then((target) => {
+      if (target && ask === asked.current) void open(target)
+    })
+  }
 
   return <dialog ref={dialog} className="modal server-folder-dialog" aria-labelledby="server-folder-title" onCancel={(event) => { event.preventDefault(); answer(null) }}>
-    <form className="server-folder-body" onSubmit={(event) => { event.preventDefault(); if (picking) answer(picking) }}>
+    <form className="server-folder-body" onSubmit={(event) => { event.preventDefault(); if (picking && state.status === 'ready') answer(picking) }}>
       <NamedTitle id="server-folder-title">{asking.title ?? (files?.length ? t('ServerFolder.titleFile') : t('ServerFolder.title'))}</NamedTitle>
       <div className="server-folder-bar">
-        <button type="button" className="icon-button" title={t('ServerFolder.up')} aria-label={t('ServerFolder.up')} disabled={!up} onClick={() => { if (up) void open(up) }}><ArrowUpIcon /></button>
-        <button type="button" className="icon-button" title={t('ServerFolder.home')} aria-label={t('ServerFolder.home')} onClick={() => { void rpc?.call('files.resolve', { roots: EVERYWHERE, path: '~' }).then((home) => { if (home) void open(home.path) }).catch(() => {}) }}><PersonIcon /></button>
+        <button type="button" className="icon-button" title={t('ServerFolder.up')} aria-label={t('ServerFolder.up')} disabled={!up || !rpc} onClick={() => { if (up) void open(up) }}><ArrowUpIcon /></button>
+        <button type="button" className="icon-button" title={t('ServerFolder.home')} aria-label={t('ServerFolder.home')} disabled={!rpc} onClick={() => { void rpc?.call('files.resolve', { roots: EVERYWHERE, path: '~' }).then((home) => { if (home) void open(home.path) }).catch(() => {}) }}><PersonIcon /></button>
         <input
           className="input mono"
           aria-label={t('ServerFolder.path')}
           spellCheck={false}
+          disabled={!rpc}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
           onKeyDown={(event) => {
@@ -97,16 +118,23 @@ function ServerFolderForm() {
         />
       </div>
       <nav className="server-folder-steps" aria-label={t('ServerFolder.path')}>
-        {pathSteps(path).map(([name, at]) => <button key={at} type="button" onClick={() => void open(at)}>{name}</button>)}
+        {pathSteps(path).map(([name, at]) => <button key={at} type="button" disabled={!rpc} onClick={() => void open(at)}>{name}</button>)}
       </nav>
       <ul className="server-folder-list" role="listbox" aria-label={path}>
-        {listing === null && <li className="server-folder-note">{t('ServerFolder.loading')}</li>}
-        {listing && 'error' in listing && <li className="server-folder-note" data-error>{t('ServerFolder.unreadable', { detail: listing.error })}</li>}
-        {listing && 'entries' in listing && entries.length === 0 && <li className="server-folder-note">{t('ServerFolder.empty')}</li>}
+        {state.status === 'loading' && <li className="server-folder-note">{t('ServerFolder.loading')}</li>}
+        {state.status === 'disconnected' && <li className="server-folder-note" data-error>{t('coreStore.notConnectedToAntumiCore')}</li>}
+        {state.status === 'error' && (
+          <li className="server-folder-note" data-error>
+            <span>{t('ServerFolder.unreadable', { detail: state.error })}</span>{' '}
+            <button type="button" className="link-button" disabled={!rpc} onClick={retry}>{t('FileSource.reload')}</button>
+          </li>
+        )}
+        {state.status === 'ready' && entries.length === 0 && <li className="server-folder-note">{t('ServerFolder.empty')}</li>}
         {entries.map((entry) => (
           <li key={entry.path} role="option" aria-selected={entry.path === chosenFile}>
             <button
               type="button"
+              disabled={!rpc}
               onClick={() => (entry.kind === 'directory' ? void open(entry.path) : setChosenFile(entry.path))}
               onDoubleClick={() => { if (entry.kind !== 'directory') answer(entry.path) }}
             >
@@ -115,12 +143,12 @@ function ServerFolderForm() {
             </button>
           </li>
         ))}
-        {listing && 'truncated' in listing && listing.truncated && <li className="server-folder-note">{t('ServerFolder.truncated')}</li>}
+        {state.status === 'ready' && state.truncated && <li className="server-folder-note">{t('ServerFolder.truncated')}</li>}
       </ul>
       <footer className="server-folder-footer">
         <label className="server-folder-hidden"><input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />{t('ServerFolder.hidden')}</label>
         <button type="button" className="button" onClick={() => answer(null)}>{t('ChatCommandSettings.cancel')}</button>
-        <button ref={submit} type="submit" className="button primary" disabled={!picking || (listing !== null && 'error' in listing && !files?.length)}>{files?.length ? t('ServerFolder.chooseFile') : t('ServerFolder.choose')}</button>
+        <button ref={submit} type="submit" className="button primary" disabled={!picking || state.status !== 'ready'}>{files?.length ? t('ServerFolder.chooseFile') : t('ServerFolder.choose')}</button>
       </footer>
     </form>
   </dialog>
