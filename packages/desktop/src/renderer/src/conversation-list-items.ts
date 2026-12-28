@@ -207,7 +207,7 @@ export function itemFamilies(items: readonly ListItem[], { nest, sort }: { nest:
 // `agent`: the agent an agent's group stands for, whose mark its heading carries for its rows.
 // `families`: its top-level rows, each with what came from it; flat outside a project's group.
 // `items` keeps every row, for its activity.
-export type ItemGroup = { key: string; label: string | null; rank: number; items: ListItem[]; families: LineageNode<ListItem>[]; project?: string; pinned?: true; agent?: AgentKind; discussions?: true }
+export type ItemGroup = { key: string; label: string | null; rank: number; items: ListItem[]; families: LineageNode<ListItem>[]; project?: string; pinned?: true; pinnedRank?: number; agent?: AgentKind; discussions?: true }
 
 // Pinned ones come first, in a group of their own, whatever the grouping. Only a project's group
 // nests rows under their source, and not while searching (`flat`), where each hit stands alone.
@@ -229,7 +229,8 @@ export function arrangeItems(
     const project = by === 'project' ? primaryProject(item) : undefined
     const key = groupKey(item, by)
     const mark = by === 'agent' ? (item.kind !== 'discussion' ? { agent: item.conversation.agent } : { discussions: true as const }) : {}
-    const projectPinned = project && pinnedRank.has(projectColorKey(project)) ? { pinned: true as const } : {}
+    const projectPin = project ? pinnedRank.get(projectColorKey(project)) : undefined
+    const projectPinned = projectPin !== undefined ? { pinned: true as const, pinnedRank: projectPin } : {}
     const group = groups.get(key) ?? { key, label, rank, items: [], families: [], ...(project ? { project } : {}), ...projectPinned, ...mark }
     group.items.push(item)
     groups.set(key, group)
