@@ -17,7 +17,7 @@ import { pinnedAgents } from './pinned-agents'
 import type { Preferences } from './preferences'
 import { placesName } from './project-names'
 import { pullRequestLine } from './pull-requests'
-import { orderSidebarGroups } from './sidebar-order'
+import { orderSidebarGroups, PINNED_PROJECT_ORDER_SCOPE, PROJECT_ORDER_SCOPE } from './sidebar-order'
 import { teamStatus } from './work-activity'
 
 // The conversation list over every host: each host's part is arranged by itself, as the list of a
@@ -96,6 +96,7 @@ export type ListPart = {
   discussions: Discussion[]
   groups: HostGroup[]
   scopes: ReadonlyMap<string, string[]>
+  projectOrder?: readonly string[]
   archived: ListItem[]
   // How many rows there are at all, those in the groups, and those put away.
   held: number
@@ -139,6 +140,7 @@ export function arrangePart({ state, preferences, rows, current, hits }: ListInp
     discussions: pinned.discussions,
     groups,
     scopes,
+    projectOrder: preferences.conversationSidebarOrder.projects,
     archived: searching ? archivedAll.filter(found) : showArchived ? archivedAll : [],
     held: free.length,
     grouped: visible.length,
@@ -198,7 +200,37 @@ export function mergeGroups(parts: readonly ListPart[], { by, sort: savedSort, q
   if (by === 'host' || (by === 'project' && savedSort === 'manual')) {
     const places = new Map(parts.flatMap((part) => part.groups).map((group, index) => [`${group.host}\n${group.key}`, index]))
     const place = (group: HostGroup) => group.host ? places.get(`${group.host}\n${group.key}`) ?? 0 : 0
-    return merged.toSorted((a, b) => a.rank - b.rank || Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (a.host && b.host ? place(a) - place(b) : 0))
+    const savedOrders = new Map<HostKey, Map<string, number>>()
+    if (by === 'project') {
+      for (const part of parts) {
+        const host = part.groups.find((group) => group.host)?.host
+        if (host && part.projectOrder?.length) savedOrders.set(host, new Map(part.projectOrder.map((key, index) => [key, index])))
+      }
+    }
+    const savedIndex = (group: HostGroup) => {
+      if (!group.host || !group.project) return Number.MAX_SAFE_INTEGER
+      return savedOrders.get(group.host)?.get(group.key) ?? Number.MAX_SAFE_INTEGER
+    }
+    return merged.toSorted((a, b) =>
+      a.rank - b.rank
+      || Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+      || (a.host && a.host === b.host ? savedIndex(a) - savedIndex(b) : 0)
+      || (a.host && b.host ? place(a) - place(b) : 0)
+    )
   }
   return merged.toSorted(listOrder(by))
+}
+
+// Effective manual-order scope for a host's projects after multi-host merging: a project pinned
+// only on another host becomes pinned in the merged group, so its lead host's pinned/unpinned
+// scopes must be derived from the merged groups rather than pre-merge per-host parts.
+export function mergedProjectOrder(
+  groups: readonly HostGroup[],
+  host: HostKey,
+  scope: typeof PROJECT_ORDER_SCOPE | typeof PINNED_PROJECT_ORDER_SCOPE
+): string[] {
+  const wantPinned = scope === PINNED_PROJECT_ORDER_SCOPE
+  return groups
+    .filter((group) => group.host === host && Boolean(group.project) && Boolean(group.pinned) === wantPinned)
+    .map((group) => group.key)
 }

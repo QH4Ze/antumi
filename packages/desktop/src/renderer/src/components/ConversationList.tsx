@@ -7,7 +7,7 @@ import { markConversationRead, openBeside, perform, selectConversation, selectTa
 import { useWindow } from '../window-store'
 import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { foldedChildren, originSource, type OriginTarget } from '../conversation-list-lineage'
-import { arrangePart, listFeatures, listPreferences, listRows, listState, mergeGroups, type HostGroup, type ListPart } from '../conversation-list-hosts'
+import { arrangePart, listFeatures, listPreferences, listRows, listState, mergedProjectOrder, mergeGroups, type HostGroup, type ListPart } from '../conversation-list-hosts'
 import { foldGroup, useGroupFolds } from '../conversation-group-folds'
 import { attentionSummaryMode } from '../attention-summaries'
 import { hostForNew } from '../front-host'
@@ -528,10 +528,10 @@ export function ConversationList() {
   // A project listed under its lead on another computer has no place of its own here to step over.
   const isProjectOrderScope = (scope: string) => scope === PROJECT_ORDER_SCOPE || scope === PINNED_PROJECT_ORDER_SCOPE
   const orderOf = (host: HostKey, scope: string) => {
-    const order = partOf(host)?.scopes.get(scope)
-    return isProjectOrderScope(scope) && groupBy === 'project'
-      ? order?.filter((key) => groups.some((group) => group.host === host && group.key === key))
-      : order
+    if (groupBy === 'project' && (scope === PROJECT_ORDER_SCOPE || scope === PINNED_PROJECT_ORDER_SCOPE)) {
+      return mergedProjectOrder(groups, host, scope)
+    }
+    return partOf(host)?.scopes.get(scope)
   }
   const moveRow = (host: HostKey, scope: string, id: string, target: string, edge: 'before' | 'after') => {
     const order = orderOf(host, scope)
