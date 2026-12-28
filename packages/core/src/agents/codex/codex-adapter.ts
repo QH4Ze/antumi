@@ -13,6 +13,7 @@ import { prepareCodexLockdown } from './codex-lockdown'
 import { prepareCodexHistory } from './codex-history'
 import { prepareCodexProviderCatalog } from './codex-model-catalog'
 import { codexProviderModels } from './codex-provider'
+import { prepareCodexSubagents } from './codex-subagents'
 import { codexThreadEnv } from './codex-threads'
 import { codexTranscripts } from './codex-transcripts'
 import { codexAuthentication, hasCodexCredentials, readCodexUsage, useCodexResetCredit } from './codex-usage'
@@ -51,8 +52,11 @@ export const codex: AgentAdapter = {
         ? await prepareCodexLockdown(stage, launch, { command: cli?.path })
         : withUntrustedProject(await prepareCodexHistory(stage, launch), launch.skipProjectConfig && launch.cwd ? await realpath(launch.cwd) : null)
       const catalog = launch.provider ? await prepareCodexProviderCatalog(stage, launch.provider, { command: cli?.path ?? await codexExecutable() }) : {}
-      const withCatalog = catalog.args ? { ...prepared, args: [...(prepared.args ?? []), ...catalog.args] } : prepared
-      return cli && (cli.desktop || launch.lockdown) ? { ...withCatalog, command: cli.path } : withCatalog
+      // The locked command has them off already.
+      const subagents = launch.nativeSubagents === 'off' && !launch.lockdown ? await prepareCodexSubagents(cli?.path ?? await codexExecutable()) : []
+      const args = [...(prepared.args ?? []), ...(catalog.args ?? []), ...subagents]
+      const complete = args.length ? { ...prepared, args } : prepared
+      return cli && (cli.desktop || launch.lockdown) ? { ...complete, command: cli.path } : complete
     },
     ready: async () => {}
   },
