@@ -136,9 +136,9 @@ core 在远程机器上时，`files` 和 `processes` 指的是那台机器，界
 | `tools:refuse` | 拦下智能体的操作 | 没有宿主方法，[`beforeTool`](#在智能体动手前拦下) 要它 |
 | `composer:draft` | 读取和改写你还没发出的消息 | 没有宿主方法，[读写草稿的命令](#改写还没发出的消息)要它 |
 | `pullRequests:read` | 读取你的代码平台账号能看到的任何 PR | `pullRequests.get`、`pullRequests.checks`、`pullRequests.reviews`、`pullRequests.comments`、`pullRequests.files`、`pullRequests.diffComments` |
-| `pullRequests:review` | 以你的账号在 PR 上发表评论和提交评审 | `pullRequests.reviewCapabilities`、`pullRequests.submitReview`、`pullRequests.replyComment`、`pullRequests.comment` |
+| `pullRequests:review` | 以你的账号在 PR 上发表评论、提交评审（包括批准和要求修改） | `pullRequests.reviewCapabilities`、`pullRequests.submitReview`、`pullRequests.replyComment`、`pullRequests.comment` |
 
-`pullRequests:review` 从插件接口 0.25.0 起才有，`pullRequests:read` 从插件接口 0.24.0 起才有，`composer:draft` 从 0.23.4-beta.4 起才有，再前面的三个比 0.23.4-beta.2 新。更早的 Antumi 不认识它们，会拒绝整个 manifest，所以用到的插件要把 `engines.antumi` 写成认识它们的版本。
+`pullRequests:review` 从插件接口 0.26.0 起才有，`pullRequests:read` 从插件接口 0.24.0 起才有，`composer:draft` 从 0.23.4-beta.4 起才有，再前面的三个比 0.23.4-beta.2 新。更早的 Antumi 不认识它们，会拒绝整个 manifest，所以用到的插件要把 `engines.antumi` 写成认识它们的版本。
 
 不要求范围的：键值存储 `storage.*`，视图和徽标的 `ui.refresh`、`ui.setBadge`、`ui.clearBadge`（给任务或会话放徽标要能读它，见[徽标](#徽标)），以及插件自己的 `plugin.installed`、`plugin.updated`、`plugin.uninstalling`。发送前补充上下文（[`promptContext`](#发送前补充上下文)）和[记忆库](#记忆库)（`memory`）要同时有 `conversations:content` 和 `conversations:send` 两个范围，[`beforeTool`](#在智能体动手前拦下) 要同时有 `conversations:content` 和 `tools:refuse`。方法和事件的细节见[宿主方法](#宿主方法)和[事件](#事件)。
 
@@ -877,9 +877,9 @@ if (url) {
 - 地址可以来自会话或任务的 `source.url`、`sources.item`、`workspace.pullRequest`，带不带后面的标签页、参数和锚点都行。
 - 支持 github.com、gitlab.com、cnb.cool，以及用户登录过的自建 GitLab 和 CNB。别的地址，或不是 PR 的地址，以 `invalid-params` 拒绝。
 - 读不到时抛出 `PluginHostError`：平台上没有或账号看不到是 `not-found`；平台的额度用完是 `rate-limited`；没有登录、登录失效、没有权限和请求失败是 `failed`，`message` 说明是哪一种。
-- 每次都现去平台读，花的是用户在那里的 API 额度，所以读 PR 类方法合计每个插件每小时最多 120 次；提交评审、回复行内评论和发表讨论区评论另计写限额，合计每小时最多 30 次，且需要独立的 `pullRequests:review` 范围（插件接口 0.25.0 起）。
+- 每次都现去平台读，花的是用户在那里的 API 额度，所以读 PR 类方法合计每个插件每小时最多 120 次；提交评审、回复行内评论和发表讨论区评论另计写限额，合计每小时最多 30 次，且需要独立的 `pullRequests:review` 范围（插件接口 0.26.0 起）。
 - `pullRequests.files`、`pullRequests.diffComments` 以及 `pullRequests:review` 下的提交评审与评论目前仅在 GitHub 上实现，GitLab 和 CNB 会在 `pullRequests.reviewCapabilities` 中标明不支持。
-- `pullRequests.submitReview` 在发出远端请求前会核对 PR 状态（`not-open`）、`commitId` 是否与当前 head 一致（`head-moved`）、提交账号是否为作者本人（`self-review`），以及每条行内评论是否落在当前差异块内（`invalid-diff-line`），避免将过时行号提交到新提交或被平台整批拒绝。
+- `pullRequests.submitReview` 在发出远端请求前会核对 PR 状态（`not-open`）、`commitId` 是否与当前 head 一致（`head-moved`）、提交账号是否为作者本人（`self-review`），以及每条行内评论是否落在当前差异块内（`invalid-diff-line`），避免将过时行号提交到新提交或被平台整批拒绝。平台直接拒绝提交（HTTP 422）时，写方法会返回结构化的 `rejected` 拒绝；提交请求超时或连接中断时以 `failed` 提示可能已经提交、请先到 PR 页面确认（平台原文不会交给插件）。
 - GitHub 上，检查、评审和讨论区评论各只读平台返回的第一页（100 条），更多的读不到，这时 `truncated` 不会标出来；`pullRequests.files`（最多 300 个文件）和 `pullRequests.diffComments`（最多 500 条）会分页读取并标明 `truncated`。
 - 标题、差异补丁、评审和评论都是外部写的文字，当作不可信的。
 

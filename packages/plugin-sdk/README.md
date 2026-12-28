@@ -131,7 +131,7 @@ const created = await host.call('conversations.create', { projects: [repo], agen
 
 - 旧 Antumi 会忽略 `readOnly`：`engines.antumi` 从 `>=0.24.0` 写起，或者检查返回的 `conversation.readOnly`。完整说明见 Antumi 的 docs/PLUGINS.md「只读的会话」。
 
-同一版还加了读取 PR：`pullRequests.get`、`pullRequests.checks`、`pullRequests.reviews`、`pullRequests.comments`，参数都是 PR 页面的 `{ url }`，要范围 `pullRequests:read`。Antumi 用用户已有的登录去 GitHub、GitLab 或 CNB 读，插件拿不到令牌；读 PR 类方法合计每小时最多 120 次。旧 Antumi 不认识这个范围，会拒绝安装，`engines.antumi` 从 `>=0.24.0` 写起。插件接口 0.25.0 起进一步开放 `pullRequests.files`、`pullRequests.diffComments`（`pullRequests:read`）以及 `pullRequests.reviewCapabilities`、`pullRequests.submitReview`、`pullRequests.replyComment`、`pullRequests.comment`（独立范围 `pullRequests:review`，写操作每小时最多 30 次；目前仅支持 GitHub）。完整说明见 docs/PLUGINS.md「读取 PR」。
+同一版还加了读取 PR：`pullRequests.get`、`pullRequests.checks`、`pullRequests.reviews`、`pullRequests.comments`，参数都是 PR 页面的 `{ url }`，要范围 `pullRequests:read`。Antumi 用用户已有的登录去 GitHub、GitLab 或 CNB 读，插件拿不到令牌；读 PR 类方法合计每小时最多 120 次。旧 Antumi 不认识这个范围，会拒绝安装，`engines.antumi` 从 `>=0.24.0` 写起。插件接口 0.26.0 起进一步开放 `pullRequests.files`、`pullRequests.diffComments`（`pullRequests:read`）以及 `pullRequests.reviewCapabilities`、`pullRequests.submitReview`、`pullRequests.replyComment`、`pullRequests.comment`（独立范围 `pullRequests:review`，写操作每小时最多 30 次；目前仅支持 GitHub）。完整说明见 docs/PLUGINS.md「读取 PR」。
 
 同一版里，manifest 的面板多了可选的 `when`：用户打开符合条件的任务或会话时，面板自己出现，例如 `"when": { "source": { "providers": ["github"], "pullRequest": true } }` 只在 GitHub 的 PR 旁显示。用了它，`engines.antumi` 要从 `>=0.24.0` 写起。完整说明见 docs/PLUGINS.md「让面板自己出现」。
 

@@ -176,6 +176,44 @@ describe('plugin pull request methods', () => {
     })
   })
 
+  it('reads pull before files in pullRequests.files so headSha is never newer than the fetched diff', async () => {
+    const order: string[] = []
+    const { call, client } = harness()
+    client.pull.mockImplementation(async () => {
+      order.push('pull:start')
+      await Promise.resolve()
+      order.push('pull:end')
+      return pull
+    })
+    client.files.mockImplementation(async () => {
+      order.push('files:start')
+      return { files: [], truncated: false }
+    })
+    expect(await call('pullRequests.files')).toEqual({ result: { headSha: 'abc', files: [], truncated: false } })
+    expect(order).toEqual(['pull:start', 'pull:end', 'files:start'])
+  })
+
+  it('separates 422 rejection from uncertain POST failures across submitReview, replyComment, and comment without leaking host text', async () => {
+    const { call, client } = harness()
+    const reviewScope = ['pullRequests:review']
+    const cases = [
+      { method: 'pullRequests.submitReview', params: { url, commitId: 'abc', event: 'approve', body: '' }, fn: client.submitReview },
+      { method: 'pullRequests.replyComment', params: { url, commentId: 'diff:9', body: 'hi' }, fn: client.replyInlineComment },
+      { method: 'pullRequests.comment', params: { url, body: 'hi' }, fn: client.createComment }
+    ]
+    for (const c of cases) {
+      c.fn.mockRejectedValueOnce(new HostError('request-failed', 'raw-422-secret', { status: 422 }))
+      const rejected = await call(c.method, c.params, reviewScope)
+      expect(rejected).toEqual({ result: { ok: false, reason: 'rejected', message: expect.stringContaining('拒绝了本次提交') } })
+      expect(JSON.stringify(rejected)).not.toContain('raw-422-secret')
+
+      c.fn.mockRejectedValueOnce(new HostError('request-failed', 'raw-timeout-secret', { uncertain: true }))
+      const uncertain = await call(c.method, c.params, reviewScope)
+      expect(uncertain).toMatchObject({ error: { code: 'failed', message: expect.stringContaining('可能已经提交，请先到 PR 页面确认') } })
+      expect(JSON.stringify(uncertain)).not.toContain('raw-timeout-secret')
+    }
+  })
+
   it('refuses an address of no pull request Antumi reaches', async () => {
     const { call } = harness(async () => null)
     expect(await call('pullRequests.get')).toMatchObject({ error: { code: 'invalid-params', message: expect.stringContaining('github.com') } })

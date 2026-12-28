@@ -21,7 +21,7 @@ export const PLUGIN_ACCESS_SCOPE_TEXT = {
   'tasks:edit': { zh: '修改还没开始的任务', en: 'Edit tasks that have not started' },
   'composer:draft': { zh: '读取和改写你还没发出的消息', en: 'Read and rewrite the message you have not sent' },
   'pullRequests:read': { zh: '读取你的代码平台账号能看到的任何 PR', en: 'Read any pull request your code host accounts can see' },
-  'pullRequests:review': { zh: '以你的账号在 PR 上发表评论和提交评审', en: 'Post comments and submit reviews on pull requests as your account' }
+  'pullRequests:review': { zh: '以你的账号在 PR 上发表评论、提交评审（包括批准和要求修改）', en: 'Post comments and submit reviews (including approvals and change requests) on pull requests as your account' }
 } as const satisfies Record<PluginAccessScope, { zh: string; en: string }>
 
 export function pluginAccessScopeText(scope: PluginAccessScope, locale: UiLocale): string {

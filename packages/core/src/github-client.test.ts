@@ -112,6 +112,27 @@ describe('GitHubClient', () => {
     }
   })
 
+  it('marks 422 with status 422 and POST network timeouts as uncertain while keeping GET failures non-uncertain', async () => {
+    const h422 = harness((call) => call.method === 'POST'
+      ? new Response(JSON.stringify({ message: 'Validation Failed' }), { status: 422 })
+      : Response.json({ default_branch: 'main', permissions: { push: true } }))
+    await expect(h422.client.createComment(repo, 7, 'hi')).rejects.toMatchObject({ code: 'request-failed', status: 422 })
+
+    const hTimeout = harness((call) => {
+      if (call.method === 'POST') throw new DOMException('timed out', 'TimeoutError')
+      return Response.json({ default_branch: 'main', permissions: { push: true } })
+    })
+    await expect(hTimeout.client.createComment(repo, 7, 'hi')).rejects.toMatchObject({ code: 'request-failed', uncertain: true })
+
+    const hGetErr = harness((call) => {
+      if (call.path.endsWith('/pulls/7')) throw new TypeError('fetch failed')
+      return Response.json({ default_branch: 'main', permissions: { push: true } })
+    })
+    const getErr = await hGetErr.client.pull(repo, 7).catch((e: unknown) => e)
+    expect(getErr).toMatchObject({ code: 'request-failed' })
+    expect((getErr as { uncertain?: boolean }).uncertain).toBeUndefined()
+  })
+
   it('reads what a 422 says failed, not only that validation failed', () => {
     expect(failureDetail(JSON.stringify({ message: 'Validation Failed', errors: [{ resource: 'PullRequest', code: 'custom', message: 'A pull request already exists for o:b.' }] }))).toBe('Validation Failed：A pull request already exists for o:b.')
     expect(failureDetail(JSON.stringify({ message: 'Not Found' }))).toBe('Not Found')

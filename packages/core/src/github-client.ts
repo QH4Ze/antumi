@@ -538,10 +538,17 @@ export class GitHubClient implements PullRequestHost {
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
       })
     } catch (error) {
-      throw new HostError('request-failed', error instanceof Error ? error.message : String(error))
+      throw new HostError('request-failed', error instanceof Error ? error.message : String(error), method === 'GET' ? undefined : { uncertain: true })
     }
     this.noteRateLimit(credential, response, bucket)
-    if (response.ok) return { data: response.status === 204 ? null : await response.json(), link: response.headers.get('link') }
+    if (response.ok) {
+      if (response.status === 204) return { data: null, link: response.headers.get('link') }
+      try {
+        return { data: await response.json(), link: response.headers.get('link') }
+      } catch (error) {
+        throw new HostError('request-failed', error instanceof Error ? error.message : String(error), method === 'GET' ? undefined : { uncertain: true })
+      }
+    }
     const text = await response.text().catch(() => '')
     const detail = failureDetail(text)
     throw this.failure(credential, response, detail, bucket)
@@ -576,7 +583,8 @@ export class GitHubClient implements PullRequestHost {
     }
     if (status === 403) return new HostError('forbidden', detail ? `GitHub 拒绝了：${detail}` : 'GitHub 拒绝了：这个凭据没有这个仓库 Pull requests 的权限。')
     if (status === 404) return new HostError('not-found', detail || 'GitHub 上没有这个仓库，或凭据看不到它。')
-    return new HostError('request-failed', detail ? `GitHub 返回 ${status}：${detail}` : `GitHub 返回 ${status}。`)
+    if (status === 422) return new HostError('request-failed', detail ? `GitHub 返回 422：${detail}` : 'GitHub 返回 422。', { status: 422 })
+    return new HostError('request-failed', detail ? `GitHub 返回 ${status}：${detail}` : `GitHub 返回 ${status}。`, { status })
   }
 }
 

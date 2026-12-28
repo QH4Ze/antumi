@@ -3,14 +3,21 @@ import type { PullRequestCheck, PullRequestComment, PullRequestFailure, PullRequ
 // What PullRequestService needs of a host (GitHub, GitLab, CNB): each client keeps its own credentials,
 // talks only to its own API, and answers in these terms.
 
+export type HostErrorOptions = { status?: number; uncertain?: boolean }
+
 // What a host refused or failed, in terms every client can explain.
 export class HostError extends Error {
+  readonly status?: number
+  readonly uncertain?: boolean
   constructor(
     readonly code: PullRequestFailure,
-    message: string
+    message: string,
+    options?: HostErrorOptions
   ) {
     super(message)
     this.name = 'HostError'
+    this.status = options?.status
+    this.uncertain = options?.uncertain
   }
 }
 

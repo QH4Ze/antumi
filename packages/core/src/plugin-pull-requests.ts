@@ -10,7 +10,7 @@ import type { PluginRateLimits } from './plugin-rate-limits'
 import { clip, notFound, refusal } from './plugin-refusal'
 import { validateReviewComments } from './pull-request-diff'
 import {
-  isMultilineReviewComment, pullRequestProblem, UNSUPPORTED_REVIEW_CAPABILITIES,
+  HostError, isMultilineReviewComment, pullRequestProblem, UNSUPPORTED_REVIEW_CAPABILITIES,
   type HostInlineComment, type HostPull, type HostPullFile, type HostPullFiles, type PullRequestHost
 } from './pull-request-host'
 
@@ -144,15 +144,21 @@ export function newestFitting<T>(items: readonly T[], at: (item: T) => number | 
   return { items: sorted.slice(from), truncated: from > 0 }
 }
 
+const siteName = (repo: PullRequestRepo) => (repo.origin ? `${HOST_NAME[repo.host]}（${new URL(repo.origin).host}）` : HOST_NAME[repo.host])
+
 // What the host refused or failed, in words of our own: its answer may carry anything.
 function hostFailure(repo: PullRequestRepo, number: number, error: unknown, verb: '读取' | '提交'): PluginHostError {
-  const site = repo.origin ? `${HOST_NAME[repo.host]}（${new URL(repo.origin).host}）` : HOST_NAME[repo.host]
+  const site = siteName(repo)
   switch (pullRequestProblem(error).code) {
     case 'auth-failed': return new PluginHostError('failed', `Antumi 没有能用的 ${site} 登录：还没有登录，或登录已失效，要由用户重新登录`)
     case 'forbidden': return new PluginHostError('failed', `用户的 ${site} 账号没有${verb}这个 PR 的权限`)
     case 'not-found': return notFound(`这个 PR（${site} 上 ${repo.owner}/${repo.name} 的 ${number}），或用户的账号看不到它`)
     case 'rate-limited': return new PluginHostError('rate-limited', `${site} 的请求额度用完了，请稍后再试`)
-    case 'request-failed': return new PluginHostError('failed', `向 ${site} ${verb}这个 PR 失败，请稍后再试`)
+    case 'request-failed':
+      if (verb === '提交' && error instanceof HostError && error.uncertain) {
+        return new PluginHostError('failed', `向 ${site} 提交这个 PR 时请求超时或连接中断，可能已经提交，请先到 PR 页面确认`)
+      }
+      return new PluginHostError('failed', `向 ${site} ${verb}这个 PR 失败，请稍后再试`)
   }
 }
 
@@ -177,7 +183,16 @@ export function pluginPullRequestMethods(deps: PluginPullRequestDeps): PluginHos
     }
   }
   const read = <T>(url: string, plugin: string, ask: (located: Located) => Promise<T>) => run(url, plugin, 'pullRequestRead', '读取', ask)
-  const write = <T>(url: string, plugin: string, ask: (located: Located) => Promise<T>) => run(url, plugin, 'pullRequestWrite', '提交', ask)
+  const write = <T>(url: string, plugin: string, ask: (located: Located) => Promise<T>) => run(url, plugin, 'pullRequestWrite', '提交', async (located) => {
+    try {
+      return await ask(located)
+    } catch (error) {
+      if (error instanceof HostError && error.status === 422) {
+        return refusal('rejected', `${siteName(located.repo)} 拒绝了本次提交，请检查提交内容后再试`)
+      }
+      throw error
+    }
+  })
   const capabilitiesOf = (located: Located) => located.host.reviewCapabilities?.(located.repo) ?? UNSUPPORTED_REVIEW_CAPABILITIES
   return {
     'pullRequests.get': ({ url }, { manifest }) => read(url, manifest.id, async ({ repo, number, host }) => ({ pullRequest: pluginPullRequestDetail(repo, await host.pull(repo, number)) })),
@@ -199,7 +214,8 @@ export function pluginPullRequestMethods(deps: PluginPullRequestDeps): PluginHos
     'pullRequests.files': ({ url }, { manifest }) => read(url, manifest.id, async (located) => {
       const { repo, number, host } = located
       if (!capabilitiesOf(located).files || !host.files) throw new PluginHostError('failed', `Antumi 暂不支持通过 ${HOST_NAME[repo.host]} 读取 PR 文件差异`)
-      const [pull, fetched] = await Promise.all([host.pull(repo, number), host.files(repo, number)])
+      const pull = await host.pull(repo, number)
+      const fetched = await host.files(repo, number)
       const { files, truncated } = pluginPullRequestFiles(fetched)
       return { headSha: pull.headSha || null, files, truncated }
     }),
