@@ -41,8 +41,8 @@ export type CoreFeatureGates = {
   danmaku: boolean
 }
 
-// Declarative feature-flag gate groups extracted from rpc-handlers.ts so optional-service
-// capabilities stay aligned with system.hello advertisements.
+// What system.hello announces: a feature is left out while any service it needs is missing,
+// and one listed under no gate is always announced.
 export function enabledCoreFeatures(gates: CoreFeatureGates): CoreFeature[] {
   const gated = new Map<CoreFeature, boolean>()
   const requireAll = (ready: boolean, features: readonly CoreFeature[]) => {
