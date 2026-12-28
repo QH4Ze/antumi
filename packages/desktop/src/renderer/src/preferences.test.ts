@@ -198,6 +198,37 @@ describe('windows sharing preferences', () => {
 })
 
 describe('backdrop preferences', () => {
+  it('restores Chat only and keeps the other background choices', async () => {
+    const { setPreference } = await import('./preferences')
+    setPreference('backdropMode', 'preset')
+    setPreference('backdropScope', 'chat')
+    vi.resetModules()
+    const { usePreferences } = await import('./preferences')
+    expect(usePreferences.getState()).toMatchObject({ backdropScope: 'chat', backdropMode: 'preset' })
+  })
+
+  it('removes window attributes and terminal transparency on entering Chat only', async () => {
+    const dataset: Record<string, string> = {}
+    const properties = new Map<string, string>()
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), addEventListener() {} })
+    vi.stubGlobal('document', { documentElement: { dataset, style: {
+      setProperty: (key: string, value: string) => properties.set(key, value),
+      removeProperty: (key: string) => properties.delete(key)
+    } } })
+    const { startAppearance, isTransparentTerminalSurface } = await import('./appearance')
+    const { usePreferences } = await import('./preferences')
+    startAppearance()
+    usePreferences.setState({ backdropMode: 'preset' })
+    expect(dataset.backdropScope).toBe('full')
+    expect(isTransparentTerminalSurface()).toBe(true)
+    usePreferences.setState({ backdropScope: 'chat' })
+    expect(dataset.backdropScope).toBeUndefined()
+    expect(dataset.backdrop).toBeUndefined()
+    expect([...properties.keys()].filter((name) => name.startsWith('--backdrop'))).toEqual([])
+    expect(isTransparentTerminalSurface()).toBe(false)
+    usePreferences.setState({ backdropScope: 'frame' })
+    expect(dataset.backdropScope).toBe('frame')
+  })
   it('defaults absent fields independently and handles non-record inputs', async () => {
     const { parsePreferences } = await import('./preferences')
     const expected = { backdropMode: 'none', backdropPreset: 'aurora', backdropScope: 'full', backdropOpacity: 65, backdropBlur: 0, backdropSurfaceOpacity: 68, backdropGlassBlur: 12, backdropFit: 'cover', wallpaper: null }

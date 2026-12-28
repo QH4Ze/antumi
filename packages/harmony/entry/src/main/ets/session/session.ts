@@ -160,6 +160,12 @@ export function failureText(error: Error, resumingTask: boolean = false): string
   return say('error', error.message)
 }
 
+// The computer's word that the conversation's agent is not running, so the message went nowhere: a
+// task's stopped chat is refused under a reason of its own.
+function refusedAsStopped(error: Error): boolean {
+  return error instanceof RpcError && (error.reason === 'chat-not-running' || error.reason === 'task-chat-needs-resume')
+}
+
 function asError<T>(error: T): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
@@ -804,10 +810,12 @@ export class Session {
     for (const id of Array.from(this.memoriesShown)) void this.readMemories(id)
   }
 
+  // A change received while it is read is newer than what comes back.
   private async readAgain(rpc: RpcClient, id: string): Promise<void> {
+    const previous = this.conversations.get(id)
     try {
       const read = parseConversation(await rpc.call('conversations.get', { id: id }))
-      if (this.rpc !== rpc || read === null || !this.watched.has(id)) return
+      if (this.rpc !== rpc || read === null || !this.watched.has(id) || this.conversations.get(id) !== previous) return
       this.conversations.set(read.id, read)
       this.changed()
     } catch (error) {
@@ -1772,6 +1780,7 @@ export class Session {
   async watch(id: string): Promise<void> {
     this.watched.set(id, (this.watched.get(id) ?? 0) + 1)
     this.opened = this.opened.filter((each: string) => each !== id).concat([id])
+    if (this.rpc !== null && this.watched.get(id) === 1) void this.readAgain(this.rpc, id)
     try {
       await this.loadChat(id)
     } catch (error) {
@@ -1870,30 +1879,45 @@ export class Session {
         if (rpc === null || this.rpc !== rpc) throw new Error(say('offline'))
         const conversation = this.conversations.get(id)
         const taskId = conversation?.taskId
-        if (taskId && (conversation.sessionId === null || this.tasks.get(taskId)?.status !== 'running')) {
-          if (this.welcome === null || this.welcome.features.indexOf('mobile-task-chat-resume') < 0) {
-            update('notSent', say('task_chat_resume_unsupported'))
-            return
+        // False where the computer cannot start a task's chat for a phone, which the message then says.
+        const resume = async (): Promise<boolean> => {
+          if (taskId) {
+            if (this.welcome === null || this.welcome.features.indexOf('mobile-task-chat-resume') < 0) {
+              update('notSent', say('task_chat_resume_unsupported'))
+              return false
+            }
+            preparingTask = true
+            const resumed = await rpc.call('tasks.resumeChat', { id: taskId })
+            if (this.rpc !== rpc) throw new Error(say('offline'))
+            this.keepTask(resumed)
+            // The task's chat is ready: from here a failure is a failed send, not a task that was not prepared.
+            preparingTask = false
+          } else {
+            const continued = parseConversation(await rpc.call('conversations.continue', { id: id }))
+            if (this.rpc !== rpc) throw new Error(say('offline'))
+            if (continued !== null) {
+              this.conversations.set(id, continued)
+              this.changed()
+            }
           }
-          preparingTask = true
-          const resumed = await rpc.call('tasks.resumeChat', { id: taskId })
-          if (this.rpc !== rpc) throw new Error(say('offline'))
-          this.keepTask(resumed)
-        } else if (conversation !== undefined && conversation.sessionId === null) {
-          const continued = parseConversation(await rpc.call('conversations.continue', { id: id }))
-          if (continued !== null) {
-            this.conversations.set(id, continued)
-            this.changed()
-          }
+          return true
         }
-        if (this.rpc !== rpc) throw new Error(say('offline'))
-        // The task's chat is ready: from here a failure is a failed send, not a task that was not prepared.
-        preparingTask = false
+        const stopped = conversation !== undefined && conversation.sessionId === null
+        const prepare = stopped || (taskId ? this.tasks.get(taskId)?.status !== 'running' : false)
+        if (prepare && !await resume()) return
         const params: JsonRecord = { id: id, ref: message.ref, text: message.text, images: message.images.map((image: ChatImage) => image.id) }
         if (steer) params['steer'] = true
         else params['queue'] = true
         if (message.references.length > 0 && this.hasFeature('chat-references')) params['references'] = message.references.map(fileReferenceJson)
-        await rpc.call('conversations.send', params)
+        try {
+          await rpc.call('conversations.send', params)
+        } catch (error) {
+          // The phone's copy said it was running: started again, the same message goes once more.
+          const refusal = asError(error)
+          if (steer || prepare || !refusedAsStopped(refusal) || this.rpc !== rpc) throw refusal
+          if (!await resume()) return
+          await rpc.call('conversations.send', params)
+        }
         update('sent', null)
       } catch (error) {
         update(preparingTask ? 'notSent' : 'failed', failureText(asError(error), preparingTask))

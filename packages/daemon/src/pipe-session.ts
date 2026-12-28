@@ -78,12 +78,12 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
 
   const onStdout = (chunk: string) => {
     idleTimer?.refresh()
-    events.output(chunk)
+    events.output(chunk, processExited ? undefined : child.stdout)
   }
 
   const onStderr = (chunk: string) => {
     idleTimer?.refresh()
-    events.errorOutput(chunk)
+    events.errorOutput(chunk, processExited ? undefined : child.stderr)
   }
 
   // Without a pid the spawn itself failed (EACCES, say), and nothing else will report it.
@@ -95,6 +95,9 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
     const exitCode = code ?? signalExitCode(signal)
     processExited = true
+    // The bounded exit drain must see the last bytes even if a reader is still catching up.
+    child.stdout.resume()
+    child.stderr.resume()
     idleTimer = setTimeout(() => finish(exitCode), EXIT_DRAIN_IDLE_MS).unref()
     deadlineTimer = setTimeout(() => finish(exitCode), EXIT_DRAIN_MAX_MS).unref()
   }

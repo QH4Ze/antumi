@@ -192,6 +192,38 @@ describe('custom background settings', () => {
     expect(html).toContain('color-scheme:dark')
   })
 
+  it('limits Chat only to the message sample and preserves window controls when switching back', () => {
+    usePreferences.setState({ backdropMode: 'preset', backdropSurfaceOpacity: 85, backdropGlassBlur: 18 })
+    render()
+    click(t('Backdrop.scopeChat'))
+    for (const preset of BACKDROPS) {
+      usePreferences.setState({ backdropPreset: preset })
+      const html = render()
+      expect(html).toContain('class="chat-backdrop" aria-hidden="true" data-chat-backdrop="' + preset + '"')
+      expect(html).not.toContain('data-backdrop-scope=')
+      expect(html.match(/type="range"/g)).toHaveLength(2)
+    }
+    const preview = find<{ comparing: boolean; section: string }>((each) => typeof each.type === 'function' && each.type.name === 'AppearancePreview')
+    for (const overrides of [{ comparing: true }, { section: 'markdown' }, { section: 'terminal' }]) {
+      expect(renderToStaticMarkup(createElement(preview.type, { ...preview.props, ...overrides }))).not.toContain('data-chat-backdrop')
+    }
+    click(t('SettingsControls.resetToDefault', { label: t('Backdrop.scope') }))
+    expect(usePreferences.getState()).toMatchObject({ backdropScope: 'full', backdropSurfaceOpacity: 85, backdropGlassBlur: 18 })
+    expect(render()).toContain('data-backdrop-scope="full"')
+  })
+
+  it('shows an image behind the sample only with a desktop asset', () => {
+    usePreferences.setState({ backdropMode: 'image', backdropScope: 'chat', backdropFit: 'contain', backdropBlur: 30 })
+    expect(render()).not.toContain('data-chat-backdrop')
+    usePreferences.setState({ wallpaper })
+    const html = render()
+    expect(html).toContain('data-chat-backdrop="custom"')
+    expect(html).toContain('--backdrop-blur:30px;--backdrop-scale:1.120;--backdrop-fit:contain')
+    expect(html).not.toContain('data-backdrop-scope=')
+    vi.mocked(canManageWallpaper).mockReturnValue(false)
+    expect(render()).not.toContain('data-chat-backdrop')
+  })
+
   it('previews custom image URL and labels it as an image', () => {
     usePreferences.setState({ backdropMode: 'image', wallpaper })
     const html = render()
@@ -222,6 +254,6 @@ describe('custom background settings', () => {
     setLocale('en')
     usePreferences.setState({ backdropMode: 'preset' })
     const html = render()
-    for (const label of ['Custom background', 'Wallpaper visibility', 'Background blur', 'Surface opacity', 'Glass blur', 'Image fit', 'Full window', 'Frame only']) expect(html).toContain(label)
+    for (const label of ['Custom background', 'Wallpaper visibility', 'Background blur', 'Surface opacity', 'Glass blur', 'Image fit', 'Full window', 'Frame only', 'Chat only']) expect(html).toContain(label)
   })
 })

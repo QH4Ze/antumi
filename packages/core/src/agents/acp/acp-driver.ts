@@ -11,8 +11,8 @@ import { referencePathIn } from '../../reference-paths'
 import { startNote } from '../../agent-prompt'
 import { withoutCost } from '../../model-metering'
 import semver from 'semver'
-import { ACP_LITERAL_PROMPT, commandStartMode, type AcpDialect, type AcpSteer, type AcpTodos } from './acp-dialect'
-import { PLAN_RUN, PLAN_SAVED, planContinue } from '../../plan-replies'
+import { ACP_LITERAL_PROMPT, ACP_PLAN_REPLY, commandStartMode, type AcpDialect, type AcpSteer, type AcpTodos } from './acp-dialect'
+import { PLAN_RUN, PLAN_SAVED, isPlanRun, planContinue, planLanguage } from '../../plan-replies'
 import { createRequestDraft, finalizeRequestDraft, recordOutput, recordVisibleText, separateOutputTokens, visibleOutputTokens, type RequestDraft } from '../../turn-requests'
 import { AcpConfig, AcpConfigs, AcpOptionValue, valuesOf } from './acp-schema'
 
@@ -79,7 +79,7 @@ function formFields(properties: z.infer<typeof FormQuestion>['requestedSchema'][
     return []
   })
 }
-const Prompt = z.looseObject({ sessionId: z.string(), prompt: z.array(Content) })
+const Prompt = z.looseObject({ sessionId: z.string(), prompt: z.array(Content), _meta: z.looseObject({ [ACP_PLAN_REPLY]: z.string().optional() }).nullish() })
 const SteerParams = z.looseObject({ _meta: z.object({ [ACP_LITERAL_PROMPT]: z.boolean().optional() }).nullish() })
 // What a turn used, where the agent says (ACP's PromptResponse.usage): input apart from what the
 // cache served, so Antumi adds it back, and reasoning apart from the reply.
@@ -291,8 +291,9 @@ export class AcpDriver implements ChatDriver {
   private turnCostReported = false
   // The mode Antumi's extension holds (AcpDialect.modeCommand); null until the session opens.
   private held: ChatPermissionMode | null = null
-  // Mode commands sent and not yet answered, and the reply plan each carries out, if any.
-  private readonly modeChanges = new Map<string, { mode: ChatPermissionMode; plan: string | null }>()
+  // Mode commands sent and not yet answered, and the reply plan each answers, if any: carried out,
+  // or with reply, planned on.
+  private readonly modeChanges = new Map<string, { mode: ChatPermissionMode; plan: string | null; reply: string | null }>()
   // Plans offered from a reply (AcpDialect.replyPlan) and waiting, by request id, until answered.
   private readonly plans = new Map<string, string>()
 
@@ -363,8 +364,8 @@ export class AcpDriver implements ChatDriver {
     if (this.options.readOnly) return [this.readOnlyPermissionMode()]
     return CHAT_PERMISSION_MODES.filter((mode) => this.dialect.modes[mode] !== undefined && (mode !== 'bypass' || Boolean(this.options.allowBypass)))
   }
-  private modePrompt(id: string, mode: ChatPermissionMode): unknown {
-    return rpc(id, 'session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: this.dialect.modeCommand?.(this.dialect.modes[mode] ?? mode) ?? '' }] })
+  private modePrompt(id: string, mode: ChatPermissionMode, reply?: string): unknown {
+    return rpc(id, 'session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: this.dialect.modeCommand?.(this.dialect.modes[mode] ?? mode) ?? '' }], ...(reply === undefined ? {} : { _meta: { [ACP_PLAN_REPLY]: reply } }) })
   }
 
   apply(record: ChatRecord): void {
@@ -710,17 +711,22 @@ export class AcpDriver implements ChatDriver {
   }
 
   // A reply's plan (AcpDialect.replyPlan): keeping it for later, or sending it back, is one more
-  // turn in plan mode; carrying it out switches to the mode picked for it, then runs it (execution).
+  // turn in plan mode, switched back to where the user has left it since; carrying it out switches to
+  // the mode picked for it, then runs it (execution).
   private respondPlan(requestId: string, answer: ChatAnswer): unknown[] {
     if (this.turn) throw new Rejection('chat-busy', `${this.name} 正在处理上一条消息`)
-    const prompt = (text: string) => rpc(this.id(`prompt-${this.turns + 1}`), 'session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: `${this.planNote(text)}${text}` }] })
-    if (answer.saved) return [prompt(PLAN_SAVED)]
-    if (answer.decision === 'deny') return [prompt(planContinue(answer.message))]
+    if (this.changing()) throw new Rejection('chat-option-changing', `请等待 ${this.name} 确认配置变更`)
+    const change = this.id(`reply-plan-${encodeURIComponent(requestId)}`)
+    const prompt = (text: string) => this.held !== 'plan' ? this.modePrompt(change, 'plan', text)
+      : rpc(this.id(`prompt-${this.turns + 1}`), 'session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: `${this.planNote(text)}${text}` }] })
+    const plan = this.planText(requestId)
+    if (answer.saved) return [prompt(PLAN_SAVED[planLanguage(plan)])]
+    if (answer.decision === 'deny') return [prompt(planContinue(answer.message, plan))]
     if (this.options.planOnly || this.options.readOnly) throw new Rejection('plan-only', '此阶段只能规划，请先保存计划')
     const wanted = answer.mode ?? (answer.decision === 'allowForSession' ? 'acceptEdits' : 'ask')
     const mode = this.commandModes().find((offered) => offered === wanted && offered !== 'plan')
     if (!mode) throw new Rejection('chat-option-invalid', `${this.name} 不能在 ${wanted} 模式执行计划`)
-    return [this.modePrompt(this.id(`reply-plan-${encodeURIComponent(requestId)}`), mode)]
+    return [this.modePrompt(change, mode)]
   }
 
   private offerPlan(ref: string, text: string, at: number): void {
@@ -730,11 +736,17 @@ export class AcpDriver implements ChatDriver {
     this.plans.set(requestId, itemId)
   }
 
-  // A message answers the plans waiting by the mode it goes in: plan keeps planning, any other
-  // carries them out.
-  private answerPlans(at: number): void {
+  // A message in plan mode keeps planning, and the plan's own run message carries it out; any other
+  // leaves the plans waiting.
+  private answerPlans(at: number, message: string): void {
+    if (this.held !== 'plan' && !isPlanRun(message)) return
     const mode = this.held === 'plan' ? null : this.held
     for (const requestId of [...this.plans.keys()]) this.resolvePlan(requestId, mode === null ? 'denied' : mode === 'ask' ? 'allowed' : 'allowedForSession', mode, at)
+  }
+
+  private planText(requestId: string): string | null {
+    const item = this.items.get(this.plans.get(requestId) ?? '')
+    return item?.kind === 'approval' ? item.detail : null
   }
 
   private resolvePlan(requestId: string, resolution: 'allowed' | 'allowedForSession' | 'denied' | 'cancelled', mode: ChatPermissionMode | null, at: number): void {
@@ -877,7 +889,7 @@ export class AcpDriver implements ChatDriver {
         const mode = ref ? null : this.commandMode(sentText)
         if (mode) {
           const planRun = this.id('reply-plan-')
-          this.modeChanges.set(keyOf(frame.id), { mode, plan: String(frame.id).startsWith(planRun) ? decodeURIComponent(String(frame.id).slice(planRun.length)) : null })
+          this.modeChanges.set(keyOf(frame.id), { mode, plan: String(frame.id).startsWith(planRun) ? decodeURIComponent(String(frame.id).slice(planRun.length)) : null, reply: prompt.data._meta?.[ACP_PLAN_REPLY] ?? null })
           return
         }
         this.clearDeferredInitial()
@@ -885,7 +897,7 @@ export class AcpDriver implements ChatDriver {
         const note = this.dialect.replyPlan ? `${this.dialect.replyPlan.note}\n\n` : null
         const text = note && sentText.startsWith(note) ? sentText.slice(note.length) : sentText
         if (!this.command(text, this.literal(text, references, literalSlashPrompt))) this.noted = true
-        this.answerPlans(at)
+        this.answerPlans(at, text)
         const eventRef = ref ?? `${this.dialect.idPrefix}:${++this.turns}`
         if (ref) this.turns++
         this.queue.sent(ref)
@@ -932,7 +944,7 @@ export class AcpDriver implements ChatDriver {
       // CreatePlan acceptance creates an artifact and ends the planning turn. Execution needs
       // its own prompt; deriving it from the logged acceptance also survives a core restart.
       const plan = this.dialect.requests?.plan
-      if (pending.kind === 'plan' && plan && outcome?.outcome === 'accepted') this.execution = { text: plan.prompt, images: [], ref: `${this.id('plan')}:${this.stageId}:${id}` }
+      if (pending.kind === 'plan' && plan && outcome?.outcome === 'accepted') this.execution = { text: plan.prompt[planLanguage(item?.kind === 'approval' ? item.detail : null)], images: [], ref: `${this.id('plan')}:${this.stageId}:${id}` }
     } else if (item?.kind === 'question') {
       if (pending.kind === 'formQuestion') {
         const accepted = SkippedForm.safeParse(frame.result).success ? undefined : z.looseObject({ action: z.literal('accept'), content: z.record(z.string(), z.union([z.string(), z.array(z.string())])) }).safeParse(frame.result).data
@@ -1059,12 +1071,14 @@ export class AcpDriver implements ChatDriver {
       this.modeChanges.delete(id)
       if (frame.error) {
         this.optionErrors.set(id, frame.error.message)
-        if (change.plan) this.items.notice('error', `${this.name} 没能切换到执行计划的模式：${frame.error.message}`, at)
+        if (change.plan) this.items.notice('error', `${this.name} 没能切换到${change.reply === null ? '执行计划的' : '规划'}模式：${frame.error.message}`, at)
       } else {
         this.held = change.mode
         if (change.plan) {
-          this.resolvePlan(change.plan, change.mode === 'ask' ? 'allowed' : 'allowedForSession', change.mode, at)
-          this.execution = { text: PLAN_RUN, images: [], ref: `${this.id('plan')}:${this.stageId}:${change.plan}` }
+          const plan = this.planText(change.plan)
+          if (change.reply === null) this.resolvePlan(change.plan, change.mode === 'ask' ? 'allowed' : 'allowedForSession', change.mode, at)
+          else this.resolvePlan(change.plan, 'denied', null, at)
+          this.execution = { text: change.reply ?? PLAN_RUN[planLanguage(plan)], images: [], ref: `${this.id('plan')}:${this.stageId}:${change.plan}` }
         }
       }
       this.publishConfig()

@@ -9,6 +9,7 @@ import { useDiscussionComposer } from '../discussion-composer-drafts'
 import { replyTaskDraft, summaryTaskDraft } from '../discussion-task'
 import { messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
+import { ChatBackdrop } from './ChatBackdrop'
 import { ChatMarkdown } from './ChatMarkdown'
 import { effortLabel } from './ChatOptionsBar'
 import { DiscussionComposer, type DiscussionComposerHandle } from './DiscussionComposer'
@@ -578,6 +579,7 @@ function DiscussionViewBody({ id }: { id: string }) {
 
   return (
     <section className="detail terminal-view discussion-view" aria-label={t('DiscussionView.groupChat', { value1: discussion.title })}>
+      <ChatBackdrop />
       <header className="detail-header conversation-header">
         <DiscussionDot discussion={discussion} />
         <div className="header-meta">

@@ -1,4 +1,3 @@
-import { getLanguage } from './i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { LanguageDescription } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
@@ -78,15 +77,60 @@ export async function highlightDiff(rows: readonly DiffRow[], path: string): Pro
   return result
 }
 
+// Colouring a long diff takes tens of milliseconds, so the ones shown last are kept. Bounded by their
+// text, not their number: coloured rows weigh some fifteen times the patch they come from.
+export const MAX_CACHED_CHARS = 1024 * 1024
+const highlightCache = new Map<string, readonly HighlightedDiffRow[]>()
+let cachedChars = 0
+
+const cacheKey = (patch: string, path: string): string => `${path}\0${patch}`
+
+function forget(key: string): void {
+  if (highlightCache.delete(key)) cachedChars -= key.length
+}
+
+function keep(key: string, rows: readonly HighlightedDiffRow[]): void {
+  forget(key)
+  highlightCache.set(key, rows)
+  cachedChars += key.length
+  for (const oldest of highlightCache.keys()) {
+    if (cachedChars <= MAX_CACHED_CHARS) break
+    forget(oldest)
+  }
+}
+
+function recall(patch: string, path: string): readonly HighlightedDiffRow[] | undefined {
+  const key = cacheKey(patch, path)
+  const rows = highlightCache.get(key)
+  if (rows) keep(key, rows)
+  return rows
+}
+
+export function clearDiffHighlightCache(): void {
+  highlightCache.clear()
+  cachedChars = 0
+}
+
+export async function cachedHighlightDiff(patch: string, path: string, rows: readonly DiffRow[] = diffRows(patch)): Promise<readonly HighlightedDiffRow[]> {
+  const kept = recall(patch, path)
+  if (kept) return kept
+  const result = await highlightDiff(rows, path)
+  if (result !== rows) keep(cacheKey(patch, path), result)
+  return result
+}
+
 export function useDiffHighlight(patch: string, path: string): readonly HighlightedDiffRow[] {
-  const rows = useMemo(() => diffRows(patch), [patch, getLanguage()])
+  // Held here for as long as the diff is shown, whatever the cache lets go of meanwhile.
+  const kept = useMemo(() => recall(patch, path), [patch, path])
+  const rows = useMemo(() => kept ?? diffRows(patch), [kept, patch])
   const [highlighted, setHighlighted] = useState<{ rows: readonly HighlightedDiffRow[]; source: readonly DiffRow[]; path: string } | null>(null)
   useEffect(() => {
+    if (kept) return
     let current = true
-    void highlightDiff(rows, path).then((highlighted) => {
+    void cachedHighlightDiff(patch, path, rows).then((highlighted) => {
       if (current) setHighlighted({ rows: highlighted, source: rows, path })
     }).catch(() => {})
     return () => { current = false }
-  }, [rows, path])
+  }, [kept, patch, rows, path])
   return highlighted?.source === rows && highlighted.path === path ? highlighted.rows : rows
 }

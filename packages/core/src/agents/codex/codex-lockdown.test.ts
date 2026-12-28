@@ -30,7 +30,7 @@ describe('Codex channel launch', () => {
     expect(command.env).toEqual({ TOKIO_WORKER_THREADS: '2', RAYON_NUM_THREADS: '2' })
     expect(command.args).toEqual(expect.arrayContaining([
       '--strict-config', 'features.shell_tool=false', 'features.unified_exec=false', 'features.view_image=false',
-      'features.multi_agent=false', 'features.multi_agent_v2=false', 'features.plugins=false', 'features.hooks=false',
+      'features.multi_agent=false', 'features.multi_agent_v2=false', 'agents.enabled=false', 'features.plugins=false', 'features.hooks=false',
       'features.apps=false', 'features.skip_host_skill_discovery=true', 'web_search="disabled"', 'project_doc_max_bytes=0',
       'approval_policy="never"', 'sandbox_mode="read-only"',
       'mcp_servers.antumi={command="node",args=["mcp.mjs","--tool-set","channel"],enabled_tools=["project_read"],default_tools_approval_mode="approve",env={"ELECTRON_RUN_AS_NODE"="1"}}'

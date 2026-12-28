@@ -40,7 +40,7 @@ const LogLine = z.discriminatedUnion('dir', [
     ask: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('browser-host'), host: z.string(), url: z.string() }),
       z.object({ kind: z.literal('terminal-run'), command: z.string(), cwd: z.string() }),
-      z.object({ kind: z.literal('pull-request'), title: z.string(), detail: z.string() })
+      z.object({ kind: z.enum(['pull-request', 'device-app']), title: z.string(), detail: z.string() })
     ])
   }),
   z.object({
