@@ -5151,7 +5151,7 @@ export class ConversationService {
     try {
       await this.daemon.request('kill', { sessionId, ...(force ? { force: true } : {}) })
     } catch (error) {
-      if (error instanceof Rejection && error.reason === 'session-not-found') this.handleExit(sessionId, null)
+      if (error instanceof Rejection && error.reason === 'session-not-found') this.handleMissing(sessionId)
       else if (!force) throw error
     }
   }
@@ -5281,8 +5281,9 @@ export class ConversationService {
     this.changed(this.store.touch(conversation.id))
   }
 
-  prepareReconnect(): void {
-    this.chats.beginReconnect()
+  // Before anything the daemon sends on a new connection is handled.
+  reconnected(): void {
+    this.chats.reconnected()
   }
 
   // Output before the host has opened the stage (core just restarted) is left: open() reads it from
@@ -5318,6 +5319,12 @@ export class ConversationService {
     }
     this.exitWaiters.get(sessionId)?.()
     if (current) this.capacityReleased?.()
+  }
+
+  // A process the daemon no longer knows has no output left to wait for.
+  private handleMissing(sessionId: string): void {
+    this.chats.endMissing(sessionId)
+    this.handleExit(sessionId, null)
   }
 
   workingCount(): number {
@@ -5364,8 +5371,7 @@ export class ConversationService {
         // Started, or spawned, since the list was taken.
         if (!info && stage && (stage.startedAt >= listedAt || (this.launches.get(conversation.sessionId)?.at ?? -Infinity) >= listedAt)) continue
         if (!info || !stage) {
-          this.chats.finishMissing(conversation.sessionId, null)
-          this.handleExit(conversation.sessionId, null)
+          this.handleMissing(conversation.sessionId)
         } else {
           // Still its process's, until it exits; one the daemon says exited goes whatever else fails.
           const launched = { sessionsRoot: this.sessionsRoot, conversationId: conversation.id, stageId: stage.id }

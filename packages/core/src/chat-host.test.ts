@@ -106,41 +106,77 @@ describe('ChatHost', () => {
     expect(items.filter((item) => item.kind === 'notice')).toEqual([])
   })
 
-  it('keeps the final reply when an exit arrives after reconnect before catch-up runs', async () => {
-    const deferredExits: Array<{ sessionId: string; exitCode: number | null }> = []
-    const recorded = recordingSink()
-    const sink: ChatSink = {
-      ...recorded.sink,
-      deferredExit: (sessionId, exitCode) => deferredExits.push({ sessionId, exitCode })
+  describe('told of an exit right after reconnecting', () => {
+    async function missed() {
+      const deferredExits: Array<{ sessionId: string; exitCode: number | null }> = []
+      const recorded = recordingSink()
+      const { host, sessionId } = await started({ ...recorded.sink, deferredExit: (id, exitCode) => deferredExits.push({ sessionId: id, exitCode }) })
+      const deliver = daemon.deliver
+      daemon.deliver = () => {}
+      daemon.emit(sessionId, { type: 'assistant', uuid: 'final-reply', message: { id: 'final-reply', content: [{ type: 'text', text: 'final-reply' }] }, parent_tool_use_id: null })
+      daemon.deliver = deliver
+      host.reconnected()
+      const replies = () => recorded.items.flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))
+      return { host, sessionId, deferredExits, replies }
     }
-    const { host, sessionId } = await started(sink)
-    const deliver = daemon.deliver
-    const said = (text: string) => ({ type: 'assistant', uuid: text, message: { id: text, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
 
-    // Connection drops: the agent writes its final reply while core is disconnected.
-    daemon.deliver = () => {}
-    daemon.emit(sessionId, said('final-reply'))
-    daemon.deliver = deliver
+    it('reads the final reply before ending the stage', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      expect(host.handleExit(sessionId, 0)).toBe(false)
+      expect(host.owns(sessionId)).toBe(true)
+      expect(deferredExits).toEqual([])
+      expect(daemon.released).toEqual([])
+      await flushMicrotasks()
+      expect(replies()).toEqual(['final-reply'])
+      expect(host.owns(sessionId)).toBe(false)
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+      expect(daemon.released).toEqual([sessionId])
+    })
 
-    // Reconnect starts: live sessions wait for catch-up before handling exits.
-    host.beginReconnect()
-    expect(host.handleExit(sessionId, 0)).toBe(false)
-    expect(host.owns(sessionId)).toBe(true)
-    expect(deferredExits).toEqual([])
+    it('reads and ends once, though recovery opens the stage at the same time', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      const request = vi.spyOn(daemon, 'request')
+      const opened = host.open(STAGE, sessionId, 0, false)
+      expect(host.handleExit(sessionId, 0)).toBe(false)
+      await opened
+      await flushMicrotasks()
+      expect(request.mock.calls.filter(([method]) => method === 'attach')).toHaveLength(1)
+      expect(replies()).toEqual(['final-reply'])
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+      expect([...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].filter((record) => record.dir === 'exit')).toHaveLength(1)
+    })
 
-    // Reconcile catches up from the daemon buffer, persists the reply, then finishes the exit.
-    await host.open(STAGE, sessionId, 0, false)
-    expect(recorded.items.filter((item) => item.kind === 'assistant').map((item) => item.text)).toEqual(['final-reply'])
-    expect(host.owns(sessionId)).toBe(false)
-    expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
-  })
+    it('leaves the stage to the next connection when this one goes too', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Rejection('daemon-unavailable'))
+      host.handleExit(sessionId, 0)
+      await flushMicrotasks()
+      expect(host.owns(sessionId)).toBe(true)
+      expect(deferredExits).toEqual([])
+      host.reconnected()
+      await host.open(STAGE, sessionId, 0, false)
+      expect(replies()).toEqual(['final-reply'])
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+    })
 
-  it('ends a pending-recovery session when the daemon no longer knows it', async () => {
-    const { sink } = recordingSink()
-    const { host, sessionId } = await started(sink)
-    host.beginReconnect()
-    host.finishMissing(sessionId, null)
-    expect(host.owns(sessionId)).toBe(false)
+    it('ends the stage all the same when the daemon has nothing left of it', async () => {
+      const { host, sessionId, deferredExits } = await missed()
+      daemon.sessions.clear()
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      host.handleExit(sessionId, 1)
+      await flushMicrotasks()
+      error.mockRestore()
+      expect(host.owns(sessionId)).toBe(false)
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 1 }])
+    })
+
+    it('ends the stage at once when newer output shows nothing was missed', async () => {
+      const { host, sessionId } = await started()
+      host.reconnected()
+      daemon.emit(sessionId, { type: 'system', subtype: 'status', status: null })
+      expect(host.handleExit(sessionId, 0)).toBe(true)
+      expect(host.owns(sessionId)).toBe(false)
+    })
   })
 
   it('shows what an ended stage left asking as no longer waiting', () => {
