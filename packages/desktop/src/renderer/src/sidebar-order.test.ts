@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Conversation, type LineageNode } from '@antumi/protocol'
 import { conversationItem, type ItemGroup, type ListItem } from './conversation-list-items'
-import { applySidebarOrder, moveSidebarItem, moveSidebarRowToProject, orderSidebarGroups, removeSidebarItem, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove } from './sidebar-order'
+import { applySidebarOrder, moveSidebarItem, moveSidebarRowToProject, orderSidebarGroups, PINNED_PROJECT_ORDER_SCOPE, PROJECT_ORDER_SCOPE, removeSidebarItem, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove } from './sidebar-order'
 import { DEFAULT_HOST_PREFERENCES } from './host-preferences'
 
 const ids = (id: string) => id
@@ -76,6 +76,19 @@ describe('sidebar manual order', () => {
     expect(scopes.get(sidebarChildScope(root.item.id))).toEqual([fresh.item.id, saved.item.id])
     expect(projectGroup.families).toEqual([root, other])
     expect(root.children).toEqual([saved, fresh])
+  })
+
+  it('keeps pinned projects above unpinned projects in manual order with separate drag scopes', () => {
+    const { groups: sorted, scopes } = orderSidebarGroups([
+      group('pinned', -1),
+      group('project:/a', 0, [], '/a'),
+      group('project:/b', 0, [], '/b', { pinned: true }),
+      group('project:/c', 0, [], '/c', { pinned: true }),
+      group('projectless', 1),
+    ], { ...defaults, projects: ['project:/a', 'project:/c', 'project:/b'] })
+    expect(sorted.map((item) => item.key)).toEqual(['pinned', 'project:/c', 'project:/b', 'project:/a', 'projectless'])
+    expect(scopes.get(PINNED_PROJECT_ORDER_SCOPE)).toEqual(['project:/c', 'project:/b'])
+    expect(scopes.get(PROJECT_ORDER_SCOPE)).toEqual(['project:/a'])
   })
 
   it('takes a row dropped on another project out of the old order and puts it at the target end', () => {

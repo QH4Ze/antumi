@@ -3,7 +3,7 @@ import { getLanguage, localized, t, tr } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
 import { ConversationSort, type Conversation, type ItemOrigin, type LineageNode, type OriginKind } from '@antumi/protocol'
-import { openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
+import { markConversationRead, openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
 import { useWindow } from '../window-store'
 import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { foldedChildren, originSource, type OriginTarget } from '../conversation-list-lineage'
@@ -24,9 +24,9 @@ import { DiscussionContextMenu } from './DiscussionActions'
 import { canSplit } from '../conversation-split'
 import { askConfirm } from '../confirm-dialog'
 import { endConversationDrag, startConversationDrag } from '../conversation-drag'
-import { moveSidebarItem, type OrderPlace, moveSidebarRowToProject, PROJECT_ORDER_SCOPE, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove, unsavedGroups, useSidebarOrderDrag, useSidebarProjectDrag, type ProjectDragSource, type ProjectPlacement } from '../sidebar-order'
+import { moveSidebarItem, type OrderPlace, moveSidebarRowToProject, PINNED_PROJECT_ORDER_SCOPE, PROJECT_ORDER_SCOPE, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove, unsavedGroups, useSidebarOrderDrag, useSidebarProjectDrag, type ProjectDragSource, type ProjectPlacement } from '../sidebar-order'
 import { hasPrimaryModifier } from '../shortcut-keys'
-import { MAX_PROJECT_NAME, setHostPreference, useHostPreferences, type HostPreferences } from '../host-preferences'
+import { setHostPreference, useHostPreferences, type HostPreferences } from '../host-preferences'
 import { CONVERSATION_DENSITIES, CONVERSATION_GROUPS, CONVERSATION_KINDS, CONVERSATION_SORTS, setPreference, usePreferences, type Preferences } from '../preferences'
 import { archiveConversations, beginHandoff, ConversationContextMenu, deleteConversations, newConversation, newConversationInProject } from './ConversationActions'
 import { ConversationListRow, sortableProps, type RowActions } from './ConversationListRow'
@@ -40,13 +40,16 @@ import { hostColor } from '../host-colors'
 import { Mark } from './HostMark'
 import { ItemScope } from './HostScopes'
 import { OutOfReachMenu } from './OutOfReach'
-import { AgentIcon, ArchiveIcon, ChatIcon, ChevronDownIcon, CloseIcon, FolderIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon, TrashIcon } from './icons'
+import { AgentIcon, ArchiveIcon, ChatIcon, CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, GearIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon, TrashIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
 import { defaultProjectColor, PROJECT_COLORS, projectColorKey, setProjectColor } from '../project-colors'
 import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
-import { TitleEditor } from './TitleEditor'
-import { placesName, renameProject } from '../project-names'
+import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
+import { FILE_MANAGER } from '../file-actions'
+import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
+import { ProjectConfigDialog } from './ProjectConfigDialog'
+import { ProjectEditDialog } from './ProjectEditDialog'
 
 type GroupBy = Preferences['conversationGroup']
 type SortBy = Preferences['conversationSort']
@@ -78,28 +81,57 @@ function useMinute(): number {
   return now
 }
 
-export function ProjectContextMenu({ path, name, at, conversations, onRename, onClose }: {
+export function ProjectContextMenu({ path, name, places, at, conversations, unseenIds = [], onEdit, onSettings, onClose }: {
   path: string
   name: string
+  places?: readonly ProjectPlace[]
   at: MenuPoint
   // The plain conversations the project's group holds; tasks and group chats keep their own menus.
   conversations: readonly Conversation[]
-  onRename: () => void
+  // Conversations in this project group with unread replies.
+  unseenIds?: readonly string[]
+  onEdit: () => void
+  onSettings?: () => void
   onClose: () => void
 }) {
   const host = useHostKey()
   const [colorOpen, setColorOpen] = useState(false)
   const key = projectColorKey(path)
   const chosen = useHostPreferences((state) => state.projectColors[key])
+  const pinnedProjects = useHostPreferences((state) => state.pinnedProjects)
+  const allPlaces = places && places.length > 0 ? places : [{ host, project: path }]
+  const pinned = isProjectPinned(host, path, pinnedProjects) || allPlaces.some((place) => place.host !== host && isProjectPinned(place.host, place.project))
   const fallback = defaultProjectColor(path)
   const activeColor = chosen ?? fallback
+  const archivable = conversations.filter((each) => each.archivedAt == null)
   const swatch = (color: string) => <span className="project-color-swatch" data-project-color={color} aria-hidden="true" />
   return (
     <ContextMenu at={at} label={t('GitInspector.actionsFor', { value1: name })} onClose={onClose}>
-      <MenuItem label={t('ConversationList.renameProject')} icon={<PencilIcon />} onSelect={() => {
+      <MenuItem
+        label={pinned ? t('ConversationList.unpinProject') : t('ConversationList.pinProject')}
+        icon={<PinIcon />}
+        shortcut="P"
+        onSelect={() => {
+          for (const place of allPlaces) pinProject(place.host, place.project, !pinned)
+          onClose()
+        }}
+      />
+      <MenuItem label={t('ConversationList.editProject')} icon={<PencilIcon />} onSelect={() => {
         onClose()
-        onRename()
+        onEdit()
       }} />
+      {onSettings && (
+        <MenuItem
+          label={t('ProjectConfigDialog.projectConfiguration')}
+          icon={<GearIcon />}
+          shortcut="E"
+          onSelect={() => {
+            onClose()
+            onSettings()
+          }}
+        />
+      )}
+      <div className="menu-separator" role="separator" />
       <MenuSubmenu
         label={t('ProjectColor.label')}
         icon={swatch(activeColor)}
@@ -130,11 +162,38 @@ export function ProjectContextMenu({ path, name, at, conversations, onRename, on
           />
         ))}
       </MenuSubmenu>
-      {conversations.length > 0 && <>
-        <MenuItem label={t('ConversationActions.archiveAllInProject')} icon={<ArchiveIcon />} onSelect={() => {
+      {canOpenProjectFolder(host) && (
+        <MenuItem
+          label={t('ConversationList.openInFileManager', { FILE_MANAGER: FILE_MANAGER() })}
+          icon={<FolderIcon />}
+          shortcut="O"
+          onSelect={() => {
+            onClose()
+            void openProjectFolder(host, path)
+          }}
+        />
+      )}
+      <div className="menu-separator" role="separator" />
+      <MenuItem
+        label={t('ConversationList.markAllRead')}
+        icon={<CheckIcon />}
+        disabled={unseenIds.length === 0}
+        onSelect={() => {
+          unseenIds.forEach(markConversationRead)
           onClose()
-          void archiveConversations(conversations.filter((each) => each.archivedAt == null).map((each) => each.id))
-        }} />
+        }}
+      />
+      {conversations.length > 0 && <>
+        <MenuItem
+          label={t('ConversationActions.archiveAllInProject')}
+          icon={<ArchiveIcon />}
+          shortcut="A"
+          disabled={archivable.length === 0}
+          onSelect={() => {
+            onClose()
+            void archiveConversations(archivable.map((each) => each.id))
+          }}
+        />
         <MenuItem label={t('ConversationActions.deleteAllInProject')} icon={<TrashIcon />} danger onSelect={() => {
           onClose()
           void deleteConversations(conversations.map((each) => each.id))
@@ -468,9 +527,10 @@ export function ConversationList() {
   }, [preferences])
 
   // A project listed under its lead on another computer has no place of its own here to step over.
+  const isProjectOrderScope = (scope: string) => scope === PROJECT_ORDER_SCOPE || scope === PINNED_PROJECT_ORDER_SCOPE
   const orderOf = (host: HostKey, scope: string) => {
     const order = partOf(host)?.scopes.get(scope)
-    return scope === PROJECT_ORDER_SCOPE && groupBy === 'project'
+    return isProjectOrderScope(scope) && groupBy === 'project'
       ? order?.filter((key) => groups.some((group) => group.host === host && group.key === key))
       : order
   }
@@ -479,7 +539,7 @@ export function ConversationList() {
     if (!order) return
     const latest = useHostPreferences.of(host).getState().conversationSidebarOrder
     const child = scope.startsWith('children:') ? scope.slice('children:'.length) : null
-    const projects = scope === PROJECT_ORDER_SCOPE
+    const projects = isProjectOrderScope(scope)
     const saved = projects ? latest.projects : child ? latest.children[child] : latest.rows[scope]
     const moved = moveSidebarItem(saved ?? [], order, id, target, edge, projects ? unsavedGroups(groupBy) : 'first')
     if (!moved) return
@@ -559,9 +619,10 @@ export function ConversationList() {
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; at: MenuPoint; conversations: Conversation[] } | null>(null)
+  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[]; items: ListItem[] } | null>(null)
   const closeProjectMenu = useCallback(() => setProjectMenu(null), [])
-  const [renamingProject, setRenamingProject] = useState<{ host: HostKey; path: string } | null>(null)
+  const [editingProject, setEditingProject] = useState<{ host: HostKey; path: string; places: readonly ProjectPlace[] } | null>(null)
+  const [configProject, setConfigProject] = useState<{ host: HostKey; path: string } | null>(null)
   const menuItem = menu ? itemById(menu.id) : undefined
   const menuHost = menuItem ? hostOf(menuItem.id) : null
   const menuState = menuHost ? stateOf(menuHost) : undefined
@@ -587,7 +648,7 @@ export function ConversationList() {
       event.preventDefault()
       // Reveal both affected positions so a step across a fold is visible.
       reveals.get(revealKey(host, scope))?.(move.target, move.revealThrough)
-      refocus.current = scope === PROJECT_ORDER_SCOPE ? projectOrderId(host, id) : id
+      refocus.current = isProjectOrderScope(scope) ? projectOrderId(host, id) : id
       moveRow(host, scope, id, move.target, move.edge)
     },
     dragStart: ({ host, id, scope, split, projectMove }, event) => {
@@ -756,32 +817,43 @@ export function ConversationList() {
               setLimits((saved) => ({ ...saved, [limitKey(group)]: next }))
             })
           }
-          const renaming = renamingProject !== null && project === renamingProject.path && host === renamingProject.host
+          const projectScope = groupBy === 'project' && group.pinned ? PINNED_PROJECT_ORDER_SCOPE : PROJECT_ORDER_SCOPE
           // A whole project group takes a dropped row, heading and empty space alike; a group without a
           // project, as under a pinned agent or 无项目, has nowhere to move it to.
           const drop = places.length > 0 && states.some(({ host }) => projectMoveOn(host)) ? projectDrag.target(places) : {}
-          const heading = <h3 className="conversation-group-title" {...(orderHost && sidebarDrag.target({ host: orderHost, scope: PROJECT_ORDER_SCOPE, id: orderKey }, states.flatMap((each) => each.host === orderHost ? [] : [{ host: each.host, scope: PROJECT_ORDER_SCOPE }])))}>
-              {renaming
-                ? <TitleEditor title={placesName(places)} label={t('ConversationList.projectName')} maxLength={MAX_PROJECT_NAME} onSave={(name) => places.forEach((place) => renameProject(place.host, place.project, name))} onDone={() => setRenamingProject(null)} />
-                : <button
-                  type="button"
-                  className="conversation-group-fold"
-                  aria-expanded={!isFolded}
-                  {...(orderHost && sortableProps({ host: orderHost, id: orderKey, scope: PROJECT_ORDER_SCOPE, orderId: projectOrderId(orderHost, orderKey) }, actions))}
-                  onClick={() => toggleFold(group)}
-                  onContextMenu={host && project ? (event) => {
-                    event.preventDefault()
-                    setProjectMenu({ host, path: project, name: placesName(places), at: menuPoint(event), conversations: group.items.flatMap((item) => item.kind === 'conversation' && !item.conversation.parentConversationId && !item.conversation.squadRunId && !item.conversation.discussionId ? [item.conversation] : []) })
-                  } : undefined}
-                >
-                  {mark ? <span className="conversation-group-mark">{mark}</span> : <ChevronDownIcon />}
-                  <span className="conversation-group-label" title={group.places ? places.map((place) => onHost(place.host, place.project)).join('\n') : project}>{group.label}</span>
-                  {host && marks.heading && <Mark host={host} hosts={group.hosts} mark={marks.heading} interrupted={interruptedHost(host)} />}
-                  <span className="count">{group.families.length}</span>
-                  {isFolded && <ConversationGroupActivity items={group.items} />}
-                  {mark && <ChevronDownIcon />}
-                </button>}
-              {startsAt && !renaming && (
+          const heading = <h3 className="conversation-group-title" {...(orderHost && sidebarDrag.target({ host: orderHost, scope: projectScope, id: orderKey }, states.flatMap((each) => each.host === orderHost ? [] : [{ host: each.host, scope: projectScope }])))}>
+              <button
+                type="button"
+                className="conversation-group-fold"
+                aria-expanded={!isFolded}
+                {...(orderHost && sortableProps({ host: orderHost, id: orderKey, scope: projectScope, orderId: projectOrderId(orderHost, orderKey) }, actions))}
+                onClick={() => toggleFold(group)}
+                onContextMenu={host && project ? (event) => {
+                  event.preventDefault()
+                  setProjectMenu({
+                    host,
+                    path: project,
+                    name: placesName(places),
+                    places,
+                    at: menuPoint(event),
+                    items: group.items,
+                    conversations: group.items.flatMap((item) => item.kind === 'conversation' && !item.conversation.parentConversationId && !item.conversation.squadRunId && !item.conversation.discussionId ? [item.conversation] : [])
+                  })
+                } : undefined}
+              >
+                {mark ? <span className="conversation-group-mark">{mark}</span> : <ChevronDownIcon />}
+                <span className="conversation-group-label" title={group.places ? places.map((place) => onHost(place.host, place.project)).join('\n') : project}>{group.label}</span>
+                {group.pinned && (
+                  <span className="conversation-group-pin" title={t('ConversationList.pinnedProject')} aria-label={t('ConversationList.pinnedProject')}>
+                    <PinIcon />
+                  </span>
+                )}
+                {host && marks.heading && <Mark host={host} hosts={group.hosts} mark={marks.heading} interrupted={interruptedHost(host)} />}
+                <span className="count">{group.families.length}</span>
+                {isFolded && <ConversationGroupActivity items={group.items} />}
+                {mark && <ChevronDownIcon />}
+              </button>
+              {startsAt && (
                 <button
                   type="button"
                   className="icon-button conversation-group-new sidebar-add"
@@ -837,10 +909,26 @@ export function ConversationList() {
         <ProjectContextMenu
           path={projectMenu.path}
           name={projectMenu.name}
+          places={projectMenu.places}
           at={projectMenu.at}
           conversations={projectMenu.conversations}
-          onRename={() => setRenamingProject({ host: projectMenu.host, path: projectMenu.path })}
+          unseenIds={projectUnseenIds(projectMenu.items)}
+          onEdit={() => setEditingProject({ host: projectMenu.host, path: projectMenu.path, places: projectMenu.places })}
+          onSettings={stateOf(projectMenu.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.host, path: projectMenu.path }) : undefined}
           onClose={closeProjectMenu}
+        />
+      </HostScope>}
+      {editingProject && <HostScope host={editingProject.host}>
+        <ProjectEditDialog
+          projectPath={editingProject.path}
+          places={editingProject.places}
+          onClose={() => setEditingProject(null)}
+        />
+      </HostScope>}
+      {configProject && <HostScope host={configProject.host}>
+        <ProjectConfigDialog
+          projectPath={configProject.path}
+          onClose={() => setConfigProject(null)}
         />
       </HostScope>}
       {menu && menuItem && menuHost && <HostScope host={menuHost}>{interruptedHost(menuHost) ? <OutOfReachMenu at={menu.at} onClose={closeMenu} /> : <>

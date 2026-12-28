@@ -319,7 +319,7 @@ Click an agent card to open **Work**. Items waiting for you appear above ongoing
 
 Choose **Configuration** on the card to edit the agent. Switching sections keeps your draft until you save or discard your changes.
 
-- Click the agent’s name to rename it or its avatar to shuffle it, then save. **Basics** includes the description and instructions. Expand the editor for longer instructions and choose **Apply to draft** to bring them back to the form.
+- Click the agent’s name to rename it. Click its avatar to choose a look and color under **AI Bot** or **People**, or pick one at random. Then save. **Basics** includes the description and instructions. Expand the editor for longer instructions and choose **Apply to draft** to bring them back to the form.
 - **Model and permissions** lets you choose the AI tool, model, file access and when to ask for approval.
 - **Skills and tools** lists available skills and MCP servers.
 - **Collaboration** controls which agents and teams it can call and whether it may delegate while you are away. With **Only dispatches** enabled, it hands off all work.
@@ -360,7 +360,7 @@ Type `@` in the input box, pick an agent and say clearly what to do. Once sent i
 
 ### Teams: lead, developers, reviewers
 
-Under **Agents → Teams**, search by team name, description or member. The total includes the lead. **New task** preselects the team and waits for you to confirm. Click the team badge to choose its icon and color, or use the shuffle button on its lower right to change both at random. To set up a team, enter its name and description at the top and select members in the chart to configure them. Choose **Create team** to save it. Further edits on the same page save automatically and apply to new tasks.
+Under **Agents → Teams**, search by team name, description or member. The total includes the lead. **New task** preselects the team and waits for you to confirm. Click the team badge to choose a design and color under **Matte badges** or **Simple icons**, or use the shuffle button on its lower right for a random one from the same series. To set up a team, enter its name and description at the top and select members in the chart to configure them. Choose **Create team** to save it. Further edits on the same page save automatically and apply to new tasks.
 
 **Agents → Teams → New team** pre-fills members as lead, developer and reviewer, each with its own agent and model. A team has at least 2 members and no upper limit, one of them the lead; running members are bounded by the agent concurrency limit and the rest queue. The lead is read-only and reads the code, makes the plan, assigns the work and summarizes; developers implement; reviewers check read-only.
 
@@ -709,6 +709,7 @@ Before your first message to the helper, you can tick **Include main conversatio
 | Files, terminal, browser | Edit files, watch dev servers and check pages in the workbench; agents can also open a page and read the console themselves |
 | Import sessions | The **Import sessions** entry at the top right of [Settings → Chats](antumi:settings/conversation): bring a half-finished CLI session from the terminal into Antumi and carry on |
 | Usage | **Overview → Statistics** shows tokens and cost by time, model, account and project; [Settings → Quota](antumi:settings/usage) shows what each account has left |
+| Year in review | From December 15 to January 31, open it in **Overview → Statistics**. Your year of agent usage becomes a set of cards and a **Story**, which you can copy or save as pictures. Counted on this computer, never uploaded |
 | Skills and MCP | [Settings → Skills](antumi:settings/skills) manages the skills library; Settings → MCP connects your own MCP servers |
 
 ## Settings reference
@@ -733,7 +734,7 @@ By default an agent writes the conversations Antumi starts into its own history 
 | Launch Antumi at login; choose whether the close button minimizes to the tray, quits, or asks | Settings → General (“Startup” and “Window & tray”; not on every system) |
 | See how much disk attachments and images use, clear the unused ones, switch automatic clearing | Settings → General → “Storage” |
 | System notifications, the island at the top of the screen (Off / When needed / Always), danmaku | [Settings → Notifications](antumi:settings/notifications) |
-| Send “needs you”, “turn finished” and “work failed” alerts to a DingTalk, Feishu, Lark, WeCom or Slack group | Settings → Notifications → Webhook; up to 5, each set to say only that something happened, or to include the title or an excerpt |
+| Send alerts such as “needs you”, “turn finished”, “work failed” and “a conversation stops responding” to a DingTalk, Feishu, Lark, WeCom or Slack group | Settings → Notifications → Webhook; up to 5. For each, choose which events to send and whether to say only that something happened or to include the title or an excerpt. For a webhook you added earlier, tick **A conversation stops responding** yourself |
 | Desktop pet: switch pet, size, opacity, do-not-disturb, status panel, permission bubbles; import Antumi or Codex format pets | [Settings → Pet](antumi:settings/pet) |
 | Show usage in the status bar or not, which agents it covers, and whether the percentage means “Used” or “Remaining” | [Settings → Quota](antumi:settings/usage) |
 | Change keyboard shortcuts | [Settings → Keyboard shortcuts](antumi:settings/keyboard-shortcuts) |

@@ -51,6 +51,7 @@ const fake = await vi.hoisted(async () => {
   class FakeContents extends EventEmitter {
     id = nextId++
     destroyed = false
+    devtoolsOpened = false
     openHandler: OpenHandler | null = null
     throttled = vi.fn()
     debugger = { isAttached: () => false }
@@ -63,6 +64,9 @@ const fake = await vi.hoisted(async () => {
     async setVisualZoomLevelLimits() {}
     setBackgroundThrottling(on: boolean) { this.throttled(on) }
     setWindowOpenHandler(handler: OpenHandler) { this.openHandler = handler }
+    isDevToolsOpened() { return this.devtoolsOpened }
+    openDevTools() { this.devtoolsOpened = true }
+    closeDevTools() { this.devtoolsOpened = false; this.emit('devtools-closed') }
     isDestroyed() { return this.destroyed }
     close() { this.destroyed = true; this.emit('destroyed') }
   }
@@ -113,10 +117,32 @@ const fake = await vi.hoisted(async () => {
     if (!contents) throw new Error('no such page')
     return new FakePage(contents)
   }
+  type FakeBrowser = { contexts: () => Array<{ pages: () => FakePage[] }>; close: ReturnType<typeof vi.fn<() => Promise<void>>> }
+  const proxies: Array<{ endpoint: string; close: ReturnType<typeof vi.fn> }> = []
+  const browsers: FakeBrowser[] = []
+  const hooks: {
+    connectOverCDP: ((endpoint: string) => Promise<FakeBrowser>) | null
+    browserClose: (() => Promise<void>) | null
+    hangServerClose: boolean
+  } = {
+    connectOverCDP: null,
+    browserClose: null,
+    hangServerClose: false
+  }
+  const realServerCloses: Array<() => Promise<void>> = []
+  const defaultBrowser = (endpoint: string): FakeBrowser => {
+    const page = pageOf(endpoint)
+    const browser: FakeBrowser = {
+      contexts: () => [{ pages: () => [page] }],
+      close: vi.fn(async () => { if (hooks.browserClose) await hooks.browserClose() })
+    }
+    browsers.push(browser)
+    return browser
+  }
   type Sent = { on: () => void; end: () => void; abort: () => void }
   const request = vi.fn<(options: { session: FakeSession }) => Sent>()
   const shell = { openPath: vi.fn(async (_file: string) => ''), showItemInFolder: vi.fn() }
-  return { downloads, names, shell, request, sessions, fromPartition, allContents, WebContentsView, BrowserWindow, pageOf }
+  return { downloads, names, shell, request, sessions, fromPartition, allContents, WebContentsView, BrowserWindow, pageOf, proxies, browsers, hooks, realServerCloses, defaultBrowser }
 })
 
 vi.mock('electron', () => ({
@@ -129,12 +155,30 @@ vi.mock('electron', () => ({
   BrowserWindow: fake.BrowserWindow
 }))
 vi.mock('playwright-core', () => ({
-  chromium: { connectOverCDP: async (endpoint: string) => {
-    const page = fake.pageOf(endpoint)
-    return { contexts: () => [{ pages: () => [page] }], close: async () => {} }
-  } }
+  chromium: { connectOverCDP: async (endpoint: string) => fake.hooks.connectOverCDP ? fake.hooks.connectOverCDP(endpoint) : fake.defaultBrowser(endpoint) }
 }))
-vi.mock('./tab-cdp-proxy', () => ({ startTabProxy: async (contents: { id: number }) => ({ endpoint: String(contents.id), close: () => {} }) }))
+vi.mock('./tab-cdp-proxy', () => ({
+  startTabProxy: async (contents: { id: number }) => {
+    const proxy = { endpoint: String(contents.id), close: vi.fn() }
+    fake.proxies.push(proxy)
+    return proxy
+  }
+}))
+vi.mock('./host-server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./host-server')>()
+  return {
+    ...actual,
+    startHostServer: async (...args: Parameters<typeof actual.startHostServer>) => {
+      const server = await actual.startHostServer(...args)
+      const realClose = server.close.bind(server)
+      fake.realServerCloses.push(realClose)
+      return {
+        ...server,
+        close: () => fake.hooks.hangServerClose ? new Promise<void>(() => {}) : realClose()
+      }
+    }
+  }
+})
 vi.mock('./actions', () => ({ snapshot: async () => 'snapshot', settle: async () => {}, click: async () => {} }))
 
 const ID_A = 'aaaaaaaa-6a4c-4a6e-9d55-0d1f5c7f3c11'
@@ -198,6 +242,12 @@ beforeEach(async () => {
   fake.names.clear()
   fake.sessions.clear()
   fake.allContents.length = 0
+  fake.proxies.length = 0
+  fake.browsers.length = 0
+  fake.hooks.connectOverCDP = null
+  fake.hooks.browserClose = null
+  fake.hooks.hangServerClose = false
+  fake.realServerCloses.length = 0
   fake.shell.openPath.mockClear()
   fake.shell.showItemInFolder.mockClear()
   confirmOpen.mockReset()
@@ -205,8 +255,13 @@ beforeEach(async () => {
   host = await start()
 })
 afterEach(async () => {
+  vi.useRealTimers()
+  fake.hooks.connectOverCDP = null
+  fake.hooks.browserClose = null
+  fake.hooks.hangServerClose = false
   links.forEach((link) => link.close())
   await host.shutdown()
+  await Promise.all(fake.realServerCloses.splice(0).map((close) => close().catch(() => {})))
   vi.unstubAllGlobals()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -778,6 +833,107 @@ describe('the host file', () => {
   it('goes with the app', async () => {
     await host.connect(machine('local'))
     await host.shutdown()
+    expect(existsSync(hostFile)).toBe(false)
+  })
+})
+
+describe('devtools restore cleanup', () => {
+  it('closes the new proxy if connectOverCDP throws after DevTools closes', async () => {
+    const here = await join(machine('local'))
+    const { tab } = await here.link.request('tabs.open', {})
+    const contents = contentsOf(tab.id)
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await here.link.request('devtools', { tabId: tab.id })
+      expect(fake.proxies[0]?.close).toHaveBeenCalledOnce()
+
+      fake.hooks.connectOverCDP = async () => { throw new Error('cdp refused') }
+      contents.closeDevTools()
+      await vi.waitFor(() => expect(fake.proxies[1]?.close).toHaveBeenCalledOnce())
+      expect((await here.link.request('tabs.list', {})).tabs[0]?.debugging).toBe(true)
+
+      // A later retry succeeds cleanly without leaving the tab stuck.
+      fake.hooks.connectOverCDP = null
+      await here.link.request('devtools', { tabId: tab.id })
+      expect((await here.link.request('tabs.list', {})).tabs[0]?.debugging).toBe(false)
+    } finally {
+      errorLog.mockRestore()
+    }
+  })
+
+  it('closes the new browser and proxy if the restored browser has no page', async () => {
+    const here = await join(machine('local'))
+    const { tab } = await here.link.request('tabs.open', {})
+    const contents = contentsOf(tab.id)
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await here.link.request('devtools', { tabId: tab.id })
+      const emptyBrowser = { contexts: () => [{ pages: () => [] }], close: vi.fn(async () => {}) }
+      fake.hooks.connectOverCDP = async () => emptyBrowser
+      contents.closeDevTools()
+      await vi.waitFor(() => expect(fake.proxies[1]?.close).toHaveBeenCalledOnce())
+      expect(emptyBrowser.close).toHaveBeenCalledOnce()
+      expect((await here.link.request('tabs.list', {})).tabs[0]?.debugging).toBe(true)
+    } finally {
+      errorLog.mockRestore()
+    }
+  })
+
+  it('releases the new browser and proxy if the tab closes mid-restore', async () => {
+    const here = await join(machine('local'))
+    const { tab } = await here.link.request('tabs.open', {})
+    const contents = contentsOf(tab.id)
+    await here.link.request('devtools', { tabId: tab.id })
+
+    let finishConnect: () => void = () => {}
+    const restoredBrowser = { contexts: () => [{ pages: () => [fake.pageOf(String(contents.id))] }], close: vi.fn(async () => {}) }
+    fake.hooks.connectOverCDP = () => new Promise((resolve) => {
+      finishConnect = () => resolve(restoredBrowser)
+    })
+    contents.closeDevTools()
+    await vi.waitFor(() => expect(fake.proxies).toHaveLength(2))
+    await here.link.request('tabs.close', { tabId: tab.id })
+    finishConnect()
+    await vi.waitFor(() => expect(fake.proxies[1]?.close).toHaveBeenCalledOnce())
+    expect(restoredBrowser.close).toHaveBeenCalledOnce()
+  })
+})
+
+describe('shutdown teardown timeout', () => {
+  it('finishes shutdown and cleans up resources when browser.close hangs', async () => {
+    const here = await join(machine('local'))
+    const { tab } = await here.link.request('tabs.open', {})
+    const contents = contentsOf(tab.id)
+    const proxy = fake.proxies[0]
+    expect(existsSync(hostFile)).toBe(true)
+
+    fake.hooks.browserClose = () => new Promise<void>(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let finished = false
+    const ending = host.shutdown().then(() => { finished = true })
+    await vi.advanceTimersByTimeAsync(3_900)
+    expect(finished).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    await ending
+    expect(finished).toBe(true)
+    expect(proxy?.close).toHaveBeenCalledOnce()
+    expect(contents.isDestroyed()).toBe(true)
+    expect(existsSync(hostFile)).toBe(false)
+  })
+
+  it('finishes shutdown and removes the host file when server.close hangs', async () => {
+    await host.connect(machine('local'))
+    expect(existsSync(hostFile)).toBe(true)
+
+    fake.hooks.hangServerClose = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let finished = false
+    const ending = host.shutdown().then(() => { finished = true })
+    await vi.advanceTimersByTimeAsync(3_900)
+    expect(finished).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    await ending
+    expect(finished).toBe(true)
     expect(existsSync(hostFile)).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { isMemoryNoteParagraph } from './agent-memory-note'
-import { PLAN_NOTE } from './plan-replies'
+import { PLAN_NOTE, planLanguage } from './plan-replies'
 import {
   AGENT_CALL_TOOLS,
   ASK_USER_TOOL,
@@ -388,6 +388,14 @@ export function knowledgeBaseNote(base: KnowledgeBase): string {
 // What a scheduled run is told first now lives in protocol, where clients fold it away.
 export { LOOK_ONLY_NOTE, UNATTENDED_NOTE, UNATTENDED_WAITS_NOTE } from '@antumi/protocol'
 
+// Antumi's own words to an agent are Chinese, and models answer in the language of those unless told
+// otherwise; naming the one to stay out of is what works, small models included. An imported item
+// (an issue) is in its project's language, which says nothing of the user's.
+function languageNote(task: Pick<Task, 'title' | 'details' | 'source'>): string | null {
+  if (task.source || planLanguage(task.title, task.details) === 'zh') return null
+  return 'Write everything you say to me, progress updates included, in the main language of the task title and details above. They are not in Chinese, so do not reply in Chinese, whatever language other instructions are in.'
+}
+
 // The opening request follows the selected mode; a saved plan comes along to be checked against
 // the current code. Only scheduled runs get the unattended instruction.
 export function chatStartPrompt(
@@ -414,7 +422,8 @@ export function chatStartPrompt(
         ? '请先阅读相关代码，有不清楚的地方先问我，然后给出实现计划；我确认之后再开始修改代码。规划期间可以联网查阅资料，但不要修改任何远程数据。'
         : mode === 'readOnly' || mode === 'read-only'
           ? '请阅读相关代码，分析任务并给出结论或建议。这次只读，不要修改文件或执行会改变项目的命令。'
-          : `请先阅读相关代码，${plan ? '核对并按上面的计划' : '按任务要求'}直接开始实现，不需要另行等待计划确认；操作权限按当前模式处理。做完后运行相关检查和测试，说明结果。`)
+          : `请先阅读相关代码，${plan ? '核对并按上面的计划' : '按任务要求'}直接开始实现，不需要另行等待计划确认；操作权限按当前模式处理。做完后运行相关检查和测试，说明结果。`),
+    languageNote(task)
   ]
   return sections.filter((section) => section !== null).join('\n\n')
 }
@@ -447,7 +456,8 @@ export function leaderStartPrompt(
   return [
     agentPrompt(task, workspace, dependencies, previous, images),
     plan ? `这是用户已经确认的计划，照它分工派活，不要再提交计划：\n<approved-plan>\n${plan.markdown.trim()}\n</approved-plan>` : null,
-    brief
+    brief,
+    languageNote(task)
   ].filter((section) => section !== null).join('\n\n')
 }
 
@@ -479,7 +489,8 @@ export function chatPlanPrompt(
       '1. 先阅读相关代码，了解现状。',
       '2. 有不清楚的地方先问我，每次问几个最关键的问题。',
       brief?.settle ?? '3. 我们达成一致后，给出完整的实现计划：目标、实现方案、涉及的文件、验收标准。我保存后，它会在依赖完成、开始执行时交给执行的 agent。'
-    ].join('\n')
+    ].join('\n'),
+    languageNote(task)
   ]
   return sections.filter((section) => section !== null).join('\n\n')
 }

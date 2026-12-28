@@ -7,6 +7,7 @@ import { accountsSupported, activeAccount, agentDescriptor, isAuthoritativeCatal
 import { retryChatSettings, retryEnvironment, useCodingRulesEnabled, startupDeadline, useReadsByInstruction, reusableAgentAccount, reusableAgentProfile, selectConversation, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useProductHelpEnabled, useSourceInvestigateSupported, useStartBranchSupported, useHostKey, usePerform } from '../core-store'
 import { type DraftCarry, closeConversationDraft, showError, switchDraftMode, useWindow } from '../window-store'
 import { openHostSettings } from '../front-host'
+import { ChatBackdrop } from './ChatBackdrop'
 import { DraftRulesControl, type DraftCodingRulesSelection } from './DraftRulesControl'
 import { keepHeldPastes, lostPastes, useComposerFiles } from '../composer-files'
 import { OtherProjectsHint } from './OtherProjectsHint'
@@ -758,6 +759,7 @@ export function ConversationDraft() {
   )
   return (
     <section className="detail terminal-view conversation-view" aria-label={title}>
+      <ChatBackdrop />
       <header className="detail-header conversation-header">
         <span className="terminal-view-title">{issue ? t('ConversationDraft.investigateIssue') : title}</span>
         <div className="toolbar">

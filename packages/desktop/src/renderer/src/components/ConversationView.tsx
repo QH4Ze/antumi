@@ -1,3 +1,4 @@
+import { ChatBackdrop } from './ChatBackdrop'
 import { PluginOriginPill } from './PluginOriginPill'
 import { useSourceUpdateSummary } from '../source-updates'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
@@ -148,6 +149,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     onFocusCapture={pane && !pane.active ? pane.focus : undefined}
     {...dropProps}
   >
+    <ChatBackdrop />
     <header className="detail-header conversation-header">
       {pane && <button type="button" className="pane-chip" data-active={pane.active} aria-label={[t('ConversationView.paneLabel', { number: pane.index + 1, active: pane.active ? t('ConversationView.active') : '' }), paneKey].filter(Boolean).join(' · ')} data-tooltip={paneKey || undefined} onClick={pane.focus}>{pane.index + 1}</button>}
       <div className="header-meta">
