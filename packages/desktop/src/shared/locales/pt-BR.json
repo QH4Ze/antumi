@@ -5775,6 +5775,7 @@
     "filledReviewTheCommandsBeforeSaving": "Preenchido {value2}. Revise os comandos antes de salvar.",
     "filledBasedOnReviewTheCommandsBeforeSaving": "Baseado em {sources}, preenchido {value2}. Revise os comandos antes de salvar.",
     "projectConfiguration": "Configuração do projeto",
+    "needsGitRepository": "Este projeto não está em um repositório Git, portanto a configuração do projeto não se aplica.",
     "inspectingProject": "Inspecionando projeto…",
     "suggestFromProject": "Sugerir do projeto",
     "cannotReadExistingFileSavingOverwritesItWith": "Não é possível ler o arquivo existente: {value1}. Salvar substitui-o pelo conteúdo abaixo.",

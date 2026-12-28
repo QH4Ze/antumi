@@ -5343,6 +5343,7 @@ export interface MessageValues {
   "ProjectConfigDialog.filledReviewTheCommandsBeforeSaving": { value2: unknown }
   "ProjectConfigDialog.filledBasedOnReviewTheCommandsBeforeSaving": { sources: unknown; value2: unknown }
   "ProjectConfigDialog.projectConfiguration": NoValues
+  "ProjectConfigDialog.needsGitRepository": NoValues
   "ProjectConfigDialog.inspectingProject": NoValues
   "ProjectConfigDialog.suggestFromProject": NoValues
   "ProjectConfigDialog.cannotReadExistingFileSavingOverwritesItWith": { value1: unknown }

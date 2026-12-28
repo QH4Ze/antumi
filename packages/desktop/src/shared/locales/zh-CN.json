@@ -5775,6 +5775,7 @@
     "filledReviewTheCommandsBeforeSaving": "填入了{value2}，保存前看一眼命令对不对。",
     "filledBasedOnReviewTheCommandsBeforeSaving": "按 {sources} 填入了{value2}，保存前看一眼命令对不对。",
     "projectConfiguration": "项目配置",
+    "needsGitRepository": "这个项目不在 Git 仓库中，用不到项目配置。",
     "inspectingProject": "正在看项目…",
     "suggestFromProject": "按项目填入建议",
     "cannotReadExistingFileSavingOverwritesItWith": "现有文件读不了：{value1}。保存会用下面填的内容覆盖它。",

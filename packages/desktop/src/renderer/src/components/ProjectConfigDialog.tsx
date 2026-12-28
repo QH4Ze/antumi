@@ -4,6 +4,7 @@ import { tidyProjectConfig, type ProjectConfig } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useCodingRulesSupported, useCore, usePerform, useHostKey, type Perform } from '../core-store'
 import { openHostSettings } from '../front-host'
+import { useGitShortfall } from '../git-requirement'
 import { CloseIcon, SparkIcon } from './icons'
 import { NamedTitle } from './HostPicker'
 
@@ -65,6 +66,8 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const dialog = useRef<HTMLDialogElement>(null)
   const rpc = useCore((s) => s.rpc)
   const codingRules = useCodingRulesSupported()
+  // Core writes the config at the top of a git repo and refuses elsewhere: said here, before the form is filled in.
+  const git = useGitShortfall([projectPath]).shortfall
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [draft, setDraft] = useState<Draft>({ copy: '', setup: '', check: '' })
   const [saving, setSaving] = useState(false)
@@ -90,8 +93,9 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
     return () => { current = false }
   }, [rpc, projectPath])
 
+  const locked = loaded.state === 'loading' || git !== null
   const save = async () => {
-    if (saving) return
+    if (saving || locked) return
     setSaving(true)
     setError(null)
     try {
@@ -127,23 +131,24 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
       <header className="modal-header"><NamedTitle id="project-config-title">{t('ProjectConfigDialog.projectConfiguration')}</NamedTitle><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}><CloseIcon /></button></header>
       <div className="project-config-source">
         <p className="project-trust-path">{loaded.state === 'ready' && loaded.file ? loaded.file : `${projectPath}/.antumi/project.json`}</p>
-        <button type="button" className="button" disabled={loaded.state === 'loading' || suggesting} onClick={() => void suggest()}>
+        <button type="button" className="button" disabled={locked || suggesting} onClick={() => void suggest()}>
           <SparkIcon />{suggesting ? t('ProjectConfigDialog.inspectingProject') : t('ProjectConfigDialog.suggestFromProject')}
         </button>
       </div>
+      {git && <p className="modal-error" role="alert">{t(git === 'git-missing' ? 'gitRequirement.gitNotFound' : 'ProjectConfigDialog.needsGitRepository')}</p>}
       {note && <p className="project-config-note" role="status">{note}</p>}
       {loaded.state === 'broken' && <p className="modal-error">{tr('ProjectConfigDialog.cannotReadExistingFileSavingOverwritesItWith', { value1: loaded.message })}</p>}
       <label className="modal-field">
         <span className="modal-label">{tr('ProjectConfigDialog.filesToCopyIntoANewWorktree', { value1: <span className="modal-optional">{t('ProjectConfigDialog.onePerLineRelativeToProjectRootE')}</span> })}</span>
-        <textarea className="input modal-textarea mono project-config-copy" rows={2} spellCheck={false} placeholder=".env" disabled={loaded.state === 'loading'} {...field('copy')} />
+        <textarea className="input modal-textarea mono project-config-copy" rows={2} spellCheck={false} placeholder=".env" disabled={locked} {...field('copy')} />
       </label>
       <label className="modal-field">
         <span className="modal-label">{tr('ProjectConfigDialog.setupRunOnceAfterCreatingAWorktree', { value1: <span className="modal-optional">{t('ProjectConfigDialog.forExampleInstallDependencies')}</span> })}</span>
-        <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder={commandExamples(SETUP_EXAMPLES)} disabled={loaded.state === 'loading'} {...field('setup')} />
+        <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder={commandExamples(SETUP_EXAMPLES)} disabled={locked} {...field('setup')} />
       </label>
       <label className="modal-field">
         <span className="modal-label">{tr('ProjectConfigDialog.checkRunBeforeSubmittingATaskForReview', { value1: <span className="modal-optional">{t('ProjectConfigDialog.onFailureKeepRunningAndSendOutputTo')}</span> })}</span>
-        <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder={commandExamples(CHECK_EXAMPLES)} disabled={loaded.state === 'loading'} {...field('check')} />
+        <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder={commandExamples(CHECK_EXAMPLES)} disabled={locked} {...field('check')} />
       </label>
       <p className="project-trust-note">{t('ProjectConfigDialog.commandsRunInYourLoginShellAtThe')}</p>
       {codingRules && (
@@ -152,7 +157,7 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
         </button>
       )}
       {error && <p className="modal-error" role="alert">{error}</p>}
-      <footer className="modal-footer"><button type="button" className="button ghost" onClick={onClose}>{t('ChatCommandSettings.cancel')}</button><button type="submit" className="button primary" disabled={loaded.state === 'loading' || saving}>{saving ? t('McpSettingsSection.saving') : t('FileEditor.save')}</button></footer>
+      <footer className="modal-footer"><button type="button" className="button ghost" onClick={onClose}>{t('ChatCommandSettings.cancel')}</button><button type="submit" className="button primary" disabled={locked || saving}>{saving ? t('McpSettingsSection.saving') : t('FileEditor.save')}</button></footer>
     </form>
   </dialog>
 }

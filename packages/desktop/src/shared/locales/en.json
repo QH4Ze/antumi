@@ -5775,6 +5775,7 @@
     "filledReviewTheCommandsBeforeSaving": "Filled {value2}. Review the commands before saving.",
     "filledBasedOnReviewTheCommandsBeforeSaving": "Based on {sources}, filled {value2}. Review the commands before saving.",
     "projectConfiguration": "Project configuration",
+    "needsGitRepository": "This project is not in a Git repository, so project configuration does not apply.",
     "inspectingProject": "Inspecting project…",
     "suggestFromProject": "Suggest from project",
     "cannotReadExistingFileSavingOverwritesItWith": "Cannot read existing file: {value1}. Saving overwrites it with the contents below.",
