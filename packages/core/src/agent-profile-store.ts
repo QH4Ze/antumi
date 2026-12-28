@@ -123,6 +123,13 @@ export class AgentProfileStore {
       : this.db.prepare('SELECT data FROM agent_calls ORDER BY rowid').all()
     return rows.map((row) => AgentCall.parse(JSON.parse(String(row.data))))
   }
+  // Do not deserialize finished instructions and results just to show a conversation's status.
+  openCalls(parentId: string): AgentCall[] {
+    const rows = this.db.prepare(
+      "SELECT data FROM agent_calls WHERE parent_id = ? AND json_extract(data, '$.state') IN ('queued', 'starting', 'running', 'awaiting') ORDER BY rowid"
+    ).all(parentId)
+    return rows.map((row) => AgentCall.parse(JSON.parse(String(row.data))))
+  }
   // Callers with a call still open or a result not yet delivered, in the order they first called:
   // what scheduling walks, read without parsing finished history.
   pendingParents(): string[] {

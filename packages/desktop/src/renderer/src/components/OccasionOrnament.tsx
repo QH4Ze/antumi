@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import dragonBoat from '../assets/occasions/dragon-boat.svg?raw'
 import envelope from '../assets/occasions/envelope.svg'
 import newYear from '../assets/occasions/new-year.svg?raw'
@@ -36,8 +37,10 @@ export function OccasionOrnament({ festival }: { festival: Festival | null }) {
     <div ref={ref} className="occasion-ornament">
       {waiting ? room > 0 && <Envelope words={room > 1} onOpen={() => { setOpen(true); markLetterRead(due.letter) }} />
         : due !== undefined && festival && room > 0 && !open && <Scene drawing={SCENES[festival]} />}
-      {open && due && <LetterDialog due={due} onClose={() => setOpen(false)} onReview={reviewable ? (year) => { setOpen(false); setReviewing(year) } : undefined} />}
-      {reviewing !== null && <Suspense fallback={null}><AnnualReviewDialog year={reviewing} onClose={() => setReviewing(null)} /></Suspense>}
+      {/* Out of the ornament, whose clear parts let the pointer through: a dialog inside would inherit that. */}
+      {/* Out of the ornament, which lets the pointer through: a dialog inside would inherit that. */}
+      {open && due && createPortal(<LetterDialog due={due} onClose={() => setOpen(false)} onReview={reviewable ? (year) => { setOpen(false); setReviewing(year) } : undefined} />, document.body)}
+      {reviewing !== null && createPortal(<Suspense fallback={null}><AnnualReviewDialog year={reviewing} onClose={() => setReviewing(null)} /></Suspense>, document.body)}
     </div>
   )
 }

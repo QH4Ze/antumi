@@ -6,6 +6,7 @@ import { useCore, useHostKey } from '../core-store'
 import { localized, t } from '../i18n'
 import { ANNUAL_CARD, ANNUAL_VARIABLES, AnnualCard, type AnnualShown } from './AnnualCard'
 import { AnnualScene, AnnualStory } from './AnnualStory'
+import { AnnualReviewLoading } from './AnnualReviewLoading'
 import './annual-review.css'
 import { CloseIcon } from './icons'
 import { Segmented, Toggle } from './SettingsControls'
@@ -67,7 +68,8 @@ export function AnnualReviewDialog({ year, onClose }: { year: number; onClose: (
         </header>
         {review && review.tokens > 0
           ? <Review review={review} nameProject={projectLabels(host, review.projects.map(({ project, tokens }) => ({ project, ...NOTHING, input: tokens })))} />
-          : <p className="annual-empty muted" role="status">{t(failed ? 'AnnualReview.failed' : review ? 'AnnualReview.nothing' : 'AnnualReview.loading')}</p>}
+          : !review && !failed ? <AnnualReviewLoading year={year} />
+            : <p className="annual-empty muted" role="status">{t(failed ? 'AnnualReview.failed' : 'AnnualReview.nothing')}</p>}
       </div>
     </dialog>
   )

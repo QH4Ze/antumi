@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { PullRequestCheck, PullRequestComment, PullRequestMergeMethod, PullRequestRepo, PullRequestReview } from '@antumi/protocol'
 import { planLaunch } from '@antumi/protocol/node'
 import { HostError, isoTime as at, readTail, type CreatePullFields, type HostPull, type PullRequestHost } from './pull-request-host'
+import { ProjectMembers } from './pull-request-members'
 import type { PullRequestRemotes, RemoteLocation } from './pull-request-remote'
 import type { SourceService } from './source-service'
 
@@ -80,13 +81,14 @@ const Reviewer = z.object({ user: User, state: z.string().optional(), created_at
 const Note = z.object({
   id: z.number(),
   body: z.string().nullable().optional(),
-  author: z.object({ username: z.string() }).nullable().optional(),
+  author: z.object({ id: z.number().optional().catch(undefined), username: z.string() }).nullable().optional(),
   created_at: z.string(),
   system: z.boolean().optional().catch(false),
   resolvable: z.boolean().optional().catch(false),
   resolved: z.boolean().nullable().optional(),
   position: z.object({ new_path: z.string().nullable().optional(), old_path: z.string().nullable().optional(), new_line: z.number().nullable().optional(), old_line: z.number().nullable().optional() }).nullable().optional().catch(null)
 })
+const Member = z.object({ id: z.number() })
 const Discussion = z.object({ id: z.string(), notes: z.array(Note.nullable().catch(null)).catch([]) })
 type DiscussionNote = z.infer<typeof Note>
 
@@ -232,6 +234,8 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
   private readonly choosing = new Map<string, Promise<{ credential: Credential; defaultBranch: string }>>()
   private readonly limitedUntil = new Map<string, number>()
   private readonly names = new Map<string, string>()
+  // By the id of their account.
+  private readonly members = new ProjectMembers((repo, ids) => this.membersAmong(repo, ids), () => this.now())
   private readonly discussionsCache = new Map<string, { at: number; work: Promise<z.infer<typeof Discussion>[]> }>()
 
   constructor(private readonly sources: Sources, dependencies: Dependencies = {}) {
@@ -346,10 +350,20 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
   }
 
   // Every note people wrote, on the diff (with its path and line) or on the merge request; GitLab's
-  // own system notes are left out. Resolved is the thread's.
+  // own system notes are left out. Resolved is the thread's. Notes do not say whether who wrote them
+  // is a member of the project, so that is asked for apart.
   async comments(repo: PullRequestRepo, number: number): Promise<PullRequestComment[]> {
     const page = `${originOf(repo)}/${repo.owner}/${repo.name}/-/merge_requests/${number}`
-    return (await this.discussions(repo, number)).flatMap((discussion) => discussion.notes.flatMap((note) => (note && !note.system ? [commentOf(note, page)] : [])))
+    const notes = (await this.discussions(repo, number)).flatMap((discussion) => discussion.notes).filter((note) => note !== null && !note.system)
+    const standing = await this.members.standings(repo, notes.flatMap((note) => note?.author?.id ? [String(note.author.id)] : []))
+    return notes.flatMap((note) => {
+      if (!note) return []
+      const { bot, ...comment } = commentOf(note, page)
+      const { association } = note.author?.id ? standing(String(note.author.id)) : {}
+      // An access token's account belongs to its project or group. Any other of such a name is
+      // somebody who chose it, or the token of a project of their own.
+      return [{ ...comment, ...(association ? { association } : {}), ...(bot && association === 'MEMBER' ? { bot } : {}) }]
+    })
   }
 
   // The end of a CI job's log. GitLab may answer with a redirect to where it archived the log: that
@@ -393,6 +407,12 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
     this.discussionsCache.set(key, { at: this.now(), work })
     work.catch(() => this.discussionsCache.delete(key))
     return work
+  }
+
+  // Those an ancestor group or an invited one brings in are members too.
+  private async membersAmong(repo: PullRequestRepo, ids: readonly string[]): Promise<string[]> {
+    const query = new URLSearchParams(ids.map((id) => ['user_ids[]', id]))
+    return (await this.pages(repo, `/projects/${projectId(repo)}/members/all?${query}`, Member)).map((member) => String(member.id))
   }
 
   private async pages<T extends z.ZodType>(repo: PullRequestRepo, path: string, item: T): Promise<z.infer<T>[]> {
@@ -539,7 +559,7 @@ export class GitLabClient implements PullRequestHost, PullRequestRemotes {
 
 function commentOf(note: DiscussionNote, page: string): PullRequestComment {
   const position = note.position
-  // What GitLab names the account of a project's or a group's access token.
+  // What GitLab names the account of a project's or a group's access token, a name anyone may take.
   const bot = /^(?:project|group)_\d+_bot/.test(note.author?.username ?? '')
   const path = position ? position.new_path ?? position.old_path ?? null : null
   return {

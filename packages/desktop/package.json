@@ -1,7 +1,7 @@
 {
   "name": "@antumi/desktop",
   "productName": "Antumi",
-  "version": "2026.12.0",
+  "version": "2026.12.1",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Antumi desktop client",
@@ -23,9 +23,7 @@
     "dist:linux": "electron-vite build && node scripts/bundle-backend.mjs --platform linux && USE_HARD_LINKS=false electron-builder --linux --publish never"
   },
   "dependencies": {
-    "@fontsource-variable/geist-mono": "5.3.0",
-    "playwright-core": "catalog:",
-    "qrcode": "1.5.4"
+    "playwright-core": "catalog:"
   },
   "devDependencies": {
     "@antumi/protocol": "workspace:*",
@@ -36,6 +34,7 @@
     "@codemirror/search": "6.7.2",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",
+    "@fontsource-variable/geist-mono": "5.3.0",
     "@formatjs/icu-messageformat-parser": "3.5.23",
     "@lezer/common": "1.5.2",
     "@lezer/highlight": "1.2.3",
@@ -61,6 +60,7 @@
     "lucide": "1.17.0",
     "material-icon-theme": "5.39.0",
     "mermaid": "12.1.0",
+    "qrcode": "1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-markdown": "10.1.0",

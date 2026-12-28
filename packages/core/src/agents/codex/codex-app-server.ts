@@ -13,6 +13,7 @@ import { messageText, QUESTION_REPLY_PREFIX, steerRefusedText, type ChatAnswer, 
 import { ChatItems, clip, clipInput, type UsageLimitHit } from '../../chat-items'
 import { ChatQueue } from '../../chat-queue'
 import { StageState } from '../../chat-stage-state'
+import { PLAN_RUN, PLAN_SAVED, isPlanRun, planContinue, planLanguage } from '../../plan-replies'
 import { Rejection } from '../../rejection'
 import { codexCommand, codexCommands, codexMessageSkills, commandRequest, requestText, type CodexSkill } from './codex-commands'
 import { offeredCommand } from '../../agent-commands'
@@ -288,6 +289,9 @@ const McpToolApproval = z.looseObject({
   _meta: z.looseObject({
     codex_approval_kind: z.literal('mcp_tool_call'),
     persist: z.array(z.string()).catch([]),
+    // Newer Codex names the tool here; the message, which a connector may word itself, need not.
+    tool_name: z.string().optional().catch(undefined),
+    tool_params: z.unknown().optional(),
     tool_params_display: z.array(z.looseObject({ name: z.string().nullish(), display_name: z.string().nullish(), value: z.unknown() })).catch([])
   })
 })
@@ -358,7 +362,6 @@ export const CODEX_MODES: Record<string, CodexMode> = {
   plan: { approvalPolicy: 'on-request', sandbox: 'read-only', network: true }
 }
 const PLAN_MODE = 'plan'
-const PLAN_SAVED = '计划已保存到任务里，等它依赖的任务完成后再执行。现在不要实现，也不要再修改计划，回复一句确认即可。'
 
 // The protocol spells a sandbox in kebab case on a thread and as a tagged object in a policy.
 function sandboxName(type: string | undefined): Sandbox | null {
@@ -605,8 +608,9 @@ export class CodexAppServer implements ChatDriver {
   private readonly forks = new Set<string>()
   // Requests to edit a reference project, declined without asking (ChatStageOptions.references).
   private readonly refused = new Map<string, string | number>()
-  // The MCP tool call each server is running, to tie Codex's asking about it to its card.
-  private readonly mcpCalls = new Map<string, { itemId: string; tool: string }>()
+  // The MCP tool calls of the turn still running, by item, to tie Codex's asking about one to its
+  // card; shown: what the card says of its arguments. A subagent's are not among them.
+  private readonly mcpCalls = new Map<string, { server: string; tool: string; shown: string }>()
   private turns = 0
   private interrupts = 0
   // The session each command runs in, by its item; and the stops asked for, by request, of items.
@@ -887,7 +891,8 @@ export class CodexAppServer implements ChatDriver {
   activity(): ChatTurnActivity {
     if (this.antumi.pending > 0) return 'awaiting'
     if (!this.turn) return [...this.pending.values()].some((pending) => pending.kind === 'plan') ? 'awaiting' : this.backgroundCommands() > 0 ? 'running' : 'idle'
-    return this.pending.size > 0 ? 'awaiting' : 'running'
+    // A plan left waiting is not what this turn waits on: it is answered once the turn is over.
+    return [...this.pending.values()].some((pending) => pending.kind !== 'plan') ? 'awaiting' : 'running'
   }
 
   betweenTurns(): boolean {
@@ -989,9 +994,11 @@ export class CodexAppServer implements ChatDriver {
       if (!this.threadId || this.turn) throw new Rejection('chat-busy', 'the agent is still working on the last message')
       // Carrying the plan out is the next turn, out of plan mode, in the mode picked for it; sending
       // it back is one more plan-mode turn with the user's note, and so is keeping it for later.
-      if (answer.saved) return [this.turnStart(this.threadId, PLAN_SAVED, PLAN_MODE)]
+      const item = this.items.get(pending.itemId)
+      const plan = item?.kind === 'approval' ? item.detail : null
+      if (answer.saved) return [this.turnStart(this.threadId, PLAN_SAVED[planLanguage(plan)], PLAN_MODE)]
       if (answer.decision === 'deny') {
-        return [this.turnStart(this.threadId, answer.message ? `继续规划：${answer.message}` : '继续规划：请完善这个计划后再给我。', PLAN_MODE)]
+        return [this.turnStart(this.threadId, planContinue(answer.message, plan), PLAN_MODE)]
       }
       // Its checkout stays read-only however the plan is answered.
       if (this.options.planOnly || this.options.readOnly) throw new Rejection('plan-only', 'this stage may only plan')
@@ -999,7 +1006,7 @@ export class CodexAppServer implements ChatDriver {
       if (mode === PLAN_MODE || !this.state.current.permissionModes.includes(mode)) {
         throw new Rejection('chat-option-invalid', `this stage offers no permission mode ${mode} to carry out a plan in`)
       }
-      return [this.turnStart(this.threadId, '按这个计划开始执行。', mode)]
+      return [this.turnStart(this.threadId, PLAN_RUN[planLanguage(plan)], mode)]
     }
     return [{ id: pending.rawId, result: this.answerBody(pending, answer) }]
   }
@@ -1800,10 +1807,9 @@ export class CodexAppServer implements ChatDriver {
       case 'mcpToolCall': {
         this.trackToolItem(item.id, completed, at)
         const name = `${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`
-        if (item.server && item.tool) {
-          if (completed) this.mcpCalls.delete(item.server)
-          else this.mcpCalls.set(item.server, { itemId: item.id, tool: item.tool })
-        }
+        const input = item.antumiInput ?? mcpInput(item.arguments, name)
+        if (completed) this.mcpCalls.delete(item.id)
+        else if (item.server && item.tool) this.mcpCalls.set(item.id, { server: item.server, tool: item.tool, shown: JSON.stringify(input) })
         const result = completed ? mcpResult(item, this.keepImages(item)) : { text: null, images: [] }
         const earlier = this.items.get(toolId)
         const images = result.images.length ? result.images : earlier?.kind === 'tool' ? earlier.images : undefined
@@ -1811,7 +1817,7 @@ export class CodexAppServer implements ChatDriver {
           id: toolId,
           kind: 'tool',
           name,
-          ...(item.antumiInput ?? mcpInput(item.arguments, name)),
+          ...input,
           status: completed ? this.settled(item.error ? 'failed' : toolStatus(item.status, null)) : 'running',
           output: result.text,
           diffs: [],
@@ -1979,11 +1985,15 @@ export class CodexAppServer implements ChatDriver {
   // Once, this run (where Codex offers to remember it for the session), or no. Remembering it
   // always is left out: Codex would keep that in its own config, outside what Antumi can show.
   private mcpToolApproval(requestId: string, rawId: string | number, request: z.infer<typeof McpToolApproval>, method: string, params: unknown, at: number): void {
-    const call = this.mcpCalls.get(request.serverName)
-    const tool = call?.tool ?? /"([^"]+)"/.exec(request.message)?.[1] ?? null
+    const said = request._meta.tool_name ?? /run tool "([^"]+)"/.exec(request.message)?.[1] ?? null
+    const call = this.childThread(method, params) ? null : this.mcpCallAsked(request, said)
+    const tool = said ?? call?.tool ?? null
     const name = tool ? `${request.serverName}.${tool}` : request.serverName
     // The call's card already shows its arguments; listed again they made the headline the whole input.
-    const shown = call ? [] : request._meta.tool_params_display.map((param) => `${param.display_name ?? param.name ?? ''}: ${typeof param.value === 'string' ? param.value : JSON.stringify(param.value)}`)
+    const shown = call?.itemId ? [] : [
+      ...(tool ? [] : [request.message]),
+      ...request._meta.tool_params_display.map((param) => `${param.display_name ?? param.name ?? ''}: ${typeof param.value === 'string' ? param.value : JSON.stringify(param.value)}`)
+    ]
     const choices: CodexChoice[] = [
       { id: 'allow', decision: 'allow', grants: [], raw: { action: 'accept', content: null, _meta: null } },
       ...(request._meta.persist.includes('session') ? [{ id: 'allowForSession', decision: 'allowForSession' as const, grants: [{ kind: 'rules' as const, values: [name], scope: 'run' as const, behavior: 'allow' as const }], raw: { action: 'accept', content: null, _meta: { persist: 'session' } } }] : []),
@@ -1992,6 +2002,18 @@ export class CodexAppServer implements ChatDriver {
     this.approval(requestId, rawId, 'mcpToolCall', name, this.requestDetail(method, params, shown.length ? clip(shown.join('\n'), 2000) : null), call?.itemId, choices, 'decline', at)
     const pending = this.pending.get(requestId)
     if (pending) pending.elicitation = true
+  }
+
+  // The running call a request is about. Codex does not say which, and others of the same server
+  // may run beside it, so only one whose card shows what the request asks for: the user answers by
+  // that card. Several look alike where long arguments are cut short on the card: then only their tool
+  // is known. Null when none does, or when calls of different tools do and the request names none.
+  private mcpCallAsked(request: z.infer<typeof McpToolApproval>, tool: string | null): { itemId?: string; tool: string } | null {
+    const alike = [...this.mcpCalls].filter(([, call]) => call.server === request.serverName && (tool === null || call.tool === tool) &&
+      call.shown === JSON.stringify(mcpInput(request._meta.tool_params, `${call.server}.${call.tool}`)))
+    const [first] = alike
+    if (!first || !alike.every(([, call]) => call.tool === first[1].tool)) return null
+    return { ...(alike.length === 1 ? { itemId: first[0] } : {}), tool: first[1].tool }
   }
 
   // A subagent's request is the user's to answer too, in the chat that sent it off, said to be its.
@@ -2122,9 +2144,10 @@ export class CodexAppServer implements ChatDriver {
     this.sawStreamDeltas = false
     this.state.set({ turnUsage: null })
     this.leftCommands.turnStarted()
+    const typed = inputText(frame.params)
     const params = TurnParams.safeParse(frame.params)
     // A command's turn runs in the thread's mode and leaves a waiting plan waiting.
-    if (params.success && frame.method === 'turn/start') this.turnMode(params.data, at)
+    if (params.success && frame.method === 'turn/start') this.turnMode(params.data, at, typed)
     if (isResume(frame)) {
       this.leftCommands.told()
       this.resumesInARow++
@@ -2132,7 +2155,6 @@ export class CodexAppServer implements ChatDriver {
       return
     }
     this.resumesInARow = 0
-    const typed = inputText(frame.params)
     const text = frame.method ? (requestText(frame.method, frame.params) ?? typed) : typed
     const id = ref ?? `turn-${this.turns}`
     this.items.put({ id: `u:${id}`, kind: 'user', text, images: [...images] }, at)
@@ -2165,10 +2187,11 @@ export class CodexAppServer implements ChatDriver {
     this.messages.push({ role: 'user', text: messageText(message.text, message.images), eventKey: `chat:${message.ref}:user`, complete: false })
   }
 
-  // A turn answers a waiting plan by the mode it runs in: plan mode keeps planning, any other
-  // carries the plan out, and the conversation goes on in that mode. Read off the frame, so a
+  // A turn answers a waiting plan only when it is the user's answer: plan mode keeps planning,
+  // and the card's run message carries the plan out. Any other turn runs in its own mode and
+  // leaves the plan waiting, so an ordinary message cannot approve it. Read off the frame, so a
   // stage rebuilt from its log comes out the same.
-  private turnMode(params: z.infer<typeof TurnParams>, at: number): void {
+  private turnMode(params: z.infer<typeof TurnParams>, at: number, text: string): void {
     if (params.collaborationMode) this.planning = this.threadPlanning = params.collaborationMode.mode === PLAN_MODE
     const plans = [...this.pending].filter(([, pending]) => pending.kind === 'plan').map(([requestId]) => requestId)
     if (plans.length === 0) return
@@ -2177,6 +2200,7 @@ export class CodexAppServer implements ChatDriver {
       this.chosen.permissionMode = mode
       this.showMode(mode)
     }
+    if (!this.planning && !isPlanRun(text)) return
     const resolution = this.planning ? 'denied' : mode === 'ask' ? 'allowed' : 'allowedForSession'
     const carriedOutIn = ChatPermissionMode.safeParse(mode)
     plans.forEach((requestId) => this.resolve(requestId, resolution, null, at, null, carriedOutIn.success ? carriedOutIn.data : null))
@@ -2235,6 +2259,7 @@ export class CodexAppServer implements ChatDriver {
     this.currentRequest = null
     this.openWaits.clear()
     this.activeToolItems.clear()
+    this.mcpCalls.clear()
     this.sawStreamDeltas = false
     this.state.set({ turnUsage: null })
     if (turn?.assistant) {

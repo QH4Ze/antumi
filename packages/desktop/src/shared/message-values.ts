@@ -52,6 +52,7 @@ export interface MessageValues {
   "Backdrop.scope": NoValues
   "Backdrop.scopeFull": NoValues
   "Backdrop.scopeFrame": NoValues
+  "Backdrop.scopeChat": NoValues
   "Backdrop.opacity": NoValues
   "Backdrop.blur": NoValues
   "Backdrop.surfaceOpacity": NoValues
@@ -3898,6 +3899,7 @@ export interface MessageValues {
   "ChatMarkdown.imageIsNoLongerAvailable": { value1: unknown }
   "ChatMarkdown.viewImage": { value1: unknown }
   "ChatMarkdown.image": { value1: unknown }
+  "ChatMarkdown.wrapCode": NoValues
   "ChatMentionMenu.categories": NoValues
   "ChatMentionMenu.files": NoValues
   "ChatMentionMenu.projects": NoValues
@@ -4230,7 +4232,12 @@ export interface MessageValues {
   "ConversationList.teamWorking": NoValues
   "ConversationList.teamQueued": NoValues
   "ConversationList.teamIdle": NoValues
-  "ConversationList.renameProject": NoValues
+  "ConversationList.pinProject": NoValues
+  "ConversationList.unpinProject": NoValues
+  "ConversationList.pinnedProject": NoValues
+  "ConversationList.editProject": NoValues
+  "ConversationList.openInFileManager": { FILE_MANAGER: unknown }
+  "ConversationList.markAllRead": NoValues
   "ConversationList.projectName": NoValues
   "ConversationList.moveToProject": NoValues
   "ConversationList.moveToProjectConfirm": { value1: unknown; value2: unknown }
@@ -5337,6 +5344,11 @@ export interface MessageValues {
   "ProjectConfigDialog.checkRunBeforeSubmittingATaskForReview": { value1: unknown }
   "ProjectConfigDialog.onFailureKeepRunningAndSendOutputTo": NoValues
   "ProjectConfigDialog.commandsRunInYourLoginShellAtThe": NoValues
+  "ProjectEditDialog.title": NoValues
+  "ProjectEditDialog.sourceFolders": NoValues
+  "ProjectEditDialog.addFolder": NoValues
+  "ProjectEditDialog.mainFolder": NoValues
+  "ProjectEditDialog.addedFoldersHint": NoValues
   "ProjectPicker.noProject": NoValues
   "ProjectPicker.absoluteProjectPathEGIdeaprojectsApp": NoValues
   "ProjectPicker.projectPath": NoValues
@@ -5603,6 +5615,8 @@ export interface MessageValues {
   "SquadWorkPanel.pastRuns": NoValues
   "SquadWorkPanel.teamPaused": NoValues
   "SquadWorkPanel.retryingLeader": NoValues
+  "SquadWorkPanel.handingIn": NoValues
+  "SquadWorkPanel.checkBlocked": NoValues
   "SquadWorkPanel.wakeTimeout": NoValues
   "SquadWorkPanel.resumeSquad": NoValues
   "SquadWorkPanel.stopSquad": NoValues
@@ -8118,6 +8132,8 @@ export interface MessageValues {
   "PluginSettingsForm.loadFailed": NoValues
   "PluginSettingsForm.required": NoValues
   "PluginSettingsForm.invalidUrl": NoValues
+  "PluginSettingsForm.invalidFolder": NoValues
+  "PluginSettingsForm.folderAllows": { name: unknown }
   "PluginSettingsForm.invalidValue": NoValues
   "PluginSettingsForm.secretSet": NoValues
   "PluginSettingsForm.secretWillClear": NoValues
@@ -8763,7 +8779,9 @@ export interface MessageValues {
   "AnnualReview.fewWords": NoValues
   "AnnualReview.hideWords": NoValues
   "AnnualReview.privacy": NoValues
-  "AnnualReview.loading": NoValues
+  "AnnualReview.loading": { year: unknown }
+  "AnnualReview.loadingDays": NoValues
+  "AnnualReview.loadingFirst": NoValues
   "AnnualReview.failed": NoValues
   "AnnualReview.nothing": NoValues
   "AnnualReview.card.days": NoValues

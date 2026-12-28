@@ -10,6 +10,11 @@ export class LineFramer {
 
   constructor(private received: number) {}
 
+  // Whether output before this offset has not been read.
+  missing(offset: number): boolean {
+    return offset > this.received
+  }
+
   feed(offset: number, data: string): { lines: FramedLine[]; gap: boolean } {
     const lines: FramedLine[] = []
     if (offset + data.length <= this.received) {

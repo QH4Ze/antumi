@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentCall } from '@antumi/protocol'
+import { AgentCall, agentCallOpen } from '@antumi/protocol'
 import { AgentProfileStore } from './agent-profile-store'
 import { TaskStore } from './task-store'
 
@@ -40,6 +40,25 @@ describe('AgentProfileStore unreadable rows', () => {
     expect(store.find(saved.id)?.name).toBe('Reviewer')
     expect(() => store.get(bad)).toThrow('智能体不存在')
     expect(warned).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads only open calls by parent across every state and transition', () => {
+    const profile = store.save({ name: 'Reviewer', agent: 'codex' })
+    const parentId = randomUUID()
+    const other = randomUUID()
+    for (const state of AgentCall.shape.state.options) {
+      for (const parent of [parentId, other]) {
+        store.saveCall(AgentCall.parse({
+          id: randomUUID(), parentId: parent, conversationId: randomUUID(), profile, instruction: 'x', permissionMode: 'ask',
+          readOnly: true, state, result: null, error: null, delivered: false, createdAt: 1, updatedAt: 1
+        }))
+      }
+    }
+    const all = store.calls(parentId)
+    expect(store.openCalls(parentId)).toEqual(all.filter(agentCallOpen))
+    for (const call of all) store.patchCall(call.id, { state: agentCallOpen(call) ? 'completed' : 'queued' })
+    expect(store.openCalls(parentId)).toEqual(store.calls(parentId).filter(agentCallOpen))
+    expect(store.openCalls(randomUUID())).toEqual([])
   })
 
   it('counts the delegations an agent finished, and no one else\'s', () => {

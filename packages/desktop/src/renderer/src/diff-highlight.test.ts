@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { DiffCode } from './components/DiffCode'
-import { highlightDiff } from './diff-highlight'
+import { cachedHighlightDiff, clearDiffHighlightCache, highlightDiff } from './diff-highlight'
 import { diffRows } from './unified-diff'
 import { renderToStaticMarkup } from './test-host'
 
@@ -69,5 +69,14 @@ describe('diff syntax highlighting', () => {
       const rows = diffRows(patch)
       expect(await highlightDiff(rows, path)).toBe(rows)
     }
+  })
+
+  it('reuses cached highlighted rows across repeated requests for the same path and patch', async () => {
+    clearDiffHighlightCache()
+    const patch = '@@ -0,0 +1 @@\n+const value = 42'
+    const first = await cachedHighlightDiff(patch, 'app.ts')
+    const second = await cachedHighlightDiff(patch, 'app.ts')
+    expect(second).toBe(first)
+    expect(second[1]?.tokens).toContainEqual({ text: 'const', className: 'hljs-keyword' })
   })
 })
