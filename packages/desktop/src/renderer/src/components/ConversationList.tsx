@@ -439,7 +439,8 @@ export function ConversationList() {
   const partOf = (host: HostKey) => eachPart.find((each) => each.host === host)?.value
   const agents = parts.flatMap((part) => part.agents)
   const discussions = inOrder(parts.map((part) => part.discussions.map(discussionItem)), compareItems(sortBy)).flatMap((item) => item.kind === 'discussion' ? [item.discussion] : [])
-  const archived = parts.flatMap((part) => part.archived)
+  // The same list until a part changes, for the archive's own memo to go on.
+  const archived = useMemo(() => eachPart.flatMap(({ value }) => value.archived), [eachPart])
   const sum = (count: (part: ListPart) => number) => parts.reduce((total, part) => total + count(part), 0)
   const visibleCount = sum((part) => part.grouped)
   const sectioned = agents.length > 0 || discussions.length > 0
