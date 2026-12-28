@@ -28,7 +28,7 @@ function apply(preferences: Preferences): void {
 
   const active = isOverlayWindow() ? { kind: 'none' as const } : resolveActiveBackdrop(preferences, canManageWallpaper())
   for (const name of BACKDROP_CSS_VARIABLES) root.style.removeProperty(name)
-  if (active.kind === 'none') {
+  if (active.kind === 'none' || active.scope === 'chat') {
     delete root.dataset.backdrop
     delete root.dataset.backdropScope
   } else {

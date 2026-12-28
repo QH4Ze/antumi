@@ -17,7 +17,7 @@ import { useProjectFilter } from '../project-filter'
 import { finishTask, refresh, useSession } from '../session'
 import { taskActions, taskByline, taskProject, taskProjects, taskSections } from '../task-board'
 import { space, type, useTheme } from '../theme'
-import { requestText, tasksToReview } from '../waiting-items'
+import { requestText } from '../waiting-items'
 
 // Pending tasks shown before the rest fold behind a row, and finished ones per tap on theirs.
 const PENDING = 5
@@ -37,7 +37,7 @@ export function TasksScreen() {
   const projects = useMemo(() => taskProjects(list, locale), [list])
   const { project, setProject } = useProjectFilter('tasks', projects)
   const sections = useMemo(() => taskSections(list, project), [list, project])
-  const review = tasksToReview(tasks)
+  const review = sections.review.length
   const pending = pendingOpen ? sections.pending : sections.pending.slice(0, PENDING)
   const closedOnly = sections.finished.every((task) => task.status === 'done')
   const fold = sections.finished.length > 0 ? [

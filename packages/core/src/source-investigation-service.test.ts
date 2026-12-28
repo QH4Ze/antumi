@@ -1310,6 +1310,23 @@ describe('automatic source investigations', () => {
       expect(store.run(id)).toMatchObject({ status: 'waiting-user', reason: 'issue-changed', stop: { cause: 'done' } })
     })
 
+    it('lets a pull request\'s run finish once it is merged or closed, and still stops it once reassigned', async () => {
+      issueFacts = mine()
+      const id = await running()
+      await settle()
+      service.canonical(id, store.run(id)!.key, 'pull-request')
+      issueFacts = mine({ status: 'Merged', statusCategory: 'done' })
+      clock += RECONCILE_INTERVAL_MS
+      await service.tick(); await settle()
+      expect(store.run(id)?.status).toBe('running')
+      expect(stoppedTurns).toEqual([])
+      issueFacts = mine({ assignees: [{ id: 'qa', name: 'QA' }] })
+      clock += RECONCILE_INTERVAL_MS
+      await service.tick(); await settle()
+      expect(store.run(id)).toMatchObject({ status: 'waiting-user', stop: { cause: 'reassigned' } })
+      expect(stoppedTurns).toEqual([id])
+    })
+
     it('stops once the issue is reassigned, naming to whom', async () => {
       const id = await changed(mine({ assignees: [{ id: 'qa', name: 'QA' }] }))
       expect(store.run(id)).toMatchObject({ status: 'waiting-user', message: '事项已改派给 QA', stop: { cause: 'reassigned', assignee: 'QA' } })

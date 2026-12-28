@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, Task, type RpcConnection } from '@antumi/protocol'
 import { ChatMarkdown, ChatRoots } from './ChatMarkdown'
+import { ChatRunScope } from './ChatCodeRun'
 import { parseSvgDimensions } from './ChatDiagram'
 import { TaskPlanCard } from './TaskPlanCard'
 import { FileMarkdown } from './FileMarkdown'
@@ -107,6 +108,21 @@ describe('inline visualization replies', () => {
     expect(html).toContain('<p>After</p>')
     expect(html).toContain('code__pre')
     expect(html.match(/visualize/g)?.length).toBe(1)
+  })
+})
+
+describe('code wrapping', () => {
+  it('gives every code block its own toggle beside Copy, off to begin with', () => {
+    const html = render('Inline `sample`.\n\n```js\nconst a = 1\n```\n\n```\nplain\n```\n\n>   ~~~\n>   quoted\n>   ~~~')
+    expect(html.match(/<button type="button" class="chat-code-wrap" aria-pressed="false">[^<]+<\/button><button type="button" class="copy-button"/g)).toHaveLength(3)
+    expect(html.match(/data-wrap="false"/g)).toHaveLength(3)
+    expect(html).toContain('<code>sample</code>')
+  })
+
+  it('keeps Run and its menu before Wrap and Copy for a runnable shell block', () => {
+    const html = renderToStaticMarkup(createElement(ChatRunScope.Provider, { value: { key: 'chat', cwd: '/work' } },
+      createElement(ChatMarkdown, { text: '```bash\nprintf sample\n```', runnable: true })))
+    expect(html).toMatch(/class="chat-code-run-button".*class="chat-code-run-more".*class="chat-code-wrap".*class="copy-button"/)
   })
 })
 
@@ -269,10 +285,12 @@ describe('chat link presentation', () => {
     expect(settled).toContain('class="box-diagram-svg"')
     expect(settled).toContain('class="chat-code chat-diagram"')
     expect(settled).toContain('<span class="chat-code-language">mermaid</span>')
+    expect(settled).not.toContain('class="chat-code-wrap"')
 
     // While streaming (highlight: false), box diagrams stay plain code blocks so partial frames do not flicker.
-    const streaming = render(`\`\`\`text\n${box}\n\`\`\``)
+    const streaming = render(`\`\`\`text\n${box}\n\`\`\`\n\n\`\`\`mermaid\nflowchart LR\n  A --> B\n\`\`\``)
     expect(streaming).not.toContain('box-diagram-svg')
+    expect(streaming).not.toContain('class="chat-code-wrap"')
     expect(streaming).toContain('中文框图')
 
     expect(parseSvgDimensions('<svg viewBox="0 0 1240.4 680.2" width="100%"></svg>')).toEqual({ width: 1241, height: 681 })

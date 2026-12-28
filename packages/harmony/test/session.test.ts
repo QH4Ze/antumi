@@ -139,6 +139,9 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
   let reads: number[]
   let switched: Array<string | null>
   let steps: string[]
+  // Why the computer refuses each send in turn; once it is empty, they go.
+  let refusals: string[]
+  let reading: () => Conversation
   let tasks: Task[]
   let created: RpcParams<'tasks.create'>[]
   let upload: { size: number; chunks: Array<{ offset: number; bytes: Buffer }> } | null
@@ -169,6 +172,8 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     reads = []
     switched = []
     steps = []
+    refusals = []
+    reading = () => held
     tasks = [task({ id: 'task-1', title: 'Ship the phone app', status: 'pending', launch: { permissionMode: 'acceptEdits' } }), task({ id: 'task-2', title: 'Write docs', status: 'review', dependsOn: [] })]
     upload = null
     created = []
@@ -176,10 +181,13 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     const implemented: Partial<RpcHandlers> = {
       'conversations.list': () => [held],
       'conversations.watchChat': () => ({ items: ITEMS, before: null }),
+      'conversations.get': () => reading(),
       'conversations.unwatchChat': () => ({ ok: true }),
       'conversations.send': (params) => {
         sent.push(params)
         steps.push(`send ${params.id}`)
+        const refusal = refusals.shift()
+        if (refusal !== undefined) throw new Rejection(refusal)
         return { ok: true }
       },
       'conversations.respond': (params) => {
@@ -358,6 +366,45 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     // Not implemented in this test computer: core refuses, and the user is told.
     await phone.interrupt(ID)
     expect(phone.notice).toMatch(/^出错了：/)
+  })
+
+  it.each([
+    { name: 'a conversation', refused: ['chat-not-running'], resumed: `continue ${ID}`, sends: 2, phase: 'sent' },
+    { name: 'a task', ofTask: true, refused: ['task-chat-needs-resume'], resumed: 'task.resume task-1', sends: 2, phase: 'sent' },
+    { name: 'a task whose agent just went', ofTask: true, refused: ['chat-not-running'], resumed: 'task.resume task-1', sends: 2, phase: 'sent' },
+    { name: 'one refused twice', refused: ['chat-not-running', 'chat-not-running'], resumed: `continue ${ID}`, sends: 2, phase: 'failed' },
+    { name: 'a message into the turn', steer: true, refused: ['chat-not-running'], resumed: null, sends: 1, phase: 'failed' },
+    { name: 'another refusal', refused: ['chat-busy'], resumed: null, sends: 1, phase: 'failed' },
+    { name: 'one already started for it', stopped: true, refused: ['chat-not-running'], resumed: `continue ${ID}`, sends: 1, phase: 'failed' }
+  ])('starts a conversation it still held as running once, and sends the same message again: $name', async ({ ofTask, stopped, steer, refused, resumed, sends, phase }) => {
+    if (ofTask) tasks[0] = task({ status: 'running', conversationId: ID })
+    held = conversation({ ...(ofTask ? { taskId: 'task-1' } : {}), ...(stopped ? { sessionId: null } : {}), chat: { turn: 'running' } })
+    const phone = session()
+    await paired(phone)
+    await until(() => (phone.conversations.size > 0 && phone.tasks.size > 0 ? true : undefined))
+    refusals = [...refused]
+    phone.submit(ID, 'go on', [], steer ?? false)
+    const message = phone.chatItems(ID).at(-1)!
+    await until(() => (phone.delivery(ID, message.id)?.phase === phase ? true : undefined))
+    expect(sent).toHaveLength(sends)
+    if (sends === 2) expect(sent[1]).toEqual(sent[0])
+    expect(steps.filter((step) => !step.startsWith('send'))).toEqual(resumed === null ? [] : [resumed])
+  })
+
+  it.each([false, true])('reads a chat\'s state again on opening it, never over a newer change (%s)', async (newer) => {
+    held = conversation({ chat: { turn: 'running' } })
+    const phone = session()
+    await paired(phone)
+    await until(() => (phone.conversations.size > 0 ? true : undefined))
+    reading = () => {
+      if (newer) computer.server.broadcast('conversations.changed', { conversation: conversation({ sessionId: 'session-3' }) })
+      return conversation({ sessionId: null, chat: null })
+    }
+    await phone.watch(ID)
+    await until(() => (phone.conversations.get(ID)?.sessionId !== 'session-1' ? true : undefined))
+    // The answer has come by the time a later request has its own.
+    await phone.watch(ID)
+    expect(phone.conversations.get(ID)?.sessionId).toBe(newer ? 'session-3' : null)
   })
 
   it.each([
