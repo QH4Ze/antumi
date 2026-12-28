@@ -55,7 +55,7 @@ async function preview(backend: HostBackendApi, request: WebApiRequest): Promise
       status: 200,
       body: found.bytes,
       type: PREVIEW_TYPES[extname(found.real).toLowerCase()] ?? 'application/octet-stream',
-      headers: { 'x-content-type-options': 'nosniff' }
+      headers: { 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox' }
     }
   }
   if (found.kind === 'too-large') return plain(413, 'Payload too large')

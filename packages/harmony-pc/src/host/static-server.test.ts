@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import type { Server } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -102,7 +102,21 @@ describe('static server', () => {
   })
 
   it('marks every response uncached', async () => {
-    expect((await fetch(`${base}/`)).headers.get('cache-control')).toBe('no-store')
+    const response = await fetch(`${base}/`)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
+  it('refuses a symlink that points outside the web root', async () => {
+    const link = path.join(root, 'escape.txt')
+    try {
+      symlinkSync(path.join(parent, 'secret.txt'), link)
+    } catch {
+      return
+    }
+    const escaped = await fetch(`${base}/escape.txt`)
+    expect(escaped.status).toBe(404)
+    expect(await escaped.text()).not.toContain('secret')
   })
 })
 
