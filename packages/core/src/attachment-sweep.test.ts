@@ -108,4 +108,18 @@ describe('sweeping the attachment store', () => {
     expect(await sweeper().sweep(7 * DAY)).toMatchObject({ files: 0 })
     expect(existsSync(path.join(attachments, id))).toBe(true)
   })
+
+  it('keeps .discussion-text attachments referenced only in session logs', async () => {
+    const textId = `${'a'.repeat(64)}.discussion-text`
+    const file = path.join(attachments, textId)
+    writeFileSync(file, 'discussion transcript')
+    const at = new Date(now - 30 * DAY)
+    utimesSync(file, at, at)
+    log(LIVE, 'stages', `{"attachment":"${textId}"}`)
+
+    const mentioned = await sweeper().mentionedBy(LIVE)
+    expect(mentioned.has(textId)).toBe(true)
+    expect(await sweeper().sweep(7 * DAY)).toMatchObject({ files: 0 })
+    expect(existsSync(file)).toBe(true)
+  })
 })
