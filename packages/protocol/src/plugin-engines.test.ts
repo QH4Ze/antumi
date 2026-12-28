@@ -30,7 +30,10 @@ describe('what a plugin declares only from a certain Antumi on', () => {
   it('names the highest one first, so that meeting it meets the others', () => {
     const earlier = { ...quota, checkins, memory: { label: 'Mem0' }, settings: [setting({ bindsCredential: true }), token] }
     const all = { ...earlier, views: [{ id: 'review', slot: 'panel', title: 'Review', render: 'declarative', when: { source: {} } }] }
-    expect(PLUGIN_ENGINE_FLOORS.every(({ declared }) => declared(all))).toBe(true)
+    const latest = { ...all, settings: [...all.settings, { key: 'library', type: 'text', label: 'Library', required: true, folder: true }] }
+    expect(PLUGIN_ENGINE_FLOORS.every(({ declared }) => declared(latest))).toBe(true)
+    expect(unmetEngineFloor(latest, '>=0.25.0')?.id).toBe('folder')
+    expect(unmetEngineFloor(latest, '>=0.26.0')).toBeNull()
     expect(unmetEngineFloor(all, '*')?.id).toBe('panelWhen')
     expect(unmetEngineFloor(all, '>=0.23.4-beta.4')?.id).toBe('panelWhen')
     expect(unmetEngineFloor(all, '>=0.23.5-beta.1')).toBeNull()

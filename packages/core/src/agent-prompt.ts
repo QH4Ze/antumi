@@ -393,7 +393,7 @@ export { LOOK_ONLY_NOTE, UNATTENDED_NOTE, UNATTENDED_WAITS_NOTE } from '@antumi/
 // (an issue) is in its project's language, which says nothing of the user's.
 function languageNote(task: Pick<Task, 'title' | 'details' | 'source'>): string | null {
   if (task.source || planLanguage(task.title, task.details) === 'zh') return null
-  return 'Write everything you say to me, progress updates included, in the main language of the task title and details above (unless the task explicitly asks for another language). They are not in Chinese, so do not reply in Chinese unless the task asks you to, whatever language other instructions are in.'
+  return 'Write everything you say to me, progress updates included, in the main language of the task title and details above. They are not in Chinese, so do not reply in Chinese, whatever language other instructions are in. Only if the task itself says which language to reply in, use that one.'
 }
 
 // The opening request follows the selected mode; a saved plan comes along to be checked against

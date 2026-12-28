@@ -22,66 +22,23 @@ export function isPlanRun(text: string): boolean {
   return text === PLAN_RUN.zh || text === PLAN_RUN.en
 }
 
-const CODE_FENCE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~/g
-const INLINE_CODE_RE = /`[^`\n]*`/g
-const URL_RE = /https?:\/\/\S+/g
-const QUOTED_SNIPPET_RE = /「[^」\n]{1,30}」|『[^』\n]{1,30}』|“[^”\n]{1,30}”|"[^"\n]{1,30}"|'[^'\n]{1,30}'/g
-const KANA_RE = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu
-const HAN_RE = /\p{Script=Han}/gu
-const LATIN_WORD_RE = /[A-Za-z]+/g
+// Code, links and short quotes (a button's label) are not what a text is written in.
+const NOT_PROSE = [/```[\s\S]*?```|~~~[\s\S]*?~~~/g, /`[^`\n]*`/g, /https?:\/\/[\x21-\x7e]+/g, /「[^」\n]{1,30}」|『[^』\n]{1,30}』|“[^”\n]{1,30}”|"[^"\n]{1,30}"|(?<!\w)'[^'\n]{1,30}'(?!\w)/g]
 
-const EXPLICIT_ZH_RE = /\b(?:reply|respond|answer|write|explain|output|comment|summarize|report)\b[^.\n]{0,40}\bin\s+(?:simplified\s+|traditional\s+)?(?:chinese|mandarin)\b|\buse\s+(?:simplified\s+|traditional\s+)?chinese\b|(?:请|全部|统一)?用(?:简体|繁体)?中文(?:回复|回答|输出|说明|写|沟通)?/i
-const EXPLICIT_NON_ZH_RE = /\b(?:reply|respond|answer|write|explain|output|comment|summarize|report)\b[^.\n]{0,40}\bin\s+(?:english|japanese|korean|french|german|spanish|portuguese|russian)\b|\buse\s+(?:english|japanese|korean)\b|(?:请|全部|统一)?用(?:英文|英语|日文|日语|韩文|韩语)(?:回复|回答|输出|说明|写|沟通)?/i
-
-function stripNonProse(text: string): string {
-  const withoutCode = text.replace(CODE_FENCE_RE, ' ').replace(INLINE_CODE_RE, ' ').replace(URL_RE, ' ')
-  const withoutQuotes = withoutCode.replace(QUOTED_SNIPPET_RE, ' ')
-  // Fall back when the entire input was a short quoted phrase.
-  return withoutQuotes.replace(/\s+/g, '').length > 0 ? withoutQuotes : withoutCode
-}
-
-export function explicitReplyLanguage(...texts: readonly (string | null | undefined)[]): 'zh' | 'non-zh' | null {
-  for (const text of texts) {
-    if (!text) continue
-    const clean = text.replace(CODE_FENCE_RE, ' ').replace(INLINE_CODE_RE, ' ')
-    const zh = EXPLICIT_ZH_RE.exec(clean)
-    const nonZh = EXPLICIT_NON_ZH_RE.exec(clean)
-    if (zh && (!nonZh || zh.index >= nonZh.index)) return 'zh'
-    if (nonZh) return 'non-zh'
-  }
-  return null
-}
-
-function classifyProse(text: string): 'zh' | 'non-zh' | 'unknown' {
-  const prose = stripNonProse(text)
-  const kana = prose.match(KANA_RE)?.length ?? 0
-  const han = prose.match(HAN_RE)?.length ?? 0
-  const latinWords = prose.match(LATIN_WORD_RE)?.length ?? 0
-  if (kana > 0 && kana / (kana + han) >= 0.15) return 'non-zh'
-  if (han === 0) return latinWords > 0 ? 'non-zh' : 'unknown'
-  // A couple of stray Han characters inside a long English sentence do not make it Chinese.
-  if (han <= 2 && latinWords >= 8) return 'non-zh'
-  return 'zh'
-}
-
+// Texts are read together, as a Japanese title is often all Han. In doubt it is Chinese: a Chinese
+// task taken for another is told not to be answered in Chinese.
 export function planLanguage(...texts: readonly (string | null | undefined)[]): keyof PlanReply {
-  const explicit = explicitReplyLanguage(...texts)
-  if (explicit === 'zh') return 'zh'
-  if (explicit === 'non-zh') return 'en'
-  const combined = texts.filter((text): text is string => Boolean(text)).join('\n')
-  return combined && classifyProse(combined) === 'zh' ? 'zh' : 'en'
+  const whole = texts.filter(Boolean).join('\n')
+  const prose = NOT_PROSE.reduce((text, pattern) => text.replace(pattern, ' '), whole)
+  const text = /\p{L}/u.test(prose) ? prose : whole
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0
+  const kana = text.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0
+  // Chinese may name a Japanese word; Japanese runs on kana.
+  return han > 0 && kana * 8 < han ? 'zh' : 'en'
 }
 
 // What sends a plan back for more work, with the user's word on it if they gave one.
 export function planContinue(message: string | undefined, plan: string | null): string {
-  const explicit = explicitReplyLanguage(message, plan)
-  const language: keyof PlanReply = explicit === 'zh'
-    ? 'zh'
-    : explicit === 'non-zh'
-      ? 'en'
-      : message && classifyProse(message) !== 'unknown'
-        ? (classifyProse(message) === 'zh' ? 'zh' : 'en')
-        : planLanguage(plan)
-  if (language === 'zh') return message ? `继续规划：${message}` : '继续规划：请完善这个计划后再给我。'
+  if (planLanguage(message) === 'zh' || planLanguage(plan) === 'zh') return message ? `继续规划：${message}` : '继续规划：请完善这个计划后再给我。'
   return message ? `Keep planning: ${message}` : 'Keep planning: improve this plan, then give it to me again.'
 }

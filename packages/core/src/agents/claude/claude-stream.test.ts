@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { ChatItem } from '@antumi/protocol'
+import { CONTEXT_COMPACTED, type ChatItem } from '@antumi/protocol'
 import type { ChatRecord, ChatStageOptions } from '../../chat-driver'
 import { parseChatRecord } from '../../chat-log'
 import { ClaudeStream } from './claude-stream'
@@ -355,15 +355,25 @@ describe('ClaudeStream state', () => {
     expect(stateOf(driver)?.context).toBeNull()
   })
 
-  it('empties the context ring to what a compaction left', () => {
+  it('empties the context ring to what a compaction left, and keeps the counts on its divider', () => {
     const boundary = (metadata: object) => ({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 180_000, ...metadata } })
     const compacted = (metadata: object): ChatRecord => ({ dir: 'in', at: 9e12, frame: boundary(metadata) })
     const driver = replay([...records, compacted({ post_tokens: 9_881 })])
     expect(stateOf(driver)?.context).toEqual({ used: 9_881, window: 200_000 })
-    expect(driver.logged(boundary({ post_tokens: 9_881 }))).toEqual({ type: 'system', subtype: 'compact_boundary', compact_metadata: { post_tokens: 9_881 } })
+    expect(ofKind(driver.items.list(), 'notice').at(-1)).toMatchObject({ text: CONTEXT_COMPACTED, compaction: { before: 180_000, after: 9_881 } })
+    expect(driver.logged(boundary({ post_tokens: 9_881 }))).toEqual({
+      type: 'system', subtype: 'compact_boundary', compact_metadata: { pre_tokens: 180_000, post_tokens: 9_881 }
+    })
+    expect(driver.logged({ type: 'system', subtype: 'compact_boundary', compact_metadata: { post_tokens: 9_881 } })).toEqual({
+      type: 'system', subtype: 'compact_boundary', compact_metadata: { post_tokens: 9_881 }
+    })
     // An older CLI names only what there was.
-    expect(stateOf(replay([...records, compacted({})]))?.context).toBeNull()
+    const preOnly = replay([...records, compacted({})])
+    expect(stateOf(preOnly)?.context).toBeNull()
+    expect(ofKind(preOnly.items.list(), 'notice').at(-1)).toMatchObject({ text: CONTEXT_COMPACTED, compaction: { before: 180_000 } })
     expect(stateOf(replay([...records, compacted({ post_tokens: 0 })]))?.context?.used).toBe(0)
+    // A count that cannot be read does not take the other with it.
+    expect(stateOf(replay([...records, compacted({ pre_tokens: 'many', post_tokens: 9_881 })]))?.context?.used).toBe(9_881)
   })
 
   it('follows the permission mode as the CLI reports it change', () => {

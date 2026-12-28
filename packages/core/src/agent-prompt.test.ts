@@ -343,15 +343,10 @@ describe('the language a task is answered in', () => {
     }
   })
 
-  it('respects explicit Chinese reply requests and keeps Japanese or quoted UI label tasks non-Chinese', () => {
-    const askZh = { ...task, details: 'Reject values over 100. Please reply in Chinese.' }
-    expect(chatStartPrompt(askZh, workspace, [])).not.toContain(NOTE)
-
-    const quotedUi = { ...task, details: 'Fix the "重试" button label alignment after failure.' }
-    expect(chatStartPrompt(quotedUi, workspace, [])).toContain(NOTE)
-
-    const japanese = { title: '認証処理の修正', details: 'トークン期限切れ時のリトライ処理を追加する', source: null, sourceSnapshot: null }
-    expect(chatStartPrompt(japanese, workspace, [])).toContain(NOTE)
+  it('is told for a task that only quotes Chinese, and gives way to what the task asks for', () => {
+    const prompt = chatStartPrompt({ ...task, details: 'Fix the "重试" button. Please reply in Chinese.' }, workspace, [])
+    expect(prompt).toContain(NOTE)
+    expect(prompt.endsWith('Only if the task itself says which language to reply in, use that one.')).toBe(true)
   })
 })
 

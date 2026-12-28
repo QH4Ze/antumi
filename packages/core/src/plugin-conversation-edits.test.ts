@@ -23,20 +23,38 @@ function setup(patch: Partial<Conversation> = {}, question: { reason: string; me
     list: () => [found], get: (id: string) => { if (id !== found.id) throw new Rejection('conversation-not-found'); return found },
     chatPage: unused, attend: unused, continue: unused, send: unused, create: unused, discardFailed: unused, startModesFor: unused,
     rename: vi.fn((_id: string, title: string) => (found = { ...found, title })),
-    setArchived: vi.fn(async (_id: string, archived: boolean) => (found = { ...found, archivedAt: archived ? 9 : null }))
+    setArchived: vi.fn(async (_id: string, archived: boolean) => (found = { ...found, archivedAt: archived ? 9 : null })),
+    setOption: vi.fn(async (_id: string, _option: string, value: string) => { found = { ...found, chatOptions: { permissionMode: null, model: value, effort: null } } })
   }
   const interrupt = vi.fn(async () => { found = { ...found, chat: { turn: 'idle' } } })
   const asked = vi.fn(async () => question)
   const host = new PluginHost()
   host.register(pluginConversationMethods({
     chats, interrupt, archiveQuestion: asked, origins: { recordMessage: unused, forgetMessage: unused, messagePlugin: () => null },
-    profiles: { saved: () => null, heldMode: async () => null }, settings: () => ({}), recentProjects: () => [], limits: new PluginRateLimits()
+    profiles: { saved: () => null, heldMode: async () => null }, settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits()
   }))
   const call = (method: string, params: object = {}, scopes = BOTH) => host.call({ manifest: manifest(scopes), signal: AbortSignal.timeout(5000) }, method, { id: ID, ...params })
   return { chats, interrupt, asked, call }
 }
 
 describe('plugin edits of a conversation', () => {
+  it('changes the model of a conversation it opened, and of no other', async () => {
+    const SEND = ['conversations:read', 'conversations:send']
+    const own = setup({ plugin: 'acme.board' })
+    expect(await own.call('conversations.setModel', { model: 'haiku' }, SEND)).toMatchObject({ result: { ok: true, conversation: { model: 'haiku' } } })
+    expect(own.chats.setOption).toHaveBeenCalledWith(ID, 'model', 'haiku')
+    own.chats.setOption.mockRejectedValueOnce(new Rejection('chat-option-invalid', 'no such model'))
+    expect(await own.call('conversations.setModel', { model: 'gone' }, SEND)).toMatchObject({ result: { ok: false, reason: 'chat-option-invalid' } })
+    for (const patch of [{}, { plugin: 'other.plugin' }]) {
+      const other = setup(patch)
+      expect(await other.call('conversations.setModel', { model: 'haiku' }, SEND)).toMatchObject({ result: { ok: false, reason: 'conversation-unavailable' } })
+      expect(other.chats.setOption).not.toHaveBeenCalled()
+    }
+    const task = setup({ plugin: 'acme.board', taskId: 't1' })
+    expect(await task.call('conversations.setModel', { model: 'haiku' }, SEND)).toMatchObject({ result: { ok: false, reason: 'task-conversation' } })
+    expect(await own.call('conversations.setModel', { model: 'haiku' })).toMatchObject({ error: { code: 'access-denied' } })
+  })
+
   it('archives, renames and stops through the user\'s own calls, answering with the conversation only to a reader', async () => {
     const { chats, interrupt, call } = setup({ chat: { turn: 'running' } })
     expect(await call('conversations.rename', { title: '  Release notes ' })).toMatchObject({ result: { ok: true, conversation: { title: 'Release notes' } } })

@@ -4,7 +4,7 @@ import { actionableItems } from './attention'
 import {
   reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, filesContext,
   receivePlugins, receivePluginsState, refreshAttentionSummaries, setInboxOpen, setTaskStarting, openChatWhileStarting,
-  installAgentCli, openConversationTarget
+  installAgentCli, openConversationTarget, markConversationsRead
 } from './core-store'
 import { clearInspectorFile, closeConversationDraft, closeSaveDiscussionPreset, conversationDraftKey, leavePluginPage, openDiscussionDraft, openDiscussionDraftPreset, openDiscussionPresets, openGit, openOverview, openPluginPage, openSaveDiscussionPreset, openStats, selectDiscussion, selectSquad, setFilesMaximized, setGitLocation, setGitMaximized, setOverviewFilter, setOverviewScroll, setOverviewView, setRoutinesOpen, setSchedulesOpen, setSettingsOpen, setWorktreesOpen, showConversationChanges, showInspectorFile, showTaskChanges, switchDraftMode, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, useWindow } from './window-store'
 import { conversationSurface } from './components/chat-surface'
@@ -751,5 +751,20 @@ describe('group chat presets', () => {
     expect(useWindow.getState().saveDiscussionPresetTarget).toEqual(group)
     closeSaveDiscussionPreset()
     expect(useWindow.getState().saveDiscussionPresetTarget).toBeNull()
+  })
+
+  it('batches marking conversations read into a single store update per host', () => {
+    const ids = Array.from({ length: 100 }, (_, index) => `chat-${index}`)
+    const conversations = Object.fromEntries([...ids, 'keep-unread'].map((id) => [id, { ...chat, id }]))
+    const unseen = Object.fromEntries([...ids, 'keep-unread'].map((id) => [id, true as const]))
+    testCore.setState({ conversations, unseen })
+
+    let updates = 0
+    const unsubscribe = testCore.subscribe(() => { updates += 1 })
+    markConversationsRead(ids)
+    unsubscribe()
+
+    expect(updates).toBe(1)
+    expect(testCore.getState().unseen).toEqual({ 'keep-unread': true })
   })
 })

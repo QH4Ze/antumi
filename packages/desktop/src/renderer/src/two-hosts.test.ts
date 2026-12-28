@@ -16,7 +16,7 @@ import { renameConversation } from './components/ConversationActions'
 import { moveTask } from './components/TaskActions'
 import { setChatPage, useChat } from './chat-state'
 import { useConfirmDialog } from './confirm-dialog'
-import { closeTerminal, perform, receivePlugins, setChatSettings, setInboxOpen, startHostConnection } from './core-store'
+import { closeTerminal, markConversationsRead, perform, receivePlugins, setChatSettings, setInboxOpen, startHostConnection } from './core-store'
 import { getAllTodos, receiveTodos } from './conversation-todos'
 import { renameDiscussion, useDiscussionPosts } from './discussions'
 import { exportFileTabs, hasUnsavedFiles, markedDirty, openedFile, updateFileTabs } from './file-tabs'
@@ -207,6 +207,28 @@ describe('two connections', () => {
     expect(here.asked.map(({ method }) => method)).toEqual(expect.arrayContaining(['conversations.rename', 'system.setChatSettings']))
     expect(server.asked).toEqual([])
     stops.forEach((stop) => stop())
+  })
+
+  it('marks many conversations read in one write a host, and tells each core of its routines\'', async () => {
+    const features = ['routines', 'routine-conversation-mode']
+    const ofRoutine = (n: number) => ({ ...conversation(n), routineId: uuid(80 + n) })
+    const here = fakeCore({ 'conversations.list': [ofRoutine(1), conversation(2), conversation(3)] }, features)
+    const server = fakeCore({ 'conversations.list': [ofRoutine(4), conversation(5)] }, features)
+    const stops = [await connect(HERE, here), await connect(SERVER, server)]
+    coreOf(HERE).setState({ unseen: { [uuid(1)]: true, [uuid(2)]: true, [uuid(3)]: true } })
+    coreOf(SERVER).setState({ unseen: { [uuid(4)]: true, [uuid(5)]: true } })
+    const writes = { here: 0, server: 0 }
+    const unfollow = [coreOf(HERE).subscribe(() => { writes.here++ }), coreOf(SERVER).subscribe(() => { writes.server++ })]
+
+    markConversationsRead([1, 4, 2, 5].map(uuid))
+    markConversationsRead([uuid(2)])
+    expect(writes).toEqual({ here: 1, server: 1 })
+    expect(coreOf(HERE).getState().unseen).toEqual({ [uuid(3)]: true })
+    expect(coreOf(SERVER).getState().unseen).toEqual({})
+    const seen = (core: typeof here) => core.asked.filter(({ method }) => method === 'routines.markConversationSeen').map(({ params }) => params)
+    expect(seen(here)).toEqual([{ id: uuid(1) }])
+    expect(seen(server)).toEqual([{ id: uuid(4) }])
+    for (const stop of [...unfollow, ...stops]) stop()
   })
 
   it('asks no core about an id no host has, and says it is not connected', async () => {

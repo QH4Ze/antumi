@@ -103,7 +103,7 @@ export class SquadCallService {
     const saved = this.chats.get(id)
     const parent = agent ? { ...saved, agent } : saved
     if (!this.eligible(parent)) return []
-    return this.targetsFor(parent, this.chats.allowsBypass(id))
+    return this.targetsFor({ ...parent, profile: this.profiles.callerProfile(parent) }, this.chats.allowsBypass(id))
   }
   draftTargets({ profileId, permissionMode, allowBypass = false }: { profileId?: string; permissionMode?: ChatPermissionMode; allowBypass?: boolean }): SquadCallTarget[] {
     const profile = profileId ? this.profiles.get(profileId) : null
@@ -205,7 +205,8 @@ export class SquadCallService {
     if (blocker || !run) throw new Rejection(`squad-call-message-${blocker ?? 'not-started'}`, MESSAGE_BLOCKED[blocker ?? 'not-started'])
     // Going on never widens what the user allows the caller now.
     const parent = this.chats.get(id)
-    if (parent.archivedAt != null || !this.eligible(parent) || (parent.profile && !parent.profile.callableSquads.includes(call.squad.id))) throw new Rejection('squad-call-forbidden', '当前会话不能调用这个团队')
+    const profile = this.profiles.callerProfile(parent)
+    if (parent.archivedAt != null || !this.eligible(parent) || (profile && !profile.callableSquads.includes(call.squad.id))) throw new Rejection('squad-call-forbidden', '当前会话不能调用这个团队')
     if (callerReadOnly(parent)) throw new Rejection('squad-call-forbidden', '当前会话只能规划或读取，不能让开发团队接着做')
     if (!squadCallOpen(call) && this.openCount(id) >= MAX_OPEN_HANDED_OUT) throw new Rejection('agent-call-limit', '请先等待已有委派完成')
     this.memberAllowed(run.squad.members.find((member) => member.id === run.squad.leaderId)!)

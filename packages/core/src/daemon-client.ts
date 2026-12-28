@@ -39,6 +39,7 @@ export class DaemonClient implements SessionHost {
   private readonly eventListeners = new Set<(event: DaemonEvent) => void>()
   private readonly connectListeners = new Set<() => void>()
   private stopped = false
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private everConnected = false
   private warned = false
 
@@ -50,6 +51,10 @@ export class DaemonClient implements SessionHost {
 
   stop(): void {
     this.stopped = true
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
     this.socket?.destroy()
   }
 
@@ -106,8 +111,14 @@ export class DaemonClient implements SessionHost {
   }
 
   private connect(): void {
+    if (this.stopped) return
     const socket = net.connect(this.socketPath)
     socket.on('connect', () => {
+      // Stopped while this was still connecting, when stop() had no socket to close.
+      if (this.stopped) {
+        socket.destroy()
+        return
+      }
       this.socket = socket
       this.warned = false
       console.log(`[antumi-core] ${this.everConnected ? 're' : ''}connected to daemon`)
@@ -128,7 +139,11 @@ export class DaemonClient implements SessionHost {
       this.pending.forEach((p) => p.reject(new Rejection('daemon-unavailable', 'daemon disconnected')))
       this.pending.clear()
       if (!this.stopped) {
-        setTimeout(() => this.connect(), RECONNECT_DELAY_MS).unref()
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null
+          this.connect()
+        }, RECONNECT_DELAY_MS)
+        this.reconnectTimer.unref()
       }
     })
   }

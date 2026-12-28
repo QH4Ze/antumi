@@ -3,11 +3,11 @@ import { getLanguage, localized, t, tr } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
 import { ConversationSort, type Conversation, type ItemOrigin, type LineageNode, type OriginKind } from '@antumi/protocol'
-import { markConversationRead, openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
+import { markConversationsRead, openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
 import { useWindow } from '../window-store'
 import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { foldedChildren, originSource, type OriginTarget } from '../conversation-list-lineage'
-import { arrangePart, listFeatures, listPreferences, listRows, listState, mergeGroups, type HostGroup, type ListPart } from '../conversation-list-hosts'
+import { arrangePart, listFeatures, listPreferences, listRows, listState, mergedProjectOrder, mergeGroups, type HostGroup, type ListPart } from '../conversation-list-hosts'
 import { foldGroup, useGroupFolds } from '../conversation-group-folds'
 import { attentionSummaryMode } from '../attention-summaries'
 import { hostForNew } from '../front-host'
@@ -24,7 +24,7 @@ import { DiscussionContextMenu } from './DiscussionActions'
 import { canSplit } from '../conversation-split'
 import { askConfirm } from '../confirm-dialog'
 import { endConversationDrag, startConversationDrag } from '../conversation-drag'
-import { moveSidebarItem, type OrderPlace, moveSidebarRowToProject, PINNED_PROJECT_ORDER_SCOPE, PROJECT_ORDER_SCOPE, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove, unsavedGroups, useSidebarOrderDrag, useSidebarProjectDrag, type ProjectDragSource, type ProjectPlacement } from '../sidebar-order'
+import { moveSidebarItem, type OrderPlace, moveSidebarRowToProject, PINNED_PROJECT_ORDER_SCOPE, PROJECT_ORDER_SCOPE, sidebarChildScope, sidebarGroupOrderKey, sidebarGroupRowScope, sidebarKeyboardMove, unsavedGroups, useSidebarOrderDrag, useSidebarProjectDrag, type ProjectDragSource, type ProjectOrderScope, type ProjectPlacement } from '../sidebar-order'
 import { hasPrimaryModifier } from '../shortcut-keys'
 import { setHostPreference, useHostPreferences, type HostPreferences } from '../host-preferences'
 import { CONVERSATION_DENSITIES, CONVERSATION_GROUPS, CONVERSATION_KINDS, CONVERSATION_SORTS, setPreference, usePreferences, type Preferences } from '../preferences'
@@ -47,7 +47,7 @@ import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
 import { FILE_MANAGER } from '../file-actions'
-import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
+import { activeProjectPlace, canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectPlacesUnseenIds } from '../project-settings'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { ProjectEditDialog } from './ProjectEditDialog'
 
@@ -179,7 +179,7 @@ export function ProjectContextMenu({ path, name, places, at, conversations, unse
         icon={<CheckIcon />}
         disabled={unseenIds.length === 0}
         onSelect={() => {
-          unseenIds.forEach(markConversationRead)
+          markConversationsRead(unseenIds)
           onClose()
         }}
       />
@@ -344,7 +344,7 @@ function ArchiveGroup({ items, defaultSort, query, row, current, monthly = false
   useLayoutEffect(() => setSearchOpen(true), [query])
   const expanded = query ? searchOpen : savedOpen
   const toggle = () => query ? setSearchOpen(!expanded) : setPreference('archivedConversationsOpen', !expanded)
-  const groups = monthly && expanded ? arrangeItems(items, 'month', sortBy, { separatePinned: false }) : []
+  const groups = useMemo(() => (monthly && expanded ? arrangeItems(items, 'month', sortBy, { separatePinned: false }) : []), [monthly, expanded, items, sortBy])
   const groupKey = (key: string) => `month:archived:${key}`
   const limitOf = (key: string) => query ? Infinity : limits[key] ?? GROUP_LIMIT
   return (
@@ -498,7 +498,8 @@ export function ConversationList() {
   const partOf = (host: HostKey) => eachPart.find((each) => each.host === host)?.value
   const agents = parts.flatMap((part) => part.agents)
   const discussions = inOrder(parts.map((part) => part.discussions.map(discussionItem)), compareItems(sortBy)).flatMap((item) => item.kind === 'discussion' ? [item.discussion] : [])
-  const archived = parts.flatMap((part) => part.archived)
+  // The same list until a part changes, for the archive's own memo to go on.
+  const archived = useMemo(() => eachPart.flatMap(({ value }) => value.archived), [eachPart])
   const sum = (count: (part: ListPart) => number) => parts.reduce((total, part) => total + count(part), 0)
   const visibleCount = sum((part) => part.grouped)
   const sectioned = agents.length > 0 || discussions.length > 0
@@ -525,14 +526,10 @@ export function ConversationList() {
     refocus.current = null
   }, [preferences])
 
-  // A project listed under its lead on another computer has no place of its own here to step over.
-  const isProjectOrderScope = (scope: string) => scope === PROJECT_ORDER_SCOPE || scope === PINNED_PROJECT_ORDER_SCOPE
-  const orderOf = (host: HostKey, scope: string) => {
-    const order = partOf(host)?.scopes.get(scope)
-    return isProjectOrderScope(scope) && groupBy === 'project'
-      ? order?.filter((key) => groups.some((group) => group.host === host && group.key === key))
-      : order
-  }
+  const isProjectOrderScope = (scope: string): scope is ProjectOrderScope => scope === PROJECT_ORDER_SCOPE || scope === PINNED_PROJECT_ORDER_SCOPE
+  const orderOf = (host: HostKey, scope: string) => groupBy === 'project' && isProjectOrderScope(scope)
+    ? mergedProjectOrder(groups, host, scope)
+    : partOf(host)?.scopes.get(scope)
   const moveRow = (host: HostKey, scope: string, id: string, target: string, edge: 'before' | 'after') => {
     const order = orderOf(host, scope)
     if (!order) return
@@ -618,7 +615,7 @@ export function ConversationList() {
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[]; items: ListItem[] } | null>(null)
+  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; startsAt: ProjectPlace; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[] } | null>(null)
   const closeProjectMenu = useCallback(() => setProjectMenu(null), [])
   const [editingProject, setEditingProject] = useState<{ host: HostKey; path: string; places: readonly ProjectPlace[] } | null>(null)
   const [configProject, setConfigProject] = useState<{ host: HostKey; path: string } | null>(null)
@@ -801,7 +798,7 @@ export function ConversationList() {
           const mark = groupMark(group, groupBy)
           const marks = marksOf(groupBy, group)
           const places: readonly ProjectPlace[] = group.places ?? (host && project ? [{ host, project }] : [])
-          const startsAt = places.find((place) => !interruptedHost(place.host)) ?? places[0]
+          const startsAt = activeProjectPlace(places, interruptedHost)
           const isFolded = !searching && wasFolded(group)
           const orderHost = groupOrderHost(group)
           const orderKey = sidebarGroupOrderKey(group, groupBy)
@@ -827,15 +824,16 @@ export function ConversationList() {
                 aria-expanded={!isFolded}
                 {...(orderHost && sortableProps({ host: orderHost, id: orderKey, scope: projectScope, orderId: projectOrderId(orderHost, orderKey) }, actions))}
                 onClick={() => toggleFold(group)}
-                onContextMenu={host && project ? (event) => {
+                onContextMenu={host && project && startsAt ? (event) => {
                   event.preventDefault()
                   setProjectMenu({
+                    // The lead's, whose colour the heading shows; what is edited is where ＋ starts.
                     host,
                     path: project,
+                    startsAt,
                     name: placesName(places),
                     places,
                     at: menuPoint(event),
-                    items: group.items,
                     conversations: group.items.flatMap((item) => item.kind === 'conversation' && !item.conversation.parentConversationId && !item.conversation.squadRunId && !item.conversation.discussionId ? [item.conversation] : [])
                   })
                 } : undefined}
@@ -911,9 +909,9 @@ export function ConversationList() {
           places={projectMenu.places}
           at={projectMenu.at}
           conversations={projectMenu.conversations}
-          unseenIds={projectUnseenIds(projectMenu.items)}
-          onEdit={() => setEditingProject({ host: projectMenu.host, path: projectMenu.path, places: projectMenu.places })}
-          onSettings={stateOf(projectMenu.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.host, path: projectMenu.path }) : undefined}
+          unseenIds={projectPlacesUnseenIds(projects.places(projectMenu.host, projectMenu.path), rows)}
+          onEdit={() => setEditingProject({ host: projectMenu.startsAt.host, path: projectMenu.startsAt.project, places: projectMenu.places })}
+          onSettings={stateOf(projectMenu.startsAt.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.startsAt.host, path: projectMenu.startsAt.project }) : undefined}
           onClose={closeProjectMenu}
         />
       </HostScope>}

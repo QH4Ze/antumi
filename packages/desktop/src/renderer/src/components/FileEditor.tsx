@@ -36,17 +36,6 @@ const REASON: Record<Extract<FileTextRead, { kind: 'unavailable' }>['reason'], s
   unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
 }))
 
-// Why a file is only shown, or its Markdown not rendered whole.
-function LargeFileNotice({ size, readOnly, markdown, preview, onPreview }: { size: number; readOnly: boolean; markdown: boolean; preview: boolean; onPreview(): void }) {
-  const note = !markdown ? 'FileEditor.largeFile'
-    : readOnly ? preview ? 'FileEditor.largeMarkdownStart' : 'FileEditor.largeMarkdown'
-    : preview ? 'FileEditor.longMarkdownStart' : 'FileEditor.longMarkdown'
-  return <div className="file-notice" data-tone="info" role="status">
-    <span>{t(note, { size: formatBytes(size) })}</span>
-    {markdown && !preview && <button type="button" className="link-button" onClick={onPreview}>{t('FileEditor.previewStart')}</button>}
-  </div>
-}
-
 // What the panel around a file goes by: a plugin's viewer on screen, whether only the start of its
 // Markdown is previewed, and whether it is too large to edit.
 type Shown = { viewing: boolean; startOnly: boolean; readOnly: boolean }
@@ -62,7 +51,6 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, viewer, conv
   const [loading, setLoading] = useState(true)
   const path = tab.file.path
   const viewable = useFileViewersSupported()
-  const size = result?.kind === 'text' ? result.size : null
   const readOnly = result?.kind === 'text' && result.largeSize !== null
   const startOnly = result?.kind === 'text' && previewsStartOnly(path, result.text)
   const unsupported = result?.kind === 'unavailable' && (result.reason === 'binary' || result.reason === 'too-large')
@@ -87,13 +75,10 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, viewer, conv
     })
     return () => { current = false }
   }, [rpc, fileScopeKey(scope), path, refresh, hasViewer])
-  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs } : null, [result])
+  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs, size: result.size } : null, [result])
   return <div className="file-editor-content" data-file-path={path} aria-busy={loading}>
     {disk && !viewing
-      ? <>
-        {size !== null && (readOnly || startOnly) && <LargeFileNotice size={size} readOnly={readOnly} markdown={startOnly} preview={preview} onPreview={onPreview} />}
-        <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable && !readOnly} startOnly={startOnly} preview={preview} />
-      </>
+      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable && !readOnly} readOnly={readOnly} preview={preview} onPreview={onPreview} />
       : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
         ? <FileImage path={path} version={refresh} />
         : viewing ? <FileViewer key={`${viewer.plugin}/${viewer.viewer}`} scope={scope} file={tab.file} viewer={viewer} refresh={refresh} />

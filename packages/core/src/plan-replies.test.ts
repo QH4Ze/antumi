@@ -15,12 +15,27 @@ describe('plan replies', () => {
     expect(planContinue(undefined, '# 计划')).toMatch(/^继续规划：/)
   })
 
-  it('distinguishes Japanese, quoted Chinese UI labels, code blocks, and explicit language requests', () => {
-    expect(planLanguage('認証フローを修正してテストを追加する')).toBe('en')
-    expect(planLanguage('Fix the "重试" button alignment in the toolbar')).toBe('en')
-    expect(planLanguage('Fix clicking 「重试」 when offline')).toBe('en')
-    expect(planLanguage('修复登录校验\n```ts\nexport function verifyAccessTokenAndRefreshSession() { return true }\n```')).toBe('zh')
-    expect(planLanguage('Investigate auth timeout and please reply in Chinese')).toBe('zh')
-    expect(planContinue('Please reply in English', '# 计划\n修改登录')).toBe('Keep planning: Please reply in English')
+  it.each([
+    ['修复登录超时，提交信息用英文', 'zh'],
+    ['修复 packages/desktop/src/renderer/src/components/ChatPlan.tsx', 'zh'],
+    ['修复登录校验\n```ts\nexport function verifyAccessToken() { return true }\n```', 'zh'],
+    ['修复日文「の」的显示', 'zh'],
+    ['“重试”', 'zh'],
+    ['認証処理の修正', 'en'],
+    ['Fix the "重试" button', 'en'],
+    ['Fix clicking 「重试」 when offline', 'en'],
+    ["Don't show '重试' twice", 'en'],
+    ['Rename the label\n```ts\nconst label = 重试\n```', 'en'],
+    ['Open https://example.com/a and check `重试`', 'en']
+  ])('reads the language a text is written in, not what it quotes: %s', (text, language) => {
+    expect(planLanguage(text)).toBe(language)
+  })
+
+  it('reads a title of Han alone with the Japanese under it', () => {
+    expect(planLanguage('認証処理修正', 'トークン期限切れ時のリトライを追加する')).toBe('en')
+  })
+
+  it('keep to a Chinese plan whatever the user answers in', () => {
+    expect(planContinue('LGTM, use redis', '# 计划\n修改登录')).toBe('继续规划：LGTM, use redis')
   })
 })

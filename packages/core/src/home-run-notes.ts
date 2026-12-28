@@ -11,7 +11,8 @@ export class HomeRunNotes {
 
   // place: shows the notice in the conversation as it stands, and says in which stage; null where it
   // has none to show it in yet, its agent never started.
-  constructor(file: string, private readonly place: (conversationId: string, note: RoutineRunNote) => string | null, private readonly now: () => number = Date.now) {
+  // ranIn: the conversation the run had, which the home's agent is now told the result of.
+  constructor(file: string, private readonly place: (conversationId: string, note: RoutineRunNote) => string | null, private readonly toldOf: (conversationId: string, ranIn: string) => void = () => {}, private readonly now: () => number = Date.now) {
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
   }
@@ -20,6 +21,7 @@ export class HomeRunNotes {
 
   // Once for a run, however often it is said.
   add(conversationId: string, note: RoutineRunNote): void {
+    if (note.conversationId) this.toldOf(conversationId, note.conversationId)
     this.db.prepare('INSERT OR IGNORE INTO home_run_notes (run_id, conversation_id, note) VALUES (?, ?, ?)').run(note.runId, conversationId, JSON.stringify(note))
     this.db.prepare(`DELETE FROM home_run_notes WHERE conversation_id = ? AND rowid NOT IN
       (SELECT rowid FROM home_run_notes WHERE conversation_id = ? ORDER BY rowid DESC LIMIT ?)`).run(conversationId, conversationId, KEPT_RUN_NOTES)

@@ -28,6 +28,8 @@ describe('a saved agent\'s home conversation', () => {
   let profiles: AgentProfileService
   let providers: ModelProviderStore
   let runNotes: HomeRunNotes
+  let placed = 0
+  let toldOf: { home: string; ranIn: string; shown: number }[] = []
   let worker: AgentProfile
   let home: string
   const optionOf = (name: string) => {
@@ -46,7 +48,7 @@ describe('a saved agent\'s home conversation', () => {
     profiles = new AgentProfileService(new AgentProfileStore(path.join(root, 'antumi.db')), chats, { profile: () => {}, call: () => {} })
     chats.setProfiles((id) => profiles.saved(id))
     chats.setModelProviders(providers)
-    runNotes = new HomeRunNotes(path.join(root, 'antumi.db'), (id, note) => chats.placeRunNote(id, note))
+    runNotes = new HomeRunNotes(path.join(root, 'antumi.db'), (id, note) => { placed += 1; return chats.placeRunNote(id, note) }, (id, ranIn) => { toldOf.push({ home: id, ranIn, shown: placed }) })
     chats.setRunNotes(runNotes)
     daemon.deliver = (event) => {
       if (event.event === 'data') chats.handleData(event)
@@ -77,6 +79,7 @@ describe('a saved agent\'s home conversation', () => {
   const update = (text: string) => agentUpdateMessage({ name: worker.name, instructions: worker.instructions }, text)
 
   beforeEach(async () => {
+    toldOf = []; placed = 0
     root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'antumi-home-follow-')))
     const db = path.join(root, 'antumi.db')
     tasks = new TaskStore(db); conversations = new ConversationStore(db); projects = new ProjectRegistry(db)
@@ -124,6 +127,12 @@ describe('a saved agent\'s home conversation', () => {
     const note = (n: number): RoutineRunNote => ({ runId: `run-${n}`, title: `巡检 ${n}`, at: n * 60_000, outcome: 'completed', result: `结果 ${n}`, error: null, conversationId: null })
     const shown = (id = home) => chats.chatPage(id).items.flatMap((item) => item.kind === 'notice' && item.routineRun ? [item.routineRun.runId] : [])
     const compact = () => daemon.emit(chats.get(home).sessionId!, { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 100_000 } })
+
+    it('says which conversation a result is from before it is shown, where the run had one', () => {
+      runNotes.add(home, { ...note(1), conversationId: 'ran' })
+      runNotes.add(home, note(2))
+      expect(toldOf).toEqual([{ home, ranIn: 'ran', shown: 0 }])
+    })
 
     it('shows each at once, starting nothing, and tells the agent once ahead of the next message', async () => {
       await say('first')

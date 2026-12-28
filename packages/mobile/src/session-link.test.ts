@@ -588,6 +588,85 @@ describe('delegation progress on the phone', () => {
     instruction: 'Review the changes', permissionMode: 'readOnly', readOnly: true, state: 'queued', createdAt: 1, updatedAt: 1,
     result: null, error: null, delivered: false
   })
+  it('keeps old open calls on the first of the delegation pages and reads history only on demand', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const phone = link()
+    phone.connection.welcome.features.push('mobile-agent-calls', 'agent-call-pages')
+    const history = Array.from({ length: 46 }, (_, i) => ({ ...delegated, id: crypto.randomUUID(), state: 'completed' as const, createdAt: i + 2 }))
+    const all = [delegated, ...history]
+    const pages: string[][] = []
+    phone.call.mockImplementation(async (method, params?: { ids: string[] }) => {
+      if (method === 'agentCalls.index') return all
+      if (method !== 'agentCalls.list') return []
+      pages.push(params!.ids)
+      return all.filter((call) => params!.ids.includes(call.id))
+    })
+    transport.mockResolvedValue(phone.connection)
+    await session.connect(computer.key)
+    const receive = vi.fn()
+    const stop = session.watchAgentCalls(delegated.parentId, receive, vi.fn())
+    try {
+      await vi.waitFor(() => expect(receive).toHaveBeenCalled())
+      expect(receive.mock.lastCall?.[0]).toContainEqual(delegated)
+      expect(pages.flat().length).toBeLessThan(all.length)
+      for (let i = 0; i < 3 && receive.mock.lastCall?.[1]; i++) {
+        const count = receive.mock.calls.length
+        receive.mock.lastCall![1]()
+        await vi.waitFor(() => expect(receive.mock.calls.length).toBeGreaterThan(count))
+      }
+      expect(new Set(pages.flat())).toEqual(new Set(all.map((call) => call.id)))
+      expect(pages.flat()).toHaveLength(all.length)
+    } finally { stop() }
+  })
+
+  it.each([1, 2, 4])('splits oversized delegation pages with a limit of %i calls without dropping results', async (limit) => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const { RpcError: Refusal } = await import('@antumi/protocol')
+    const phone = link()
+    phone.connection.welcome.features.push('mobile-agent-calls', 'agent-call-pages')
+    const all = Array.from({ length: 7 }, () => ({ ...delegated, id: crypto.randomUUID() }))
+    phone.call.mockImplementation(async (method, params?: { ids: string[] }) => {
+      if (method === 'agentCalls.index') return all
+      if (method !== 'agentCalls.list') return []
+      if (params!.ids.length > limit) throw new Refusal('too large', -32000, 'mobile-response-too-large')
+      return all.filter((call) => params!.ids.includes(call.id))
+    })
+    transport.mockResolvedValue(phone.connection)
+    await session.connect(computer.key)
+    const receive = vi.fn(), failed = vi.fn()
+    const stop = session.watchAgentCalls(delegated.parentId, receive, failed)
+    try {
+      await vi.waitFor(() => expect(receive).toHaveBeenCalledWith(all))
+      expect(failed).not.toHaveBeenCalled()
+    } finally { stop() }
+  })
+
+  it('shows the other delegations when one alone is too large for a phone', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const { RpcError: Refusal } = await import('@antumi/protocol')
+    const phone = link()
+    phone.connection.welcome.features.push('mobile-agent-calls', 'agent-call-pages')
+    const all = Array.from({ length: 5 }, () => ({ ...delegated, id: crypto.randomUUID() }))
+    const huge = all[2]!.id
+    phone.call.mockImplementation(async (method, params?: { ids: string[] }) => {
+      if (method === 'agentCalls.index') return all
+      if (method !== 'agentCalls.list') return []
+      if (params!.ids.includes(huge)) throw new Refusal('too large', -32000, 'mobile-response-too-large')
+      return all.filter((call) => params!.ids.includes(call.id))
+    })
+    transport.mockResolvedValue(phone.connection)
+    await session.connect(computer.key)
+    const receive = vi.fn(), failed = vi.fn()
+    const stop = session.watchAgentCalls(delegated.parentId, receive, failed)
+    try {
+      await vi.waitFor(() => expect(receive).toHaveBeenCalledWith(all.filter((call) => call.id !== huge)))
+      expect(failed).not.toHaveBeenCalled()
+    } finally { stop() }
+  })
+
   it('keeps a live change ahead of a delayed snapshot and stops receiving after leaving', async () => {
     await session.boot()
     session.useSession.setState({ computers: [computer] })

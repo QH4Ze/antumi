@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_FILE_PREVIEW_BYTES, MAX_FILE_VIEW_BYTES, type FileBytes, type FileRead } from '@antumi/protocol'
 import { ConversationFiles } from '../../../../core/src/conversation-files'
-import { MARKDOWN_START_CHARS, markdownStart, previewsStartOnly, readFileText, showsPreview } from './file-text'
+import { MARKDOWN_START_CHARS, markdownPreviewText, markdownStart, previewsStartOnly, readFileText, showsPreview } from './file-text'
 
 let dir: string
 let calls: string[]
@@ -91,5 +91,12 @@ describe('the start of a large Markdown text', () => {
     expect(markdownStart(`${'a'.repeat(98)}\n`.repeat(3000))).toMatch(/\n$/)
     expect(markdownStart('a'.repeat(300_000))).toHaveLength(MARKDOWN_START_CHARS)
     expect(markdownStart('short')).toBe('short')
+  })
+
+  it('goes by the text being previewed, an unsaved draft included', () => {
+    const draft = `${'a'.repeat(99)}\n\n`.repeat(12_000)
+    expect(markdownPreviewText('/repo/a.md', draft)).toEqual({ text: markdownStart(draft), truncated: true })
+    expect(markdownPreviewText('/repo/a.md', 'cut down')).toEqual({ text: 'cut down', truncated: false })
+    expect(markdownPreviewText('/repo/a.svg', draft)).toEqual({ text: draft, truncated: false })
   })
 })
