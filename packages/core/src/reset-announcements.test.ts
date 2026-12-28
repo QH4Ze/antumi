@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentKind, GlobalResets } from '@antumi/protocol'
-import { codexNewsStale, parseCodexResetsStatus, parseResetStatus, ResetAnnouncements } from './reset-announcements'
+import { codexNewsStale, parseResetStatus, parseSiteStatus, ResetAnnouncements } from './reset-announcements'
 
 const HOUR = 60 * 60_000
 const now = Date.parse('2026-10-18T04:00:00Z')
 const event = (kind: string, at: string, extra: Record<string, unknown> = {}) => ({
   kind, announcedAt: at, text: 'Done', sourceUrl: 'https://x.com/thsottiaux/status/1', metadata: { scheduledFor: null, resetType: 'regular' }, ...extra
 })
+const codexSource = { name: 'Codex Resets', url: 'https://codex-resets.com' }
 const fresh = { lastSuccessAt: '2026-10-18T03:50:00Z', failing: false }
 const status = (codex: Record<string, unknown>, discovery: Record<string, unknown> = fresh) => ({
   products: { codex, claude: { latestEvent: null, upcomingEvent: null, forecast: { p48: 0, basis: 'insufficient-data' } } },
@@ -26,7 +27,8 @@ describe('parseResetStatus', () => {
       latest: { kind: 'reset', resetType: 'reset', at: Date.parse('2026-10-15T06:28:13Z'), text: 'Done', sourceUrl: 'https://x.com/thsottiaux/status/1', scheduledFor: null },
       upcoming: { kind: 'upcoming', resetType: null, at: Date.parse('2026-10-17T16:21:13Z'), text: 'Landing sometime today by EOD PST', sourceUrl: 'https://x.com/thsottiaux/status/1', scheduledFor: Date.parse('2026-10-18T07:00:00Z') },
       chance48h: 0.22,
-      checkedAt: now
+      checkedAt: now,
+      sources: [{ name: 'LimitReset', url: 'https://limitreset.net' }, codexSource]
     })
   })
 
@@ -66,107 +68,139 @@ describe('codexNewsStale', () => {
   })
 })
 
-describe('parseCodexResetsStatus', () => {
+describe('parseSiteStatus', () => {
   it('reads the latest reset and one scheduled, with no odds', () => {
     const body = codexResets(cr('2026-10-15T06:28:13Z'), cr('2026-10-17T16:21:13Z', { status: 'scheduled', text: 'Landing today', scheduled_for: '2026-10-18T07:00:00Z' }))
-    expect(parseCodexResetsStatus(body, now)).toEqual({
+    expect(parseSiteStatus(body, codexSource, now)).toEqual({
       latest: { kind: 'reset', resetType: 'reset', at: Date.parse('2026-10-15T06:28:13Z'), text: 'Done', sourceUrl: 'https://x.com/thsottiaux/status/2', scheduledFor: null },
       upcoming: { kind: 'upcoming', resetType: 'reset', at: Date.parse('2026-10-17T16:21:13Z'), text: 'Landing today', sourceUrl: 'https://x.com/thsottiaux/status/2', scheduledFor: Date.parse('2026-10-18T07:00:00Z') },
       chance48h: null,
-      checkedAt: now
+      checkedAt: now,
+      sources: [codexSource]
     })
   })
 
   it('tells a banked reset apart, and keeps a banked one announced as announced', () => {
-    expect(parseCodexResetsStatus(codexResets(cr('2026-10-07T19:19:17Z', { reset_type: 'banked' })), now)?.latest?.kind).toBe('banked')
+    expect(parseSiteStatus(codexResets(cr('2026-10-07T19:19:17Z', { reset_type: 'banked' })), codexSource, now)?.latest?.kind).toBe('banked')
     const scheduled = codexResets(null, cr('2026-10-17T16:21:13Z', { reset_type: 'banked' }))
-    expect(parseCodexResetsStatus(scheduled, now)?.upcoming).toMatchObject({ kind: 'upcoming', resetType: 'banked' })
+    expect(parseSiteStatus(scheduled, codexSource, now)?.upcoming).toMatchObject({ kind: 'upcoming', resetType: 'banked' })
+  })
+
+  // As claude-reset.com and gemini-resets.com answer.
+  it('reads the other sites: a full reset, and one scheduled under names of its own', () => {
+    const scheduled = { scheduled_for: '2026-10-18T07:00:00Z', reset_type: 'full', status: 'pending', observed_at: '2026-10-17T16:21:13Z', tweet_id: '3', tweet_url: 'https://x.com/ClaudeDevs/status/3', author: 'ClaudeDevs', text: 'Landing today' }
+    const resets = parseSiteStatus(codexResets(cr('2026-10-15T06:28:13Z', { reset_type: 'full', scope: 'all users' }), scheduled), codexSource, now)
+    expect(resets?.latest).toMatchObject({ kind: 'reset', resetType: 'reset' })
+    expect(resets?.upcoming).toEqual({ kind: 'upcoming', resetType: 'reset', at: Date.parse('2026-10-17T16:21:13Z'), text: 'Landing today', sourceUrl: 'https://x.com/ClaudeDevs/status/3', scheduledFor: Date.parse('2026-10-18T07:00:00Z') })
+  })
+
+  it("never takes a partial reset for everyone's", () => {
+    expect(parseSiteStatus(codexResets(cr('2026-10-15T06:28:13Z', { reset_type: 'partial', scope: 'affected users' })), codexSource, now)).toBeNull()
   })
 
   it('has nothing for a reply it cannot read', () => {
-    expect(parseCodexResetsStatus({ data: null }, now)).toBeNull()
+    expect(parseSiteStatus({ data: null }, codexSource, now)).toBeNull()
   })
 })
 
 describe('ResetAnnouncements', () => {
-  const body = status({ latestEvent: event('reset', '2026-10-17T21:12:21Z'), forecast: { p48: 0.2, basis: 'empirical' } })
+  const latestEvent = event('reset', '2026-10-17T21:12:21Z')
+  const board = (codex: Record<string, unknown> = { latestEvent }, claude: Record<string, unknown> = { latestEvent }, discovery = fresh) =>
+    ({ products: { codex, claude, cursor: { latestEvent: null } }, discovery })
+  const offline = () => Promise.reject(new Error('offline'))
 
-  const fallback = codexResets(cr('2026-10-17T21:12:21Z', { text: 'From Codex Resets' }))
-
-  function setup(options: { enabled?: () => boolean; tracker?: () => Promise<unknown>; codexResets?: () => Promise<unknown> } = {}) {
+  function setup(options: { enabled?: () => boolean; tracker?: () => Promise<unknown>; site?: (host: string) => Promise<unknown> } = {}) {
     let clock = now
     const asked: string[] = []
-    const published: [AgentKind, GlobalResets | null][] = []
+    const published = new Map<AgentKind, GlobalResets | null>()
     const announcements = new ResetAnnouncements(
       options.enabled ?? (() => true),
-      (agent, resets) => published.push([agent, resets]),
+      (agent, resets) => published.set(agent, resets),
       (url) => {
-        asked.push(new URL(url).host)
-        if (url.includes('limitreset')) return options.tracker ? options.tracker() : Promise.resolve(body)
-        return options.codexResets ? options.codexResets() : Promise.resolve(fallback)
+        const { host } = new URL(url)
+        asked.push(host)
+        if (host === 'limitreset.net') return options.tracker ? options.tracker() : Promise.resolve(board())
+        return options.site ? options.site(host) : Promise.resolve(codexResets(cr('2026-10-17T21:12:21Z', { text: `From ${host}` })))
       },
       () => clock
     )
-    return { announcements, published, asked, fetches: () => asked.length, advance: (ms: number) => { clock += ms } }
+    const shown = () => Object.fromEntries([...published].map(([agent, resets]) => [agent, resets?.latest?.text ?? null]))
+    return { announcements, published, asked, shown, advance: (ms: number) => { clock += ms } }
   }
-  const shown = (published: [AgentKind, GlobalResets | null][]) => published.map(([agent, resets]) => [agent, resets?.latest?.text ?? null])
 
-  it('hands each tracked agent what the tracker says of its service, asking nothing else', async () => {
-    const { announcements, published, asked } = setup()
+  it('hands each tracked agent what the tracker says of its service, asking a site only for what it does not follow', async () => {
+    const { announcements, shown, asked } = setup()
     await announcements.refresh()
-    expect(shown(published)).toEqual([['claude', null], ['codex', 'Done'], ['cursor', null]])
-    expect(asked).toEqual(['limitreset.net'])
+    expect(shown()).toEqual({ claude: 'Done', codex: 'Done', cursor: null, antigravity: 'From gemini-resets.com' })
+    expect(asked).toEqual(['limitreset.net', 'gemini-resets.com'])
   })
 
-  it('asks Codex Resets for Codex when the tracker is down, and leaves the others as they were', async () => {
-    const { announcements, published, asked } = setup({ tracker: () => Promise.reject(new Error('offline')) })
+  it("asks each product's own site when the tracker is down, crediting it, and leaves the others as they were", async () => {
+    const { announcements, shown, published, asked } = setup({ tracker: offline })
     await announcements.refresh()
-    expect(asked).toEqual(['limitreset.net', 'codex-resets.com'])
-    expect(shown(published)).toEqual([['codex', 'From Codex Resets']])
+    expect(asked[0]).toBe('limitreset.net')
+    expect(asked.slice(1).sort()).toEqual(['claude-reset.com', 'codex-resets.com', 'gemini-resets.com'])
+    expect(shown()).toEqual({ claude: 'From claude-reset.com', codex: 'From codex-resets.com', antigravity: 'From gemini-resets.com' })
+    expect(published.get('claude')?.sources?.map((source) => source.name)).toEqual(['Claude Reset'])
+  })
+
+  it('asks Claude Reset when the tracker has nothing on Claude', async () => {
+    const { announcements, shown } = setup({ tracker: () => Promise.resolve(board({ latestEvent }, { latestEvent: null })) })
+    await announcements.refresh()
+    expect(shown()).toMatchObject({ claude: 'From claude-reset.com', codex: 'Done' })
   })
 
   it("asks Codex Resets for Codex when the tracker's Codex news is stale", async () => {
-    const stale = status({ latestEvent: event('reset', '2026-10-15T06:28:13Z') }, { ...fresh, failing: true })
-    const { announcements, published } = setup({ tracker: () => Promise.resolve(stale) })
+    const { announcements, shown } = setup({ tracker: () => Promise.resolve(board(undefined, undefined, { ...fresh, failing: true })) })
     await announcements.refresh()
-    expect(shown(published)).toEqual([['claude', null], ['codex', 'From Codex Resets'], ['cursor', null]])
+    expect(shown()).toMatchObject({ claude: 'Done', codex: 'From codex-resets.com' })
   })
 
   it("keeps the tracker's stale word on Codex when Codex Resets cannot answer either", async () => {
-    const stale = status({ latestEvent: event('reset', '2026-10-15T06:28:13Z') }, { ...fresh, failing: true })
-    const { announcements, published } = setup({ tracker: () => Promise.resolve(stale), codexResets: () => Promise.reject(new Error('offline')) })
+    const { announcements, shown } = setup({ tracker: () => Promise.resolve(board(undefined, undefined, { ...fresh, failing: true })), site: offline })
     await announcements.refresh()
-    expect(shown(published)).toEqual([['claude', null], ['codex', 'Done'], ['cursor', null]])
+    expect(shown()).toEqual({ claude: 'Done', codex: 'Done', cursor: null })
+  })
+
+  it('shows what the other sites say when one cannot be reached', async () => {
+    const { announcements, shown } = setup({
+      tracker: offline,
+      site: (host) => host === 'gemini-resets.com' ? offline() : Promise.resolve(codexResets(cr('2026-10-17T21:12:21Z')))
+    })
+    await announcements.refresh()
+    expect(shown()).toEqual({ claude: 'Done', codex: 'Done' })
   })
 
   it('asks nothing while off, and clears what was shown when turned off', async () => {
     let on = false
-    const { announcements, published, fetches } = setup({ enabled: () => on })
+    const { announcements, published, asked } = setup({ enabled: () => on })
     await announcements.refresh()
-    expect(fetches()).toBe(0)
+    expect(asked).toEqual([])
     on = true
     announcements.settingsChanged()
     await announcements.refresh()
-    expect(fetches()).toBe(1)
+    expect(asked).toContain('limitreset.net')
     on = false
-    published.length = 0
+    published.clear()
     announcements.settingsChanged()
-    expect(published.every(([, resets]) => resets === null)).toBe(true)
+    expect([...published.keys()].sort()).toEqual(['antigravity', 'claude', 'codex', 'cursor'])
+    expect([...published.values()].every((resets) => resets === null)).toBe(true)
   })
 
   it('asks no more than every few minutes, however often it is asked', async () => {
-    const { announcements, fetches, advance } = setup()
+    const { announcements, asked, advance } = setup()
+    const rounds = () => asked.filter((host) => host === 'limitreset.net').length
     await announcements.refresh()
     await announcements.refresh()
-    expect(fetches()).toBe(1)
+    expect(rounds()).toBe(1)
     advance(HOUR)
     await announcements.refresh()
-    expect(fetches()).toBe(2)
+    expect(rounds()).toBe(2)
   })
 
-  it('keeps what was shown when neither can be reached', async () => {
-    const { announcements, published } = setup({ tracker: () => Promise.reject(new Error('offline')), codexResets: () => Promise.reject(new Error('offline')) })
+  it('keeps what was shown when none can be reached', async () => {
+    const { announcements, published } = setup({ tracker: offline, site: offline })
     await announcements.refresh()
-    expect(published).toEqual([])
+    expect(published.size).toBe(0)
   })
 })

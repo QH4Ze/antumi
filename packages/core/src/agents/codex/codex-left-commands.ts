@@ -10,6 +10,12 @@ const OUTPUT_TAIL = 4000
 // The longest one call of Codex's waits on a command (its yield time).
 const LONGEST_YIELD_MS = 30_000
 
+export function commandTail(output: string): string {
+  if (output.length <= OUTPUT_TAIL) return output
+  // A pending command should not keep the full output alive through a sliced string.
+  return '…' + Buffer.from(output.slice(-OUTPUT_TAIL), 'utf16le').toString('utf16le')
+}
+
 // Commands Codex runs in their own sessions and stops waiting on: they run on past the call, and
 // often past the turn, and nothing tells the model when they end. This keeps those whose end it has
 // not seen. Codex reports usage once a model request and the calls it made have returned, so a
@@ -45,7 +51,7 @@ export class LeftCommands {
     this.running.delete(id)
     if (!this.left.delete(id) || byUser) return
     this.ended.set(id, {
-      command, exitCode, output: output.length > OUTPUT_TAIL ? `…${output.slice(-OUTPUT_TAIL)}` : output,
+      command, exitCode, output: commandTail(output),
       request: inTurn ? this.requests : null, brief: at - startedAt <= LONGEST_YIELD_MS, killed: exitCode === null || exitCode < 0 || exitCode >= 128
     })
   }

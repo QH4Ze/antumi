@@ -3,8 +3,7 @@ import { PROJECT_GITHUB_URL, type ProjectStarResult, type ProjectStarStatus } fr
 import { useCore } from '../core-store'
 import { t } from '../i18n'
 import { finishStarPrompt } from '../star-prompt'
-import { SettingsRow } from './SettingsControls'
-import { StarIcon } from './icons'
+import { ExternalIcon, StarIcon } from './icons'
 
 type Problem = Extract<ProjectStarResult, { ok: false }>['problem']
 const PROBLEM_KEYS = {
@@ -15,11 +14,12 @@ const PROBLEM_KEYS = {
 } as const
 
 export function ProjectStarSettings() {
-  const rpc = useCore((state) => state.rpc)
+  const rpc = useCore((state) => state.connection === 'connected' ? state.rpc : null)
   const sources = useCore((state) => state.sources)
   const supported = rpc?.features.includes('project-star') ?? false
   const [status, setStatus] = useState<ProjectStarStatus>({ state: 'unavailable' })
   const [checking, setChecking] = useState(supported)
+  const [attempt, retry] = useState(0)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
 
@@ -53,7 +53,7 @@ export function ProjectStarSettings() {
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [rpc, supported, sources, busy])
+  }, [rpc, supported, sources, busy, attempt])
 
   const star = async () => {
     if (!rpc || status.state !== 'ready' || status.starred || busy || checking) return
@@ -71,12 +71,24 @@ export function ProjectStarSettings() {
   }
   const starred = status.state === 'ready' && status.starred
   useEffect(() => { if (starred) finishStarPrompt() }, [starred])
-  return <SettingsRow label={t('ProjectStar.title')} description={problem ? t(PROBLEM_KEYS[problem]) : undefined} control={() => (
-    <span className="project-star-actions">
-      {starred ? <span className="project-star-thanks" role="status"><StarIcon />{t('ProjectStar.thanks')}</span>
-        : checking ? <span className="muted" role="status">{t('ProjectStar.checking')}</span>
-        : status.state === 'ready' && <button type="button" className="button" disabled={busy} onClick={() => void star()}><StarIcon />{t(busy ? 'ProjectStar.starring' : 'ProjectStar.star')}</button>}
-      {!starred && !checking && (status.state === 'unavailable' || problem) && <a className="button" href={PROJECT_GITHUB_URL} target="_blank" rel="noreferrer">{t('ProjectStar.openGithub')}</a>}
-    </span>
-  )} />
+  const web = supported && !checking && !busy && status.state === 'unavailable' && status.noAccount
+  const content = <>
+    <span className="support-badge"><StarIcon /></span>
+    <span>{t('ProjectStar.title')}<small aria-live="polite">
+      {starred ? t('ProjectStar.thanks') : busy ? t('ProjectStar.starring') : checking ? t('ProjectStar.checking')
+        : !supported ? t('ProjectStar.notConnected') : web ? t('ProjectStar.openGithub')
+          : status.state === 'ready' ? t('ProjectStar.inApp') : t('ProjectStar.retry')}
+    </small></span>
+  </>
+  if (web) return <a className="support-option support-star" href={PROJECT_GITHUB_URL} target="_blank" rel="noreferrer">
+    {content}<ExternalIcon />
+  </a>
+  return <div className="support-star-entry">
+    <button type="button" className="support-option support-star" data-starred={starred || undefined}
+      disabled={!supported || starred || busy || checking}
+      onClick={() => status.state === 'ready' ? void star() : retry(attempt + 1)}>
+      {content}
+    </button>
+    {problem && <small role="status">{t(PROBLEM_KEYS[problem])}</small>}
+  </div>
 }

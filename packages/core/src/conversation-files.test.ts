@@ -70,7 +70,7 @@ describe('conversation files', () => {
     await writeFile(big, '')
     await truncate(big, MAX_FILE_VIEW_BYTES + 1)
     for (const length of [0, 10]) {
-      expect(await files.readBytes('chat', big, 0, length)).toEqual({ kind: 'unavailable', reason: 'too-large' })
+      expect(await files.readBytes('chat', big, 0, length)).toEqual({ kind: 'unavailable', reason: 'too-large', size: MAX_FILE_VIEW_BYTES + 1 })
       expect(await files.readBytes('chat', primary, 0, length)).toEqual({ kind: 'unavailable', reason: 'is-directory' })
       expect(await files.readBytes('chat', path.join(primary, 'gone.docx'), 0, length)).toEqual({ kind: 'unavailable', reason: 'not-found' })
     }

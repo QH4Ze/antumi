@@ -47,7 +47,8 @@ function identityCheck(): boolean {
 
 // The rules themselves are in backend-lifecycle, which a backend inside WSL runs too.
 export function stopBackendForInstall(confirmed?: readonly string[]): Promise<BackendStop> {
-  return serialized(() => stopBackendForInstallAt(app.getVersion(), undefined, confirmed))
+  const options = identityCheck() ? { includeDetachedOwners: true } : undefined
+  return serialized(() => stopBackendForInstallAt(app.getVersion(), undefined, confirmed, options))
 }
 
 export function readDaemonBuild(): Promise<DaemonBuildState> {
@@ -68,9 +69,10 @@ export function replaceStaleDaemon(confirmed?: readonly string[]): Promise<Backe
   })
 }
 
-// The sessions an install would stop, named before anything stops.
+// The sessions (and on packaged macOS, detached ANTUMI_OWNER background processes) an install
+// would stop, named before anything stops.
 export function installBlockers(): Promise<InstallBlocker[] | null> {
-  return installBlockersAt()
+  return installBlockersAt(undefined, identityCheck() ? { includeDetachedOwners: true } : undefined)
 }
 
 async function launch(names: ('daemon' | 'core')[]): Promise<ChildProcess | null> {

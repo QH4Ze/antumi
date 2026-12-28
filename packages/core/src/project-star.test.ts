@@ -60,6 +60,16 @@ describe('project GitHub star', () => {
     }
   })
 
+  it('does not offer the website on probe failure, but still tries plugin credentials', async () => {
+    const h = harness()
+    h.ghToken.mockRejectedValue(new Error('timeout'))
+    expect(await h.service.check()).toMatchObject({ state: 'ready', identity: { source: 'github-plugin' } })
+    h.sources.credentialsFor.mockReturnValue([])
+    expect(await h.service.check()).toEqual({ state: 'unavailable' })
+    h.ghToken.mockResolvedValue(null)
+    expect(await h.service.check()).toEqual({ state: 'unavailable', noAccount: true })
+  })
+
   it('shares concurrent checks but rechecks after one settles', async () => {
     const h = harness()
     const first = h.service.check()
@@ -102,7 +112,7 @@ describe('project GitHub star', () => {
     const h = harness()
     h.ghToken.mockResolvedValue(null)
     h.sources.credentialsFor.mockReturnValue([{ instance: 'default', credential: { kind: 'other', payload: { token: 'other-secret' } } }])
-    expect(await h.service.check()).toEqual({ state: 'unavailable' })
+    expect(await h.service.check()).toEqual({ state: 'unavailable', noAccount: true })
     expect(h.calls).toHaveLength(0)
   })
 })

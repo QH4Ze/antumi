@@ -106,12 +106,18 @@ export const GlobalReset = z.object({
 })
 export type GlobalReset = z.infer<typeof GlobalReset>
 
+// A community tracker credited for what it gathered, as it asks to be.
+export const ResetSource = z.object({ name: z.string(), url: z.string() })
+export type ResetSource = z.infer<typeof ResetSource>
+
 export const GlobalResets = z.object({
   latest: GlobalReset.nullable(),
   upcoming: GlobalReset.nullable(),
   // The tracker's odds of another within 48 hours, from past intervals; null without enough history.
   chance48h: z.number().min(0).max(1).nullable(),
-  checkedAt: z.number()
+  checkedAt: z.number(),
+  // Who told of these; older cores leave it out, asking LimitReset and Codex Resets only.
+  sources: z.array(ResetSource).optional()
 })
 export type GlobalResets = z.infer<typeof GlobalResets>
 

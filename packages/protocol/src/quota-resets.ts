@@ -14,7 +14,7 @@ export function scheduledQuotaReset(usage: AgentUsage | null | undefined, window
     resets.checkedAt > now || now - resets.checkedAt > 6 * 3600_000 ||
     (resets.latest && resets.latest.at >= upcoming.at) ||
     (window.resetsAt !== null && upcoming.scheduledFor >= window.resetsAt)) return null
-  // Tracker announcements describe the shared Codex 5h and weekly limits only.
+  // Tracker announcements describe an account's shared 5h and weekly limits only.
   if (window.model !== null || (window.kind !== 'session' && window.kind !== 'weekly')) return null
   return { at: upcoming.scheduledFor, kind: upcoming.resetType ?? 'unknown' }
 }

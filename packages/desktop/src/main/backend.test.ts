@@ -1,5 +1,5 @@
 import { ChildProcess, spawn } from 'node:child_process'
-import { backendToStart, daemonToStart, probeCore, readCoreEndpoint, runningCore, stopBackendForInstall as stopBackendForInstallAt } from '@antumi/protocol/node'
+import { backendToStart, daemonToStart, installBlockers as installBlockersAt, probeCore, readCoreEndpoint, runningCore, stopBackendForInstall as stopBackendForInstallAt } from '@antumi/protocol/node'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('node:child_process', async (original) => ({ ...await original<typeof import('node:child_process')>(), spawn: vi.fn() }))
@@ -9,6 +9,7 @@ vi.mock('@antumi/protocol/node', () => ({
   antumiPaths: () => ({ home: 'fixture' }),
   backendToStart: vi.fn(),
   daemonToStart: vi.fn(),
+  installBlockers: vi.fn(),
   probeCore: vi.fn(),
   readCoreEndpoint: vi.fn(async () => null),
   runningCore: vi.fn(),
@@ -159,4 +160,29 @@ it('does not start a second core beside the one it launched when checking for a 
       expect.stringMatching(/daemon\.mjs$/), expect.stringMatching(/core\.mjs$/)
     ])
   })
+})
+
+it('enables detached ANTUMI_OWNER checks only on packaged macOS installs', async () => {
+  const { app } = await import('electron')
+  const { installBlockers, stopBackendForInstall } = await import('./backend')
+  vi.mocked(installBlockersAt).mockResolvedValue([])
+  vi.mocked(stopBackendForInstallAt).mockResolvedValue({ stopped: true })
+  await installBlockers()
+  await stopBackendForInstall(['s1'])
+  const expected = process.platform === 'darwin' ? { includeDetachedOwners: true } : undefined
+  expect(vi.mocked(installBlockersAt)).toHaveBeenCalledWith(undefined, expected)
+  expect(vi.mocked(stopBackendForInstallAt)).toHaveBeenCalledWith('0.23.0', undefined, ['s1'], expected)
+
+  vi.mocked(installBlockersAt).mockClear()
+  vi.mocked(stopBackendForInstallAt).mockClear()
+  const originalPackaged = app.isPackaged
+  Object.defineProperty(app, 'isPackaged', { value: false, configurable: true })
+  try {
+    await installBlockers()
+    await stopBackendForInstall(['s1'])
+    expect(vi.mocked(installBlockersAt)).toHaveBeenCalledWith(undefined, undefined)
+    expect(vi.mocked(stopBackendForInstallAt)).toHaveBeenCalledWith('0.23.0', undefined, ['s1'], undefined)
+  } finally {
+    Object.defineProperty(app, 'isPackaged', { value: originalPackaged, configurable: true })
+  }
 })

@@ -117,6 +117,9 @@ export function MobileSettings() {
   )
 }
 
+const ANDROID_RELEASES_URL = `${PROJECT_GITHUB_URL}/releases?q=tag:mobile-v0&expanded=true`
+const IOS_TESTFLIGHT_URL = 'https://testflight.apple.com/join/dgFaHhws'
+
 export function AntumiMobileSettings({ status, onStatus }: { status: MobileStatus; onStatus: (status: MobileStatus | null) => void }) {
   const host = useHostKey()
   const perform = usePerform()
@@ -179,7 +182,18 @@ export function AntumiMobileSettings({ status, onStatus }: { status: MobileStatu
         <SettingsRow
           label={t('MobileSettings.android')}
           description={t('MobileSettings.downloadDescription')}
-          control={() => <a className="button" href={`${PROJECT_GITHUB_URL}/releases?q=tag:mobile-v0&expanded=true`} target="_blank" rel="noreferrer">{t('MobileSettings.openReleases')}</a>}
+          control={() => <span className="mobile-download-qr">
+            <PairingQrCode text={ANDROID_RELEASES_URL} label={t('MobileSettings.androidQr')} />
+            <a className="button" href={ANDROID_RELEASES_URL} target="_blank" rel="noreferrer">{t('MobileSettings.openReleases')}</a>
+          </span>}
+        />
+        <SettingsRow
+          label={t('MobileSettings.ios')}
+          description={t('MobileSettings.iosDescription')}
+          control={() => <span className="mobile-download-qr">
+            <PairingQrCode text={IOS_TESTFLIGHT_URL} label={t('MobileSettings.testFlightQr')} />
+            <a className="button" href={IOS_TESTFLIGHT_URL} target="_blank" rel="noreferrer">{t('MobileSettings.openTestFlight')}</a>
+          </span>}
         />
         <SettingsRow
           label={t('MobileSettings.harmony')}

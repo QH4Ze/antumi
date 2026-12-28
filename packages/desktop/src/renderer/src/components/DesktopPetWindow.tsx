@@ -79,7 +79,7 @@ const DEFAULT_OVERLAY_SIZE: Record<Exclude<PetOverlayKind, 'none'>, { width: num
 }
 const MAX_OVERLAY_HEIGHT: Record<Exclude<PetOverlayKind, 'none'>, number> = {
   menu: 380,
-  permission: 440,
+  permission: 504,
   hud: 390,
   speech: 180
 }

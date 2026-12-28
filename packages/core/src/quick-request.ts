@@ -100,7 +100,7 @@ export class QuickRequests {
     const adapter = adapterOf(agent)
     const catalog = await this.deps.catalog(agent).catch(() => null)
     const gone = picked !== undefined && catalog !== null && !catalog.models.some((each) => each.id === picked)
-    const cheapest = adapter.quick ? agentDescriptor(agent).quickModels : adapter.driverQuick?.models
+    const cheapest = adapter.quick || adapter.driverQuick ? agentDescriptor(agent).quickModels : undefined
     const model = picked !== undefined && !gone ? picked : quickModel(cheapest, catalog)
     return { model, label: (model && catalog?.models.find((each) => each.id === model)?.label) || null }
   }
@@ -165,7 +165,7 @@ export class QuickRequests {
   }
 
   // One turn over the agent's chat driver, for an agent with no quick command. Never on its default
-  // model, which may be its dearest: the pick, else one of driverQuick's.
+  // model, which may be its dearest: the pick, else one of quickModels.
   private async requestDriver(agent: AgentKind, prompt: string, picked: string | undefined, tracking: QuickTracking | undefined, options: QuickAskOptions): Promise<{ text: string; model: string | null }> {
     const { model } = await this.modelFor(agent, picked)
     if (!model) throw new Rejection('quick-unsupported', `pick a model for ${agentDescriptor(agent).label} to answer with`)

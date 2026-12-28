@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ShortcutAction } from '../../shared/keyboard-shortcuts'
 import { FilesSnapshot, PanelWindowsMessage, panelKindFromHash, type PanelCommand, type PanelDelivery, type PanelKind } from '../../shared/panel-window'
-import { dockScope, dockTabs, focusBrowserTab, useBrowserDetour, useBrowserTabs } from './browser-state'
+import { dockScope, dockTabs, focusBrowserTab, openFileInBrowser, useBrowserDetour, useBrowserTabs } from './browser-state'
 import { addQuote } from './chat-quotes'
 import { focusPanelWindow, onPanelShortcut, onPanelWindows, openPanelWindow, panelHostReady, panelReceipt, sendPanelCommand } from './desktop-bridge'
 import { exportFileTabs, importFileTabs } from './file-tabs'
@@ -77,6 +77,10 @@ function applyPanelWindows(message: PanelWindowsMessage): void {
 function applyDelivery(action: PanelDelivery['action']): boolean {
   if (action.type === 'quote') return addQuote(action.conversationId, null, action.text, action.note) !== null
   if (action.type === 'browser-context') return insertBrowserContext(frontHost(), action.tab, action.text, action.images)
+  if (action.type === 'open-page') {
+    void openFileInBrowser(action.host ?? hostOf(action.conversationId) ?? frontHost(), action.path, action.conversationId)
+    return true
+  }
   const { handoff, kind, docked } = action
   const told = handoff.host && hostKeys().includes(handoff.host) ? handoff.host : null
   const host = told ?? hostOf(handoff.terminalId) ?? hostInFront({ ...useWindow.getState(), ...handoff.context }) ?? frontHost()
@@ -106,7 +110,7 @@ function applyDelivery(action: PanelDelivery['action']): boolean {
 // What is for a conversation waits until its host is there. One no host lists yet may be on a host still
 // to connect; once none is on its way it is refused.
 function reached(action: Exclude<PanelDelivery['action'], { type: 'handoff' }>): boolean {
-  const host = action.type === 'quote' ? hostOf(action.conversationId) : frontHost()
+  const host = action.type === 'quote' ? hostOf(action.conversationId) : action.type === 'open-page' ? action.host ?? frontHost() : frontHost()
   if (host) return coreOf(host).getState().connection === 'connected'
   return hostKeys().every((key) => coreOf(key).getState().attentionSummaryMode !== null)
 }

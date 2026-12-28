@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { access, constants, mkdtemp, readdir, rename, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -71,8 +71,7 @@ export async function stageFromDmg(dmg: string, bundle: string, version: string)
   }
 }
 
-// Puts the staged app where the running one is, keeping the old one aside until the new one has
-// started (removeLeftovers). A failure puts the old one back.
+// Keep the old app aside for rollback until a later cleanup.
 export async function swapInto(bundle: string, staged: string, at = Date.now()): Promise<string> {
   const previous = previousPath(bundle, at)
   await rename(bundle, previous)
@@ -85,10 +84,13 @@ export async function swapInto(bundle: string, staged: string, at = Date.now()):
   return previous
 }
 
-// The versions an update replaced, and a staging copy one left behind, gone once the new one runs.
-export async function leftovers(bundle: string): Promise<string[]> {
-  const name = basename(bundle, '.app')
+// Listing the folder around the app can prompt for Documents, Desktop or Downloads.
+// Outside Applications, defer cleanup until installation already needs the folder.
+export async function leftovers(bundle: string, phase: 'launch' | 'install'): Promise<string[]> {
   const folder = dirname(bundle)
+  const cleanup = folder === join('/', 'Applications') || folder === join(homedir(), 'Applications') ? 'launch' : 'install'
+  if (phase !== cleanup) return []
+  const name = basename(bundle, '.app')
   const entries = await readdir(folder).catch(() => [])
   return entries
     .filter((entry) => entry === `.${name}-update.app` || (entry.startsWith(`.${name}-previous-`) && entry.endsWith('.app')))

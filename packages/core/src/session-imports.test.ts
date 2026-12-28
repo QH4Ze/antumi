@@ -3,12 +3,13 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync, readdirSync
 import os from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Transcript, TranscriptSummary } from './agent-transcripts'
 import { AttachmentStore } from './attachment-store'
 import { ConversationService, type ConversationEvent } from './conversation-service'
 import { ConversationStore } from './conversation-store'
 import { fakeChatDaemon } from './fake-chat-agent'
+import * as workspaces from './git-workspaces'
 import { ProjectRegistry } from './project-registry'
 import { SessionImports, scratchRoots } from './session-imports'
 import { TaskStore } from './task-store'
@@ -89,6 +90,21 @@ describe('SessionImports', () => {
     store.close()
     tasks.close()
     rmSync(root, { recursive: true, force: true })
+  })
+
+  it('discovers recent sources without probing projects until the user opens the list', async () => {
+    const probe = vi.spyOn(workspaces, 'projectGroupPaths')
+    try {
+      summaries = [summary(SESSION), summary('gone', { cwd: path.join(root, 'missing') })]
+      expect(await imports.discover()).toEqual(['claude'])
+      expect(probe).not.toHaveBeenCalled()
+      expect(await imports.list()).toContainEqual(expect.objectContaining({ sessionId: 'gone', problem: 'missing-cwd' }))
+      expect(probe).toHaveBeenCalledTimes(1)
+      now += 31 * 24 * 60 * 60 * 1000
+      expect(await imports.discover()).toEqual([])
+    } finally {
+      probe.mockRestore()
+    }
   })
 
   it('lists every session run within given folders, whatever its age, under the nearest one', async () => {

@@ -5,6 +5,7 @@ import { Conversation, createRpcClient, type RpcConnection, type SourceInbox, ty
 import { openConversationDraft } from '../core-store'
 import { useWindow } from '../window-store'
 import { setInboxTypeFilter } from '../source-inboxes'
+import { InboxPriority } from './InboxPriority'
 import { InboxPeople } from './InboxPeople'
 import { SourceInboxView } from './SourceInboxView'
 import { TEST_HOST, testCore, renderToStaticMarkup } from '../test-host'
@@ -51,6 +52,27 @@ describe('source inbox', () => {
     expect(render()).not.toContain('inbox-view')
     expect(render()).not.toContain('inbox-row-view-title')
   })
+
+  it.each([
+    ['P0', 'urgent'], ['紧急', 'urgent'], ['P1', 'high'], ['重要', 'high'], ['High', 'high'],
+    ['priority: P1', 'high'], ['普通', 'normal'], ['P3', 'low'], ['低', 'low'], ['自定义', 'normal']
+  ])('preserves the original priority %s in the list and detail', (priority, tone) => {
+    connect(['source-issue-preview'])
+    testCore.setState({ inboxes: { 'github/default': inbox([issue('1', { priority })]) } })
+    expect(render()).toContain(`data-tone="${tone}">${priority}</span>`)
+    const detail = renderToStaticMarkup(createElement(InboxPriority, { priority, detail: true }))
+    expect(detail).toContain(`data-tone="${tone}">优先级：${priority}</span>`)
+  })
+
+  it('uses the tracker stage without an analysis and omits missing priority', () => {
+    connect(['source-issue-preview'])
+    const stages = ['todo', 'doing', 'done', 'unknown'] as const
+    testCore.setState({ inboxes: { 'github/default': inbox(stages.map((statusCategory) => issue(statusCategory, { statusCategory }))) } })
+    const html = render()
+    for (const stage of stages) expect(row(html, stage)).toContain(`data-stage="${stage}"`)
+    expect(html).not.toContain('inbox-priority')
+  })
+
   it('shows one assignee and a count, distinguishing unassigned from unknown', () => {
     connect(['source-issue-preview'])
     testCore.setState({ inboxes: { 'github/default': inbox([
@@ -116,6 +138,8 @@ describe('source inbox', () => {
     testCore.setState({ inboxes: { 'github/default': inbox([item, issue('2')]) } })
 
     const html = render()
+    expect(row(html, '1')).toContain('data-stage="done"')
+    expect(row(html, '1')).toContain('data-category="todo">Open')
     expect(row(html, '1')).toMatch(/>Bug 1<\/button>.*<div class="inbox-row-automation">.*分析完成.*没有新建任务.*事项不再独归你，或事项已完成/)
     expect(row(html, '2')).not.toContain('inbox-row-automation')
   })
@@ -133,6 +157,7 @@ describe('source inbox', () => {
     testCore.setState({ inboxes: { 'github/default': inbox([analysis, execution, asked]) } })
 
     const html = render()
+    expect(row(html, '1')).toContain('data-stage="waiting"')
     expect(row(html, '1')).toMatch(/class="source-run-stop".*事项已被完成或关闭，自动处理已停下.*>继续<\/button>/)
     expect(row(html, '2')).toMatch(/任务需要你处理.*class="source-run-stop".*事项已改派给 QA，自动处理已停下.*>继续<\/button>/)
     expect(row(html, '3')).not.toContain('source-run-stop')

@@ -68,7 +68,7 @@ export async function synchronizeChatDelivery(id: string, ref: string): Promise<
     const cursor = chatPageCursor(page)
     if (accepted || !cursor) return
     from = cursor
-    page = await rpc.call('conversations.chatItems', { id, ...olderChatParams(from) })
+    page = await rpc.call('conversations.chatItems', olderChatParams(rpc, id, from))
     if (chatPageCursor(page) === from) return
   }
 }

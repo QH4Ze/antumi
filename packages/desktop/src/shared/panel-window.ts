@@ -43,6 +43,7 @@ const FileTabMessage = z.object({
   scrollLeft: z.number(),
   dirty: z.boolean(),
   preview: z.boolean(),
+  largePreview: z.boolean().optional(),
   viewer: FileViewerRef.optional(),
   viewerStates: z.record(z.string(), z.unknown()).optional()
 })
@@ -120,12 +121,16 @@ export const PanelBrowserContext = z.object({ tab: BrowserTab, text: z.string(),
 export type PanelBrowserContext = z.infer<typeof PanelBrowserContext>
 export const PanelQuote = z.object({ conversationId: z.string().min(1), text: z.string().min(1).max(100_000), note: z.string().max(100_000).optional() })
 
+// A page of a detached files window, for the browser panel only the main window has.
+export const PanelPage = z.object({ ...onHost, conversationId: z.string().nullable(), path: z.string().min(1) })
+
 export const PanelDelivery = z.object({
   id: z.number().int().positive(),
   action: z.discriminatedUnion('type', [
     z.object({ type: z.literal('handoff'), kind: PanelKind, docked: z.boolean(), handoff: PanelHandoff }),
     PanelBrowserContext.extend({ type: z.literal('browser-context') }),
-    PanelQuote.extend({ type: z.literal('quote') })
+    PanelQuote.extend({ type: z.literal('quote') }),
+    PanelPage.extend({ type: z.literal('open-page') })
   ])
 })
 export type PanelDelivery = z.infer<typeof PanelDelivery>

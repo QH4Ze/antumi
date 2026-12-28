@@ -3,11 +3,11 @@ import { stripAnsi } from '../../ansi-text'
 import type { ChatModelRequest, ModelTokens, WorkFailureReason } from '@antumi/protocol'
 import { createRequestDraft, finalizeRequestDraft, recordOutput, recordVisibleText, visibleOutputTokens, type RequestDraft } from '../../turn-requests'
 import { z } from 'zod'
-import { browserToolKind, MAX_WAKE_RELAYS, ChatPermissionMode, ChatServiceTier, offersServiceTier, CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED, hasLeadingChatReference, takeImageMarkers, type ChatDecision, type ChatDiff, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatQuestion, type ChatReference, type ChatTodo, type ChatToolStatus, type ChatTurnActivity, type ChatTurnState } from '@antumi/protocol'
+import { browserToolKind, MAX_WAKE_RELAYS, ChatPermissionMode, ChatServiceTier, offersServiceTier, CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED, hasLeadingChatReference, imageMarker, takeImageMarkers, type ChatDecision, type ChatDiff, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatQuestion, type ChatReference, type ChatTodo, type ChatToolStatus, type ChatTurnActivity, type ChatTurnState } from '@antumi/protocol'
 import { choiceDecisions, codexAnswerAllows, codexChoiceOf, codexChoices, type CodexChoice } from '../../approval-choices'
 import { wrappedShellScript } from '../../command-rules'
 import { describeBrowserTool, showBrowserInput } from '../../browser-tools'
-import { keepImageBlocks, markKeptImages, stripImageBytes } from '../../image-frames'
+import { keepImageBlocks, stripImageBytes } from '../../image-frames'
 import { AntumiRequests } from '../../antumi-requests'
 import { messageText, QUESTION_REPLY_PREFIX, steerRefusedText, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatPreferences, type ChatRecord, type ChatStageOptions, type StageMessage, type TurnSignal } from '../../chat-driver'
 import { ChatItems, clip, clipInput, type UsageLimitHit } from '../../chat-items'
@@ -16,7 +16,7 @@ import { StageState } from '../../chat-stage-state'
 import { Rejection } from '../../rejection'
 import { codexCommand, codexCommands, codexMessageSkills, commandRequest, requestText, type CodexSkill } from './codex-commands'
 import { offeredCommand } from '../../agent-commands'
-import { LeftCommands, leftCommandsMessage } from './codex-left-commands'
+import { commandTail, LeftCommands, leftCommandsMessage } from './codex-left-commands'
 import { windowOf } from './codex-usage'
 import { mergeUsageReports, type UsageReport } from '../../usage-source'
 import { referencePathIn } from '../../reference-paths'
@@ -53,6 +53,7 @@ const Item = z.looseObject({
     query: z.string().nullish()
   })).catch([]).optional(),
   aggregatedOutput: z.string().nullish(),
+  antumiOutputTail: z.string().optional(),
   // The session a command runs in, by which a background one is stopped.
   processId: z.string().nullish(),
   exitCode: z.number().nullish(),
@@ -68,6 +69,7 @@ const Item = z.looseObject({
   server: z.string().optional(),
   tool: z.string().optional(),
   arguments: z.unknown().optional(),
+  antumiInput: z.object({ title: z.string(), input: z.string().nullable() }).optional().catch(undefined),
   result: z.unknown().optional(),
   error: z.looseObject({ message: z.string().optional() }).nullish(),
   // The picture an imageView item looked at.
@@ -511,14 +513,25 @@ export function diffOf(change: { path: string; kind: { type: string }; diff: str
 }
 
 const McpContent = z.looseObject({ content: z.array(z.looseObject({ type: z.string().optional(), text: z.string().optional() })).catch([]) })
+const McpArguments = z.record(z.string(), z.unknown()).catch({})
+
+// File transfers can put megabytes in a single argument, sometimes the first one.
+export function mcpInput(raw: unknown, name: string) {
+  const args = McpArguments.parse(stripImageBytes(raw))
+  const browser = browserToolKind(name)
+  const first = Object.values(args).find((value) => typeof value === 'string')
+  const title = browser ? describeBrowserTool(browser, args) : typeof first === 'string' ? clip(first, 4000).split('\n', 1)[0]! : ''
+  const input = Object.keys(args).length && (!browser || showBrowserInput(browser)) ? clipInput(name, args) : null
+  return { title: clip(title, 200), input }
+}
 
 // An MCP result's text and the images it names (see imageMarker) or that were just kept from its
 // bytes; the error's message when it failed.
 function mcpResult(item: Item, kept: readonly ChatImage[] = []): { text: string | null; images: ChatImage[] } {
-  if (item.error?.message) return { text: item.error.message, images: [] }
+  if (item.error?.message) return { text: clip(item.error.message), images: [] }
   const content = McpContent.safeParse(item.result)
   const taken = takeImageMarkers(content.success ? content.data.content.map((part) => part.text ?? '').filter(Boolean).join('\n') : '')
-  return { text: taken.text || null, images: [...taken.images, ...kept] }
+  return { text: taken.text ? clip(taken.text) : null, images: [...taken.images, ...kept] }
 }
 
 // How Codex writes an async question as plain text: its title, then a line per option.
@@ -577,7 +590,7 @@ export class CodexAppServer implements ChatDriver {
   private turnRequests: Array<{ turn: string; requests: ChatModelRequest[] }> = []
   private readonly pending = new Map<string, Pending>()
   // Images an MCP result carried in its bytes and the store took, by item id, until the log names
-  // them instead (withKeptImages).
+  // them instead (loggedTool).
   private readonly keptImages = new Map<string, ChatImage[]>()
   private readonly unanswered = new Map<string, string | number>()
   // What Codex predicts the user will type next, from a turn's end until the next message.
@@ -1078,7 +1091,7 @@ export class CodexAppServer implements ChatDriver {
       return startup.success && this.unreachableUserMcp(startup.data) ? { method, params: { name: startup.data.name, status: startup.data.status, userMcp: true } } : null
     }
     const kept = ['thread/started', 'turn/started', 'turn/completed', 'turn/plan/updated', 'item/started', 'item/completed', 'serverRequest/resolved', 'error']
-    return kept.includes(method) ? stripImageBytes(this.withKeptImages(withoutDrawnBytes(parsed.data))) : null
+    return kept.includes(method) ? stripImageBytes(this.loggedTool(withoutDrawnBytes(parsed.data))) : null
   }
 
   // Codex reports every server it starts, its own config's too; only the user's that Antumi handed
@@ -1097,16 +1110,30 @@ export class CodexAppServer implements ChatDriver {
     return kept
   }
 
-  // A completed item as the log keeps it: each picture the store took named by its marker instead.
-  private withKeptImages(frame: Frame): unknown {
-    if (this.keptImages.size === 0 || frame.method !== 'item/completed') return frame
+  // Tool notifications need only what the card will show. Requests, including approvals,
+  // never come through here. Keep the original frame for the live driver and wire log.
+  private loggedTool(frame: Frame): Frame {
+    if (frame.method !== 'item/started' && frame.method !== 'item/completed') return frame
     const event = ItemEvent.safeParse(frame.params)
-    const kept = event.success ? this.keptImages.get(event.data.item.id) : undefined
-    const result = event.success ? z.looseObject({ content: z.array(z.unknown()) }).safeParse(event.data.item.result) : null
-    if (!event.success || !kept || !result?.success) return frame
-    this.keptImages.delete(event.data.item.id)
-    const item = { ...event.data.item, result: { ...result.data, content: markKeptImages(result.data.content, kept) } }
-    return { ...frame, params: { ...event.data, item } }
+    if (!event.success) return frame
+    const { item } = event.data
+    if (item.type === 'commandExecution' && item.aggregatedOutput) {
+      const aggregatedOutput = clip(item.aggregatedOutput)
+      if (aggregatedOutput === item.aggregatedOutput) return frame
+      // A command that ends while the agent is away also needs the tail for its next turn.
+      const logged = { ...item, aggregatedOutput, antumiOutputTail: commandTail(item.aggregatedOutput) }
+      return { ...frame, params: { ...event.data, item: logged } }
+    }
+    if (item.type !== 'mcpToolCall') return frame
+    const antumiInput = item.antumiInput ?? mcpInput(item.arguments, `${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`)
+    const kept = this.keptImages.get(item.id)
+    if (kept) this.keptImages.delete(item.id)
+    const { text, images } = mcpResult(item, kept)
+    const content = [...(text && !item.error?.message ? [text] : []), ...images.map(imageMarker)]
+    const result = { content: content.map((text) => ({ type: 'text', text })) }
+    const error = item.error?.message ? { message: text } : item.error
+    const logged = { ...item, arguments: undefined, antumiInput, result, error }
+    return { ...frame, params: { ...event.data, item: logged } }
   }
 
   takeTurnRequests(): Array<{ turn: string; requests: ChatModelRequest[] }> {
@@ -1734,7 +1761,7 @@ export class CodexAppServer implements ChatDriver {
         // Ended by the user's stop, Codex reports it failed: it was stopped, not a failure.
         const stopped = completed && [...this.stopsAsked.values()].includes(toolId)
         const background = earlier?.kind === 'tool' && earlier.background
-        if (completed) this.leftCommands.commandEnded(item.id, { command: unwrapShell(command), exitCode: item.exitCode ?? null, output: item.aggregatedOutput ?? '' }, at, this.turn !== null, stopped)
+        if (completed) this.leftCommands.commandEnded(item.id, { command: unwrapShell(command), exitCode: item.exitCode ?? null, output: item.antumiOutputTail ?? item.aggregatedOutput ?? '' }, at, this.turn !== null, stopped)
         else this.leftCommands.started(item.id, at)
         this.items.put({
           id: toolId,
@@ -1772,14 +1799,11 @@ export class CodexAppServer implements ChatDriver {
       }
       case 'mcpToolCall': {
         this.trackToolItem(item.id, completed, at)
-        const args = z.record(z.string(), z.unknown()).catch({}).parse(item.arguments ?? {})
         const name = `${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`
         if (item.server && item.tool) {
           if (completed) this.mcpCalls.delete(item.server)
           else this.mcpCalls.set(item.server, { itemId: item.id, tool: item.tool })
         }
-        const browser = browserToolKind(name)
-        const first = Object.values(args).find((value) => typeof value === 'string')
         const result = completed ? mcpResult(item, this.keepImages(item)) : { text: null, images: [] }
         const earlier = this.items.get(toolId)
         const images = result.images.length ? result.images : earlier?.kind === 'tool' ? earlier.images : undefined
@@ -1787,8 +1811,7 @@ export class CodexAppServer implements ChatDriver {
           id: toolId,
           kind: 'tool',
           name,
-          title: browser ? describeBrowserTool(browser, args) : typeof first === 'string' ? first.split('\n')[0]! : '',
-          input: Object.keys(args).length && (!browser || showBrowserInput(browser)) ? clipInput(name, args) : null,
+          ...(item.antumiInput ?? mcpInput(item.arguments, name)),
           status: completed ? this.settled(item.error ? 'failed' : toolStatus(item.status, null)) : 'running',
           output: result.text,
           diffs: [],

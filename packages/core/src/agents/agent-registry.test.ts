@@ -34,6 +34,8 @@ describe('agent registry', () => {
     expect(adapter.permissionModes.includes('auto')).toBe(Boolean(descriptor.capabilities.autoMode || descriptor.runtimeAutoMode))
     // The accounts page offers to sign the user's own account out exactly where core can.
     expect(Boolean(adapter.accounts?.signOutOwn)).toBe(descriptor.accountSignOut === true)
+    // Settings prompts for an explicit quick model exactly where core refuses to run on the default.
+    expect(Boolean(adapter.driverQuick && !adapter.quick)).toBe(descriptor.quickNeedsModel === true)
     if (adapter.fallbackMode) expect(adapter.permissionModes).toContain(adapter.fallbackMode)
     if (descriptor.backendModes) {
       for (const [backend, modes] of Object.entries(descriptor.backendModes)) {

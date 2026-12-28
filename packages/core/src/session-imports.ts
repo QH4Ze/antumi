@@ -66,6 +66,20 @@ export class SessionImports {
 
   diagnostics(): Array<{ agent: AgentKind; message: string }> { return [...this.warnings] }
 
+  private recent(scanned: Found[]): Found[] {
+    const since = this.now() - RECENT_WINDOW_MS
+    return scanned.filter((summary) => summary.modifiedAt >= since).slice(0, MAX_LISTED)
+  }
+
+  // Even a Git probe of an old working directory can prompt for access on macOS.
+  discover(): Promise<AgentKind[]> {
+    return this.serialize(async () => {
+      const recent = this.recent(await this.scan())
+      const imported = this.imports()
+      return [...new Set(recent.filter((s) => !imported.has(`${s.agent}:${s.sessionId}`)).map((s) => s.agent))]
+    })
+  }
+
   list(): Promise<ExternalSession[]> { return this.serialize(() => this.listNow()) }
 
   // Every session run in these folders, however long ago; roots maps each to the project it is listed under.
@@ -82,9 +96,8 @@ export class SessionImports {
       }
     }
     const imports = this.imports()
-    const since = this.now() - RECENT_WINDOW_MS
     const recent = roots ? scanned.filter((summary) => rootProject(roots, summary.cwd)).slice(0, MAX_WITHIN)
-      : scanned.filter((summary) => summary.modifiedAt >= since).slice(0, MAX_LISTED)
+      : this.recent(scanned)
     const listed = recent.map((summary) => {
       const record = imports.get(`${summary.agent}:${summary.sessionId}`)
       const knownProject = roots ? rootProject(roots, summary.cwd) : record && knownGroups.get(record.conversationId)

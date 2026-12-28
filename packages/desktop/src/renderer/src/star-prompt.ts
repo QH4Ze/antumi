@@ -50,6 +50,7 @@ async function lookUp(rpc: RpcClient, today: string): Promise<StarAsk | null> {
     }
   }
   const status = await rpc.call('support.starStatus', {})
+  if (status.state === 'unavailable' && !status.noAccount) return null
   if (status.state === 'ready' && status.starred) {
     finishStarPrompt()
     return null

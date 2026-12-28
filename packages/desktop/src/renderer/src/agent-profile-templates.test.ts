@@ -58,6 +58,13 @@ describe('agent role templates', () => {
     expect(agentProfileTemplateModel(explorer, 'claude', catalog)).toEqual({ model: 'haiku', effort: null })
     expect(agentProfileTemplateModel(explorer, 'claude', catalog, 'vendor/small')).toEqual({ model: 'vendor/small', effort: 'low' })
     expect(agentProfileTemplateModel(explorer, 'claude', catalog, 'unavailable')).toEqual({ model: 'haiku', effort: null })
+    const antigravityCatalog: ChatCatalog = { models: [
+      { id: 'gemini-4-neon', label: 'Gemini Neon', description: null, isDefault: true, efforts: ['low', 'high'] },
+      { id: 'gemini-helium', label: 'Gemini Helium', description: null, isDefault: false, efforts: ['low', 'high'] },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', description: null, isDefault: false, efforts: ['low', 'high'] }
+    ] }
+    expect(agentProfileTemplateModel(explorer, 'antigravity', antigravityCatalog)).toEqual({ model: 'gemini-helium', effort: 'low' })
+    expect(agentProfileTemplateModel(explorer, 'antigravity', { models: antigravityCatalog.models.filter((item) => item.id !== 'gemini-helium') })).toEqual({ model: 'gemini-3.8-flash', effort: 'low' })
   })
 
   it('uses a provider small model without accidentally borrowing native model preferences', () => {

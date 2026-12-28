@@ -93,8 +93,8 @@ describe('task chat Markdown', () => {
     const markdown = await readTaskChatMarkdown(rpc, conversationId, 'Review')
     expect(requests.map(({ method, params }) => [method, params])).toEqual([
       ['conversations.chatItems', { id: conversationId, limit: 300 }],
-      ['conversations.chatItems', { id: conversationId, limit: 300, before: second.id }],
-      ['conversations.chatItems', { id: conversationId, limit: 300, before: first.id, beforeItem: plan.id }],
+      ['conversations.chatItems', { id: conversationId, limit: 1000, before: second.id }],
+      ['conversations.chatItems', { id: conversationId, limit: 1000, before: first.id, beforeItem: plan.id }],
       ['conversations.stages', { id: conversationId }]
     ])
     expect(markdown).toMatch(/First page[\s\S]+Earlier plan[\s\S]+Last page/)

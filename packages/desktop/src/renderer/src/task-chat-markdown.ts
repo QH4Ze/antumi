@@ -9,7 +9,7 @@ export async function readTaskChatMarkdown(rpc: RpcConnection, id: string, title
   let page = await rpc.call('conversations.chatItems', params)
   const pages = [page.items]
   for (let cursor = chatPageCursor(page); cursor; cursor = chatPageCursor(page)) {
-    page = await rpc.call('conversations.chatItems', { ...params, ...olderChatParams(cursor) })
+    page = await rpc.call('conversations.chatItems', olderChatParams(rpc, id, cursor))
     if (chatPageCursor(page) === cursor) throw new Error(t('TaskActions.chatChangedDuringExport'))
     pages.push(page.items)
   }

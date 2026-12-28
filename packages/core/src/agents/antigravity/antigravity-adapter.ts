@@ -154,9 +154,7 @@ export const antigravity: AgentAdapter = {
   turns: { serialized: true, stopAfterCancel: { cancelGraceMs: 3000, termGraceMs: 2000 }, retryByRestart: true, denialAsMessage: true },
   optionsFromState: true,
   turnRequests: readAntigravityTurnRequests,
-  // Both backends list its Flash models as gemini-<version>-flash, the agy CLI adding effort suffixes.
   driverQuick: {
-    models: [/-flash$/, /flash/],
     cleanup: async (sessionId, { backend, home }) => {
       const parsed = AntigravityBackend.safeParse(backend)
       await removeAntigravitySession(sessionId, parsed.success ? parsed.data : await activeAntigravityBackend(), home)

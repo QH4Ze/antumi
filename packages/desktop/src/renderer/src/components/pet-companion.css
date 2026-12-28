@@ -669,6 +669,40 @@
   border-radius: 0;
 }
 
+/* The pet body scrolls instead of the chat request. Leave room for the sticky
+   footer when the browser scrolls a focused option or denial input into view. */
+.pet-permission-body:has(.chat-approve-footer) {
+  scroll-padding-bottom: 80px;
+}
+
+.pet-permission-body :is(.chat-intervention, .chat-request):has(.chat-approve-footer) {
+  overflow: visible;
+}
+
+.pet-permission-body .chat-approve-footer {
+  bottom: 0;
+}
+
+/* A large pet near the middle of a short screen can leave only 120px.
+   Keep a choice and the submit button usable together, even with request tabs. */
+@container style(--pet-overlay-max-height < 200px) {
+  .pet-permission-card:has(.chat-approve-footer) :is(
+    .pet-permission-header, .chat-approve-footer, .chat-approve-option,
+    .chat-intervention-tab, .chat-intervention-count
+  ) {
+    padding-block: clamp(1px, (var(--pet-overlay-max-height) - 120px) / 6, 6px);
+    line-height: 1.1;
+  }
+
+  .pet-permission-body .chat-approve-option {
+    min-height: 36px;
+  }
+
+  .pet-permission-body:has(.chat-approve-footer) {
+    scroll-padding-bottom: 52px;
+  }
+}
+
 /* Event Notification Toast Bubble */
 .pet-event-toast {
   display: flex;

@@ -1,13 +1,19 @@
 import { z } from 'zod'
-import { AGENT_KINDS, agentDescriptor, type AgentKind, type GlobalReset, type GlobalResets } from '@antumi/protocol'
+import { AGENT_KINDS, agentDescriptor, type AgentKind, type GlobalReset, type GlobalResets, type ResetSource } from '@antumi/protocol'
 import { fetchUsageJson } from './usage-source'
 
 // limitreset.net: a free, keyless community API that gathers the resets services announce for
 // everyone (OpenAI's on X, for Codex), every product in one reply. It asks to be credited.
 const STATUS_URL = 'https://limitreset.net/api/v1/status'
-// Where limitreset.net gets Codex's from, asked only when it is down or has stopped hearing from
-// it; likewise free and keyless, and credited.
-const CODEX_RESETS_URL = 'https://codex-resets.com/api/v1/status'
+const LIMIT_RESET: ResetSource = { name: 'LimitReset', url: 'https://limitreset.net' }
+// Sites that each follow one product, asked when limitreset.net is down or has nothing current on
+// it: likewise free and keyless, and credited. They answer alike. limitreset.net gets Codex's from
+// Codex Resets, and does not follow Antigravity.
+const SITES = new Map<string, { source: ResetSource; statusUrl: string }>([
+  ['codex', { source: { name: 'Codex Resets', url: 'https://codex-resets.com' }, statusUrl: 'https://codex-resets.com/api/v1/status' }],
+  ['claude', { source: { name: 'Claude Reset', url: 'https://claude-reset.com/?ref=gh-antumi' }, statusUrl: 'https://claude-reset.com/api/v1/status?ref=gh-antumi' }],
+  ['antigravity', { source: { name: 'Gemini Resets', url: 'https://gemini-resets.com/?ref=gh-antumi' }, statusUrl: 'https://gemini-resets.com/api/v1/status?ref=gh-antumi' }]
+])
 // limitreset.net checks Codex Resets often; this long without a success, its Codex news is stale.
 const SOURCE_STALE_MS = 6 * 60 * 60_000
 const HEADERS = { 'User-Agent': 'Antumi (+https://github.com/flyhero/antumi)' }
@@ -33,16 +39,19 @@ const Product = z.object({
 const Status = z.object({ products: z.record(z.string(), z.unknown()) })
 const Discovery = z.object({ discovery: z.object({ lastSuccessAt: z.string().nullish(), failing: z.boolean().nullish() }) })
 
-// Codex Resets' own shape.
-const CodexReset = z.object({
+// The single-product sites' shape. One scheduled comes as Codex Resets gives it (announced_at,
+// source.url) or as the other two do (observed_at, tweet_url).
+const SiteReset = z.object({
   reset_type: z.string().nullish(),
-  announced_at: z.string(),
+  announced_at: z.string().nullish(),
+  observed_at: z.string().nullish(),
   scheduled_for: z.string().nullish(),
   text: z.string().nullish(),
-  source: z.object({ url: z.string().nullish() }).nullish().catch(null)
+  source: z.object({ url: z.string().nullish() }).nullish().catch(null),
+  tweet_url: z.string().nullish()
 })
-const CodexResetsStatus = z.object({
-  data: z.object({ latest_reset: CodexReset.nullish().catch(null), scheduled_reset: CodexReset.nullish().catch(null) })
+const SiteStatus = z.object({
+  data: z.object({ latest_reset: SiteReset.nullish().catch(null), scheduled_reset: SiteReset.nullish().catch(null) })
 })
 
 const time = (value: string | null | undefined) => {
@@ -64,7 +73,7 @@ function globalReset(event: z.infer<typeof Event> | null | undefined): GlobalRes
     sourceUrl: event.sourceUrl?.startsWith('https://') ? event.sourceUrl : null,
     scheduledFor: time(event.metadata?.scheduledFor),
     resetType: event.metadata?.resetType === 'banked' || kind === 'banked' ? 'banked'
-      : event.metadata?.resetType === 'regular' || event.metadata?.resetType === 'reset' || kind === 'reset' ? 'reset' : null
+      : ['regular', 'reset', 'full'].includes(event.metadata?.resetType ?? '') || kind === 'reset' ? 'reset' : null
   }
 }
 
@@ -80,7 +89,9 @@ export function parseResetStatus(body: unknown, product: string, now: number): G
   const forecast = entry.data.forecast
   const chance48h = forecast && forecast.basis !== 'insufficient-data' && typeof forecast.p48 === 'number' ? Math.min(1, Math.max(0, forecast.p48)) : null
   if (!latest && !upcoming && chance48h === null) return null
-  return { latest, upcoming, chance48h, checkedAt: now }
+  // It asks that Codex Resets be credited beside it wherever Codex's are shown.
+  const origin = product === 'codex' ? SITES.get(product)?.source : undefined
+  return { latest, upcoming, chance48h, checkedAt: now, sources: origin ? [LIMIT_RESET, origin] : [LIMIT_RESET] }
 }
 
 // Whether limitreset.net's Codex news has stopped coming: its checks of Codex Resets fail, or have
@@ -92,28 +103,29 @@ export function codexNewsStale(body: unknown, now: number): boolean {
   return parsed.data.discovery.failing === true || last === null || now - last > SOURCE_STALE_MS
 }
 
-// Codex Resets' status as the same resets; it gives no odds.
-export function parseCodexResetsStatus(body: unknown, now: number): GlobalResets | null {
-  const parsed = CodexResetsStatus.safeParse(body)
+// A single-product site's status as the same resets; none gives odds of one within 48 hours.
+export function parseSiteStatus(body: unknown, source: ResetSource, now: number): GlobalResets | null {
+  const parsed = SiteStatus.safeParse(body)
   if (!parsed.success) return null
-  const event = (reset: z.infer<typeof CodexReset> | null | undefined, kind: 'reset' | 'upcoming') => reset ? globalReset({
+  // A partial reset was for some accounts only, never to be shown as everyone's.
+  const event = (reset: z.infer<typeof SiteReset> | null | undefined, kind: 'reset' | 'upcoming') => reset && reset.reset_type !== 'partial' ? globalReset({
     kind,
-    announcedAt: reset.announced_at,
+    announcedAt: reset.announced_at ?? reset.observed_at ?? '',
     text: reset.text,
-    sourceUrl: reset.source?.url,
+    sourceUrl: reset.source?.url ?? reset.tweet_url,
     metadata: { scheduledFor: reset.scheduled_for, resetType: reset.reset_type }
   }) : null
   const latest = event(parsed.data.data.latest_reset, 'reset')
   const announced = event(parsed.data.data.scheduled_reset, 'upcoming')
   const upcoming = announced && announced.kind === 'upcoming' && (!latest || announced.at > latest.at) && now - announced.at < UPCOMING_STALE_MS ? announced : null
   if (!latest && !upcoming) return null
-  return { latest, upcoming, chance48h: null, checkedAt: now }
+  return { latest, upcoming, chance48h: null, checkedAt: now, sources: [source] }
 }
 
 // Asks the tracker hourly about every agent whose descriptor names a product there, while the
 // user has it on (ChatSettings.resetAnnouncements), and hands each answer to the usage readings.
-// For Codex, when the tracker cannot be reached or its news is stale, Codex Resets answers
-// instead. A request that fails both ways keeps what was last shown.
+// Where the tracker cannot be reached, or has nothing current on a product, the product's own site
+// answers instead. A request that fails both ways keeps what was last shown.
 export class ResetAnnouncements {
   private timer: ReturnType<typeof setInterval> | undefined
   private last = Number.NEGATIVE_INFINITY
@@ -157,16 +169,25 @@ export class ResetAnnouncements {
 
   private async read(): Promise<void> {
     const body = await this.fetchJson(STATUS_URL).catch((error: unknown) => failed('limitreset.net', error))
-    // undefined: not asked, or no answer; then the tracker's word stands, or nothing changes.
-    const codex = body === null || codexNewsStale(body, this.now())
-      ? await this.fetchJson(CODEX_RESETS_URL).then((reply) => parseCodexResetsStatus(reply, this.now()), (error: unknown) => failed('codex-resets.com', error) ?? undefined)
-      : undefined
-    if (!this.enabled()) return
-    for (const agent of tracked()) {
+    await Promise.all(tracked().map(async (agent) => {
       const product = agentDescriptor(agent).resetTracker ?? ''
-      if (product === 'codex' && codex !== undefined) this.publish(agent, codex)
-      else if (body !== null) this.publish(agent, parseResetStatus(body, product, this.now()))
-    }
+      const told = body === null ? null : parseResetStatus(body, product, this.now())
+      const current = told !== null && !(product === 'codex' && codexNewsStale(body, this.now()))
+      // undefined: not asked, or no answer; then the tracker's word stands, or nothing changes.
+      const site = current ? undefined : await this.askSite(product)
+      if (!this.enabled()) return
+      if (site !== undefined) this.publish(agent, site)
+      else if (body !== null && (told !== null || !SITES.has(product))) this.publish(agent, told)
+    }))
+  }
+
+  private async askSite(product: string): Promise<GlobalResets | null | undefined> {
+    const site = SITES.get(product)
+    if (!site) return undefined
+    return this.fetchJson(site.statusUrl).then(
+      (reply) => parseSiteStatus(reply, site.source, this.now()),
+      (error: unknown) => failed(new URL(site.statusUrl).host, error) ?? undefined
+    )
   }
 }
 

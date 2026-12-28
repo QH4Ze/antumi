@@ -240,6 +240,19 @@ describe('lifted menu styles', () => {
     })
   })
 
+  it('lifts the height cap for menus of actions, never for lists of choices', () => {
+    const css = parse(readFileSync(new URL('../styles.css', import.meta.url), 'utf8'))
+    const uncapped: string[] = []
+    walk(css, {
+      visit: 'Rule',
+      enter(rule) {
+        const selector = generate(rule.prelude)
+        if (selector.startsWith('.context-menu') && generate(rule.block).includes('max-height')) uncapped.push(selector)
+      }
+    })
+    expect(uncapped).toEqual(['.context-menu:not(:has(.chat-picker-item,.chat-projects-item))'])
+  })
+
   it('keeps the model menu outer frame non-scrolling with a dedicated scroller above the fixed effort footer', () => {
     const css = parse(readFileSync(new URL('../styles.css', import.meta.url), 'utf8'))
     const rulesFor = (target: string) => {

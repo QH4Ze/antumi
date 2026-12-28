@@ -2381,6 +2381,8 @@ export interface MessageValues {
   "SettingsPage.islandWhenNeeded": NoValues
   "SettingsPage.automatic": { cheapestLabel: unknown }
   "SettingsPage.cheapestSmallModel": NoValues
+  "SettingsPage.pickQuickModel": NoValues
+  "SettingsPage.unavailablePickQuickModel": { picked: unknown }
   "SettingsPage.unavailableUsingAutomatic": { picked: unknown; cheapestLabel: unknown }
   "SettingsPage.automatic_1569": NoValues
   "SettingsPage.theConnectedCoreIsTooOldToTranslate": NoValues
@@ -2967,6 +2969,11 @@ export interface MessageValues {
   "MobileSettings.download": NoValues
   "MobileSettings.android": NoValues
   "MobileSettings.downloadDescription": NoValues
+  "MobileSettings.androidQr": NoValues
+  "MobileSettings.ios": NoValues
+  "MobileSettings.iosDescription": NoValues
+  "MobileSettings.openTestFlight": NoValues
+  "MobileSettings.testFlightQr": NoValues
   "MobileSettings.harmony": NoValues
   "MobileSettings.harmonyDescription": NoValues
   "MobileSettings.openReleases": NoValues
@@ -3007,6 +3014,13 @@ export interface MessageValues {
   "SupportSettings.community": NoValues
   "SupportSettings.communityDescription": NoValues
   "SupportSettings.wechatQr": NoValues
+  "SupportSettings.getHelp": NoValues
+  "SupportSettings.newIssue": NoValues
+  "SupportSettings.browseIssues": NoValues
+  "SupportSettings.wechat": NoValues
+  "SupportSettings.enlarge": NoValues
+  "SupportSettings.support": NoValues
+  "SupportSettings.shareFriends": NoValues
   "ProjectStar.title": NoValues
   "ProjectStar.thanks": NoValues
   "ProjectStar.checking": NoValues
@@ -3017,7 +3031,9 @@ export interface MessageValues {
   "ProjectStar.permissionDenied": NoValues
   "ProjectStar.accountChanged": NoValues
   "ProjectStar.failed": NoValues
-  "StarPrompt.account": { account: unknown }
+  "ProjectStar.inApp": NoValues
+  "ProjectStar.retry": NoValues
+  "ProjectStar.notConnected": NoValues
   "StarPrompt.ask": NoValues
   "StarPrompt.dismiss": NoValues
   "StarPrompt.failed": NoValues
@@ -3548,6 +3564,7 @@ export interface MessageValues {
   "browserActivity.waitingForPage": NoValues
   "browserActivity.usingBrowser": NoValues
   "chatCommands.arguments": NoValues
+  "chatNotices.mcpUnreachable": { server: unknown }
   "chatNotices.claudeSUsageLimitWasReachedResets": { value1: unknown; time: unknown }
   "chatNotices.resetDate": { value1: unknown; value2: unknown }
   "chatState.listedToDos": { value1: unknown }
@@ -4811,6 +4828,13 @@ export interface MessageValues {
   "FileEditor.thisFileIsNotUtf8TextAnd": NoValues
   "FileEditor.thisFileExceeds2MibAndCannotBe": NoValues
   "FileEditor.cannotReadFileCheckAccessPermissions": NoValues
+  "FileEditor.tooLargeToShow": { size: unknown }
+  "FileEditor.largeFile": { size: unknown }
+  "FileEditor.largeMarkdown": { size: unknown }
+  "FileEditor.largeMarkdownStart": { size: unknown }
+  "FileEditor.longMarkdown": { size: unknown }
+  "FileEditor.longMarkdownStart": { size: unknown }
+  "FileEditor.previewStart": NoValues
   "FileEditor.readingFile": NoValues
   "FileEditor.fileLocation": NoValues
   "FileEditor.resizeFileTree": NoValues
@@ -4840,6 +4864,7 @@ export interface MessageValues {
   "FileMarkdown.image": NoValues
   "FileMarkdown.frontmatter": NoValues
   "FileMenu.openInSidebar": NoValues
+  "FileMenu.openInBrowser": NoValues
   "FileMenu.copyAbsolutePath": NoValues
   "FileMenu.copyProjectRelativePath": NoValues
   "FileMenu.showIn": { FILE_MANAGER: unknown }
@@ -5343,6 +5368,7 @@ export interface MessageValues {
   "RoutinesSection.expandHistory": NoValues
   "RoutinesSection.unreadRuns": { value1: unknown }
   "RoutinesSection.conversationsCreatedByThisRoutineReturnToThe": NoValues
+  "RoutinesSection.deleteRoutine": { title: unknown }
   "RoutinesSection.markAllAsRead": NoValues
   "RoutinesSection.enable": NoValues
   "RoutinesSection.runImmediatelyIgnoringTimeAndQuota": NoValues
@@ -5893,7 +5919,8 @@ export interface MessageValues {
   "UsageBar.useOneResetCard": NoValues
   "UsageBar.upcomingSource": NoValues
   "UsageBar.latestSource": NoValues
-  "UsageBar.basedOnAnnouncementsOnXUnofficialInformationData": { value1: unknown; value2: unknown }
+  "UsageBar.resetNewsFromOne": { source: unknown }
+  "UsageBar.resetNewsFromTwo": { first: unknown; second: unknown }
   "UsageBar.dataSources": NoValues
   "UsageBar.advice": NoValues
   "UsageBar.dataAsOf": { value1: unknown }
@@ -6271,10 +6298,13 @@ export interface MessageValues {
   "AppUpdate.blockerTerminal": { title: unknown }
   "AppUpdate.blockerConversation": { title: unknown }
   "AppUpdate.blockerAgent": { agent: unknown }
+  "AppUpdate.blockerBackgroundProcess": { command: unknown; pid: unknown }
   "AppUpdate.blockerUnknown": NoValues
   "AppUpdate.open": NoValues
   "AppUpdate.closeTerminal": NoValues
   "AppUpdate.sessionsInTheWay": NoValues
+  "AppUpdate.backgroundProcessesInTheWay": NoValues
+  "AppUpdate.sessionsAndBackgroundInTheWay": NoValues
   "AppUpdate.errorAgentsRunning": NoValues
   "ModelProviderSettings.plan": NoValues
   "ModelProviderSettings.custom": NoValues
@@ -7454,6 +7484,7 @@ export interface MessageValues {
   "Danmaku.routeAgentNeedsSignIn": NoValues
   "Danmaku.routeMatchedAuto": { target: unknown; model: unknown }
   "Danmaku.routeMatchedAutoDefault": { target: unknown }
+  "Danmaku.routeNeedsModel": { target: unknown }
   "Danmaku.routeMatchedSelected": { target: unknown; model: unknown }
   "Danmaku.routeMatchedUnavailable": NoValues
   "Danmaku.providerOption": { name: unknown }

@@ -66,11 +66,11 @@ export function StarPrompt() {
           </span>
           {t('ProjectStar.thanks')}
         </span>
-        : answer === 'failed' ? <><span>{t('StarPrompt.failed')}</span>{openGithub}</>
+        : answer === 'failed' ? <span>{t('StarPrompt.failed')}</span>
         : <>
           <span>{t('StarPrompt.ask')}</span>
           {ask === 'web' ? openGithub : (
-            <button type="button" className="button" disabled={answer !== null} data-tooltip={t('StarPrompt.account', { account: ask.account })} data-tooltip-side="top" onClick={() => void star()}>
+            <button type="button" className="button" disabled={answer !== null} onClick={() => void star()}>
               <StarIcon />{t(answer ? 'ProjectStar.starring' : 'ProjectStar.star')}
             </button>
           )}

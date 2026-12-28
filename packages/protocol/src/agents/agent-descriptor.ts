@@ -177,11 +177,15 @@ export type AgentDescriptor = {
   // Where a usage reset can be used.
   usageWhere: string
   quotaAutomation?: { model: string; resetCredits: boolean }
-  // Its product on limitreset.net, which gathers the resets its service announces for everyone.
+  // The product core asks the community reset trackers about (reset-announcements.ts): limitreset.net's
+  // name for it, or one only a site of its own follows.
   resetTracker?: string
   // The models it is cheapest on, for a small one-off job such as translating a reply: preferred
   // first, each matched against its catalog in the catalog's order (newest first). See quickModel.
   quickModels?: readonly RegExp[]
+  // One-off quick jobs never fall back to the agent's default model when none of quickModels is in
+  // its catalog (they run over its chat driver, where the default may be its dearest).
+  quickNeedsModel?: true
   // The files it keeps its memory across conversations in. Saving to them after its answer is
   // bookkeeping, so a finished turn folds that away rather than its answer.
   memoryFiles?: RegExp

@@ -91,12 +91,18 @@ export function UpdateActions({ state, onSkip }: { state: UpdateState; onSkip?: 
   const failedInstall = state.status === 'error' && state.canInstall
   const sessionsInTheWay = state.status === 'error' && state.error === 'agents-running'
   // Once every session listed was closed from the list, install as usual: it lists any still there.
-  const blocked = sessionsInTheWay && state.blockers.some((b) => !closed[b.sessionId])
+  const activeBlockers = state.blockers.filter((b) => !closed[b.sessionId])
+  const blocked = sessionsInTheWay && activeBlockers.length > 0
+  const hasDetachedProcesses = activeBlockers.some((b) => Boolean(b.process))
+  const hasSessions = activeBlockers.some((b) => !b.process)
+  const blockedHint = hasDetachedProcesses
+    ? (hasSessions ? t('AppUpdate.sessionsAndBackgroundInTheWay') : t('AppUpdate.backgroundProcessesInTheWay'))
+    : t('AppUpdate.sessionsInTheWay')
   return (
     <>
       {state.status === 'ready' && state.automatic && <p className="update-hint" role="status">{t('AppUpdate.installOnNextLaunch')}</p>}
       {/* Sessions in the way are a question for the user, not a failure to report. */}
-      {blocked ? <p className="update-hint">{t('AppUpdate.sessionsInTheWay')}</p>
+      {blocked ? <p className="update-hint">{blockedHint}</p>
         : !sessionsInTheWay && state.error && state.status === 'error' && <p className="update-error">{t('AppUpdate.failed', { reason: updateErrorText(state.error) })}<SupportActions error={updateErrorText(state.error)} /></p>}
       {state.status === 'error' && <HostScope host="local"><InstallBlockers blockers={state.blockers} /></HostScope>}
       {!state.canInstall && <p className="update-hint">{isMac() ? t('AppUpdate.manualMac') : t('AppUpdate.manualWindows')}</p>}

@@ -4,15 +4,12 @@ import { exportFileTabs, fileScopeKey, importFileTabs, revealedFolder, updateFil
 import { showResolvedFile } from './file-actions'
 import { showFilesPanel } from './core-store'
 import { useWindow } from './window-store'
-import { FilesSnapshot, PanelCommand, panelKindFromHash, type PanelHandoff, type PanelKind } from '../../shared/panel-window'
+import { FilesSnapshot, PanelCommand, type PanelHandoff } from '../../shared/panel-window'
+import { thisPanelKind } from './panel-window-kind'
 import { panelContext } from './panel-window-context'
 import { frontHost } from './front-host'
 import { hostOf } from './hosts'
 import type { HostKey } from '../../shared/backend-location'
-
-export function thisPanelKind(): PanelKind | null {
-  return panelKindFromHash(location.hash)
-}
 
 function filesSnapshot(host: HostKey): PanelHandoff['files'] {
   return FilesSnapshot.parse({ ...exportFileTabs(host), filesFolders: useWindow.getState().filesFolders })

@@ -321,6 +321,22 @@ describe('desktop pet appearance isolation', () => {
 })
 
 describe('pet companion CSS and visible conversation guards', () => {
+  it('keeps the sticky approval footer anchored to the scrolling pet body', () => {
+    const css = readFileSync(fileURLToPath(new URL('./pet-companion.css', import.meta.url)), 'utf8')
+    expect(css).toMatch(/\.pet-permission-body :is\(\.chat-intervention, \.chat-request\):has\(\.chat-approve-footer\)\s*\{[^}]*overflow:\s*visible/)
+    expect(css).toMatch(/\.pet-permission-body \.chat-approve-footer\s*\{[^}]*bottom:\s*0;/)
+    expect(css).toMatch(/\.pet-permission-body:has\(\.chat-approve-footer\)\s*\{[^}]*scroll-padding-bottom:\s*[1-9]/)
+  })
+
+  it('leaves room for a choice between the tabs and the footer in a short pet overlay', () => {
+    const css = readFileSync(fileURLToPath(new URL('./pet-companion.css', import.meta.url)), 'utf8')
+    const compact = css.match(/@container style\(--pet-overlay-max-height < \d+px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+    expect(compact).toContain('.chat-intervention-tab')
+    expect(compact).toContain('.chat-approve-footer')
+    expect(compact).toMatch(/\.chat-approve-option\s*\{[^}]*min-height:/)
+    expect(compact).toContain('scroll-padding-bottom:')
+  })
+
   it('explicitly constrains dismiss icon SVG dimensions in pet CSS', () => {
     const stageCss = readFileSync(fileURLToPath(new URL('./pet-stage.css', import.meta.url)), 'utf8')
     expect(stageCss).toMatch(/\.pet-bubble-dismiss\s+svg\s*\{[^}]*width:\s*14px[^}]*height:\s*14px/)

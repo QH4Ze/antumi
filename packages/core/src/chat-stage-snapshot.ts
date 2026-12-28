@@ -6,6 +6,9 @@ import { ChatItemList, type ChatItem } from '@antumi/protocol'
 import { buildId } from './build-id'
 import type { ChatDriver } from './chat-driver'
 
+// Old builds could cache entire file transfers in tool titles. Replay the log instead.
+const MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024
+
 // What opening an ended stage needs, kept so a restart does not replay its whole log.
 export type StageSummary = {
   items: ChatItem[]
@@ -49,6 +52,7 @@ export class ChatStageSnapshot {
   read(logFile: string): StageSummary | null {
     try {
       const source = statSync(logFile)
+      if (statSync(this.file).size > MAX_SNAPSHOT_BYTES) return null
       const parsed = Snapshot.safeParse(JSON.parse(readFileSync(this.file, 'utf8')))
       if (!parsed.success) return null
       const snapshot = parsed.data
@@ -68,6 +72,7 @@ export class ChatStageSnapshot {
         version: 1, build: this.build, sourceBytes: source.size, sourceMtimeMs: source.mtimeMs,
         items: summary.items, messageIds: [...summary.messageIds], unfinishedTurn: summary.unfinishedTurn
       })
+      if (Buffer.byteLength(content) > MAX_SNAPSHOT_BYTES) return
       mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 })
       writeFileSync(temporary, content, { mode: 0o600, flag: 'wx' })
       renameSync(temporary, this.file)

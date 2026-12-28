@@ -21,6 +21,10 @@ extraResources:
   - from: out/backend
     to: backend
     filter: ['*.mjs']
+  # Stop Node's package lookup inside the app. Reading a parent project's package.json
+  # can trigger a macOS folder prompt before the daemon even starts.
+  - from: build/backend-package.json
+    to: backend/package.json
   - from: out/backend/builtin-skills
     to: backend/builtin-skills
   - from: out/backend/plugins

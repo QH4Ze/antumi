@@ -4,6 +4,7 @@ import type { StateCreator } from 'zustand'
 import { createRpcClient, handoffMessage, scheduledRunMessage, UNATTENDED_NOTE, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useWindow } from '../window-store'
 import { useChat } from '../chat-state'
+import { getLanguage, setLanguage } from '../i18n'
 import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
@@ -43,6 +44,26 @@ beforeEach(() => {
   useInitialMessages.setState({}, true)
   useChatDeliveries.setState({}, true)
   resetDismissedPetFailures()
+})
+
+it('localizes the MCP connection warning as the chat language changes and leaves other output alone', async () => {
+  const server = 'demo:{tools}'
+  const text = `MCP 服务器 ${server} 没连上，这个会话用不了它的工具。可以在 设置 → MCP 里测试连接看原因。`
+  const warning: ChatItem = { kind: 'notice', id: `mcp:${server}`, stageId: 'first', at: 2, revision: 1, level: 'warning', text }
+  useChat.setState({ [conversation.id]: { items: [warning], before: null } }, true)
+  const previous = getLanguage()
+  try {
+    for (const [language, settings] of [['en', 'Settings'], ['zh-CN', '设置'], ['pt-BR', 'Configurações']] as const) {
+      await setLanguage(language)
+      const html = render()
+      expect(html).toContain(server)
+      expect(html).toContain(`${settings} → MCP`)
+    }
+    useChat.setState({ [conversation.id]: { items: [{ ...warning, id: 'n:1' }], before: null } }, true)
+    expect(render()).toContain(text)
+  } finally {
+    await setLanguage(previous)
+  }
 })
 
 it('offers copy without a turn time or fork on a background reply', () => {

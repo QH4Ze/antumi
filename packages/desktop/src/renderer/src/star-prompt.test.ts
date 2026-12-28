@@ -47,8 +47,13 @@ describe('askForStar', () => {
   })
 
   it('sends whoever has no account to look up to the web page', async () => {
-    expect(await askForStar(core({ state: 'unavailable' }).rpc, noon(1))).toBe('web')
+    expect(await askForStar(core({ state: 'unavailable', noAccount: true }).rpc, noon(1))).toBe('web')
     expect(state()).toEqual({ done: false, since: '2026-12-01', askOn: '' })
+  })
+
+  it('does not ask via the website when the check was inconclusive', async () => {
+    expect(await askForStar(core({ state: 'unavailable' }).rpc, noon(1))).toBeNull()
+    expect(state()).toEqual(fresh)
   })
 
   it('stays a week from the day it first showed', async () => {

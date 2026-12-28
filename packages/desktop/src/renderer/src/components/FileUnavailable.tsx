@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ResolvedFile } from '@antumi/protocol'
 import { useCore, useHostKey } from '../core-store'
 import { canOpenFile } from '../desktop-bridge'
-import { openResolvedFile } from '../file-actions'
+import { browseResolvedFile, openResolvedFile, useOpensInBrowser } from '../file-actions'
 import { t } from '../i18n'
 import { marketFileViewer } from '../plugin-file-viewers'
 import { usePluginMarket } from '../plugin-market'
@@ -37,12 +37,14 @@ function MarketOffer({ path }: { path: string }) {
 }
 
 // A file that is there but cannot be shown: why, and what else opens it. offer: a plugin could too.
-export function FileUnavailable({ file, reason, offer = false }: { file: ResolvedFile; reason: string; offer?: boolean }) {
+export function FileUnavailable({ file, reason, offer = false, conversationId = null }: { file: ResolvedFile; reason: string; offer?: boolean; conversationId?: string | null }) {
   const host = useHostKey()
+  const browsable = useOpensInBrowser(file.path)
   return <div className="inspector-empty file-unavailable">
     <p className="muted" role="status">{reason}</p>
     <div className="file-unavailable-actions">
       {offer && <MarketOffer path={file.path} />}
+      {browsable && <button type="button" className="button" onClick={() => { void browseResolvedFile(host, file, conversationId) }}>{t('FileMenu.openInBrowser')}</button>}
       {canOpenFile() && <button type="button" className="button" onClick={() => { void openResolvedFile(host, file) }}>{t('FileMenu.openWithSystemDefaultApp')}</button>}
     </div>
   </div>

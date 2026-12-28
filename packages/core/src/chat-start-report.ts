@@ -123,8 +123,18 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…(+${text.length - max} chars)` : text
 }
 
+export function recentFrames(records: Iterable<LoggedRecord>): LoggedRecord[] {
+  const frames: LoggedRecord[] = []
+  for (const record of records) {
+    if (record.dir !== 'in' && record.dir !== 'out') continue
+    frames.push(record)
+    if (frames.length > FRAMES) frames.shift()
+  }
+  return frames
+}
+
 function framesOf(records: readonly LoggedRecord[], spawnedAt: number | null): string[] {
-  const frames = records.filter((record) => record.dir === 'in' || record.dir === 'out').slice(-FRAMES)
+  const frames = recentFrames(records)
   if (!frames.length) return ['(none)']
   const from = spawnedAt ?? frames[0]?.at ?? 0
   return frames.map((record) => {

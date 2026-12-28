@@ -1,12 +1,15 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
-import type { FileRead, ResolvedFile } from '@antumi/protocol'
+import type { ResolvedFile } from '@antumi/protocol'
 import { useCore, useHostKey } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
+import { browseResolvedFile, useOpensInBrowser } from '../file-actions'
 import { isImagePath, isMarkdownPath } from '../file-links'
 import { chosenFileViewer } from '../plugin-file-viewers'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
-import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, pickedViewer, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab, type FileViewerRef } from '../file-tabs'
+import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, openedFile, pickedViewer, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab, type FileViewerRef } from '../file-tabs'
+import { previewsStartOnly, readFileText, showsPreview, type FileTextRead } from '../file-text'
+import { formatBytes } from '../wire-entries'
 import { MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { FileSource, type FileDisk, type FileSourceHandle } from './FileSource'
@@ -19,54 +22,83 @@ import { useFocusCount } from './Inspector'
 import { ContextMenu, MenuItem, MenuRadioItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
 import { FileMenu, FileMenuItems } from './FileMenu'
 import { Segmented } from './SettingsControls'
-import { ChatIcon, CheckIcon, CloseIcon, FileChangesIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
+import { ChatIcon, CheckIcon, CloseIcon, FileChangesIcon, GlobeIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
 import { askConfirm } from '../confirm-dialog'
 import { MarkdownThemePicker } from './MarkdownThemePicker'
 
-const REASON: Record<Extract<FileRead, { kind: 'unavailable' }>['reason'], string> = localized(() => ({
+const REASON: Record<Extract<FileTextRead, { kind: 'unavailable' }>['reason'], string> = localized(() => ({
   'not-found': t('FileEditor.fileDoesNotExistItMayHaveBeen'),
   'is-directory': t('FileEditor.thisIsADirectoryAndCannotBeOpened'),
   binary: t('FileEditor.thisFileIsNotUtf8TextAnd'),
   'too-large': t('FileEditor.thisFileExceeds2MibAndCannotBe'),
+  'not-a-file': t('FileEditor.cannotReadFileCheckAccessPermissions'),
+  changing: t('FileViewer.changing'),
   unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
 }))
 
-function FileContent({ scope, tab, wrap, writable, source, refresh, preview, viewer, onViewing }: {
-  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; preview: boolean
-  // The plugin viewer for a file that is not text; onViewing hears whether it is the one on screen.
-  viewer: FileViewerRef | null; onViewing(viewing: boolean): void
+// Why a file is only shown, or its Markdown not rendered whole.
+function LargeFileNotice({ size, readOnly, markdown, preview, onPreview }: { size: number; readOnly: boolean; markdown: boolean; preview: boolean; onPreview(): void }) {
+  const note = !markdown ? 'FileEditor.largeFile'
+    : readOnly ? preview ? 'FileEditor.largeMarkdownStart' : 'FileEditor.largeMarkdown'
+    : preview ? 'FileEditor.longMarkdownStart' : 'FileEditor.longMarkdown'
+  return <div className="file-notice" data-tone="info" role="status">
+    <span>{t(note, { size: formatBytes(size) })}</span>
+    {markdown && !preview && <button type="button" className="link-button" onClick={onPreview}>{t('FileEditor.previewStart')}</button>}
+  </div>
+}
+
+// What the panel around a file goes by: a plugin's viewer on screen, whether only the start of its
+// Markdown is previewed, and whether it is too large to edit.
+type Shown = { viewing: boolean; startOnly: boolean; readOnly: boolean }
+const NOTHING_SHOWN: Shown = { viewing: false, startOnly: false, readOnly: false }
+
+function FileContent({ scope, tab, wrap, writable, source, refresh, viewer, conversationId, onShown, onPreview }: {
+  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string
+  // The plugin viewer for a file that is not text.
+  viewer: FileViewerRef | null; conversationId: string | null; onShown(shown: Shown): void; onPreview(): void
 }) {
   const rpc = useCore((state) => state.rpc)
-  const [result, setResult] = useState<FileRead | null>(null)
+  const [result, setResult] = useState<FileTextRead | null>(null)
   const [loading, setLoading] = useState(true)
   const path = tab.file.path
   const viewable = useFileViewersSupported()
+  const size = result?.kind === 'text' ? result.size : null
+  const readOnly = result?.kind === 'text' && result.largeSize !== null
+  const startOnly = result?.kind === 'text' && previewsStartOnly(path, result.text)
   const unsupported = result?.kind === 'unavailable' && (result.reason === 'binary' || result.reason === 'too-large')
-  const viewing = unsupported && viewer !== null
+  const viewing = viewer !== null && (unsupported || readOnly)
+  const preview = showsPreview(tab, startOnly)
   // A viewer looks after its own file's changes; reading it as text again would tell nothing.
   const viewed = useRef(viewing)
   viewed.current = viewing
+  const shown = useRef(result)
+  shown.current = result
+  const hasViewer = viewer !== null
   useEffect(() => {
-    onViewing(viewing)
-    return () => onViewing(false)
-  }, [viewing])
+    onShown({ viewing, startOnly, readOnly })
+    return () => onShown(NOTHING_SHOWN)
+  }, [viewing, startOnly, readOnly])
   useEffect(() => {
     if (!rpc || viewed.current) return
     let current = true
     setLoading(true)
-    void rpc.call('files.read', { ...fileScopeParams(scope), path }).catch(() => ({ kind: 'unavailable', reason: 'unreadable' } as const)).then((read) => {
-      if (current) { setResult(read); setLoading(false) }
+    void readFileText(rpc, scope, path, { viewed: hasViewer, shown: shown.current, wanted: () => current }).catch(() => ({ kind: 'unavailable', reason: 'unreadable' } as const)).then((read) => {
+      if (current && read) { setResult(read); setLoading(false) }
     })
     return () => { current = false }
-  }, [rpc, fileScopeKey(scope), path, refresh])
-  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs ?? null } : null, [result])
+  }, [rpc, fileScopeKey(scope), path, refresh, hasViewer])
+  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs } : null, [result])
   return <div className="file-editor-content" data-file-path={path} aria-busy={loading}>
-    {disk
-      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} />
+    {disk && !viewing
+      ? <>
+        {size !== null && (readOnly || startOnly) && <LargeFileNotice size={size} readOnly={readOnly} markdown={startOnly} preview={preview} onPreview={onPreview} />}
+        <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable && !readOnly} startOnly={startOnly} preview={preview} />
+      </>
       : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
         ? <FileImage path={path} version={refresh} />
         : viewing ? <FileViewer key={`${viewer.plugin}/${viewer.viewer}`} scope={scope} file={tab.file} viewer={viewer} refresh={refresh} />
-        : unsupported ? <FileUnavailable file={tab.file} reason={REASON[result.reason]} offer={viewable} />
+        : unsupported ? <FileUnavailable file={tab.file} offer={viewable} conversationId={conversationId}
+          reason={result.reason === 'too-large' && result.size !== undefined ? t('FileEditor.tooLargeToShow', { size: formatBytes(result.size) }) : REASON[result.reason]} />
         : <p className="inspector-empty muted" role="status">{result?.kind === 'unavailable' ? REASON[result.reason] : t('FileEditor.readingFile')}</p>}
   </div>
 }
@@ -136,10 +168,11 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const image = active && isImagePath(active.file.path)
   const viewers = useFileViewers(active && !svg ? active.file.path : null)
   const viewer = chosenFileViewer(viewers, active?.viewer)
-  const [viewing, setViewing] = useState(false)
+  const [{ viewing, startOnly, readOnly }, setShown] = useState(NOTHING_SHOWN)
+  const opensInBrowser = useOpensInBrowser(active?.file.path ?? '')
   const [pickingViewer, setPickingViewer] = useState(false)
   const text = active && (!image || svg) && !viewing
-  const preview = Boolean((markdown || svg) && active.preview)
+  const preview = Boolean((markdown || svg) && showsPreview(active, startOnly))
   const browsable = editor && roots.length > 0
   const tree = browsable && state.tree
   const expanded = expandedFolders(state, roots)
@@ -158,9 +191,9 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   // With a tree to browse, the bar stays even with the tree folded away, so it can be opened again.
   if (!active && !browsable) return <p className="inspector-empty muted">{t('FileEditor.clickAFileInTheChatToPreview')}</p>
 
-  const writable = editor && active?.file.root != null && Boolean(text)
+  const writable = editor && active?.file.root != null && Boolean(text) && !readOnly
   const name = (tab: FileTab) => tab.file.path.split(/[\\/]/).at(-1) ?? tab.file.path
-  const setPreview = (preview: boolean) => updateFileTabs(host, key, (state) => ({ ...state, tabs: state.tabs.map((tab) => tab.file.path === active?.file.path ? { ...tab, preview } : tab) }))
+  const setPreview = (preview: boolean) => updateFileTabs(host, key, (state) => ({ ...state, tabs: state.tabs.map((tab) => tab.file.path === active?.file.path ? { ...tab, preview, ...(startOnly ? { largePreview: preview } : {}) } : tab) }))
   return <div className="file-editor" onKeyDown={(event) => {
     if (isShortcut('save-file', event.nativeEvent)) { event.preventDefault(); if (!event.repeat) source.current?.save() }
     else if (preview && isShortcut('find-content', event.nativeEvent)) {
@@ -213,13 +246,14 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
           <div className="file-editor-location">
             <Breadcrumb file={active.file} onFolder={showFolder} />
             {markdown && preview && !viewing && <MarkdownThemePicker compact />}
+            {opensInBrowser && <button type="button" className="tool-button file-editor-browse" aria-label={t('FileMenu.openInBrowser')} title={t('FileMenu.openInBrowser')} onClick={() => void browseResolvedFile(host, active.file, conversationId)}><GlobeIcon /></button>}
             {(markdown || svg) && !viewing && <div className="file-editor-mode">
               <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : 'Markdown' })}</span>
               <Segmented labelId={modeLabel} value={preview ? 'preview' : 'edit'} options={[{ value: 'edit', label: writable ? t('chatTools.edit') : t('FileEditor.source') }, { value: 'preview', label: t('chatTools.preview') }]} onChange={(mode) => setPreview(mode === 'preview')} />
             </div>}
           </div>
           {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />
-            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} viewer={viewer} onViewing={setViewing} />}
+            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} viewer={viewer} conversationId={conversationId} onShown={setShown} onPreview={() => setPreview(true)} />}
         </> : <p className="inspector-empty muted">{tree ? t('FileEditor.selectAFileOnTheLeft') : t('FileEditor.openTheFileTreeToSelectAFile')}</p>}
       </div>
     </div>

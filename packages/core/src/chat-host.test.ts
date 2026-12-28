@@ -182,7 +182,7 @@ describe('ChatHost', () => {
     // Nothing goes to the agent, and nothing counts as a message of the conversation's.
     expect(daemon.written(sessionId)).toHaveLength(written)
     expect(recorded.messages).toHaveLength(messages)
-    const logged = ChatLog.of(root, STAGE.conversationId, STAGE.stageId).read().records.filter((record) => record.dir === 'item')
+    const logged = [...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].filter((record) => record.dir === 'item')
     expect(logged).toEqual([{ dir: 'item', at: 5, item: card }])
   })
 
@@ -285,7 +285,7 @@ describe('ChatHost', () => {
       const before = host.items(ended)
 
       const restarted = new ChatHost(daemon, root, attachments, recordingSink().sink)
-      const replays = vi.spyOn(ChatLog.prototype, 'read')
+      const replays = vi.spyOn(ChatLog.prototype, 'records')
       const snapshots = vi.spyOn(ChatStageSnapshot.prototype, 'read')
       expect(restarted.items(ended)).toEqual(before)
       expect(restarted.items(ended)).toEqual(before)
@@ -308,7 +308,7 @@ describe('ChatHost', () => {
       older?.write(log, { items: [], messageIds: new Set(), unfinishedTurn: true })
 
       const restarted = new ChatHost(daemon, root, attachments, recordingSink().sink)
-      const replays = vi.spyOn(ChatLog.prototype, 'read')
+      const replays = vi.spyOn(ChatLog.prototype, 'records')
       expect(restarted.items(ended)).toEqual(before)
       expect(replays).toHaveBeenCalledTimes(1)
       expect(older?.read(log)).toBeNull()
@@ -326,7 +326,7 @@ describe('ChatHost', () => {
       rmSync(snapshot?.file ?? '')
 
       // A failed read (out of file handles, say) gives no records.
-      const failed = vi.spyOn(ChatLog.prototype, 'read').mockReturnValueOnce({ records: [], end: 0 })
+      const failed = vi.spyOn(ChatLog.prototype, 'records').mockImplementationOnce(function* () {})
       expect(new ChatHost(daemon, root, attachments, recordingSink().sink).items(ended)).toEqual([])
       expect(failed).toHaveBeenCalledTimes(1)
       expect(snapshot?.read(ChatLog.of(root, STAGE.conversationId, STAGE.stageId).file)).toBeNull()
@@ -533,7 +533,7 @@ describe('ChatHost', () => {
     vi.spyOn(daemon, 'assertConnected').mockImplementationOnce(() => { throw new Error('offline') })
     await expect(host.send(STAGE.conversationId, 'try again', [], false, false, 'retry')).rejects.toThrow('offline')
     expect(host.items(STAGE).filter((item) => item.kind === 'user')).toEqual([])
-    expect(ChatLog.of(root, STAGE.conversationId, STAGE.stageId).read().records.some((record) => record.dir === 'out' && record.ref === 'retry')).toBe(false)
+    expect([...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].some((record) => record.dir === 'out' && record.ref === 'retry')).toBe(false)
     await host.send(STAGE.conversationId, 'try again', [], false, false, 'retry')
     expect(userFrames(sessionId)).toHaveLength(1)
     expect(host.items(STAGE).filter((item) => item.kind === 'user')).toHaveLength(1)
@@ -630,7 +630,7 @@ describe('ChatHost', () => {
       { ref: 'second', held: true }, { ref: 'third', held: true }, { ref: 'fourth', held: true }
     ] })
     const log = ChatLog.of(root, STAGE.conversationId, STAGE.stageId)
-    expect(log.read().records.filter((record) => record.dir === 'queue').at(-1)).toMatchObject({ ref: 'fourth', held: true })
+    expect([...log.records()].filter((record) => record.dir === 'queue').at(-1)).toMatchObject({ ref: 'fourth', held: true })
     host.forget(sessionId, STAGE.stageId)
     expect(stateOf(host)).toMatchObject({ queue: [
       { ref: 'second', held: true }, { ref: 'third', held: true }, { ref: 'fourth', held: true }
@@ -1050,7 +1050,7 @@ describe('ChatHost', () => {
     finish(sessionId, 'completed')
     await flushMicrotasks()
     expect(userFrames(sessionId)).toHaveLength(2)
-    expect(ChatLog.of(root, STAGE.conversationId, STAGE.stageId).read().records.filter((record) => record.dir === 'receipt' && record.ref === ref)).toHaveLength(1)
+    expect([...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].filter((record) => record.dir === 'receipt' && record.ref === ref)).toHaveLength(1)
   })
 
   it('sends queued messages one turn at a time, in the order they were written', async () => {
@@ -1576,7 +1576,7 @@ describe('ChatHost', () => {
     releaseAttach()
     await opening
 
-    expect(ChatLog.of(root, STAGE.conversationId, STAGE.stageId).read().records.at(-1)).toMatchObject({ dir: 'exit', code: null })
+    expect([...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].at(-1)).toMatchObject({ dir: 'exit', code: null })
     expect(host.items(STAGE).filter((item) => item.kind === 'notice' && item.level === 'warning')).toEqual([])
   })
 })

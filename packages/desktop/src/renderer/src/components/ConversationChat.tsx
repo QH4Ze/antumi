@@ -507,7 +507,7 @@ function ChatNotice({ conversationId, item }: { conversationId: string; item: No
   const [open, setOpen] = useDisclosure(`notice:${itemKey(item)}`)
   const retries = useContext(RetryNotices)
   if (isCompaction(item.text)) return <div className="chat-divider" role="separator">{t('ConversationChat.contextCompacted')}</div>
-  const text = readableNotice(item.text)
+  const text = readableNotice(item.text, item.id)
   const { first, more } = noticeSummary(text)
   const action = item.action && retries.get(itemKey({ ...item, id: item.action.userItemId })) !== item && <RetryTurnButton conversationId={conversationId} item={item} />
   if (!more) return <div className="chat-notice chat-notice-actionable" data-level={item.level}><span>{text}</span>{action}</div>
@@ -1261,7 +1261,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     const load = async (): Promise<ChatHistoryResult> => {
       const before = useChat.getState()[id]?.before
       if (!before) return 'done'
-      const older = await perform((connection) => connection.call('conversations.chatItems', { id, ...olderChatParams(before) }))
+      const older = await perform((connection) => connection.call('conversations.chatItems', olderChatParams(connection, id, before)))
       if (!useChat.getState()[id]) return 'done'
       if (!older || chatPageCursor(older) === before) {
         olderFailedAt.current = before

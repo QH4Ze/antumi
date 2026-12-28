@@ -103,7 +103,7 @@ import { ThisComputerMark } from './HostMark'
 import { ConfigurationHostMark, ConfigurationHostPicker } from './HostPicker'
 import { ChosenComputersRows, HostAway, useEditorOpen, useHostAway } from './HostAway'
 import { OnThisComputer, ThisComputersRows } from './ThisComputersRows'
-import { SupportSettings } from './SupportSettings'
+import { SupportHeader, SupportSettings } from './SupportSettings'
 import { ProjectConfigDialog, projectConfigSummary } from './ProjectConfigDialog'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { UpdateSettings } from './UpdateNotice'
@@ -212,7 +212,7 @@ function GeneralAndStorageSettings() {
 
 // The model one agent does small jobs with: its cheapest by default, which the first option names, or
 // one the user picked from its catalog.
-function QuickModelPicker({ agent }: { agent: AgentKind }) {
+export function QuickModelPicker({ agent }: { agent: AgentKind }) {
   const at = useHostPlace()
   const host = useHostKey()
   const perform = usePerform()
@@ -222,9 +222,11 @@ function QuickModelPicker({ agent }: { agent: AgentKind }) {
   const catalog = useProviderCatalog(agent, providerId)
   const ownModel = useHostPreferences((s) => s.quickModels[agent])
   const picked = provider?.smallModel ?? ownModel ?? ''
-  const cheapest = quickModel(agentDescriptor(agent).quickModels, catalog)
+  const descriptor = agentDescriptor(agent)
+  const cheapest = quickModel(descriptor.quickModels, catalog)
+  const needsPick = Boolean(!providerId && descriptor.quickNeedsModel && catalog !== undefined && !cheapest)
   const cheapestLabel = catalog?.models.find((model) => model.id === cheapest)?.label ?? (catalog === undefined ? '…' : t('ChatPicker.defaultModel'))
-  const automatic = t('SettingsPage.automatic', { cheapestLabel: cheapestLabel })
+  const automatic = needsPick ? t('SettingsPage.pickQuickModel') : t('SettingsPage.automatic', { cheapestLabel: cheapestLabel })
   // Small jobs take no effort or speed, so models list bare and the menu has no rows below them.
   const listed = (catalog?.models ?? []).map((model) => ({ value: model.id, label: model.label, description: model.description || undefined, efforts: [] }))
   const models = [
@@ -232,10 +234,16 @@ function QuickModelPicker({ agent }: { agent: AgentKind }) {
     // A pick the catalog no longer lists stays shown, saying what translates in its place, so it can
     // be changed; core falls back on the cheapest the same way.
     ...(picked && !catalog?.models.some((model) => model.id === picked)
-      ? [{ value: picked, label: catalog ? t('SettingsPage.unavailableUsingAutomatic', { picked: picked, cheapestLabel: cheapestLabel }) : picked, efforts: [] }]
+      ? [{
+        value: picked,
+        label: catalog
+          ? (needsPick ? t('SettingsPage.unavailablePickQuickModel', { picked }) : t('SettingsPage.unavailableUsingAutomatic', { picked: picked, cheapestLabel: cheapestLabel }))
+          : picked,
+        efforts: []
+      }]
       : [])
   ]
-  const hasProviders = agentDescriptor(agent).capabilities.modelProviders.length > 0
+  const hasProviders = descriptor.capabilities.modelProviders.length > 0
   const pick = (value: string) => {
     if (provider) {
       void perform((rpc) => rpc.call('modelProviders.save', { ...provider, apiKey: null, smallModel: value }))
@@ -247,6 +255,11 @@ function QuickModelPicker({ agent }: { agent: AgentKind }) {
       void setChatSettings(host, { titleModels: useHostPreferences.of(host).getState().quickModels })
     }
   }
+  const defaultChoice = provider
+    ? null
+    : needsPick
+      ? (picked ? { label: t('AgentPermissions.modeUnset') } : null)
+      : { label: automatic, description: t('SettingsPage.cheapestSmallModel') }
   // The provider only picks whose small model shows here, so it is not remembered as a chat's is;
   // Automatic is the agent's own, as a provider always names its small model.
   return (
@@ -262,8 +275,8 @@ function QuickModelPicker({ agent }: { agent: AgentKind }) {
         models={providerId && !provider ? [] : models}
         model={picked || null}
         effort={null}
-        defaultChoice={provider ? null : { label: automatic, description: t('SettingsPage.cheapestSmallModel') }}
-        onDefault={provider ? undefined : () => pick('')}
+        defaultChoice={defaultChoice}
+        onDefault={defaultChoice ? () => pick('') : undefined}
         onModel={pick}
         onEffort={() => {}}
         tone={providerId && !provider ? 'warning' : undefined}
@@ -1091,8 +1104,9 @@ const SECTIONS: readonly Section[] = localized(() => ([
     group: t('ChatFontPicker.other'),
     title: t('SupportSettings.title'),
     description: t('SupportSettings.description'),
-    keywords: [t('ProjectStar.title'), t('SupportSettings.share'), t('SupportSettings.copyShare'), t('SettingsPage.projectWebsite'), t('SupportSettings.feedback'), t('SupportSettings.community'), 'star', 'GitHub', 'share', 'feedback', 'support', 'community', 'issues'],
+    keywords: [t('SupportSettings.wechat'), t('SupportSettings.sponsor'), t('SupportSettings.openSponsor'), t('ContactAuthor.title'), t('ProjectStar.title'), t('SupportSettings.share'), t('SupportSettings.copyShare'), t('SettingsPage.projectWebsite'), t('SupportSettings.feedback'), t('SupportSettings.community'), 'star', 'GitHub', 'share', 'feedback', 'support', 'community', 'issues'],
     Icon: MegaphoneIcon,
+    grouped: true,
     Body: SupportSettings
   },
   {
@@ -1705,6 +1719,7 @@ export function SettingsPage() {
                   )}
                 </div>
                 <p>{danmakuSelected ? t('Danmaku.description') : active?.id === 'backend-location' ? placesDescription(places) : descriptionAt(panel, at) ?? descriptionAt(active, at)}</p>
+                {active.id === 'support' && <SupportHeader />}
               </header>
               {!actionOpen && active.tabs && active.tabs.length > 1 && selectedId && (
                 <div className="settings-panel-tabs">

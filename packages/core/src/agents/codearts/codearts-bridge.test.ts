@@ -271,7 +271,7 @@ describe('CodeArts bridge', () => {
         })
         expect(failed.find((item) => item.id === noticeId)).toMatchObject({ action: { kind: 'retryTurn', userItemId: 'u:' + ref } })
         const log = ChatLog.of(path.join(root, 'sessions'), opened.id, originalStage.id)
-        const { records } = log.read()
+        const records = [...log.records()]
         expect(records.find((record) => record.dir === 'out' && record.ref === ref)).toMatchObject({ literalSlashPrompt: !command })
         if (route.includes('legacy')) {
           const oldRecords = records.map((record) => (record.dir === 'queue' || record.dir === 'out') && record.ref === ref

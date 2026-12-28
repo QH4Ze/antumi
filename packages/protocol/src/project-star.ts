@@ -12,7 +12,7 @@ export const ProjectStarIdentity = z.object({
 export type ProjectStarIdentity = z.infer<typeof ProjectStarIdentity>
 
 export const ProjectStarStatus = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('unavailable') }),
+  z.object({ state: z.literal('unavailable'), noAccount: z.literal(true).optional() }),
   z.object({ state: z.literal('ready'), identity: ProjectStarIdentity, starred: z.boolean() })
 ])
 export type ProjectStarStatus = z.infer<typeof ProjectStarStatus>

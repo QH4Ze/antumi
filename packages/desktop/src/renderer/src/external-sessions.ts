@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
-import type { ExternalSession } from '@antumi/protocol'
+import type { AgentKind, ExternalSession } from '@antumi/protocol'
 import { useCore, useHostKey } from './core-store'
 import { coreOf } from './hosts'
 import type { HostKey } from '../../shared/backend-location'
 import { createPerHostStore } from './per-host-store'
 
-type ExternalSessionsState = { sessions: ExternalSession[] | null; loading: boolean }
+type ExternalSessionsState = { sessions: ExternalSession[] | null; sources?: AgentKind[]; loading: boolean }
 // What the first visit offers to bring over; null until the first scan answers.
 export const useExternalSessions = createPerHostStore<ExternalSessionsState>(() => ({ sessions: null, loading: false }))
 
@@ -19,8 +19,8 @@ export async function loadExternalSessions(host: HostKey): Promise<void> {
   }
   useExternalSessions.of(host).setState({ loading: true })
   try {
-    const { sessions } = await rpc.call('sessionImports.list', {})
-    useExternalSessions.of(host).setState({ sessions, loading: false })
+    const { sessions, sources } = await rpc.call('sessionImports.list', { discoverOnly: true })
+    useExternalSessions.of(host).setState({ sessions, sources, loading: false })
   } catch {
     useExternalSessions.of(host).setState((state) => ({ sessions: state.sessions ?? [], loading: false }))
   }

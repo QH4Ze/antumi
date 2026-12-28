@@ -1272,7 +1272,7 @@ describe('ConversationService', () => {
       const id = await service.addPluginCard(chat.id, { plugin: 'acme.ci', view, fallback: 'CI passed' })
       const card = { id, stageId: stage.id, kind: 'pluginCard', plugin: 'acme.ci', view, fallback: 'CI passed' }
       expect(events.flatMap((event) => event.type === 'chatItems' ? event.items : [])).toEqual([expect.objectContaining(card)])
-      expect(ChatLog.of(path.join(root, 'sessions'), chat.id, stage.id).read().records.filter((record) => record.dir === 'item' && record.item.kind === 'pluginCard')).toHaveLength(1)
+      expect([...ChatLog.of(path.join(root, 'sessions'), chat.id, stage.id).records()].filter((record) => record.dir === 'item' && record.item.kind === 'pluginCard')).toHaveLength(1)
       // Nothing of it is what the next agent or a handoff reads, and no agent was started for it.
       expect(service.messages(chat.id)).toEqual(before)
       expect(daemon.spawns).toHaveLength(0)
@@ -1346,7 +1346,7 @@ describe('ConversationService', () => {
 
     // A restarted core opens it from the snapshot the first read left.
     service = serve()
-    const reads = vi.spyOn(ChatLog.prototype, 'read')
+    const reads = vi.spyOn(ChatLog.prototype, 'records')
     try {
       expect(service.chatPage(id).items).toEqual(first.items)
       expect(reads).not.toHaveBeenCalled()
@@ -1369,7 +1369,7 @@ describe('ConversationService', () => {
     const available = vi.fn(() => true)
     service.setDelegationAvailable(available)
     expect(service.sentRef(id, 'fresh', 0)).toBe(false)
-    const reads = vi.spyOn(ChatLog.prototype, 'read')
+    const reads = vi.spyOn(ChatLog.prototype, 'records')
     expect(service.sentRef(id, 'another', 0)).toBe(false)
     expect(service.delegationReceipt(id, 'agent-result:new')).toBeNull()
     expect(reads).not.toHaveBeenCalled()

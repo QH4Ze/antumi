@@ -27,7 +27,8 @@ import { describeGitAction, handGitProblemToAgent } from '../git-handoff'
 import { setPreference, usePreferences } from '../preferences'
 import { CopyButton } from './CopyButton'
 import { projectName } from './ProjectPicker'
-import { dockGitWithNavigation, thisPanelKind } from '../panel-window-page'
+import { thisPanelKind } from '../panel-window-kind'
+import { dockGitWithNavigation } from '../panel-window-page'
 
 function ReadState({ error, retry, children }: { error: string | null; retry: () => void; children?: ReactNode }) {
   return error ? <p className="git-message" role="alert">{error}<SupportActions error={error} /> <button className="button" onClick={retry}>{t('ChatContextMenu.retry')}</button></p> : <>{children}</>

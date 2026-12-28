@@ -88,9 +88,9 @@ describe('provider agents share reliable failure handling', () => {
       await host.send(stage.conversationId, 'first')
       daemon.emit(sessionId, { id: 'antumi-turn-1', result: { turn: { id: 'turn-1' } } })
       await host.send(stage.conversationId, 'steer', [], false, true, 'steer')
-      expect(ChatLog.of(root, stage.conversationId, stage.stageId).read().records.filter((record) => record.dir === 'receipt' && record.ref === 'steer')).toEqual([])
+      expect([...ChatLog.of(root, stage.conversationId, stage.stageId).records()].filter((record) => record.dir === 'receipt' && record.ref === 'steer')).toEqual([])
       daemon.emit(sessionId, { id: 'antumi-steer-1', error: { code: -32600, message: 'no active turn' } })
-      const records = ChatLog.of(root, stage.conversationId, stage.stageId).read().records
+      const records = [...ChatLog.of(root, stage.conversationId, stage.stageId).records()]
       expect(records.filter((record) => record.dir === 'undelivered' && record.ref === 'steer')).toMatchObject([{ requeued: true }])
       host.forget(sessionId, stage.stageId)
       await host.open(stage, sessionId, 0, true)

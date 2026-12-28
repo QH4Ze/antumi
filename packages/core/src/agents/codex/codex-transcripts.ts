@@ -1,10 +1,10 @@
 import path from 'node:path'
 import { CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED } from '@antumi/protocol'
 import { z } from 'zod'
-import { clip, clipInput, type ChatItemBody } from '../../chat-items'
+import { clip, type ChatItemBody } from '../../chat-items'
 import { findFiles, parseLine, readHead, readLines, SummaryCache, timeOf, titleOf, type Transcript, type TranscriptEntry, type TranscriptMessage, type TranscriptSource, type TranscriptSummary } from '../../agent-transcripts'
 import { codexDefaultHome } from './codex-account'
-import { CODEX_CLIENT_NAME, commandDescription, diffOf, unwrapShell } from './codex-app-server'
+import { CODEX_CLIENT_NAME, commandDescription, diffOf, mcpInput, unwrapShell } from './codex-app-server'
 import { openTranscriptDb, transcriptTables } from '../../sqlite-transcripts'
 
 // Codex keeps each thread in sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl, older ones
@@ -52,7 +52,6 @@ const Item = z.looseObject({
   failure: z.union([z.string(), z.looseObject({ message: z.string().optional() })]).nullish().catch(null)
 })
 type Item = z.infer<typeof Item>
-const Args = z.record(z.string(), z.unknown()).catch({})
 
 // What Codex sends as the user's but the user never typed: the instructions and context it adds.
 const SCAFFOLDING = ['<', '# AGENTS.md', '# Context from my IDE setup', '# In app browser:', '# Browser comments:', '# Files mentioned by the user:', '# Diff comments:', '# Selected text:', '# Review findings:', 'You are Codex']
@@ -167,15 +166,13 @@ function itemBody(item: Item, id: string): ChatItemBody | null {
       return { id: `t:${id}`, kind: 'tool', name: 'fileChange', title: changes.map((change) => change.path).join(', '), input: null, status: status(item), output: null, diffs: changes.map(diffOf) }
     }
     case 'McpToolCall': {
-      const args = Args.parse(item.arguments ?? {})
-      const first = Object.values(args).find((value) => typeof value === 'string')
+      const name = `${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`
       const output = textOf(item.result?.content)
       return {
         id: `t:${id}`,
         kind: 'tool',
-        name: `${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`,
-        title: typeof first === 'string' ? first.split('\n')[0]! : '',
-        input: Object.keys(args).length ? clipInput(`${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`, args) : null,
+        name,
+        ...mcpInput(item.arguments, name),
         status: status(item),
         output: output ? clip(output) : null,
         diffs: []

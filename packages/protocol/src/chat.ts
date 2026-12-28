@@ -162,7 +162,7 @@ export const ChatSettings = z.object({
   // paths; a project listed here takes precedence over worktreeRoot. Clients send the whole map;
   // a project left out goes back to worktreeRoot. Older cores omit it.
   projectWorktreeRoots: z.record(z.string(), z.string().trim().min(1).max(4096)).optional(),
-  // Whether core asks limitreset.net, hourly, about the resets agents' services announce for
+  // Whether core asks community trackers, hourly, about the resets agents' services announce for
   // everyone (AgentUsage.globalResets). Older cores omit it.
   resetAnnouncements: z.boolean().optional(),
   // Claim the desktop login reward once per service day, only by request.

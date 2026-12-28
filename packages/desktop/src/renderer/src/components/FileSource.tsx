@@ -9,6 +9,7 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import { indentationMarkers } from '@replit/codemirror-indentation-markers'
 import { tags } from '@lezer/highlight'
 import { usePerform, useHostKey } from '../core-store'
+import { markdownStart, MAX_HIGHLIGHT_BYTES, readFileText } from '../file-text'
 import { dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, saveFileScroll, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { copyFileText } from '../file-actions'
 import { fileQuoteText, quoteFileInChat, selectedFilePassage, useFileQuoteTarget } from '../file-quotes'
@@ -89,8 +90,9 @@ export type FileSourceHandle = { search(): void; save(): void }
 // `disk`: the file changed on disk under unsaved edits; `conflict`: a save found it changed.
 type Notice = 'disk' | 'conflict' | null
 
-export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
-  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; ref?: Ref<FileSourceHandle>
+// `startOnly`: long Markdown, of which just the start is previewed.
+export function FileSource({ scope, tab, disk, wrap, writable, startOnly, preview, ref }: {
+  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; startOnly: boolean; preview: boolean; ref?: Ref<FileSourceHandle>
 }) {
   const hostKey = useHostKey()
   const perform = usePerform()
@@ -153,9 +155,9 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     const view = editor.current
     if (!view) return
     const asked = ++revision.current
-    const read = await perform((rpc) => rpc.call('files.read', { ...fileScopeParams(scope), path }))
+    const read = await perform((rpc) => readFileText(rpc, scope, path))
     if (read?.kind !== 'text' || editor.current !== view || revision.current !== asked) return
-    setBase(read.text, read.mtimeMs ?? null)
+    setBase(read.text, read.mtimeMs)
     replace(view, read.text)
     setPreviewText(read.text)
     setNotice(null)
@@ -198,6 +200,8 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
       })
     })
     editor.current = view
+    // Splitting a large file into lines a second time is felt.
+    if (!draft) base.current.doc = view.state.doc
     const releaseDraft = registerFileDraft(hostKey, key, path, () => view.state.doc.eq(baseDoc(view))
       ? null : { text: view.state.sliceDoc(), base: base.current.text, mtimeMs: base.current.mtimeMs })
     syncDirty(view)
@@ -208,7 +212,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     })
     const scroll = () => saveFileScroll(hostKey, key, path, view.scrollDOM.scrollTop, view.scrollDOM.scrollLeft)
     view.scrollDOM.addEventListener('scroll', scroll)
-    const description = LanguageDescription.matchFilename(languages, path.split(/[\\/]/).at(-1) ?? path)
+    const description = disk.text.length > MAX_HIGHLIGHT_BYTES ? null : LanguageDescription.matchFilename(languages, path.split(/[\\/]/).at(-1) ?? path)
     if (description) void description.load().then((support) => {
       if (current) view.dispatch({ effects: language.reconfigure(support) })
     }).catch(() => {})
@@ -272,7 +276,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     </div>}
     {preview && (/\.svg$/i.test(path)
       ? <FileImage path={path} text={previewText} />
-      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
+      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={startOnly ? markdownStart(previewText) : previewText} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
     <div className="file-source" hidden={preview} ref={host} onContextMenu={(event) => {
       event.preventDefault()
       const view = editor.current

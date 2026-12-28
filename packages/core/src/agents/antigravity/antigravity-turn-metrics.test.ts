@@ -521,7 +521,7 @@ describe('antigravity turn metrics and thought token accounting', () => {
       db.close()
     }
 
-    const logRecords = ChatLog.of(root, stage.conversationId, stage.stageId).read().records
+    const logRecords = [...ChatLog.of(root, stage.conversationId, stage.stageId).records()]
     const requestRecords = logRecords.filter((r): r is Extract<ChatRecord, { dir: 'requests' }> => r.dir === 'requests')
     expect(requestRecords.length).toBeGreaterThanOrEqual(2)
 

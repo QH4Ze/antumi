@@ -56,6 +56,21 @@ describe('helper conversations', () => {
     expect(helperModel(onProvider, { models: [...catalog.models, model] })).toBe(model.id)
   })
 
+  it('picks Antigravity\'s lightweight Helium or Flash model automatically when unpicked', () => {
+    const antigravityParent: Conversation = { ...parent, agent: 'antigravity' }
+    const withHelium: ChatCatalog = { models: [
+      { id: 'gemini-4-neon', label: 'Gemini Neon', description: null, efforts: [], isDefault: true },
+      { id: 'gemini-helium', label: 'Gemini Helium', description: null, efforts: [], isDefault: false },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', description: null, efforts: [], isDefault: false }
+    ] }
+    expect(helperModel(antigravityParent, withHelium)).toBe('gemini-helium')
+    const flashOnly: ChatCatalog = { models: [
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon', description: null, efforts: [], isDefault: true },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', description: null, efforts: [], isDefault: false }
+    ] }
+    expect(helperModel(antigravityParent, flashOnly)).toBe('gemini-3.8-flash')
+  })
+
   it.each(['haiku', 'sonnet'])('creates a deferred ask conversation with the quick model %s', async (model) => {
     useHostPreferences.of(TEST_HOST).setState({ quickModels: model === 'sonnet' ? { claude: 'sonnet' } : {} })
     const { sent, reply } = connection()

@@ -73,6 +73,17 @@ describe('commands Codex leaves running', () => {
     expect(each.resumes()).toEqual([])
   })
 
+  it('keeps the output tail for resuming a command even when the log clips the card', () => {
+    const each = left()
+    each.message()
+    const item = { type: 'commandExecution', id: 'build', command: 'run build', status: 'failed', exitCode: 2, aggregatedOutput: 'x'.repeat(80_000) + '3 tests failed' }
+    const frame = each.driver.logged({ method: 'item/completed', params: { threadId: THREAD, turnId: 'turn-1', item } })
+    each.driver.apply({ dir: 'in', at: 1, frame })
+    each.driver.replayed()
+    each.over()
+    expect(each.resumes()[0]?.params.input[0]?.text).toContain('3 tests failed')
+  })
+
   it('takes several that ended together in one, and says what still runs', () => {
     const each = chat()
     each.message()

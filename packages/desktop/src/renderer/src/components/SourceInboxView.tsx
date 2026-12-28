@@ -1,3 +1,4 @@
+import { InboxPriority } from './InboxPriority'
 import { InboxAssignees } from './InboxPeople'
 import { AnalysisStop, SourceFixStatus } from './SourceFixStatus'
 import { AnalysisQuestion } from './SourceQuestion'
@@ -19,7 +20,7 @@ import { defaultAgent } from '../default-agent'
 import { agentLabel, sourceProblemText } from '../labels'
 import { activeInboxes, inboxKey, inboxTab, inboxTypeFilter, investigationProjects, issueTypes, setInboxTypeFilter, type ActiveInbox } from '../source-inboxes'
 import { settingsSectionOf } from '../source-settings-route'
-import { CloseIcon, GearIcon, InboxIcon, IssueIcon, RefreshIcon } from './icons'
+import { CloseIcon, GearIcon, InboxIcon, RefreshIcon } from './icons'
 import { InboxIssueDetail } from './InboxIssueDetail'
 import { SourceAutomationView } from './SourceAutomationView'
 
@@ -32,9 +33,35 @@ function updatedOn(ms: number): string {
   return date.getFullYear() === new Date().getFullYear() ? day : t('SourceInboxView._1782', { value1: date.getFullYear(), day: day })
 }
 
+function issueStage(issue: SourceIssue) {
+  switch (issue.autoInvestigation?.status) {
+    case 'completed': return 'done'
+    case 'running':
+    case 'preparing': return 'doing'
+    case 'waiting-user': return 'waiting'
+    case 'failed': return 'failed'
+    default: return issue.statusCategory
+  }
+}
+
+function IssueRing({ issue, analysis }: { issue: SourceIssue; analysis?: string }) {
+  const stage = issueStage(issue)
+  return (
+    <svg className="inbox-ring" data-stage={stage} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <title>{analysis ? [analysis, issue.status].join(' · ') : issue.status}</title>
+      <circle cx="10" cy="10" r="7.5" strokeDasharray={stage === 'unknown' ? '2 4' : undefined} />
+      {stage === 'doing' && <path d="M10 2.5a7.5 7.5 0 0 1 0 15" />}
+      {stage === 'done' && <path d="M6 10l2.7 2.8 5.4-5.6" />}
+      {stage === 'waiting' && <path d="M8 7.5v5m4-5v5" />}
+      {stage === 'failed' && <path d="M10 6v4.5m0 3.3v.1" />}
+    </svg>
+  )
+}
+
 function IssueRow({ issue, name, busy, investigating = false, selected = false, panelId, onView, children }: { issue: SourceIssue; name: string; busy: boolean; investigating?: boolean; selected?: boolean; panelId?: string; onView?: (trigger: HTMLButtonElement) => void; children: ReactNode }) {
   const title = useRef<HTMLButtonElement>(null)
   const automation = issue.autoInvestigation
+  const analysis = automation && autoInvestigationStatus(automation.status, automation.reason)
   const conversationId = automation?.conversationId ?? issue.conversationId
   const agent = useCore((state) => conversationId ? state.conversations[conversationId]?.agent : undefined)
   return (
@@ -43,14 +70,14 @@ function IssueRow({ issue, name, busy, investigating = false, selected = false, 
       if (event.target instanceof Element && event.target.closest('button, a, input, textarea, select, summary, [role="button"]')) return
       onView(title.current)
     }} aria-busy={busy || undefined} data-selected={selected || undefined}>
-      {onView && <IssueIcon />}
+      <IssueRing issue={issue} analysis={analysis} />
       <div className="inbox-row-text">
         {onView ? <button type="button" ref={title} className="inbox-row-title inbox-row-view-title" aria-expanded={selected} aria-controls={panelId} onClick={(event) => onView(event.currentTarget)}>{issue.title}</button> : <div className="inbox-row-title">{issue.title}</div>}
         <div className="inbox-row-meta">
           <a className="inbox-key" href={issue.url} target="_blank" rel="noreferrer" data-tooltip={t('SourceInboxView.openIn', { name: name })} data-tooltip-align="start">
             {issue.key}
           </a>
-          {issue.priority && <span className="inbox-priority">{issue.priority}</span>}
+          {issue.priority && <InboxPriority priority={issue.priority} />}
           {issue.type && <span>{issue.type}</span>}
           <span className="inbox-status" data-category={issue.statusCategory}>
             {issue.status}
@@ -61,7 +88,7 @@ function IssueRow({ issue, name, busy, investigating = false, selected = false, 
         {(automation || investigating) && <div className="inbox-row-automation">
           {agent && <span>{agentLabel(agent)}</span>}
           {automation
-            ? <span className="inbox-investigating" data-auto-state={automation.status} title={autoInvestigationReason(automation.reason, automation.message, automation) ?? undefined}>{autoInvestigationStatus(automation.status, automation.reason)}</span>
+            ? <span className="inbox-investigating" data-auto-state={automation.status} title={autoInvestigationReason(automation.reason, automation.message, automation) ?? undefined}>{analysis}</span>
             : <span className="inbox-investigating">{t('SourceInboxView.investigating')}</span>}
           {automation && <AnalysisStop run={automation} />}
           {automation && <AnalysisQuestion run={automation} />}

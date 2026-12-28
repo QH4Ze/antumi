@@ -31,6 +31,44 @@ const ofKind = <K extends ChatItem['kind']>(items: ChatItem[], kind: K) =>
 const shown = (items: ChatItem[]) => items.map(({ revision: _revision, at: _at, ...item }) => item)
 
 describe('CodexAppServer', () => {
+  it('keeps only the displayed preview of file transfers and command output, also when replaying an old log', () => {
+    const data = 'A'.repeat(1024 * 1024)
+    const call = { type: 'mcpToolCall', id: 'upload', server: 'storage', tool: 'write', arguments: { data, name: 'part' } }
+    const command = { type: 'commandExecution', id: 'read', command: 'read part', status: 'completed', aggregatedOutput: data, exitCode: 0 }
+    const frames = [
+      { method: 'item/started', params: { item: call } },
+      { method: 'item/completed', params: { item: { ...call, status: 'completed', result: { content: [{ text: 'saved' }] } } } },
+      { method: 'item/completed', params: { item: command } }
+    ]
+    const driver = replay([])
+    const saved = frames.map((frame, at) => {
+      driver.apply({ dir: 'in', at, frame })
+      const logged = driver.logged(frame)
+      expect(JSON.stringify(logged).length).toBeLessThan(25_000)
+      return { dir: 'in' as const, at, frame: JSON.parse(JSON.stringify(logged)) }
+    })
+    expect(call.arguments.data).toBe(data)
+    expect(command.aggregatedOutput).toBe(data)
+    const tools = ofKind(driver.items.list(), 'tool')
+    expect(tools[0]?.title.length).toBeLessThanOrEqual(200)
+    expect(tools[0]?.input).toContain('已截断')
+    expect(tools[0]?.input?.length).toBeLessThanOrEqual(4000)
+    expect(tools[0]?.output).toBe('saved')
+    expect(tools[1]?.output).toContain('1048576')
+    expect(tools[1]?.output?.length).toBeLessThanOrEqual(20_000)
+    expect(replay(saved).items.list()).toEqual(driver.items.list())
+    const request = { id: 12, method: 'item/commandExecution/requestApproval', params: { command: data } }
+    expect(driver.logged(request)).toEqual(request)
+  })
+
+  it('keeps all preview paths when compacting a tool notification', () => {
+    const files = Array.from({ length: 20 }, (_, i) => ({ path: `/work/${'screenshots/'.repeat(20)}${i}.png` }))
+    const item = { type: 'mcpToolCall', id: 'files', server: 'antumi', tool: 'show_preview', arguments: { files } }
+    const frame = replay([]).logged({ method: 'item/completed', params: { item } })
+    const [tool] = ofKind(replay([{ dir: 'in', at: 1, frame }]).items.list(), 'tool')
+    expect(tool?.input).toEqual(JSON.stringify({ files }, null, 2))
+  })
+
   it.each([0, 1, 2, null])('keeps a completed command separate from exit %s when replaying its record', (exitCode) => {
     const driver = replay([{ dir: 'in', at: 1, frame: {
       method: 'item/completed', params: { item: {

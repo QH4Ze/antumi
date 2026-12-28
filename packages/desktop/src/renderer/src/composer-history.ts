@@ -262,7 +262,7 @@ export function useComposerHistory({ conversationId, input, draft, disabled }: {
       while (beforeRef.current && stillHere() && !requested.has(beforeRef.current)) {
         const before = beforeRef.current
         requested.add(before)
-        const page = await perform((rpc) => rpc.call('conversations.chatItems', { id: conversationId, ...olderChatParams(before) }))
+        const page = await perform((rpc) => rpc.call('conversations.chatItems', olderChatParams(rpc, conversationId, before)))
         if (!page || !stillHere()) return
         beforeRef.current = chatPageCursor(page)
         const older = composerHistoryEntries(page.items)

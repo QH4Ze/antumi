@@ -5,12 +5,14 @@ export function isCompaction(text: string): boolean {
   return text === CONTEXT_COMPACTED
 }
 
-// Claude Code once said when a usage limit lifts only as epoch seconds after a bar; say the local
-// time instead.
-export function readableNotice(text: string): string {
+export function readableNotice(text: string, noticeId?: string): string {
+  // ChatItems.mcpUnreachable keeps the server name in the id, including on replay.
+  const server = noticeId?.startsWith('mcp:') ? noticeId.slice(4) : ''
+  if (server) return t('chatNotices.mcpUnreachable', { server })
   const trimmed = text.trim()
   const provider = cursorProviderError(trimmed, getLocale()) ?? antigravityProviderError(trimmed, getLocale())
   if (provider && !provider.rest) return provider.summary
+  // Older Claude Code notices gave the reset time as epoch seconds after a bar.
   return text.replace(/Claude AI usage limit reached\|(\d{10})/g, (_match, seconds: string) => {
     const at = new Date(Number(seconds) * 1000)
     const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`

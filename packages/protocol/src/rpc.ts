@@ -871,7 +871,15 @@ export const rpcMethods = {
   'mcpServers.importable': { params: z.object({}), result: z.array(McpImportCandidate) },
   'mcpServers.import': { params: z.object({ items: z.array(McpImportItem).min(1).max(64), agents: z.array(AgentKind) }), result: z.array(McpServer) },
   // Native and desktop histories outside Antumi; importing again merges new and completed records.
-  'sessionImports.list': { params: z.object({}), result: z.object({ sessions: z.array(ExternalSession), warnings: z.array(z.object({ agent: AgentKind, message: z.string() })).optional() }) },
+  'sessionImports.list': {
+    params: z.object({ discoverOnly: z.boolean().optional() }),
+    result: z.object({
+      sessions: z.array(ExternalSession),
+      // On macOS, automatic discovery lists sources without opening any project folders.
+      sources: z.array(AgentKind).optional(),
+      warnings: z.array(z.object({ agent: AgentKind, message: z.string() })).optional()
+    })
+  },
   'sessionImports.import': { params: z.object({ sessions: z.array(ExternalSessionRef).min(1).max(100) }), result: z.object({ conversations: z.array(Conversation) }) },
   // Other apps that run agents, by their data files being there; nothing in them is read. Needs workbench-import.
   'workbenchImports.detect': { params: z.object({}), result: z.array(Workbench) },

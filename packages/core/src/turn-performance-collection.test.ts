@@ -56,7 +56,7 @@ function runAndReplay<D extends ChatDriver>(
       live.apply(reqRecord)
     }
   }
-  const persisted = log.read().records
+  const persisted = [...log.records()]
   expect(JSON.stringify(persisted.filter((r) => r.dir === 'in'))).not.toContain('antumiRequests')
   const replayed = make()
   for (const record of persisted) replayed.apply(record)
@@ -635,7 +635,7 @@ describe('request-level TTFB and TPS collection and ChatLog replay', () => {
     clock = 5800
     host.handleExit(sessionId, 1)
 
-    const logRecords = ChatLog.of(root, stage.conversationId, stage.stageId).read().records
+    const logRecords = [...ChatLog.of(root, stage.conversationId, stage.stageId).records()]
     const requestRecords = logRecords.filter((r): r is Extract<ChatRecord, { dir: 'requests' }> => r.dir === 'requests')
     expect(requestRecords).toHaveLength(2)
     expect(JSON.stringify(logRecords.filter((r) => r.dir === 'in' || r.dir === 'exit'))).not.toContain('antumiRequests')

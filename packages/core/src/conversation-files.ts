@@ -31,7 +31,7 @@ function missing(error: unknown): boolean {
 
 function bytesRefusal(info: Stats): FileBytes | null {
   if (!info.isFile()) return { kind: 'unavailable', reason: info.isDirectory() ? 'is-directory' : 'not-a-file' }
-  return info.size > MAX_FILE_VIEW_BYTES ? { kind: 'unavailable', reason: 'too-large' } : null
+  return info.size > MAX_FILE_VIEW_BYTES ? { kind: 'unavailable', reason: 'too-large', size: info.size } : null
 }
 
 export class ConversationFiles {

@@ -33,7 +33,7 @@ import { keepActualSize } from './fixed-zoom'
 import { trafficLights } from './traffic-lights'
 import { PanelWindows, parseDockPayload, parseHandoff, parsePanelCommands, parsePanelKind } from './panel-windows'
 import { panelWindowBounds, panelWindowHash, type PanelKind } from '../shared/panel-window'
-import { PanelBrowserContext, PanelQuote, PanelReceipt } from '../shared/panel-window'
+import { PanelBrowserContext, PanelPage, PanelQuote, PanelReceipt } from '../shared/panel-window'
 import { startBrowserHost, type BrowserHost } from './browser/browser-host'
 import { BrowserPartitions } from './browser/browser-partitions'
 import type { AskedPermission, TabPermissionRequest } from './browser/tab-permissions'
@@ -556,6 +556,13 @@ ipcMain.handle('antumi:panel-quote', (event, payload: unknown) => {
   if (!parsed.success) return false
   if (!mainWindow) createWindow()
   return panelWindows.deliver({ type: 'quote', ...parsed.data })
+})
+ipcMain.handle('antumi:panel-open-page', (event, payload: unknown) => {
+  if (!panelWindows.owns(event.sender)) return false
+  const parsed = PanelPage.safeParse(payload)
+  if (!parsed.success) return false
+  if (!mainWindow) createWindow()
+  return panelWindows.deliver({ type: 'open-page', ...parsed.data })
 })
 ipcMain.handle('antumi:panel-browser-context', (event, payload: unknown) => {
   if (!panelWindows.owns(event.sender)) return false
@@ -1095,6 +1102,7 @@ const updater = app.isPackaged || updateApi ? new AppUpdater({
       const blockers = await installBlockers()
       if (blockers?.length) throw new InstallBlocked(blockers)
     }
+    await removeUpdateLeftovers('install')
     const staged = await stageFromDmg(installer, bundle, version)
     const restore = await backendHereToRestore()
     await replaceMacBundle({
@@ -1159,11 +1167,10 @@ async function installAppImage(installer: string): Promise<void> {
   app.quit()
 }
 
-// The bundles an update put aside, gone once the new version runs.
-async function removeUpdateLeftovers(): Promise<void> {
+async function removeUpdateLeftovers(phase: 'launch' | 'install'): Promise<void> {
   const bundle = process.platform === 'darwin' && app.isPackaged ? bundleOf(app.getPath('exe')) : null
   if (!bundle) return
-  for (const path of await leftovers(bundle)) await shell.trashItem(path).catch(() => {})
+  for (const path of await leftovers(bundle, phase)) await shell.trashItem(path).catch(() => {})
 }
 
 ipcMain.handle('antumi:update-state', () => updater?.current() ?? null)
@@ -1295,7 +1302,7 @@ void app.whenReady().then(async () => {
   createSystemTray()
   mainWindowInitialized = true
   createWindow()
-  void removeUpdateLeftovers()
+  void removeUpdateLeftovers('launch')
   // Beside the backends: each core is let in as it comes up.
   void (async () => {
     const partitions = await BrowserPartitions.load(join(app.getPath('userData'), 'browser-partitions.json'), await backend.browserOwner())

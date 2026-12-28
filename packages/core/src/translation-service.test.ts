@@ -12,6 +12,15 @@ describe('translation', () => {
     expect(quickModel(agentDescriptor('claude').quickModels, catalog('opus', 'sonnet', 'haiku'))).toBe('haiku')
     expect(quickModel(agentDescriptor('codex').quickModels, catalog('gpt-6.1-sol', 'gpt-6-luna', 'gpt-5.6-luna'))).toBe('gpt-6-luna')
     expect(quickModel(agentDescriptor('cursor').quickModels, catalog('auto-smart', 'claude-haiku-5-5', 'gemini-3.8-flash'))).toBe('gemini-3.8-flash')
+    expect(quickModel(agentDescriptor('antigravity').quickModels, catalog(
+      'gemini-4-neon', 'gemini-4-carbon', 'gemini-helium', 'gemini-4-hydrogen',
+      'gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator', 'claude-opus-5-5', 'claude-sonnet-5-5'
+    ))).toBe('gemini-helium')
+    expect(quickModel(agentDescriptor('antigravity').quickModels, catalog('gemini-4-neon', 'gemini-3.8-flash', 'gemini-helium'))).toBe('gemini-helium')
+    expect(quickModel(agentDescriptor('antigravity').quickModels, catalog('gemini-4-neon', 'gemini-helium-low', 'gemini-3.8-flash'))).toBe('gemini-helium-low')
+    expect(quickModel(agentDescriptor('antigravity').quickModels, catalog('gemini-4-neon', 'gemini-3.8-flash-low', 'gemini-3.8-flash'))).toBe('gemini-3.8-flash')
+    expect(quickModel(agentDescriptor('antigravity').quickModels, catalog('gemini-4-neon', 'gemini-3.8-flash-low'))).toBe('gemini-3.8-flash-low')
+    expect(quickModel(agentDescriptor('antigravity').quickModels, catalog('gemini-4-neon', 'gemini-4-carbon'))).toBeNull()
     expect(quickModel(agentDescriptor('codex').quickModels, catalog('gpt-7'))).toBeNull()
     expect(quickModel(agentDescriptor('claude').quickModels, null)).toBeNull()
   })

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { AgentKind, ExternalSession, Workbench, WorkbenchPreview } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
-import { bringSources, HISTORY, isTicked, pickedProjects, tickSource, workbenchProjects, type BringChoices, type BringProject, type BringSource } from './bring-over'
+import { bringSources, HISTORY, historyProjects, isTicked, pickedProjects, tickSource, workbenchProjects, type BringChoices, type BringProject, type BringSource } from './bring-over'
 import { perform, useCore, useHostKey } from './core-store'
 import { useExternalSessions, useExternalSessionsWhen } from './external-sessions'
 import { setHostPreference, useHostPreferences } from './host-preferences'
@@ -69,10 +69,18 @@ export function useBringSources(wanted: boolean): BringSource[] | null {
   const probes = useProviderProbes((state) => state.probes)
   const { workbenches, previews, running } = useBringOver()
   const sessions = useExternalSessionsWhen(wanted)
+  const historyAgents = useExternalSessions((state) => state.sources)
   useEffect(() => { if (wanted && connected && workbenches === null) void detectWorkbenches(host) }, [wanted, connected, workbenches, host])
   if (running) return running.sources
   if (!wanted) return []
-  return bringSources({ workbenches, previews, sessions, handled, now: Date.now(), usable: (agent) => canResume(agent, environment, disabled, providers, probes) })
+  return bringSources({ workbenches, previews, sessions, historyAgents, handled, now: Date.now(), usable: (agent) => canResume(agent, environment, disabled, providers, probes) })
+}
+
+async function readHistory(host: HostKey): Promise<BringProject[] | null> {
+  const result = await perform(host, (rpc) => rpc.call('sessionImports.list', {}))
+  if (!result) return null
+  useExternalSessions.of(host).setState({ sessions: result.sessions, sources: undefined })
+  return historyProjects(result.sessions, usableOn(host))
 }
 
 async function readWorkbench(host: HostKey, id: string): Promise<WorkbenchPreview | null> {
@@ -90,7 +98,7 @@ export async function openBringSource(host: HostKey, source: BringSource): Promi
   store.setState({ open: source.id })
   if (source.projects || store.getState().reading === source.id) return
   store.setState({ reading: source.id })
-  const preview = await readWorkbench(host, source.id)
+  const preview = source.id === HISTORY ? await readHistory(host) : await readWorkbench(host, source.id)
   store.setState((state) => ({ reading: state.reading === source.id ? null : state.reading, open: !preview && state.open === source.id ? null : state.open }))
 }
 
@@ -139,7 +147,9 @@ export async function bringOver(host: HostKey, sources: BringSource[]): Promise<
   for (const [at, source] of chosen.entries()) {
     store.setState({ running: { sources, ids: chosen.map(({ id }) => id), at } })
     let found = source.projects
-    if (source.id !== HISTORY) {
+    if (source.id === HISTORY) {
+      found ??= await readHistory(host)
+    } else {
       const preview = await readWorkbench(host, source.id)
       found = preview && (preview.projects.length > 0 || preview.unread.length === 0) ? workbenchProjects(preview, usable, Date.now()) : null
     }

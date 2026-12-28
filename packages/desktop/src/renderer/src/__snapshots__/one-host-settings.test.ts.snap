@@ -1195,7 +1195,7 @@ exports[`draws usage as before 1`] = `
 <div class="settings-row">
 <div class="settings-row-text">
 <div id="id4" class="settings-row-label">Show service-wide reset announcements</div>
-<p class="settings-row-description">Show quota resets announced for everyone by OpenAI and others. Data from LimitReset; no account information is sent.</p>
+<p class="settings-row-description">Show quota resets announced for everyone by OpenAI and others. Data from LimitReset, Claude Reset and other public trackers; no account information is sent.</p>
 </div>
 <div class="settings-row-control">
 <label class="switch">

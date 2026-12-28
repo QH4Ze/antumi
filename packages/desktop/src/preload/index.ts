@@ -233,6 +233,7 @@ contextBridge.exposeInMainWorld('antumi', {
   panelHostReady: (): void => ipcRenderer.send('antumi:panel-host-ready'),
   panelReceipt: (receipt: unknown): void => ipcRenderer.send('antumi:panel-receipt', receipt),
   sendPanelQuote: (quote: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:panel-quote', quote),
+  sendPanelPage: (page: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:panel-open-page', page),
   sendPanelBrowserContext: (payload: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:panel-browser-context', payload),
   forwardPanelShortcut: (shortcut: unknown): void => ipcRenderer.send('antumi:panel-shortcut', shortcut),
   onPanelShortcut: (listener: (shortcut: unknown) => void): (() => void) => {

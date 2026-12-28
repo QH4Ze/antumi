@@ -5,8 +5,8 @@ import { ExternalSessionRef, type Environment, type ExternalSession, type Workbe
 vi.hoisted(() => vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {} }))
 
 import { bringSources, HISTORY } from './bring-over'
-import { bringOver, tickBringProject, useBringOver } from './bring-over-controller'
-import { useExternalSessions } from './external-sessions'
+import { bringOver, openBringSource, tickBringProject, useBringOver } from './bring-over-controller'
+import { loadExternalSessions, useExternalSessions } from './external-sessions'
 import { setHostPreference, useHostPreferences } from './host-preferences'
 import { registerHost } from './hosts'
 import { usePreferences } from './preferences'
@@ -48,8 +48,32 @@ beforeEach(() => {
   store.setState({ workbenches })
   setHostPreference(HERE, 'broughtOver', [])
   usePreferences.setState({ setup: SetupProgress.parse({ status: 'active' }) })
-  useExternalSessions.of(HERE).setState({ sessions, loading: false })
+  useExternalSessions.of(HERE).setState({ sessions, sources: undefined, loading: false })
   useWindow.setState({ error: null })
+})
+
+it.each(['open', 'import'])('only requests history project details on explicit %s', async (action) => {
+  const core = start({ 'sessionImports.list': (params) => z.object({ discoverOnly: z.literal(true) }).safeParse(params).success
+    ? { sessions: [], sources: ['claude'] } : { sessions } })
+  await loadExternalSessions(HERE)
+  const state = useExternalSessions.of(HERE).getState()
+  const list = bringSources({
+    workbenches: [], previews: {}, sessions: state.sessions, historyAgents: state.sources,
+    handled: [], usable: () => true, now: Date.now()
+  })
+  const source = list?.[0]
+  if (!source) throw new Error('Missing history source')
+  expect(source).toMatchObject({ id: HISTORY, agents: ['claude'], projects: null })
+  expect(core.params('sessionImports.list')).toEqual([{ discoverOnly: true }])
+  if (action === 'open') {
+    await openBringSource(HERE, source)
+    expect(useExternalSessions.of(HERE).getState()).toMatchObject({ sessions, sources: undefined })
+    expect(core.params('sessionImports.import')).toHaveLength(0)
+  } else {
+    await bringOver(HERE, [source])
+    expect(core.params('sessionImports.import').map(ids)).toEqual([['a3', 'a2', 'a1']])
+  }
+  expect(core.params('sessionImports.list')).toEqual([{ discoverOnly: true }, {}])
 })
 
 it('brings a project found in several places once, and leaves its setup command behind', async () => {

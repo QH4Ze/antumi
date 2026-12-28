@@ -526,6 +526,8 @@
 /* The card already draws the line under a panel's last block. */
 [role='tabpanel'] > .mobile-relay:last-child { border-bottom: 0; }
 .mobile-app-settings { margin-top: var(--settings-section-gap); }
+.mobile-download-qr { display: flex; align-items: center; gap: 16px; }
+.mobile-download-qr .mobile-qr { width: 112px; height: 112px; }
 .mobile-pairing { display: flex; gap: 20px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--border); }
 .mobile-pairing[role='alertdialog'] { flex-direction: column; align-items: flex-start; gap: 8px; }
 .mobile-pairing-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

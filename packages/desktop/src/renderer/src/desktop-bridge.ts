@@ -132,6 +132,7 @@ declare global {
       panelHostReady?(): void
       panelReceipt?(receipt: unknown): void
       sendPanelQuote?(quote: unknown): Promise<unknown>
+      sendPanelPage?(page: unknown): Promise<unknown>
       sendPanelBrowserContext?(payload: unknown): Promise<unknown>
       forwardPanelShortcut?(shortcut: unknown): void
       onPanelShortcut?(listener: (shortcut: unknown) => void): () => void
@@ -381,6 +382,11 @@ export function canShowPet(): boolean {
 // Files this machine has no path to are in no file manager here.
 export function canRevealFile(host: HostKey): boolean {
   return window.antumi?.revealFile !== undefined && filesHere(host)
+}
+
+// The built-in browser runs on this machine and opens only its files, not those of WSL or SSH.
+export function canBrowseFile(host: HostKey): boolean {
+  return canRevealFile(host) && accessOf(host).where === null
 }
 
 export function canOpenFile(): boolean {
@@ -732,6 +738,10 @@ export function panelReceipt(id: number, accepted: boolean): void {
 
 export async function sendPanelQuote(quote: { conversationId: string; text: string; note?: string }): Promise<boolean> {
   return await window.antumi?.sendPanelQuote?.(quote) === true
+}
+
+export async function sendPanelPage(page: { host: HostKey; conversationId: string | null; path: string }): Promise<boolean> {
+  return await window.antumi?.sendPanelPage?.(page) === true
 }
 
 export async function sendPanelBrowserContext(payload: PanelBrowserContext): Promise<boolean> {

@@ -32,7 +32,7 @@ import { PetStatusBadge } from './PetStatusBadge'
 const HOVER_OPEN_MS = 320
 const HOVER_CLOSE_MS = 280
 const INAPP_OVERLAY_DIMS = {
-  permission: { width: 380, maxHeight: 430 },
+  permission: { width: 380, maxHeight: 494 },
   hud: { width: 316, maxHeight: 380 },
   speech: { width: 276, maxHeight: 160 }
 } as const

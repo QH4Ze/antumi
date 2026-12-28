@@ -143,7 +143,7 @@ describe('calls Claude Code holds for the plugins', () => {
     expect(held).toEqual([])
     daemon.emit(sessionId, hook('w', 'Write', { file_path: '/work/repo/a', content: 'long text' }))
     expect(held).toMatchObject([{ tool: 'Write', title: '/work/repo/a' }])
-    const logged = ChatLog.of(root, 'c1', 's1').read().records.filter((record) => record.dir === 'in' && JSON.stringify(record.frame).includes('hook_callback'))
+    const logged = [...ChatLog.of(root, 'c1', 's1').records()].filter((record) => record.dir === 'in' && JSON.stringify(record.frame).includes('hook_callback'))
     expect(logged.at(-1)).toMatchObject({ frame: { type: 'control_request', request_id: 'w', request: { subtype: 'hook_callback', callback_id: 'antumi-before-tool', input: { tool_name: 'Write', tool_use_id: 'toolu_w', tool_input: { file_path: '/work/repo/a' } } } } })
     expect(JSON.stringify(logged)).not.toMatch(/long text|transcript_path/)
   })

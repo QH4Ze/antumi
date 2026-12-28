@@ -21,6 +21,7 @@ import {
   type AgentKind,
   type AgentUsage,
   type GlobalResets,
+  type ResetSource,
   type ProviderPlanUsage,
   type QuotaAdvice,
   type QuotaReading,
@@ -183,6 +184,9 @@ export function ResetCreditList({ usage, credits, now, spending, onSpend, onChan
 
 const fullDate = (at: number) => new Date(at).toLocaleString(getLanguage(), { hour12: false })
 
+// Older cores do not say who told; they ask only these.
+const USUAL_SOURCES: readonly ResetSource[] = [{ name: 'LimitReset', url: 'https://limitreset.net' }, { name: 'Codex Resets', url: 'https://codex-resets.com' }]
+
 // What the service announced for everyone, from a community tracker: a word that it is not official,
 // and the credit the tracker asks for.
 export function GlobalResetList({ resets, now }: { resets: GlobalResets; now: number }) {
@@ -190,11 +194,13 @@ export function GlobalResetList({ resets, now }: { resets: GlobalResets; now: nu
   const quoteId = useId()
   const text = globalResetText(resets, now)
   const source = (url: string | null, label: string) => url && <a className="usage-card-global-source" href={url} target="_blank" rel="noreferrer">{label}</a>
+  const [first, second] = (resets.sources?.length ? resets.sources : USUAL_SOURCES)
+    .map(({ name, url }) => <a href={url} target="_blank" rel="noreferrer">{name}</a>)
   const attribution = (
     <span className="usage-card-global-attribution" title="">
       <button type="button" className="usage-card-global-info" aria-label={t('UsageBar.dataSources')} aria-describedby={sourceId}><InfoIcon /></button>
       <span id={sourceId} role="tooltip" className="usage-card-global-tooltip">
-        {tr('UsageBar.basedOnAnnouncementsOnXUnofficialInformationData', { value1: <a href="https://limitreset.net" target="_blank" rel="noreferrer">LimitReset</a>, value2: <a href="https://codex-resets.com" target="_blank" rel="noreferrer">Codex Resets</a> })}
+        {second ? tr('UsageBar.resetNewsFromTwo', { first, second }) : tr('UsageBar.resetNewsFromOne', { source: first })}
       </span>
     </span>
   )
@@ -218,7 +224,7 @@ export function GlobalResetList({ resets, now }: { resets: GlobalResets; now: nu
       )}
       {resets.latest && text.latest && (
         <div className="usage-card-global-line" title={fullDate(resets.latest.at)}>
-          {text.latest}
+          {text.latest}{' '}
           {source(resets.latest.sourceUrl, t('UsageBar.latestSource'))}
           {!text.chance && attribution}
         </div>

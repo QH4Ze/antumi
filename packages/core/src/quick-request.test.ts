@@ -140,6 +140,9 @@ describe('quick requests', () => {
       .toEqual({ text: 'from the driver', model: 'gemini-3.8-flash' })
     expect(runDriverQuick).toHaveBeenLastCalledWith(expect.objectContaining({ agent: 'antigravity', model: 'gemini-3.8-flash', timeoutMs: 45_000 }))
 
+    await quick(['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium', 'gemini-3.8-flash']).ask('antigravity', 'hi', undefined, undefined, undefined, { allowDriver: true })
+    expect(runDriverQuick).toHaveBeenLastCalledWith(expect.objectContaining({ agent: 'antigravity', model: 'gemini-helium' }))
+
     await quick(['gemini-3.1-pro', 'gemini-3.8-flash']).ask('antigravity', 'hi', 'gemini-3.1-pro', undefined, undefined, { allowDriver: true })
     expect(runDriverQuick).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'gemini-3.1-pro', timeoutMs: 120_000 }))
     // Without a catalog the pick is tried as it is; with one that lists no cheap model, nothing runs.

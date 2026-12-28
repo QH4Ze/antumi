@@ -34,6 +34,24 @@ describe('macOS update backend retirement', () => {
     expect(service.restore).not.toHaveBeenCalled()
   })
 
+  it('restores the backend before surfacing blockers discovered after daemon and core exited', async () => {
+    const blockers = [{
+      sessionId: 'detached:19462:Sun Dec 27 11:20:05 2026',
+      process: {
+        pid: 19462,
+        startedAt: 'Sun Dec 27 11:20:05 2026',
+        command: 'Python',
+        owner: 'conversation:11111111-2222-3333-4444-555555555555'
+      }
+    }]
+    const service = backend({ stopped: false, blockers, backendStopped: true })
+    const error = await replaceMacBundle(service).catch((error: unknown) => error)
+    expect(error).toBeInstanceOf(InstallBlocked)
+    expect(error).toMatchObject({ message: 'agents-running', blockers })
+    expect(service.replaceBundle).not.toHaveBeenCalled()
+    expect(service.restore).toHaveBeenCalledOnce()
+  })
+
   it.each(['daemon', 'core'] as const)('does not replace the bundle when %s exit is unproven', async (process) => {
     const service = backend({ stopped: false, blockers: null, process })
     await expect(replaceMacBundle(service)).rejects.toThrow(`${process}-unresponsive`)

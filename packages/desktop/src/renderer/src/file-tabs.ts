@@ -20,9 +20,10 @@ export function fileScopeParams(scope: FileScope): { conversationId: string } | 
 }
 
 export type { FileViewerRef }
-// `dirty`: the editor holds changes not saved to disk. `viewer`: the plugin viewer the user switched
+// `dirty`: the editor holds changes not saved to disk. `largePreview`: the user asked for this long
+// Markdown's preview, which does not open by itself. `viewer`: the plugin viewer the user switched
 // this file to; `viewerStates`: what each viewer keeps for it, by viewerKey.
-export type FileTab = { file: ResolvedFile; line: number | null; reveal: number; scrollTop: number; scrollLeft: number; dirty: boolean; preview: boolean; viewer?: FileViewerRef | undefined; viewerStates?: Record<string, unknown> | undefined }
+export type FileTab = { file: ResolvedFile; line: number | null; reveal: number; scrollTop: number; scrollLeft: number; dirty: boolean; preview: boolean; largePreview?: boolean | undefined; viewer?: FileViewerRef | undefined; viewerStates?: Record<string, unknown> | undefined }
 // `expanded` lists the open folders of the file tree; null until the user folds one, when every project is open.
 export type FileTabs = { tabs: FileTab[]; active: string | null; wrap: boolean; tree: boolean; expanded: string[] | null }
 export const EMPTY_FILE_TABS: FileTabs = { tabs: [], active: null, wrap: true, tree: true, expanded: null }

@@ -69,7 +69,7 @@ export function SessionImportSettings() {
       setSessions(found.sessions)
       setWarnings(found.warnings ?? [])
       // What the guide and the overview offer to go on with must not offer what came in here.
-      useExternalSessions.of(host).setState({ sessions: found.sessions })
+      useExternalSessions.of(host).setState({ sessions: found.sessions, sources: undefined })
     }
   }
   useEffect(() => { if (connected) void load() }, [connected])

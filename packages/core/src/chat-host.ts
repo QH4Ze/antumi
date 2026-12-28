@@ -6,7 +6,7 @@ import type { AttachmentStore } from './attachment-store'
 import { NO_FILES_TO_REWIND, QUESTION_REPLY_PREFIX, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatRecord, type ChatStageOptions, type HeldCall, type StageMessage } from './chat-driver'
 import { ChatLog, type LoggedRecord } from './chat-log'
 import { ChatStageSnapshot, summarize, type StageSummary } from './chat-stage-snapshot'
-import { stderrExcerpt, type ChatStartSnapshot } from './chat-start-report'
+import { recentFrames, stderrExcerpt, type ChatStartSnapshot } from './chat-start-report'
 import { canRestoreChatQueueEntry, chatDeliveryStatus } from './chat-delivery-status'
 import { clip, turnReply, turnReplyItem, userSteered } from './chat-items'
 import type { ToolVerdict } from './plugin-before-tool'
@@ -276,22 +276,27 @@ export class ChatHost {
     }
     const log = ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId)
     const driver = createDriver(stage)
-    const { records, end } = log.read()
-    records.forEach((record) => driver.apply(record))
+    let end = consumed
+    let lastActive: number | undefined
+    const pendingReceipts = new Set<string>()
+    const steers = new Map<string, number>()
+    for (const record of log.records()) {
+      driver.apply(record)
+      lastActive = record.at
+      if (record.dir === 'in' && record.end !== undefined) end = Math.max(end, record.end)
+      if (record.dir === 'out' && record.ref) {
+        pendingReceipts.add(record.ref)
+        if (record.strict) steers.set(record.ref, record.at)
+      } else if (record.dir === 'receipt' || record.dir === 'undelivered') pendingReceipts.delete(record.ref)
+    }
     driver.replayed?.()
     driver.takeTurnRequests?.()
-    const pendingReceipts = new Set<string>()
-    for (const record of records) {
-      if (record.dir === 'out' && record.ref) pendingReceipts.add(record.ref)
-      else if (record.dir === 'receipt' || record.dir === 'undelivered') pendingReceipts.delete(record.ref)
-    }
-    const steers = new Map(records.flatMap((record) => record.dir === 'out' && record.strict && record.ref ? [[record.ref, record.at] as const] : []))
     const live: Live = {
       ...stage,
       sessionId,
       driver,
       log,
-      framer: new LineFramer(Math.max(consumed, end)),
+      framer: new LineFramer(end),
       attached: false,
       queued: [],
       exitedEarly: null,
@@ -310,8 +315,8 @@ export class ChatHost {
       betweenTurns: false,
       provider: null,
       started: null,
-      lastActive: records.at(-1)?.at ?? this.now(),
-      freshStderr: records.length === 0,
+      lastActive: lastActive ?? this.now(),
+      freshStderr: lastActive === undefined,
       watch: null,
       silentSince: null,
       silence: null,
@@ -636,25 +641,23 @@ export class ChatHost {
       this.remember(stage.stageId, cached.driver, cached.cut)
       return cachedCut?.driver ?? cached.driver
     }
-    const records = ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId).read().records
-    const replay = (end: number | null) => {
-      const driver = createDriver(stage)
-      for (const record of records) if (end === null || record.at < end) driver.apply(record)
-      return driver
+    const driver = live?.driver ?? cached?.driver ?? createDriver(stage)
+    const cut = cutAt === null ? undefined : { at: cutAt, driver: createDriver(stage) }
+    for (const record of ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId).records()) {
+      if (!live && !cached) driver.apply(record)
+      if (cut && record.at < cut.at) cut.driver.apply(record)
     }
-    const cut = cutAt === null ? undefined : { at: cutAt, driver: replay(cutAt) }
     if (live) return cut?.driver ?? live.driver
-    const driver = cached?.driver ?? replay(null)
     this.remember(stage.stageId, driver, cut ?? cached?.cut)
     return cut?.driver ?? driver
   }
 
   queueEditRecorded(stage: ChatStage, ref: string): boolean {
-    return ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId).read().records.some((record) => record.dir === 'queue' && record.ref === ref && record.edit)
+    return ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId).deliveryRecords().some((record) => record.dir === 'queue' && record.ref === ref && record.edit)
   }
 
   undelivered(stage: ChatStage, ref: string): boolean {
-    return chatDeliveryStatus(ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId).read().records, ref) === 'undelivered'
+    return chatDeliveryStatus(ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId).deliveryRecords(), ref) === 'undelivered'
   }
 
   assertDelivery(stage: ChatStage, ref: string): void {
@@ -668,7 +671,7 @@ export class ChatHost {
 
   restoreQueue(conversationId: string, previous: ChatStage): void {
     const source = ChatLog.of(this.sessionsRoot, previous.conversationId, previous.stageId)
-    const records = source.read().records
+    const records = source.deliveryRecords()
     // A stage that lost its session, or whose agent crashed, leaves its queue unsent; held, it waits for the user.
     if (!records.some((record) => record.dir === 'note' && record.id?.startsWith('send-failed:') || record.dir === 'exit' && record.code !== 0)) return
     const live = this.running(conversationId)
@@ -795,7 +798,7 @@ export class ChatHost {
     }
     const live = this.running(conversationId)
     if (requireQueued) {
-      const records = live.log.read().records
+      const records = live.log.deliveryRecords()
       if (ref && records.some((record) => record.dir === 'queue' && record.ref === ref && record.edit)) return
       const waiting = ref && this.queued(live).some((entry) => entry.ref === ref)
       const delivery = ref ? chatDeliveryStatus(records, ref) : null
@@ -865,7 +868,7 @@ export class ChatHost {
     const log = ChatLog.of(this.sessionsRoot, stage.conversationId, stage.stageId)
     log.append([record])
     const driver = createDriver(stage)
-    log.read().records.forEach((entry) => driver.apply(entry))
+    for (const entry of log.records()) driver.apply(entry)
     this.invalidateHistory(stage.stageId)
     this.remember(stage.stageId, driver)
     const changed = driver.items.drain().items.filter((item) => item.id === id)
@@ -1326,7 +1329,7 @@ export class ChatHost {
       const missing = error instanceof Rejection && error.reason === 'session-not-found'
       if (ref && message.answered) {
         // A failed write of a message sent again since says nothing of the new one.
-        const latest = live.log.read().records.findLast((record) => record.dir === 'out' && record.ref === ref)
+        const latest = live.log.deliveryRecords().findLast((record) => record.dir === 'out' && record.ref === ref)
         if (latest?.dir === 'out' && this.rpcId(latest.frame) !== this.rpcId(message.logged)) return
       }
       if (ref && (live.driver.items.delivery(ref) === 'submitted' || (message.answered && live.driver.items.delivery(ref) === 'undelivered'))) {
@@ -1507,7 +1510,7 @@ export class ChatHost {
 
   // Read only when a start fails: the stage is new, so its log is short.
   private snapshot(live: Live): ChatStartSnapshot {
-    return { at: this.now(), stderr: stderrExcerpt(live.stderrHead, live.stderr, live.stderrTotal), records: live.log.read().records.filter((record) => record.dir === 'in' || record.dir === 'out') }
+    return { at: this.now(), stderr: stderrExcerpt(live.stderrHead, live.stderr, live.stderrTotal), records: recentFrames(live.log.records()) }
   }
 
   // What the stage of a failed start looked like when it failed: kept with the rejection, else

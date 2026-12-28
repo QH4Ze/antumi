@@ -12,7 +12,10 @@ export type MacUpdateBackend = {
 export async function replaceMacBundle(backend: MacUpdateBackend): Promise<void> {
   const stopped = await backend.stop()
   if (!stopped.stopped) {
-    if (stopped.blockers) throw new InstallBlocked(stopped.blockers)
+    if (stopped.blockers) {
+      if (stopped.backendStopped) await restore(backend)
+      throw new InstallBlocked(stopped.blockers)
+    }
     await restore(backend)
     throw new Error(stopped.process === 'core' ? 'core-unresponsive' : 'daemon-unresponsive')
   }

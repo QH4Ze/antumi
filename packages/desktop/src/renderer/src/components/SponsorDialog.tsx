@@ -1,12 +1,13 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { t } from '../i18n'
 import sponsorWechat from '../assets/sponsor-wechat.jpg'
 import sponsorAlipay from '../assets/sponsor-alipay.jpg'
+import { Segmented } from './SettingsControls'
 import { BridgeCelebration } from './BridgeCelebration'
 import { ArrowRightIcon, CloseIcon, HeartIcon } from './icons'
 
-export function SponsorDialog({ onClose, bridgeConnected = false }: { onClose: () => void; bridgeConnected?: boolean }) {
+export function SponsorDialog({ onClose, bridgeConnected = false, chooseMethod = false }: { onClose: () => void; bridgeConnected?: boolean; chooseMethod?: boolean }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -17,6 +18,7 @@ export function SponsorDialog({ onClose, bridgeConnected = false }: { onClose: (
     return () => element?.close()
   }, [])
   const close = <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}><CloseIcon /></button>
+  const [method, setMethod] = useState<'wechat' | 'alipay'>('wechat')
   const codes = (
     <div className="sponsor-codes">
       <figure>
@@ -52,7 +54,13 @@ export function SponsorDialog({ onClose, bridgeConnected = false }: { onClose: (
       <div className="modal-body">
         <header className="modal-header"><h2 id={titleId}>{t('SupportSettings.sponsor')}</h2>{close}</header>
         <p id={descriptionId} className="sponsor-description">{t('SupportSettings.sponsorNote')}</p>
-        {codes}
+        {chooseMethod ? <div className="support-payment">
+          <Segmented labelId={titleId} value={method} onChange={setMethod} options={[
+            { value: 'wechat', label: t('SupportSettings.sponsorWechat') },
+            { value: 'alipay', label: t('SupportSettings.sponsorAlipay') }
+          ]} />
+          <img src={method === 'wechat' ? sponsorWechat : sponsorAlipay} alt={t(method === 'wechat' ? 'SupportSettings.sponsorWechatQr' : 'SupportSettings.sponsorAlipayQr')} />
+        </div> : codes}
       </div>
     )}
   </dialog>

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AGENT_KINDS,
+  agentDescriptor,
   agentReadiness,
   MAX_DANMAKU_HOURLY_REQUESTS,
   MIN_DANMAKU_HOURLY_REQUESTS,
   type AgentKind,
-  type DanmakuStatus
+  type ChatCatalog,
+  type DanmakuStatus,
+  type ModelProvider
 } from '@antumi/protocol'
 import { useProviderCatalog } from '../agent-models'
 import { loadDanmakuStatus, useCore, useDanmakuSupported, useWindowAndCore, useHostKey } from '../core-store'
@@ -36,6 +39,63 @@ function usageText(usage: DanmakuStatus['usage'] | null): string {
     today: tokens(usage.todayTokens),
     todayRequests: usage.todayRequests
   })
+}
+
+export function resolveDanmakuRouteDisplay(params: {
+  prefs: Pick<DanmakuSettings, 'agent' | 'providerId' | 'model'>
+  status: DanmakuStatus | null
+  selectedProvider: ModelProvider | null
+  modelCatalog: ChatCatalog | null | undefined
+}): {
+  modelOptions: PickerOption[]
+  modelPlaceholder: string
+  routeBadgeText: string | null
+  routeMissing: boolean
+} {
+  const { prefs, status, selectedProvider, modelCatalog } = params
+  const route = status?.route ?? null
+  const autoModel = route ? route.modelLabel ?? route.model : null
+  const needsModel = Boolean(!prefs.providerId && prefs.agent && agentDescriptor(prefs.agent).quickNeedsModel && status !== null && !autoModel)
+
+  const modelOptions: PickerOption[] = []
+  if (prefs.agent || selectedProvider) {
+    const seen = new Set<string>()
+    if (!needsModel) {
+      modelOptions.push({ value: '', label: t('Danmaku.routeModelAuto', { model: autoModel ?? (status === null ? '…' : t('ChatPicker.defaultModel')) }) })
+    }
+    for (const entry of modelCatalog?.models ?? []) {
+      if (seen.has(entry.id)) continue
+      seen.add(entry.id)
+      modelOptions.push({ value: entry.id, label: entry.label || entry.id, description: entry.description ?? undefined })
+    }
+    for (const entry of selectedProvider?.models ?? []) {
+      if (seen.has(entry.id)) continue
+      seen.add(entry.id)
+      modelOptions.push({ value: entry.id, label: entry.label ?? entry.id })
+    }
+    if (prefs.model && !seen.has(prefs.model)) modelOptions.push({ value: prefs.model, label: prefs.model })
+  }
+
+  const routeValue = prefs.providerId ? `provider:${prefs.providerId}` : prefs.agent ? `agent:${prefs.agent}` : 'auto'
+  const routeTarget = route ? route.providerName ?? agentLabel(route.agent) : null
+  const routeModel = prefs.model ? modelOptions.find((option) => option.value === prefs.model)?.label ?? prefs.model : autoModel
+  const routeNeedsModel = Boolean(route && !route.providerId && agentDescriptor(route.agent).quickNeedsModel && !routeModel)
+  const routeBadgeText = route && routeTarget
+    ? routeModel
+      ? t(routeValue === 'auto' ? 'Danmaku.routeMatchedAuto' : 'Danmaku.routeMatchedSelected', { target: routeTarget, model: routeModel })
+      : routeNeedsModel
+        ? t('Danmaku.routeNeedsModel', { target: routeTarget })
+        : t('Danmaku.routeMatchedAutoDefault', { target: routeTarget })
+    : status !== null
+      ? t('Danmaku.routeMatchedUnavailable')
+      : null
+
+  return {
+    modelOptions,
+    modelPlaceholder: needsModel ? t('SettingsPage.pickQuickModel') : modelOptions[0]?.label ?? t('ChatPicker.defaultModel'),
+    routeBadgeText,
+    routeMissing: !route || routeNeedsModel
+  }
 }
 
 // Whether a model writes lines, which one, how often it may, and what it has cost.
@@ -108,25 +168,10 @@ export function DanmakuAiSettings({ prefs, patch }: { prefs: DanmakuSettings; pa
   }, [disabledAgents, environment, modelProviders, prefs.agent, status, language])
 
   const route = status?.route ?? null
-  const autoModel = route ? route.modelLabel ?? route.model : null
-
-  const modelOptions = useMemo<PickerOption[]>(() => {
-    if (!prefs.agent && !selectedProvider) return []
-    const seen = new Set<string>()
-    const list: PickerOption[] = [{ value: '', label: t('Danmaku.routeModelAuto', { model: autoModel ?? t('ChatPicker.defaultModel') }) }]
-    for (const entry of modelCatalog?.models ?? []) {
-      if (seen.has(entry.id)) continue
-      seen.add(entry.id)
-      list.push({ value: entry.id, label: entry.label || entry.id, description: entry.description ?? undefined })
-    }
-    for (const entry of selectedProvider?.models ?? []) {
-      if (seen.has(entry.id)) continue
-      seen.add(entry.id)
-      list.push({ value: entry.id, label: entry.label ?? entry.id })
-    }
-    if (prefs.model && !seen.has(prefs.model)) list.push({ value: prefs.model, label: prefs.model })
-    return list
-  }, [autoModel, language, modelCatalog, prefs.agent, prefs.model, selectedProvider])
+  const { modelOptions, modelPlaceholder, routeBadgeText, routeMissing } = useMemo(
+    () => resolveDanmakuRouteDisplay({ prefs: { agent: prefs.agent, providerId: prefs.providerId, model: prefs.model }, status, selectedProvider, modelCatalog }),
+    [language, modelCatalog, prefs.agent, prefs.model, prefs.providerId, selectedProvider, status]
+  )
 
   const routeValue = prefs.providerId ? `provider:${prefs.providerId}` : prefs.agent ? `agent:${prefs.agent}` : 'auto'
 
@@ -140,16 +185,6 @@ export function DanmakuAiSettings({ prefs, patch }: { prefs: DanmakuSettings; pa
       patch({ agent, providerId: null, model: '' })
     }
   }
-
-  const routeTarget = route ? route.providerName ?? agentLabel(route.agent) : null
-  const routeModel = prefs.model ? modelOptions.find((option) => option.value === prefs.model)?.label ?? prefs.model : autoModel
-  const routeBadgeText = route && routeTarget
-    ? routeModel
-      ? t(routeValue === 'auto' ? 'Danmaku.routeMatchedAuto' : 'Danmaku.routeMatchedSelected', { target: routeTarget, model: routeModel })
-      : t('Danmaku.routeMatchedAutoDefault', { target: routeTarget })
-    : status !== null
-      ? t('Danmaku.routeMatchedUnavailable')
-      : null
 
   const usage = status?.usage ?? null
   const lastModelName = usage?.lastModelLabel ?? usage?.lastModel ?? null
@@ -184,7 +219,7 @@ export function DanmakuAiSettings({ prefs, patch }: { prefs: DanmakuSettings; pa
                 <span>{t('Danmaku.routeDescription')}</span>
                 {routeBadgeText && (
                   <div>
-                    <span className="danmaku-route-resolved" data-missing={!route ? 'true' : undefined}>
+                    <span className="danmaku-route-resolved" data-missing={routeMissing ? 'true' : undefined}>
                       {route && <AgentIcon agent={route.agent} />}
                       <span className="danmaku-route-resolved-text">{routeBadgeText}</span>
                     </span>
@@ -208,7 +243,7 @@ export function DanmakuAiSettings({ prefs, patch }: { prefs: DanmakuSettings; pa
                   <ChatPicker
                     label={t('Danmaku.routeModelLabel')}
                     value={prefs.model}
-                    placeholder={modelOptions[0]?.label ?? t('ChatPicker.defaultModel')}
+                    placeholder={modelPlaceholder}
                     options={modelOptions}
                     search={modelOptions.length > 1 ? { label: t('ChatPicker.searchModels'), empty: t('ChatPicker.noMatchingModels') } : undefined}
                     placement="below"

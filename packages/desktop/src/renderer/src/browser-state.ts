@@ -269,24 +269,25 @@ export function fileUrl(path: string): string {
   return `file://${urlPath(path)}`
 }
 
-// Opens a file the agent wrote as a tab of its conversation, with the panel up on it: the page then
-// runs as a page of its own, full size, and the agent's browser tools see it too. A tab already
-// showing it is reloaded instead, so a page opened again is the file as it stands now. Core lets a
-// connection open tabs only while it watches them, which the panel does once it is up; asking here
-// as well spares waiting for it, and answers with the tabs there are. The host comes from the caller,
-// as a conversation read in a chat platform's record is in no host's list.
-export async function openFileInBrowser(host: HostKey, path: string, conversationId: string): Promise<void> {
+// Opens a file the agent wrote as a tab of its conversation (the user's own without one), with the
+// panel up on it: the page then runs as a page of its own, full size, and the agent's browser tools
+// see it too. A tab already showing it is reloaded instead, so a page opened again is the file as it
+// stands now. Core lets a connection open tabs only while it watches them, which the panel does once
+// it is up; asking here as well spares waiting for it, and answers with the tabs there are. The host
+// comes from the caller, as a conversation read in a chat platform's record is in no host's list.
+export async function openFileInBrowser(host: HostKey, path: string, conversationId: string | null): Promise<void> {
   showBrowserPanel(null)
   const url = fileUrl(path)
   const tab = await perform(host, async (rpc) => {
     const open = (await rpc.call('browser.watchAll', {})).find((each) => each.conversationId === conversationId && each.url === url)
     return open
       ? rpc.call('browser.userNavigate', { tabId: open.id, to: { history: 'reload' } })
-      : rpc.call('browser.newTab', { conversationId, url })
+      : rpc.call('browser.newTab', { ...(conversationId ? { conversationId } : {}), url })
   })
   if (!tab) return
-  if (useWindow.getState().panelWindows.includes('browser')) showBrowserTab(host, tab.id, conversationId)
-  else focusBrowserTab(host, tab.id, conversationId)
+  const scope = conversationId ?? followedBrowserScope(host)
+  if (useWindow.getState().panelWindows.includes('browser')) showBrowserTab(host, tab.id, scope)
+  else focusBrowserTab(host, tab.id, scope)
 }
 
 // A web page the user asked for from outside the browser (a link in a plugin's page), in a tab of

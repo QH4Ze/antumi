@@ -1,13 +1,31 @@
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { createRpcClient, type RpcConnection, type SourceDescriptor } from '@antumi/protocol'
+import { createRpcClient, type ChatCatalog, type RpcConnection, type SourceDescriptor } from '@antumi/protocol'
+import { useHostPreferences } from '../host-preferences'
 import { useWindow } from '../window-store'
 import { setLocale } from '../i18n'
 import { AntumiMobileSettings, PushRow } from './MobileSettings'
-import { SettingsPage } from './SettingsPage'
+import { QuickModelPicker, SettingsPage } from './SettingsPage'
 import { SkillsSettingsSection } from './SkillsSettingsSection'
-import { testCore, renderToStaticMarkup } from '../test-host'
+import { testCore, TEST_HOST, renderToStaticMarkup } from '../test-host'
+
+const mockedCatalog = vi.hoisted(() => ({ current: undefined as ChatCatalog | null | undefined }))
+vi.mock('../agent-models', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../agent-models')>()
+  return { ...actual, useProviderCatalog: () => mockedCatalog.current }
+})
+const lastRouteProps = vi.hoisted(() => ({ current: null as { defaultChoice?: unknown; onDefault?: unknown; placeholder?: unknown } | null }))
+vi.mock('./ModelRoutePicker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ModelRoutePicker')>()
+  return {
+    ...actual,
+    ModelRoutePicker: (props: Parameters<typeof actual.ModelRoutePicker>[0]) => {
+      lastRouteProps.current = props
+      return actual.ModelRoutePicker(props)
+    }
+  }
+})
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -32,6 +50,9 @@ const rpc: RpcConnection = { ...createRpcClient(() => {}), features: ['plugins']
 const render = () => renderToStaticMarkup(createElement(SettingsPage))
 
 beforeEach(() => {
+  mockedCatalog.current = undefined
+  lastRouteProps.current = null
+  useHostPreferences.of(TEST_HOST).setState({ quickModels: {} })
   testCore.setState({ ...testCore.getInitialState(), connection: 'connected', rpc, sources: [source('github', 'GitHub'), source('jira', 'Jira')] }, true)
   useWindow.setState(useWindow.getInitialState(), true)
   setLocale('zh-CN')
@@ -129,4 +150,92 @@ it('links the phone page to notifications only when the push URL editor is avail
   expect(phone()).toContain('前往「通知 → Webhook」')
   expect(phone()).not.toContain('https://ntfy.sh/demo')
   expect(renderToStaticMarkup(createElement(PushRow, props))).toContain('https://ntfy.sh/demo')
+})
+
+describe('Support and feedback', () => {
+  beforeEach(() => useWindow.setState({ settingsSection: 'support' }))
+
+  it('keeps the issue report, issue list available without offering the Star link on an unsupported backend', () => {
+    const main = render().split('<main')[1] ?? ''
+    expect(main).toContain('https://github.com/flyhero/antumi/issues/new')
+    expect(main).toContain('environment=')
+    expect(main).toContain('href="https://github.com/flyhero/antumi/issues"')
+    expect(main).not.toMatch(/<a class="support-option support-star"[^>]*href="https:\/\/github.com\/flyhero\/antumi"/)
+    expect(main).toContain('作者微信二维码')
+    expect(main).toContain('预览并复制分享文案')
+    expect(main).toContain('赞助 Antumi')
+    expect(main).not.toContain('<dialog')
+  })
+
+  it('waits for the GitHub status before enabling the star action', () => {
+    testCore.setState({ rpc: { ...rpc, features: ['project-star'] } })
+    expect(render()).toMatch(/<button[^>]*class="support-option support-star" disabled=""/)
+  })
+})
+
+describe('QuickModelPicker', () => {
+  const model = (id: string, label: string) => ({ id, label, description: null, efforts: [], isDefault: false })
+
+  it('matches Antigravity Helium or Flash automatically when present, and prompts to choose a model when none matches', () => {
+    const picker = (agent: 'antigravity' | 'codex') => renderToStaticMarkup(createElement(QuickModelPicker, { agent }))
+
+    // While loading, shows the ellipsis placeholder instead of prompting before models arrive.
+    mockedCatalog.current = undefined
+    expect(picker('antigravity')).toContain('自动（…）')
+    expect(lastRouteProps.current?.defaultChoice).toMatchObject({ label: '自动（…）' })
+
+    // Prefers Gemini Helium when present alongside other Antigravity models or Flash.
+    mockedCatalog.current = { models: [model('gemini-4-neon', 'Gemini Neon'), model('gemini-4-carbon', 'Gemini Carbon'), model('gemini-helium', 'Gemini Helium'), model('gemini-3.8-flash', 'Gemini 3.8 Flash')] }
+    expect(picker('antigravity')).toContain('自动（Gemini Helium）')
+    expect(picker('antigravity')).not.toContain('默认模型')
+    expect(lastRouteProps.current?.defaultChoice).toMatchObject({ label: '自动（Gemini Helium）' })
+    expect(lastRouteProps.current?.onDefault).toBeTypeOf('function')
+
+    // Falls back to Flash when Helium is absent.
+    mockedCatalog.current = { models: [model('gemini-4-neon', 'Gemini 4 Neon'), model('gemini-3.8-flash', 'Gemini 3.8 Flash')] }
+    expect(picker('antigravity')).toContain('自动（Gemini 3.8 Flash）')
+    expect(picker('antigravity')).not.toContain('默认模型')
+
+    // With no lightweight model in the catalog, prompts to choose and omits the broken Automatic option.
+    mockedCatalog.current = { models: [model('gemini-4-neon', 'Gemini 4 Neon'), model('gemini-4-carbon', 'Gemini 4 Carbon')] }
+    expect(picker('antigravity')).toContain('请选择模型')
+    expect(picker('antigravity')).not.toContain('自动（默认模型）')
+    expect(lastRouteProps.current?.defaultChoice).toBeNull()
+    expect(lastRouteProps.current?.onDefault).toBeUndefined()
+
+    setLocale('en')
+    expect(picker('antigravity')).toContain('Choose a model')
+    expect(picker('antigravity')).not.toContain('Default model')
+    expect(lastRouteProps.current?.defaultChoice).toBeNull()
+
+    // Null or empty catalog also avoids falsely claiming Automatic (Default model).
+    setLocale('zh-CN')
+    const emptyCatalogs: Array<ChatCatalog | null> = [null, { models: [] }]
+    for (const empty of emptyCatalogs) {
+      mockedCatalog.current = empty
+      expect(picker('antigravity')).toContain('请选择模型')
+      expect(picker('antigravity')).not.toContain('默认模型')
+      expect(lastRouteProps.current?.defaultChoice).toBeNull()
+    }
+
+    // A previously picked model that disappeared from the catalog asks for another pick and offers Unset.
+    mockedCatalog.current = { models: [model('gemini-4-neon', 'Gemini 4 Neon'), model('gemini-4-carbon', 'Gemini 4 Carbon')] }
+    useHostPreferences.of(TEST_HOST).setState({ quickModels: { antigravity: 'old-model' } })
+    expect(picker('antigravity')).toContain('old-model（已下线，请另选模型）')
+    expect(picker('antigravity')).not.toContain('默认模型')
+    expect(lastRouteProps.current?.defaultChoice).toEqual({ label: '不指定' })
+    expect(lastRouteProps.current?.onDefault).toBeTypeOf('function')
+
+    // An explicit valid pick displays normally and still lets the user clear back to Unset.
+    useHostPreferences.of(TEST_HOST).setState({ quickModels: { antigravity: 'gemini-4-carbon' } })
+    expect(picker('antigravity')).toContain('Gemini 4 Carbon')
+    expect(lastRouteProps.current?.defaultChoice).toEqual({ label: '不指定' })
+    expect(lastRouteProps.current?.onDefault).toBeTypeOf('function')
+
+    // Agents that can fall back to their default model still show Automatic (Default model) when no quick model matches.
+    useHostPreferences.of(TEST_HOST).setState({ quickModels: {} })
+    mockedCatalog.current = { models: [model('gpt-7', 'GPT-7')] }
+    expect(picker('codex')).toContain('自动（默认模型）')
+    expect(lastRouteProps.current?.defaultChoice).toMatchObject({ label: '自动（默认模型）' })
+  })
 })

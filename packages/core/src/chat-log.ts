@@ -1,10 +1,14 @@
-import { appendFileSync, mkdirSync, openSync, readFileSync, closeSync, fstatSync, ftruncateSync, readSync, writeFileSync, renameSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, openSync, closeSync, fstatSync, ftruncateSync, readSync, writeFileSync, renameSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { z } from 'zod'
 import { ChatReference, ChatImage, ChatItem, ChatModelRequest, ChatOption } from '@antumi/protocol'
 import type { ChatRecord } from './chat-driver'
 
+const CHUNK_BYTES = 256 * 1024
+const MAX_LINE_BYTES = 128 * 1024 * 1024
+const WRITE_CHARS = 1024 * 1024
+const INCOMING = Buffer.from('{"dir":"in",')
 const Level = z.enum(['info', 'warning', 'error']).catch('info')
 const Images = z.array(ChatImage).optional()
 const LogLine = z.discriminatedUnion('dir', [
@@ -71,29 +75,84 @@ export class ChatLog {
     return new ChatLog(path.join(sessionsRoot, conversationId, 'stages', `${stageId}.jsonl`))
   }
 
-  read(): { records: LoggedRecord[]; end: number } {
-    let text: string
+  // Rebuild a stage one record at a time. Older logs can hold gigabytes of tool data.
+  *records(options: { deliveryOnly?: boolean } = {}): Generator<LoggedRecord> {
+    let fd: number
     try {
-      text = readFileSync(this.file, 'utf8')
+      fd = openSync(this.file, 'r')
     } catch {
-      return { records: [], end: 0 }
+      return
     }
-    const records = text.split('\n').flatMap((line) => {
-      const record = line.trim() ? parseChatRecord(line) : null
-      return record ? [record] : []
-    })
-    const end = records.reduce((max, record) => (record.dir === 'in' && record.end !== undefined ? Math.max(max, record.end) : max), 0)
-    return { records, end }
+    try {
+      let buffer = Buffer.allocUnsafe(Math.min(CHUNK_BYTES, fstatSync(fd).size))
+      let pending = 0
+      let skipping = false
+      while (buffer.length) {
+        const count = readSync(fd, buffer, pending, buffer.length - pending, null)
+        const end = pending + count
+        let start = 0
+        // Split on bytes so a read through a UTF-8 character never corrupts a line.
+        const block = buffer.subarray(0, end)
+        for (let newline = block.indexOf(10, pending); newline !== -1; newline = block.indexOf(10, start)) {
+          // For a receipt check, avoid decoding even one multi-megabyte tool notification.
+          if (!skipping && !(options.deliveryOnly && block.subarray(start, start + INCOMING.length).equals(INCOMING))) {
+            const record = parseChatRecord(block.toString('utf8', start, newline))
+            if (record) yield record
+          }
+          skipping = false
+          start = newline + 1
+        }
+        if (!count) {
+          const last = !skipping && start < end ? parseChatRecord(block.toString('utf8', start)) : null
+          if (last) yield last
+          break
+        }
+        pending = end - start
+        // A damaged line without a newline must not grow the buffer to the size of the log.
+        if (!skipping && pending >= MAX_LINE_BYTES) {
+          console.warn('[antumi-core] skipping oversized chat log line')
+          skipping = true
+        }
+        if (skipping) pending = 0
+        else if (pending === buffer.length) {
+          const larger = Buffer.allocUnsafe(buffer.length * 2)
+          buffer.copy(larger)
+          buffer = larger
+        } else if (pending) buffer.copyWithin(0, start, end)
+      }
+    } finally {
+      closeSync(fd)
+    }
   }
 
-  append(records: readonly LoggedRecord[]): void {
-    if (records.length === 0) return
+  // Delivery, retries and the queue never need the agent's output.
+  deliveryRecords(): LoggedRecord[] {
+    const records: LoggedRecord[] = []
+    for (const record of this.records({ deliveryOnly: true })) {
+      if (record.dir !== 'in' && record.dir !== 'item' && record.dir !== 'requests') records.push(record)
+    }
+    return records
+  }
+
+  // Taken one at a time and written in bounded pieces, so a whole log can be copied into another.
+  append(records: Iterable<LoggedRecord>): void {
+    let lines = ''
+    for (const record of records) {
+      lines += `${JSON.stringify(record)}\n`
+      if (lines.length < WRITE_CHARS) continue
+      this.write(lines)
+      lines = ''
+    }
+    if (lines) this.write(lines)
+  }
+
+  private write(lines: string): void {
     if (!this.ready) {
       mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 })
       this.dropTornLine()
       this.ready = true
     }
-    appendFileSync(this.file, records.map((record) => `${JSON.stringify(record)}\n`).join(''), { mode: 0o600 })
+    appendFileSync(this.file, lines, { mode: 0o600 })
   }
 
   // Imported stages have no process or output offset; their ordered snapshot can be replaced.
@@ -117,12 +176,19 @@ export class ChatLog {
     }
     try {
       const size = fstatSync(fd).size
-      if (size === 0) return
-      const last = Buffer.alloc(1)
-      readSync(fd, last, 0, 1, size - 1)
-      if (last[0] === 0x0a) return
-      const content = readFileSync(this.file)
-      ftruncateSync(fd, content.lastIndexOf(0x0a) + 1)
+      const block = Buffer.allocUnsafe(Math.min(size, CHUNK_BYTES))
+      for (let end = size; end > 0;) {
+        const start = Math.max(0, end - block.length)
+        const length = readSync(fd, block, 0, end - start, start)
+        if (length !== end - start) throw new Error('short read while repairing chat log')
+        const newline = block.subarray(0, length).lastIndexOf(10)
+        if (newline >= 0 || start === 0) {
+          const complete = start + newline + 1
+          if (complete !== size) ftruncateSync(fd, complete)
+          break
+        }
+        end = start
+      }
     } finally {
       closeSync(fd)
     }

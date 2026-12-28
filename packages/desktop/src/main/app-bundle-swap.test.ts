@@ -1,9 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdir } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bundleOf, leftovers, relaunchBundle, swapBlocked, swapInto } from './app-bundle-swap'
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  return { ...fs, readdir: vi.fn(fs.readdir) }
+})
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -68,7 +74,23 @@ describe('app bundle swap', () => {
     expect(bundleOf('/usr/local/bin/electron')).toBeNull()
   })
 
-  it('puts the new version in place and the old one aside, both found as leftovers after', async () => {
+  it.each(['Documents', 'Desktop', 'Downloads'])('does not list a bundle parent under %s on launch', async (place) => {
+    const bundle = join(homedir(), place, 'build', 'Antumi.app')
+    vi.mocked(readdir).mockClear()
+    expect(await leftovers(bundle, 'launch')).toEqual([])
+    expect(readdir).not.toHaveBeenCalled()
+  })
+
+  it.each(['/Applications', join(homedir(), 'Applications')])('keeps launch cleanup in %s', async (folder) => {
+    const bundle = join(folder, 'Antumi.app')
+    vi.mocked(readdir).mockClear().mockResolvedValueOnce([])
+    await leftovers(bundle, 'install')
+    expect(readdir).not.toHaveBeenCalled()
+    await leftovers(bundle, 'launch')
+    expect(readdir).toHaveBeenCalledWith(folder)
+  })
+
+  it('defers cleanup outside Applications until the next install', async () => {
     const dir = folder()
     const bundle = join(dir, 'Antumi.app')
     const staged = join(dir, '.Antumi-update.app')
@@ -78,7 +100,8 @@ describe('app bundle swap', () => {
     expect(readFileSync(join(bundle, 'Contents', 'version'), 'utf8')).toBe('new')
     expect(readFileSync(join(previous, 'Contents', 'version'), 'utf8')).toBe('old')
     expect(existsSync(staged)).toBe(false)
-    expect(await leftovers(bundle)).toEqual([join(dir, '.Antumi-previous-42.app')])
+    expect(await leftovers(bundle, 'launch')).toEqual([])
+    expect(await leftovers(bundle, 'install')).toEqual([join(dir, '.Antumi-previous-42.app')])
   })
 
   it('puts the old version back when the new one cannot move in', async () => {

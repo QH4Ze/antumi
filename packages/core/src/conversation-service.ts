@@ -2213,15 +2213,24 @@ export class ConversationService {
       const copyId = randomUUID()
       this.store.startStage(id, stage.agent, null, 0, copyId, stage.planOnly ?? false, stage.route ?? null, stage.account ?? null, stage.backend ?? null, stage.workspacePath ?? null, stage.isolatedHistory)
       this.codingRules?.copySnapshot({ conversationId: sourceId, stageId: stage.id }, { conversationId: id, stageId: copyId })
-      const { records } = ChatLog.of(this.sessionsRoot, sourceId, stage.id).read()
+      const destination = ChatLog.of(this.sessionsRoot, id, copyId)
+      const original = ChatLog.of(this.sessionsRoot, sourceId, stage.id)
       // What an edit took back stays behind.
       const end = stage.id === cutStage.id ? cutAt : stage.rewoundAt ?? Infinity
-      const copied = records.filter(record => record.at < end)
-      const endedAt = copied.at(-1)?.at ?? this.store.stage(copyId)!.startedAt
+      let endedAt = this.store.stage(copyId)!.startedAt
+      let queued = false
+      const copied = function* () {
+        for (const record of original.records()) {
+          if (record.at >= end) continue
+          endedAt = record.at
+          if (record.dir === 'queue' && record.text !== null) queued = true
+          yield record
+        }
+      }
+      destination.append(copied())
       // Nothing waiting goes along: a message sent at the cut leaves the queue in the same
       // millisecond, so the copy would still hold it.
-      const queued = copied.some(record => record.dir === 'queue' && record.text !== null)
-      ChatLog.of(this.sessionsRoot, id, copyId).append([...copied, ...(queued ? [{ dir: 'queue' as const, at: endedAt, text: null }] : []), { dir: 'exit', at: endedAt, code: null, stderr: '' }])
+      destination.append([...(queued ? [{ dir: 'queue' as const, at: endedAt, text: null }] : []), { dir: 'exit', at: endedAt, code: null, stderr: '' }])
       for (const message of messages) {
         if (message.stageId !== stage.id) continue
         this.store.addMessage({ conversationId: id, stageId: copyId, role: message.role, agent: message.agent, text: message.text, eventKey: message.eventKey, complete: true })
@@ -4296,7 +4305,7 @@ export class ConversationService {
   sendDeliveryStatus(id: string, ref: string, attempt: string): NonNullable<ReturnType<typeof chatSendAttempt>> {
     this.get(id)
     for (const stage of this.store.stages(id).reverse()) {
-      const records = ChatLog.of(this.sessionsRoot, id, stage.id).read().records
+      const records = ChatLog.of(this.sessionsRoot, id, stage.id).deliveryRecords()
       const status = chatSendAttempt(records, ref, attempt)
       if (status !== null) return status
     }
@@ -4324,7 +4333,7 @@ export class ConversationService {
     if (!conversation) return { state: 'cancelled' }
     let result: import('./source-updates').SourceDeliveryReceipt | null = null
     for (const stage of this.store.stages(id)) {
-      const records = ChatLog.of(this.sessionsRoot, id, stage.id).read().records
+      const records = ChatLog.of(this.sessionsRoot, id, stage.id).deliveryRecords()
       const delivery = chatDeliveryStatus(records, ref)
       if (delivery === 'undelivered') result = { state: 'failed' }
       else if (delivery !== null) result = { state: known === 'submitted' || delivery === 'submitted' ? 'submitted' : 'uncertain' }
@@ -4944,7 +4953,7 @@ export class ConversationService {
       if (!stage) throw new Rejection('stage-not-found', `no chat stage ${stageId}`)
       const origin = this.chatStage(conversation, stage)
       const log = ChatLog.of(this.sessionsRoot, id, stageId)
-      const { records } = log.read()
+      const records = log.deliveryRecords()
       const attempt = records.findLast((record) => record.dir === 'retry' && record.noticeId === itemId)
       const items = this.chats.items(origin)
       const notice = items.find((item) => item.id === itemId)

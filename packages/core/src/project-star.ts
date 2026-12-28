@@ -27,8 +27,9 @@ export async function ghToken(signal: AbortSignal): Promise<string | null> {
     pending.child.stdin?.end()
     const { stdout } = await pending
     return stdout.trim() || null
-  } catch {
-    return null
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 1)) return null
+    throw error
   }
 }
 
@@ -69,12 +70,16 @@ export class ProjectStar {
 
   private async checkInner(): Promise<ProjectStarStatus> {
     const signal = AbortSignal.timeout(TIMEOUT_MS)
-    const cli = await this.cliCredential(signal)
+    let probeFailed = false
+    const cli = await this.cliCredential(signal).catch(() => { probeFailed = true; return null })
     if (cli) {
       const status = await this.inspect(cli, signal)
       if (status) return status
     }
-    for (const credential of this.pluginCredentials()) {
+    const plugins = this.pluginCredentials()
+    // Only positive evidence of no account allows the client to offer the website.
+    if (!cli && !probeFailed && !signal.aborted && plugins.length === 0) return { state: 'unavailable', noAccount: true }
+    for (const credential of plugins) {
       if (signal.aborted) break
       const status = await this.inspect(credential, signal)
       if (status) return status
@@ -83,7 +88,7 @@ export class ProjectStar {
   }
 
   private async cliCredential(signal: AbortSignal): Promise<Credential | null> {
-    const token = await this.readGhToken(signal).catch(() => null)
+    const token = await this.readGhToken(signal)
     return token ? { source: 'gh', instance: null, token } : null
   }
 

@@ -53,10 +53,11 @@ export function workbenchProjects(preview: WorkbenchPreview, usable: Usable, now
 }
 
 // Null while either is still being looked for, so a row never turns up under the user's pointer.
-export function bringSources({ workbenches, previews, sessions, handled, usable, now }: {
+export function bringSources({ workbenches, previews, sessions, historyAgents, handled, usable, now }: {
   workbenches: readonly Workbench[] | null
   previews: Readonly<Record<string, WorkbenchPreview>>
   sessions: readonly ExternalSession[] | null
+  historyAgents?: readonly AgentKind[]
   handled: readonly string[]
   usable: Usable
   now: number
@@ -66,9 +67,9 @@ export function bringSources({ workbenches, previews, sessions, handled, usable,
     const preview = previews[id]
     return { id, name, agents: [], projects: preview ? workbenchProjects(preview, usable, now) : null }
   })
-  const projects = historyProjects(sessions, usable)
-  const agents = [...new Set(projects.flatMap((project) => project.sessions.map((session) => session.agent)))]
-  return [...apps, ...(projects.length > 0 ? [{ id: HISTORY, name: null, agents, projects }] : [])].filter(({ id }) => !handled.includes(id))
+  const projects = historyAgents ? null : historyProjects(sessions, usable)
+  const agents = historyAgents?.filter(usable) ?? [...new Set(projects?.flatMap((project) => project.sessions.map((session) => session.agent)))]
+  return [...apps, ...(agents.length > 0 ? [{ id: HISTORY, name: null, agents, projects }] : [])].filter(({ id }) => !handled.includes(id))
 }
 
 export const isPicked = (project: BringProject, choices: BringChoices): boolean => choices.projects[project.path] ?? project.usual
