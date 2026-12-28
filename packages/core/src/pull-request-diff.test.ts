@@ -53,4 +53,13 @@ describe('pull request diff line validation', () => {
     expect(validateReviewComments(files(), [{ path: 'src/a.ts', side: 'RIGHT', startLine: 12, line: 32, body: 'cross hunk' }])).toMatchObject({ reason: 'range-invalid' })
     expect(validateReviewComments(files(), [{ path: 'src/a.ts', side: 'RIGHT', startLine: 99, line: 12, body: 'missing start' }])).toMatchObject({ reason: 'range-invalid' })
   })
+
+  it('handles added files (0,0 hunk) and trailing blank context lines without leading space', () => {
+    const added = indexPatchLines('@@ -0,0 +1,2 @@\n+first\n+second')
+    expect([...added.left.keys()]).toEqual([])
+    expect([...added.right.keys()]).toEqual([1, 2])
+    const trailingBlank = indexPatchLines('@@ -1,2 +1,2 @@\n-old\n+new\n')
+    expect([...trailingBlank.left.keys()]).toEqual([1, 2])
+    expect([...trailingBlank.right.keys()]).toEqual([1, 2])
+  })
 })

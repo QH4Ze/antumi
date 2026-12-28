@@ -101,6 +101,9 @@ export type SubmitReviewComment = {
   startSide?: HostDiffSide | null
   body: string
 }
+export function isMultilineReviewComment(comment: Pick<SubmitReviewComment, 'line' | 'side' | 'startLine' | 'startSide'>): boolean {
+  return comment.startLine != null && (comment.startLine !== comment.line || (comment.startSide ?? comment.side) !== comment.side)
+}
 export type SubmitReviewFields = {
   commitId: string
   event: HostReviewEvent

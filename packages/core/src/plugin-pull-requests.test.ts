@@ -159,6 +159,14 @@ describe('plugin pull request methods', () => {
     expect(await call('pullRequests.comment', { url, body: 'Summary' }, reviewScope)).toEqual({
       result: { ok: true, id: 'issue:11', url: `${url}#issuecomment-11` }
     })
+    // Rejects startSide without startLine and strips non-http(s) URLs.
+    expect(await call('pullRequests.submitReview', {
+      url, commitId: 'abc', event: 'comment', body: '', comments: [{ path: 'src/a.ts', line: 2, side: 'RIGHT', startSide: 'LEFT', body: 'bad' }]
+    }, reviewScope)).toMatchObject({ error: { code: 'invalid-params' } })
+    client.createComment.mockResolvedValueOnce({ id: 'issue:12', url: 'javascript:alert(1)' })
+    expect(await call('pullRequests.comment', { url, body: 'Clean url' }, reviewScope)).toEqual({
+      result: { ok: true, id: 'issue:12', url: null }
+    })
 
     // Unsupported host refuses writes cleanly and fails reads with a clear message.
     const unsupported = harness(undefined, UNSUPPORTED_REVIEW_CAPABILITIES)

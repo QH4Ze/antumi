@@ -1,4 +1,4 @@
-import type { HostDiffSide, HostPullFiles, SubmitReviewComment } from './pull-request-host'
+import { isMultilineReviewComment, type HostDiffSide, type HostPullFiles, type SubmitReviewComment } from './pull-request-host'
 
 type LinePosition = { hunk: number; order: number }
 export type PatchLineIndex = { left: Map<number, LinePosition>; right: Map<number, LinePosition> }
@@ -43,7 +43,7 @@ export function indexPatchLines(patch: string): PatchLineIndex {
       right.set(newLine, { hunk, order: ++order })
       newLine += 1
       remainingNew = Math.max(0, remainingNew - 1)
-    } else if (raw.startsWith(' ') || (raw === '' && remainingOld > 0 && remainingNew > 0 && i < lines.length - 1)) {
+    } else if (raw.startsWith(' ') || (raw === '' && remainingOld > 0 && remainingNew > 0)) {
       order += 1
       left.set(oldLine, { hunk, order })
       right.set(newLine, { hunk, order })
@@ -85,8 +85,7 @@ export function validateReviewComments(files: HostPullFiles, comments: readonly 
       return { index, path: comment.path, reason: 'line-not-in-diff', message: `${comment.path} 第 ${comment.line} 行（${comment.side}）不在当前差异块内` }
     }
     const startSide = comment.startSide ?? comment.side
-    const isRange = comment.startLine != null && (comment.startLine !== comment.line || startSide !== comment.side)
-    if (isRange) {
+    if (isMultilineReviewComment(comment)) {
       const start = locate(patchIndex, startSide, comment.startLine!)
       if (!start || start.hunk !== end.hunk || start.order >= end.order) {
         return { index, path: comment.path, reason: 'range-invalid', message: `${comment.path} 的多行批注范围（${startSide}:${comment.startLine} → ${comment.side}:${comment.line}）无效或跨差异块` }

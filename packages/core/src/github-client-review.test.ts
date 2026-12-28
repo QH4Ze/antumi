@@ -42,9 +42,8 @@ describe('GitHubClient review capabilities on PullRequestHost', () => {
     expect(gh.calls.some((call) => call.path === '/user')).toBe(false)
 
     const plugin = makeGitHub((path) => path === '/user' ? Response.json({ login: 'plugin-user' }) : Response.json([]), { accounts: [], pluginToken: 'pat-1' })
-    expect(await plugin.client.actingAccount(repo)).toBe('plugin-user')
+    expect(await Promise.all([plugin.client.actingAccount(repo), plugin.client.actingAccount(repo)])).toEqual(['plugin-user', 'plugin-user'])
     expect(plugin.client.accountFor(repo)).toBe('plugin-user')
-    expect(await plugin.client.actingAccount(repo)).toBe('plugin-user')
     expect(plugin.calls.filter((call) => call.path === '/user')).toHaveLength(1)
   })
 
@@ -121,7 +120,7 @@ describe('GitHubClient review capabilities on PullRequestHost', () => {
       ]
     })
     expect(await client.replyInlineComment(repo, 761, 'diff:10', 'Fixed')).toEqual({ id: 'diff:100', url: 'https://github.com/c/100' })
-    await expect(client.replyInlineComment(repo, 761, 'note:bad', 'x')).rejects.toMatchObject({ code: 'request-failed' })
+    await expect(client.replyInlineComment(repo, 761, 'note:bad', 'x')).rejects.toMatchObject({ code: 'not-found' })
     expect(await client.createComment(repo, 761, 'Looks good')).toEqual({ id: 'issue:101', url: 'https://github.com/i/101' })
   })
 

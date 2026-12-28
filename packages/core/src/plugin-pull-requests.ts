@@ -10,15 +10,23 @@ import type { PluginRateLimits } from './plugin-rate-limits'
 import { clip, notFound, refusal } from './plugin-refusal'
 import { validateReviewComments } from './pull-request-diff'
 import {
-  pullRequestProblem, type HostInlineComment, type HostPull, type HostPullFile,
-  type HostPullFiles, type PullRequestHost
+  isMultilineReviewComment, pullRequestProblem, UNSUPPORTED_REVIEW_CAPABILITIES,
+  type HostInlineComment, type HostPull, type HostPullFile, type HostPullFiles, type PullRequestHost
 } from './pull-request-host'
 
 const HOST_NAME: Record<PullRequestHostKind, string> = { github: 'GitHub', gitlab: 'GitLab', cnb: 'CNB' }
 const MAX_URL = 2000
 // The clients say 0 for a time the host did not give.
 const time = (at: number | null): number | null => at || null
-const safeUrl = (url: string | null): string | null => (url && url.length <= MAX_URL ? url : null)
+function safeUrl(url: string | null): string | null {
+  if (!url || url.length > MAX_URL) return null
+  try {
+    const parsed = new URL(url)
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password ? url : null
+  } catch {
+    return null
+  }
+}
 
 // The one place each record of a pull request becomes what a plugin reads: no account, no picture,
 // nothing of how Antumi reached it.
@@ -57,7 +65,7 @@ export function pluginPullRequestDiffComment(comment: HostInlineComment): Plugin
     side: comment.side,
     startSide: comment.startSide,
     ...clip(comment.body, PLUGIN_TEXT_LIMIT),
-    url: comment.url.length <= MAX_URL ? comment.url : '',
+    url: safeUrl(comment.url) ?? '',
     resolved: comment.resolved,
     reviewId: comment.reviewId?.slice(0, 200) ?? null,
     inReplyToId: comment.inReplyToId?.slice(0, 200) ?? null,
@@ -98,18 +106,20 @@ export function pluginPullRequestFiles(result: HostPullFiles): { files: PluginPu
   const limited = result.files.slice(0, PLUGIN_PULL_REQUEST_FILES_LIMIT)
   let truncated = result.truncated || result.files.length > PLUGIN_PULL_REQUEST_FILES_LIMIT
   const files: PluginPullRequestFile[] = []
-  let bytes = 0
+  // Account for JSON array framing (`[]`) and comma separators so serialized bytes never exceed the cap.
+  let bytes = 2
   for (const raw of limited) {
     const entry = pluginPullRequestFile(raw)
     if (entry.patchTruncated) truncated = true
-    const fullBytes = pluginJsonBytes(entry)
+    const sep = files.length > 0 ? 1 : 0
+    const fullBytes = sep + pluginJsonBytes(entry)
     if (bytes + fullBytes <= PLUGIN_PULL_REQUEST_FILES_BYTES) {
       files.push(entry)
       bytes += fullBytes
       continue
     }
     const stripped: PluginPullRequestFile = { ...entry, patch: null, patchTruncated: entry.patch !== null || entry.patchTruncated }
-    const strippedBytes = pluginJsonBytes(stripped)
+    const strippedBytes = sep + pluginJsonBytes(stripped)
     if (bytes + strippedBytes > PLUGIN_PULL_REQUEST_FILES_BYTES) {
       truncated = true
       break
@@ -154,16 +164,6 @@ export type PluginPullRequestDeps = {
   limits: Pick<PluginRateLimits, 'take'>
 }
 
-const DEFAULT_CAPABILITIES = {
-  files: false,
-  inlineComments: false,
-  events: [] as const,
-  submitInlineComments: false,
-  multilineComments: false,
-  replyInlineComment: false,
-  issueComment: false
-}
-
 export function pluginPullRequestMethods(deps: PluginPullRequestDeps): PluginHostHandlers {
   const run = async <T>(url: string, plugin: string, bucket: 'pullRequestRead' | 'pullRequestWrite', verb: '读取' | '提交', ask: (located: Located) => Promise<T>): Promise<T> => {
     deps.limits.take(plugin, bucket)
@@ -178,7 +178,7 @@ export function pluginPullRequestMethods(deps: PluginPullRequestDeps): PluginHos
   }
   const read = <T>(url: string, plugin: string, ask: (located: Located) => Promise<T>) => run(url, plugin, 'pullRequestRead', '读取', ask)
   const write = <T>(url: string, plugin: string, ask: (located: Located) => Promise<T>) => run(url, plugin, 'pullRequestWrite', '提交', ask)
-  const capabilitiesOf = (located: Located) => located.host.reviewCapabilities?.(located.repo) ?? DEFAULT_CAPABILITIES
+  const capabilitiesOf = (located: Located) => located.host.reviewCapabilities?.(located.repo) ?? UNSUPPORTED_REVIEW_CAPABILITIES
   return {
     'pullRequests.get': ({ url }, { manifest }) => read(url, manifest.id, async ({ repo, number, host }) => ({ pullRequest: pluginPullRequestDetail(repo, await host.pull(repo, number)) })),
     'pullRequests.checks': ({ url }, { manifest }) => read(url, manifest.id, async ({ repo, number, host }) => {
@@ -213,10 +213,11 @@ export function pluginPullRequestMethods(deps: PluginPullRequestDeps): PluginHos
     'pullRequests.reviewCapabilities': ({ url }, { manifest }) => read(url, manifest.id, async (located) => {
       const { repo, number, host } = located
       const caps = capabilitiesOf(located)
-      const [pull, account] = await Promise.all([
+      const [pull, rawAccount] = await Promise.all([
         host.pull(repo, number),
         host.actingAccount ? host.actingAccount(repo).catch(() => null) : Promise.resolve(null)
       ])
+      const account = rawAccount?.trim().slice(0, 100) || null
       const selfAuthored = account && pull.author ? account.toLowerCase() === pull.author.toLowerCase() : null
       return {
         capabilities: {
@@ -228,7 +229,7 @@ export function pluginPullRequestMethods(deps: PluginPullRequestDeps): PluginHos
           multilineComments: caps.multilineComments,
           replyInlineComment: caps.replyInlineComment,
           issueComment: caps.issueComment,
-          account: account?.slice(0, 100) ?? null,
+          account,
           selfAuthored
         }
       }
@@ -238,8 +239,7 @@ export function pluginPullRequestMethods(deps: PluginPullRequestDeps): PluginHos
       const caps = capabilitiesOf(located)
       if (!host.submitReview || !caps.events.includes(event)) return refusal('unsupported', `${HOST_NAME[repo.host]} 暂不支持通过 Antumi 提交「${event}」评审`)
       if (comments.length > 0 && !caps.submitInlineComments) return refusal('unsupported', `${HOST_NAME[repo.host]} 暂不支持在评审中附带行内评论`)
-      const hasMulti = comments.some((comment) => comment.startLine !== undefined && (comment.startLine !== comment.line || (comment.startSide ?? comment.side) !== comment.side))
-      if (hasMulti && !caps.multilineComments) return refusal('unsupported', `${HOST_NAME[repo.host]} 暂不支持多行行内评论`)
+      if (comments.some(isMultilineReviewComment) && !caps.multilineComments) return refusal('unsupported', `${HOST_NAME[repo.host]} 暂不支持多行行内评论`)
       const pull = await host.pull(repo, number)
       if (pull.state !== 'open') return refusal('not-open', 'PR 已经合并或关闭，不能再提交评审')
       if (pull.headSha && pull.headSha !== commitId) return refusal('head-moved', 'PR 有了新的提交，请重新读取差异后再提交评审')

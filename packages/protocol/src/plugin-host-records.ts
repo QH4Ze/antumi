@@ -243,7 +243,7 @@ export const PluginPullRequestReviewCommentInput = z.object({
   startLine: z.number().int().positive().optional(),
   startSide: z.enum(['LEFT', 'RIGHT']).optional(),
   body: z.string().trim().min(1).max(PLUGIN_TEXT_LIMIT)
-})
+}).refine((comment) => comment.startSide === undefined || comment.startLine !== undefined, { message: 'startSide requires startLine' })
 export type PluginPullRequestReviewCommentInput = z.infer<typeof PluginPullRequestReviewCommentInput>
 
 export const PluginPullRequestReviewCapabilities = z.object({

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { PullRequestCheck, PullRequestComment, PullRequestMergeMethod, PullRequestRepo, PullRequestReview } from '@antumi/protocol'
 import { planLaunch } from '@antumi/protocol/node'
 import {
-  HostError, isoTime as at, pullRequestProblem, readTail,
+  HostError, isMultilineReviewComment, isoTime as at, pullRequestProblem, readTail,
   type CreatedComment, type HostInlineComments, type HostPull, type HostPullFileStatus, type HostPullFiles,
   type HostReviewCapabilities, type HostReviewEvent, type PullRequestHost, type SubmitReviewFields, type SubmittedReview
 } from './pull-request-host'
@@ -215,6 +215,7 @@ export class GitHubClient implements PullRequestHost {
   private readonly choosing = new Map<string, Promise<{ credential: Credential; defaultBranch: string }>>()
   private readonly limitedUntil = new Map<string, number>()
   private readonly logins = new Map<string, string>()
+  private readonly resolvingLogins = new Map<string, Promise<string>>()
 
   constructor(private readonly sources: Pick<SourceService, 'credentialsFor'>, dependencies: Dependencies = {}) {
     this.readGhAccounts = dependencies.ghAccounts ?? ghAccounts
@@ -239,28 +240,32 @@ export class GitHubClient implements PullRequestHost {
 
   async actingAccount(repo: PullRequestRepo): Promise<string | null> {
     const { credential } = await this.choose(repo)
-    const known = credential.login ?? this.logins.get(credential.token)
-    if (known) return known
-    try {
-      const login = User.parse(await this.json(credential, 'GET', '/user')).login
-      this.logins.set(credential.token, login)
-      return login
-    } catch {
-      return null
-    }
+    return this.loginOf(credential).catch(() => null)
   }
 
   // A credential that names no account is asked whose it is, once; one that no longer works has
   // written nothing lately either.
   async accounts(): Promise<string[]> {
-    const names = await Promise.allSettled((await this.resolve()).map(async (credential) => {
-      const login = credential.login ?? this.logins.get(credential.token) ?? User.parse(await this.json(credential, 'GET', '/user')).login
-      this.logins.set(credential.token, login)
-      return login
-    }))
+    const names = await Promise.allSettled((await this.resolve()).map((credential) => this.loginOf(credential)))
     const known = names.flatMap((name) => name.status === 'fulfilled' ? [name.value] : [])
     if (known.length === 0) throw new HostError('auth-failed', 'GitHub 没有说出这个凭据是谁的。')
     return known
+  }
+
+  private loginOf(credential: Credential): Promise<string> {
+    const known = credential.login ?? this.logins.get(credential.token)
+    if (known) return Promise.resolve(known)
+    const pending = this.resolvingLogins.get(credential.token)
+    if (pending) return pending
+    const work = this.json(credential, 'GET', '/user')
+      .then((data) => {
+        const login = User.parse(data).login
+        this.logins.set(credential.token, login)
+        return login
+      })
+      .finally(() => { this.resolvingLogins.delete(credential.token) })
+    this.resolvingLogins.set(credential.token, work)
+    return work
   }
 
   async defaultBranch(repo: PullRequestRepo): Promise<string> {
@@ -404,13 +409,12 @@ export class GitHubClient implements PullRequestHost {
     if (fields.comments.length > 0) {
       payload.comments = fields.comments.map((comment) => {
         const startSide = comment.startSide ?? comment.side
-        const isMulti = comment.startLine != null && (comment.startLine !== comment.line || startSide !== comment.side)
         return {
           path: comment.path,
           line: comment.line,
           side: comment.side,
           body: comment.body,
-          ...(isMulti ? { start_line: comment.startLine, start_side: startSide } : {})
+          ...(isMultilineReviewComment(comment) ? { start_line: comment.startLine, start_side: startSide } : {})
         }
       })
     }
@@ -420,7 +424,7 @@ export class GitHubClient implements PullRequestHost {
 
   async replyInlineComment(repo: PullRequestRepo, number: number, commentId: string, body: string): Promise<CreatedComment> {
     const remoteId = parseDiffCommentId(commentId)
-    if (!remoteId) throw new HostError('request-failed', '无效的 GitHub 行内评论 ID。')
+    if (!remoteId) throw new HostError('not-found', '无效或不存在的 GitHub 行内评论 ID。')
     const created = CreatedRecord.parse(await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/pulls/${number}/comments/${remoteId}/replies`, { body }))
     return { id: `diff:${created.id}`, url: created.html_url ?? null }
   }
@@ -439,7 +443,7 @@ export class GitHubClient implements PullRequestHost {
       items.push(...batch)
       const next = hasNextPage(link)
       if (batch.length < PAGE || next === false) break
-      if (page === maxPages && (next === true || batch.length >= PAGE)) truncated = true
+      if (page === maxPages) truncated = true
     }
     return { items, truncated }
   }
