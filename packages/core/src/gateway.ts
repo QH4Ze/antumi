@@ -358,8 +358,12 @@ export class Gateway {
       const code = pairingConfirmationCode(handshake.handshakeHash)
       link.send(JSON.stringify({ mobile: { type: 'pairing', state: 'confirming', code } }))
       const answer = await new Promise<PairingAnswer>((resolve) => {
-        this.waiting.set(pairing.id, resolve)
-        socket.once('close', () => resolve({ rejected: 'closed' }))
+        const settle = (value: PairingAnswer) => {
+          this.waiting.delete(pairing.id)
+          resolve(value)
+        }
+        this.waiting.set(pairing.id, settle)
+        socket.once('close', () => settle({ rejected: 'closed' }))
         this.options.onPairing({ pairingId: pairing.id, publicKey, hello, code })
       })
       if ('rejected' in answer) {
@@ -425,6 +429,13 @@ export class Gateway {
       }
     }))
 
+    let backpressureWait: ReturnType<typeof setInterval> | null = null
+    session.socket.once('close', () => {
+      if (backpressureWait) {
+        clearInterval(backpressureWait)
+        backpressureWait = null
+      }
+    })
     const toPhone = (text: string) => {
       try {
         const frame = JSON.parse(text)
@@ -442,14 +453,16 @@ export class Gateway {
       // The phone has its last answer; now the closing frame may follow.
       if (session.closing && session.pending.size === 0) session.close(session.closing)
       // A phone that reads slowly holds core back rather than the gateway's memory.
-      if (session.socket.bufferedAmount > SEND_HIGH_WATER) {
+      if (session.socket.bufferedAmount > SEND_HIGH_WATER && !backpressureWait) {
         core.pause()
-        const wait = setInterval(() => {
+        backpressureWait = setInterval(() => {
           if (session.socket.readyState !== WebSocket.OPEN || session.socket.bufferedAmount < SEND_HIGH_WATER / 2) {
-            clearInterval(wait)
+            if (backpressureWait) clearInterval(backpressureWait)
+            backpressureWait = null
             core.resume()
           }
         }, 50)
+        backpressureWait.unref()
       }
     }
     core.on('message', (data) => toPhone(data.toString()))

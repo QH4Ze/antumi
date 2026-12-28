@@ -453,7 +453,7 @@ const browser = new BrowserService(
 browser.allowSitesFrom(browserSites)
 // The desktop app runs the browser; core follows its host file to connect, and connects now in
 // case the app is already up. Earlier versions kept a Chromium download and profile beside it.
-watchBrowserHostFile(paths.browserHostFile, () => browser.hostFileChanged())
+const stopWatchBrowserHostFile = watchBrowserHostFile(paths.browserHostFile, () => browser.hostFileChanged())
 browser.hostFileChanged()
 for (const stale of ['ms-playwright', 'profile']) {
   const dir = path.join(paths.browser, stale)
@@ -1856,6 +1856,8 @@ async function shutdown(): Promise<void> {
   routines.stop()
   autoArchive.stop()
   worktreeAutoClean.stop()
+  environment.stop()
+  stopWatchBrowserHostFile()
   await delegationDelivery?.close()
   await userQuestions?.stop()
   await squadCalls?.close()
@@ -1892,6 +1894,10 @@ async function shutdown(): Promise<void> {
   channelReports.close()
   await sourceUpdates?.close()
   sourceUpdateStore.close()
+  todos.close()
+  terminals.close()
+  terminalCommands.close()
+  chatCommands.close()
   store.close()
   homeRunNotes.close()
   conversationsStore.close()

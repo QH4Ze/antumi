@@ -30,6 +30,7 @@ function refusedAgent(message: string): boolean {
 }
 
 const RECONNECT_DELAY_MS = 1000
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 
 // Keeps reconnecting forever: the daemon outlives core, so core may start first.
 export class DaemonClient implements SessionHost {
@@ -39,6 +40,7 @@ export class DaemonClient implements SessionHost {
   private readonly eventListeners = new Set<(event: DaemonEvent) => void>()
   private readonly connectListeners = new Set<() => void>()
   private stopped = false
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private everConnected = false
   private warned = false
 
@@ -50,6 +52,10 @@ export class DaemonClient implements SessionHost {
 
   stop(): void {
     this.stopped = true
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
     this.socket?.destroy()
   }
 
@@ -93,19 +99,28 @@ export class DaemonClient implements SessionHost {
     }
   }
 
-  private async requestRaw(method: DaemonMethod, params: unknown): Promise<unknown> {
+  private async requestRaw(method: DaemonMethod, params: unknown, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<unknown> {
     const socket = this.socket
     if (!socket) {
       throw new Rejection('daemon-unavailable', 'PTY daemon is not running (pnpm dev:daemon)')
     }
     const id = this.nextId++
     return new Promise<unknown>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
+      const timer = setTimeout(() => {
+        if (!this.pending.delete(id)) return
+        reject(new Rejection('daemon-timeout', `daemon request ${method} timed out`))
+      }, timeoutMs)
+      timer.unref?.()
+      this.pending.set(id, {
+        resolve: (value) => { clearTimeout(timer); resolve(value) },
+        reject: (error) => { clearTimeout(timer); reject(error) }
+      })
       socket.write(`${JSON.stringify({ id, method, params })}\n`)
     })
   }
 
   private connect(): void {
+    if (this.stopped) return
     const socket = net.connect(this.socketPath)
     socket.on('connect', () => {
       this.socket = socket
@@ -128,7 +143,11 @@ export class DaemonClient implements SessionHost {
       this.pending.forEach((p) => p.reject(new Rejection('daemon-unavailable', 'daemon disconnected')))
       this.pending.clear()
       if (!this.stopped) {
-        setTimeout(() => this.connect(), RECONNECT_DELAY_MS).unref()
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null
+          this.connect()
+        }, RECONNECT_DELAY_MS)
+        this.reconnectTimer.unref()
       }
     })
   }
