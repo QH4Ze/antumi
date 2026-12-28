@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Conversation, MAX_TASK_REPOS } from '@antumi/protocol'
 import { conversationItem } from './conversation-list-items'
 import { DEFAULT_HOST_PREFERENCES, useHostPreferences } from './host-preferences'
-import { isProjectPinned, pinProject, projectAdditionalFolders, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
+import { isProjectPinned, pinProject, projectAdditionalFolders, projectPlacesUnseenIds, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
 import { TEST_HOST, testCore } from './test-host'
 
 const chat = (n: number, patch: Partial<Conversation> = {}) => conversationItem(Conversation.parse({
@@ -59,5 +59,17 @@ describe('project settings', () => {
     testCore.setState({ conversations, unseen: { [a.id]: true, [b.id]: true, [other.id]: true } })
 
     expect(projectUnseenIds([a, b, c])).toEqual([a.id])
+  })
+
+  it('collects all non-archived unread conversations for project places, including pinned or filtered ones', () => {
+    const normal = chat(1)
+    const pinned = chat(2, { pinnedAt: 1 })
+    const archived = chat(3, { archivedAt: 10 })
+    const read = chat(4)
+    const other = chat(5, { workspacePath: '/code/other', projectPaths: ['/code/other'] })
+    const conversations = Object.fromEntries([normal, pinned, archived, read, other].flatMap((item) => item.kind === 'conversation' ? [[item.id, item.conversation]] : []))
+    testCore.setState({ conversations, unseen: { [normal.id]: true, [pinned.id]: true, [archived.id]: true, [other.id]: true } })
+
+    expect(projectPlacesUnseenIds([{ host: TEST_HOST, project: '/code/app/' }])).toEqual([normal.id, pinned.id])
   })
 })

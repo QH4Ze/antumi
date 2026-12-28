@@ -1,9 +1,10 @@
-import { MAX_TASK_REPOS } from '@antumi/protocol'
+import { conversationProject, MAX_TASK_REPOS } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
 import { itemArchived, itemConversation, type ListItem } from './conversation-list-items'
 import { canOpenFile, filesHere, openFile } from './desktop-bridge'
 import { setHostPreference, useHostPreferences } from './host-preferences'
 import { coreOf, hostOf } from './hosts'
+import type { ProjectPlace } from './merged-projects'
 import { projectColorKey } from './project-colors'
 import { showError } from './window-store'
 
@@ -74,4 +75,21 @@ export function projectUnseenIds(items: readonly ListItem[]): string[] {
     const id = itemArchived(item) ? undefined : itemConversation(item)?.id
     return id && coreOf(hostOf(id)).getState().unseen[id] ? [id] : []
   })
+}
+
+// Every non-archived unread conversation belonging to any of the project's places, including
+// pinned, folded, or search-filtered conversations that do not appear in the visible group rows.
+export function projectPlacesUnseenIds(places: readonly ProjectPlace[]): string[] {
+  const ids = new Set<string>()
+  for (const { host, project } of places) {
+    const target = projectColorKey(project)
+    if (!target) continue
+    const { conversations, unseen } = coreOf(host).getState()
+    for (const conversation of Object.values(conversations)) {
+      if (conversation.archivedAt || !unseen[conversation.id]) continue
+      const owned = conversationProject(conversation)
+      if (owned && projectColorKey(owned) === target) ids.add(conversation.id)
+    }
+  }
+  return [...ids]
 }

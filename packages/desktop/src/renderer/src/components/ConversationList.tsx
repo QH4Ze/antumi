@@ -47,7 +47,7 @@ import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { placesName } from '../project-names'
 import { assignProjectMarks } from '../project-marks'
 import { FILE_MANAGER } from '../file-actions'
-import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectUnseenIds } from '../project-settings'
+import { canOpenProjectFolder, isProjectPinned, openProjectFolder, pinProject, projectPlacesUnseenIds, projectUnseenIds } from '../project-settings'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { ProjectEditDialog } from './ProjectEditDialog'
 
@@ -911,7 +911,7 @@ export function ConversationList() {
           places={projectMenu.places}
           at={projectMenu.at}
           conversations={projectMenu.conversations}
-          unseenIds={projectUnseenIds(projectMenu.items)}
+          unseenIds={projectMenu.places.length > 0 ? projectPlacesUnseenIds(projectMenu.places) : projectUnseenIds(projectMenu.items)}
           onEdit={() => setEditingProject({ host: projectMenu.host, path: projectMenu.path, places: projectMenu.places })}
           onSettings={stateOf(projectMenu.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.host, path: projectMenu.path }) : undefined}
           onClose={closeProjectMenu}
