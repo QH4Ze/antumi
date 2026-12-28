@@ -2923,6 +2923,7 @@ export class ConversationService {
       ...(knowledgeBase ? { knowledgeBase } : {}),
       ...(skills ? { skills } : {}),
       ...nativeMemory,
+      ...(this.squadLeader?.(current) ? { nativeSubagents: 'off' as const } : {}),
       ...(provider ? { provider } : {}),
       ...(account?.env ? { account: { id: account.id, env: account.env } } : {})
     }
