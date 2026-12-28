@@ -69,6 +69,10 @@ export type AgentLaunch = {
   // reads nor adds to it. Project files (CLAUDE.md, AGENTS.md) still load. An adapter whose CLI
   // has no switch for it ignores this.
   nativeMemory?: 'off'
+  // Without the CLI's own subagents (Codex's multi_agent features): a squad's leader hands work
+  // out through Antumi's team tools, so its CLI's own spawnAgent/wait cannot dead-end on agents
+  // no team member knows. An adapter whose CLI has no such switch ignores this.
+  nativeSubagents?: 'off'
   // Without the project's own configuration of its CLI (hooks, MCP servers, plugins, allow rules): a
   // run that only reads and that nobody watches, where one of them would run a program unasked. The
   // user's own configuration still loads. Set only for an adapter that has skipsProjectConfig.
