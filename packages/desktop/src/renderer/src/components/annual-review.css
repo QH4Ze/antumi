@@ -22,6 +22,21 @@
 .annual-word-list button { padding: 1px 8px; border: 0; border-radius: 999px; background: var(--fill-2); color: var(--text); font: inherit; font-size: 12px; line-height: 20px; cursor: pointer; }
 .annual-word-list button[aria-pressed='false'] { background: none; color: var(--text-muted); text-decoration: line-through; }
 .annual-word-list button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* While core reads the year: a wave over its days, and quiet places for the controls to come. */
+.annual-loading-line { color: var(--annual-soft); font-size: 20px; }
+.annual-loading-options { display: flex; flex-direction: column; gap: 16px; }
+.annual-loading-options i { display: block; height: 32px; border-radius: var(--radius); background: var(--fill-2); }
+.annual-loading-options > div { display: grid; grid-template-columns: repeat(5, 48px); gap: 10px; margin-bottom: auto; }
+.annual-loading-options > div i { height: 64px; border-radius: var(--radius-sm); }
+.annual-loading .annual-year i { opacity: 1; }
+.annual-loading .annual-year > div { opacity: 0.3; }
+@media (prefers-reduced-motion: no-preference) {
+  .annual-loading .annual-year > div { opacity: 0.13; animation: annual-wave 2.6s ease-in-out infinite; }
+  .annual-loading-line { animation: annual-appear 0.4s ease-out; }
+  .annual-review:not(.annual-loading) { animation: annual-appear 0.3s ease-out; }
+}
+@keyframes annual-wave { 0%, 60%, 100% { opacity: 0.13; } 22% { opacity: 1; } }
+@keyframes annual-appear { from { opacity: 0; } }
 @media (max-width: 760px) {
   .annual-review { grid-template-columns: minmax(0, 1fr); }
   .annual-preview { justify-self: center; max-width: 100%; }

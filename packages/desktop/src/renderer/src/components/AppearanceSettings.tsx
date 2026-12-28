@@ -19,6 +19,7 @@ import { CodeFontPicker } from './CodeFontPicker'
 import { CjkFontPicker } from './CjkFontPicker'
 import { PalettePicker, pluginPaletteName } from './PalettePicker'
 import { BackdropPicker } from './BackdropPicker'
+import { ChatBackdrop } from './ChatBackdrop'
 import { MarkdownThemePicker } from './MarkdownThemePicker'
 import { MarkdownThemePreview } from './MarkdownThemePreview'
 import { resolveMarkdownTheme, type MarkdownThemePack } from '../markdown-theme-packs'
@@ -131,6 +132,8 @@ function AppearancePreview({ section, comparing, onCompare, draft }: { section: 
   const paletteName = wornPlugin ? pluginPaletteName(wornPlugin) : builtIn ? PALETTE_LABEL[builtIn].name : ''
   const { theme, chatWidth, foldTurns, terminalFontSize, terminalLineHeight, colorPrompt } = preview
   const backdrop = resolveActiveBackdrop(preview, canManageWallpaper())
+  const windowBackdrop = backdrop.kind !== 'none' && backdrop.scope !== 'chat' ? backdrop : null
+  const chatPreview = preview.backdropScope === 'chat' && (section === 'colors' || section === 'chat')
   const codeStyle = { fontFamily: codeFontStack(preview.codeFontFamily, preview.codeCjkFontFamily) }
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
@@ -147,10 +150,11 @@ function AppearancePreview({ section, comparing, onCompare, draft }: { section: 
     <aside className="appearance-preview" aria-label={t('SettingsPage.livePreview')}>
       <div className="appearance-preview-heading"><h3>{t('SettingsPage.livePreview')}</h3><span>{section === 'markdown' ? resolveMarkdownTheme(markdownSelection, markdownPacks).name : backdrop.kind === 'none' ? paletteName : `${paletteName} · ${backdrop.kind === 'preset' ? BACKDROP_LABEL[backdrop.preset] : t('Backdrop.modeImage')}`}</span></div>
       <button type="button" className="button appearance-compare" disabled={!comparing && !(section === 'markdown' && draft) && changedAppearancePreferences(current, DEFAULT_PREFERENCES, section).length === 0} aria-pressed={comparing} onClick={onCompare}>{comparing ? t('SettingsPage.showCurrent') : t('SettingsPage.compareDefaults')}</button>
-      <div className="appearance-preview-window" data-palette={wornPalette.attribute} data-backdrop={backdrop.kind === 'none' ? undefined : backdrop.kind === 'preset' ? backdrop.preset : 'custom'} data-backdrop-scope={backdrop.kind === 'none' ? undefined : backdrop.scope} data-section={section} data-comparing={comparing || undefined} style={{ colorScheme: scheme, ...{ '--md-color-scheme': scheme }, ...backdropCssVariables(preview, canManageWallpaper()), ...wornPalette.style }}>
+      <div className="appearance-preview-window" data-palette={wornPalette.attribute} data-backdrop={windowBackdrop?.kind === 'preset' ? windowBackdrop.preset : windowBackdrop ? 'custom' : undefined} data-backdrop-scope={windowBackdrop?.scope} data-section={section} data-comparing={comparing || undefined} style={{ colorScheme: scheme, ...{ '--md-color-scheme': scheme }, ...(windowBackdrop && backdropCssVariables(preview, canManageWallpaper())), ...wornPalette.style }}>
         <div className="appearance-preview-toolbar"><ChatIcon /><span>Antumi</span><span className="appearance-preview-sample">{t('SettingsPage.sample')}</span></div>
         {section === 'markdown' ? <MarkdownThemePreview theme={markdownSelection} packs={markdownPacks} reading={preview} /> : <>
         <div className="appearance-preview-chat chat-view" {...previewTypeface}>
+          {chatPreview && <ChatBackdrop preview={preview} />}
           <div className="appearance-preview-thread" data-width={chatWidth} style={readingStyle(preview)}>
             <p className="appearance-preview-user">{t('SettingsPage.previewPrompt')}</p>
             <div className="appearance-preview-agent"><span className="appearance-preview-mark"><RobotIcon /></span><strong>Agent</strong></div>
@@ -227,7 +231,8 @@ export function AppearanceSettings() {
           {backdropMode !== 'none' && <>
             <SettingsRow label={t('Backdrop.scope')} control={(labelId) => <Resettable label={t('Backdrop.scope')} changed={backdropScope !== DEFAULT_PREFERENCES.backdropScope} onReset={() => setPreference('backdropScope', DEFAULT_PREFERENCES.backdropScope)}>
               <Segmented labelId={labelId} value={backdropScope} onChange={(value) => setPreference('backdropScope', value)} options={[
-                { value: 'full', label: t('Backdrop.scopeFull') }, { value: 'frame', label: t('Backdrop.scopeFrame') }
+                { value: 'full', label: t('Backdrop.scopeFull') }, { value: 'frame', label: t('Backdrop.scopeFrame') },
+                { value: 'chat', label: t('Backdrop.scopeChat') }
               ]} />
             </Resettable>} />
             <SettingsRow label={t('Backdrop.opacity')} control={(labelId) => <Resettable label={t('Backdrop.opacity')} changed={backdropOpacity !== DEFAULT_PREFERENCES.backdropOpacity} onReset={() => setPreference('backdropOpacity', DEFAULT_PREFERENCES.backdropOpacity)}>
@@ -236,12 +241,12 @@ export function AppearanceSettings() {
             <SettingsRow label={t('Backdrop.blur')} control={(labelId) => <Resettable label={t('Backdrop.blur')} changed={backdropBlur !== DEFAULT_PREFERENCES.backdropBlur} onReset={() => setPreference('backdropBlur', DEFAULT_PREFERENCES.backdropBlur)}>
               <span className="appearance-slider"><input type="range" min={0} max={30} step={1} value={backdropBlur} aria-labelledby={labelId} onChange={(e) => setPreference('backdropBlur', Number(e.target.value))} /><output>{backdropBlur} px</output></span>
             </Resettable>} />
-            <SettingsRow label={t('Backdrop.surfaceOpacity')} description={t('Backdrop.surfaceOpacityDescription')} control={(labelId) => <Resettable label={t('Backdrop.surfaceOpacity')} changed={backdropSurfaceOpacity !== DEFAULT_PREFERENCES.backdropSurfaceOpacity} onReset={() => setPreference('backdropSurfaceOpacity', DEFAULT_PREFERENCES.backdropSurfaceOpacity)}>
+            {backdropScope !== 'chat' && <SettingsRow label={t('Backdrop.surfaceOpacity')} description={t('Backdrop.surfaceOpacityDescription')} control={(labelId) => <Resettable label={t('Backdrop.surfaceOpacity')} changed={backdropSurfaceOpacity !== DEFAULT_PREFERENCES.backdropSurfaceOpacity} onReset={() => setPreference('backdropSurfaceOpacity', DEFAULT_PREFERENCES.backdropSurfaceOpacity)}>
               <span className="appearance-slider"><input type="range" min={30} max={95} step={1} value={backdropSurfaceOpacity} aria-labelledby={labelId} onChange={(e) => setPreference('backdropSurfaceOpacity', Number(e.target.value))} /><output>{backdropSurfaceOpacity}%</output></span>
-            </Resettable>} />
-            <SettingsRow label={t('Backdrop.glassBlur')} control={(labelId) => <Resettable label={t('Backdrop.glassBlur')} changed={backdropGlassBlur !== DEFAULT_PREFERENCES.backdropGlassBlur} onReset={() => setPreference('backdropGlassBlur', DEFAULT_PREFERENCES.backdropGlassBlur)}>
+            </Resettable>} />}
+            {backdropScope !== 'chat' && <SettingsRow label={t('Backdrop.glassBlur')} control={(labelId) => <Resettable label={t('Backdrop.glassBlur')} changed={backdropGlassBlur !== DEFAULT_PREFERENCES.backdropGlassBlur} onReset={() => setPreference('backdropGlassBlur', DEFAULT_PREFERENCES.backdropGlassBlur)}>
               <span className="appearance-slider"><input type="range" min={0} max={24} step={1} value={backdropGlassBlur} aria-labelledby={labelId} onChange={(e) => setPreference('backdropGlassBlur', Number(e.target.value))} /><output>{backdropGlassBlur} px</output></span>
-            </Resettable>} />
+            </Resettable>} />}
             <SettingsRow label={t('Backdrop.fit')} control={(labelId) => <Resettable label={t('Backdrop.fit')} changed={backdropFit !== DEFAULT_PREFERENCES.backdropFit} onReset={() => setPreference('backdropFit', DEFAULT_PREFERENCES.backdropFit)}>
               <Segmented labelId={labelId} value={backdropFit} onChange={(value) => setPreference('backdropFit', value)} options={[
                 { value: 'cover', label: t('Backdrop.fitCover') }, { value: 'contain', label: t('Backdrop.fitContain') }

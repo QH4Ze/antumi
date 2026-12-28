@@ -1,3 +1,4 @@
+import { ChatBackdrop } from './ChatBackdrop'
 import { useDiscussionAttachments } from './DiscussionAttachments'
 import { getLanguage, t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -371,6 +372,7 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
   )
   return (
     <section className="detail terminal-view conversation-view" aria-label={t('DiscussionDraft.newGroupChat')}>
+      <ChatBackdrop />
       <header className="detail-header conversation-header">
         <span className="terminal-view-title">{t('DiscussionDraft.newGroupChat')}</span>
         <div className="toolbar">

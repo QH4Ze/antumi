@@ -1,4 +1,4 @@
-import { AgentKind, ChatPermissionMode, ModelProviderId, PROJECT_COLORS, type ChatSettings } from '@antumi/protocol'
+import { AgentKind, ChatPermissionMode, MAX_TASK_REPOS, ModelProviderId, PROJECT_COLORS, type ChatSettings } from '@antumi/protocol'
 import { z } from 'zod'
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import type { HostKey } from '../../shared/backend-location'
@@ -34,6 +34,10 @@ export const HostPreferences = z.object({
   projectMarks: z.record(z.string(), ProjectMark).catch({}),
   // Names the user gave projects, by projectColorKey, in place of their folder's.
   projectNames: z.record(z.string(), z.string().max(MAX_PROJECT_NAME)).catch({}),
+  // Projects pinned to the top of the project-grouped conversation list, by projectColorKey, in pinned order.
+  pinnedProjects: z.array(z.string().min(1)).catch([]),
+  // Additional source folders saved per project (by projectColorKey) for new conversations from that project.
+  projectSourceFolders: z.record(z.string(), z.array(z.string().min(1)).max(MAX_TASK_REPOS - 1)).catch({}),
   // Hidden only from the status bar; quota tracking and agent availability stay unchanged. A host's:
   // the quota is that of the account signed in there.
   hiddenUsageAgents: z.array(AgentKind).catch([]),
