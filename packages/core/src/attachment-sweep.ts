@@ -20,6 +20,8 @@ const MENTION = new RegExp(STORE_IDS.map((pattern) => pattern.source.slice(1, -1
 const EXTENSIONS = ['.png', '.jpg', '.gif', '.webp', '.discussion-text']
 // A conversation's folder also holds a workspace Antumi made and MCP configs: only its logs are read.
 const LOG_FOLDERS = ['stages', 'wire', 'handoffs']
+// Token counts: they name no attachment, and can be most of the database, read on core's main thread.
+const USAGE_TABLE = 'usage_records'
 
 export type AttachmentUsage = { files: number; bytes: number; unusedFiles: number; unusedBytes: number }
 export type SweepResult = { files: number; bytes: number }
@@ -140,11 +142,11 @@ export class AttachmentSweeper {
     const found = new Set<string>()
     const db = new DatabaseSync(this.options.database, { readOnly: true })
     try {
-      const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all()
+      const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?`).all(USAGE_TABLE)
       for (const table of tables) {
         const name = String(table.name)
         const quoted = `"${name.replace(/"/g, '""')}"`
-        // Skip purely numeric columns and scan each table once across all candidate text columns.
+        // One pass over each table for all its columns, but those that only hold numbers.
         const columns = db.prepare(`PRAGMA table_info(${quoted})`).all()
           .filter((column) => !/^(?:INT|INTEGER|REAL|DOUBLE|FLOAT|NUMERIC|BOOLEAN)\b/i.test(String(column.type ?? '').trim()))
           .map((column) => String(column.name))
