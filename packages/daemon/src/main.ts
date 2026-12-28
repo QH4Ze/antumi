@@ -84,12 +84,21 @@ server.listen(paths.daemonSocket, async () => {
   console.log(`[antumi-daemon] listening on ${paths.daemonSocket}`)
 })
 
+let shuttingDown = false
 function shutdown(): void {
+  if (shuttingDown) return
+  shuttingDown = true
   awake.dispose()
   host.killAll()
   // Clients still connected (core) would keep close waiting; they reconnect to the next daemon.
   clients.destroy()
-  server.close(() => process.exit(0))
+  // Windows ends this process's children with it, the taskkill still stopping an agent's own
+  // children among them: leave once nothing is left to wait for, or shortly after.
+  const finish = () => {
+    if (process.platform === 'win32') setTimeout(() => process.exit(0), 250).unref()
+    else process.exit(0)
+  }
+  server.close(finish)
 }
 process.on('SIGINT', shutdown)
 process.on('SIGTERM', shutdown)

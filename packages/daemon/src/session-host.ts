@@ -275,9 +275,9 @@ export function createSessionHost(emit: (event: DaemonEvent, source?: OutputSour
     handlers,
     killAll() {
       sessions.forEach((session) => {
-        if (session.exitCode === null) {
-          session.process.kill(false)
-        }
+        if (session.exitCode !== null) return
+        // One that cannot be stopped must not keep the rest running.
+        try { session.process.kill(false) } catch (error) { console.error(`[antumi-daemon] stopping session ${session.id} failed`, error) }
       })
     }
   }
