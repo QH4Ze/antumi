@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { connect, createServer } from 'node:net'
+import { connect, createServer, type Socket } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -522,6 +522,39 @@ describe('the phone link', () => {
       .rejects.toMatchObject({ reason: 'mobile-response-too-large' })
     expect(await connection.call('conversations.list', {})).toEqual([])
   })
+
+  it('lets go of core at once when a phone that stopped reading drops off', async () => {
+    // Between the phone and the gateway, so the phone can stop reading and then go without a word.
+    const pipes: Socket[] = []
+    let stalled = false
+    const between = createServer((phoneSide) => {
+      const gatewaySide = connect(port, '127.0.0.1')
+      pipes.push(phoneSide, gatewaySide)
+      phoneSide.on('error', () => {})
+      gatewaySide.on('error', () => {})
+      phoneSide.pipe(gatewaySide)
+      gatewaySide.on('data', (data) => { if (!stalled) phoneSide.write(data) })
+    })
+    await new Promise<void>((resolve) => between.listen(0, '127.0.0.1', resolve))
+    const address = between.address()
+    if (typeof address !== 'object' || !address) throw new Error('no port')
+    try {
+      const { connection } = await pair(generateKeyPair(), 'view', () => [`ws://127.0.0.1:${address.port}/`])
+      stalled = true
+      pipes[1]!.pause()
+      for (let i = 0; i < 4; i++) {
+        for (let j = 0; j < 12; j++) void connection.call('projects.recent', {}).catch(() => {})
+        await new Promise((resolve) => setTimeout(resolve, 400))
+      }
+      expect(server.connections.size).toBe(1)
+      pipes.forEach((pipe) => pipe.destroy())
+      // Well under the 30 seconds a paused connection takes to give up on its close.
+      await until(() => (server.connections.size === 0 ? true : undefined))
+    } finally {
+      pipes.forEach((pipe) => pipe.destroy())
+      between.close()
+    }
+  }, 15_000)
 
   it('reconnects a paired phone, and refuses an unknown key or a computer with another key', async () => {
     const phone = generateKeyPair()

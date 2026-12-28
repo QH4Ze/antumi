@@ -16,6 +16,7 @@ import { gitTopLevel } from './workspace'
 import type { CallWorktree } from './worktree-service'
 import type { WorktreeSetup } from './worktree-setup'
 import { worktreeRoots, type WorktreeRootsInput } from './worktree-roots'
+import { deliveredResult } from './delivered-result'
 
 type DeletionDependencies = (conversations: readonly Conversation[]) => AgentProfileDeletionBlocker[]
 type Chats = Pick<ConversationService, 'get' | 'listAll' | 'create' | 'setPinned' | 'setArchived' | 'awaitingMessage' | 'continue' | 'resumeDelegation' | 'send' | 'stop' | 'interrupt' | 'chatPage' | 'messages' | 'capacityAvailable' | 'validateStartOptions' | 'turnOver' | 'agentIdle' | 'allowsBypass' | 'steerUnsettled' | 'steer' | 'followCallerMode'>
@@ -292,7 +293,7 @@ export class AgentProfileService {
   busy(id: string): boolean { return this.store.calls(id).some(agentCallOpen) }
   summary(id: string): Conversation['delegation'] {
     if (this.closed) return undefined
-    const calls = this.store.calls(id).filter(agentCallOpen)
+    const calls = this.store.openCalls(id)
     // A member in a worktree of its own edits nothing of the caller's.
     return calls.length ? { open: calls.length, awaiting: calls.filter((call) => call.state === 'awaiting').length, asksCaller: calls.filter((call) => call.state === 'awaiting' && openQuestion(call)).length,
       writing: calls.some((call) => !call.readOnly && call.state !== 'queued' && call.workspace !== 'worktree') } : undefined
@@ -336,7 +337,7 @@ export class AgentProfileService {
       name: 'agent', parents: () => this.store.pendingParents(),
       pending: (id) => this.store.calls(id).filter((call) => !agentCallOpen(call) && !call.delivered).map((call) => ({
         source: 'agent', key: call.id, version: call.attempt,
-        body: { kind: 'agent', callId: call.id, name: call.profile.name, state: call.state, result: call.result?.slice(0, 20000) ?? null, error: call.error, ...followUpNote(call), ...resumedNote(call), ...worktreeNote(call) }
+        body: { kind: 'agent', callId: call.id, name: call.profile.name, state: call.state, result: deliveredResult(call.result, AGENT_CALL_TOOLS.status), error: call.error, ...followUpNote(call), ...resumedNote(call), ...worktreeNote(call) }
       })),
       acknowledge: (entries) => { for (const entry of entries) { const call = this.store.call(entry.key); if (call.attempt === entry.version && !call.delivered) this.patch(call.id, { delivered: true }) } },
       active: (id) => this.store.calls(id).some((call) => ['queued', 'starting', 'running'].includes(call.state)),
