@@ -93,14 +93,19 @@ export function menuItems<T = HTMLElement>(menu: { querySelectorAll(selector: st
   return [...menu.querySelectorAll(ITEMS)]
 }
 
-// A single-key menu shortcut fires only on plain keystrokes outside text inputs.
+type ShortcutFocus = string | { tagName?: string | null; isContentEditable?: boolean; inMenu?: boolean } | null
+
+// A single-key menu shortcut fires only on unhandled plain keystrokes while focus stays inside
+// the menu and outside text inputs or contenteditable editors (such as CodeMirror).
 export function shortcutTarget<T extends { dataset: { menuShortcut?: string } }>(
   items: readonly T[],
-  event: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; isComposing?: boolean; keyCode?: number },
-  activeTag?: string | null
+  event: { key: string; defaultPrevented?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; isComposing?: boolean; keyCode?: number },
+  active?: ShortcutFocus
 ): T | null {
-  if (!shouldHandleMenuKey(event) || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return null
-  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return null
+  if (event.defaultPrevented || !shouldHandleMenuKey(event) || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return null
+  const tagName = typeof active === 'string' ? active : active?.tagName
+  if (tagName === 'INPUT' || tagName === 'TEXTAREA') return null
+  if (active && typeof active === 'object' && (active.isContentEditable || active.inMenu === false)) return null
   const key = event.key.toLowerCase()
   return items.find((item) => item.dataset.menuShortcut === key) ?? null
 }
@@ -207,7 +212,11 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
           items[next]?.focus()
           return
         }
-        const match = shortcutTarget(items, event, document.activeElement?.tagName)
+        const active = document.activeElement
+        const inMenu = active instanceof Node ? panel.current.contains(active) : false
+        const isContentEditable = active instanceof HTMLElement
+          && (active.isContentEditable || active.closest('[contenteditable="true"], [contenteditable=""]') !== null)
+        const match = shortcutTarget(items, event, { tagName: active?.tagName, isContentEditable, inMenu })
         if (match) {
           event.preventDefault()
           match.click()
