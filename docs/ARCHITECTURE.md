@@ -1,6 +1,6 @@
 # Antumi 技术架构与实现细节
 
-这份文档写给想弄清 Antumi 怎么工作、或者准备参与开发的人。产品介绍、截图和上手方式见 [README](../README.md)。
+这份文档写给想弄清 Antumi 怎么工作、或者准备参与开发的人。产品介绍、截图和上手方式见 [README](../README.zh-CN.md)。
 
 - [1. 总体架构](#1-总体架构)
 - [2. 任务模型](#2-任务模型)
@@ -121,7 +121,7 @@ GitHub 的凭据是 gh 登录的每一个账号（`gh auth status --json hosts` 
 
 GitLab 的凭据按序是 GitLab 来源插件（来源 ID `gitlab`）每个实例存的 token（`{kind:'token', payload:{token}}`，实例设置 `baseUrl` 规范成 `scheme://host[:port][/子路径]`，默认 `https://gitlab.com`；core 用 `SourceService.instanceSettings` 读它），然后是 glab 对这个主机的配置（`glab config get token|api_protocol|api_host --host <主机>`；调用时去掉 `GITLAB_TOKEN` 等环境变量，免得 glab 把一个通用 token 当成任意主机的）。token 只发往配置它的实例：请求一律是 `<实例>/api/v4/…`，不跟随重定向，15 秒超时；每个项目用第一个有 Developer（`access_level` ≥ 30）以上权限的，没有就用能读的。`RateLimit-Remaining` 低于 50 或窗口的十分之一时停读到 `RateLimit-Reset`，429 按 `Retry-After` 等。`PullRequestRepo` 对 GitLab 的 `owner` 是可嵌套的命名空间（`group/sub`），`origin` 是 gitlab.com 以外的实例地址。
 
-CNB 仓库（core 声明 `pull-requests-cnb`）同样可从任务创建、发现并跟踪 PR。需先安装 CNB 来源插件（来源 ID `cnb`），登录相应站点；使用插件凭据中绑定的 `baseUrl` / `apiBaseUrl`，每次使用前都与实例当前设置比较。旧的仅含 token 的凭据只用于公有云 `https://cnb.cool` / `https://api.cnb.cool`。更改站点或 API 地址后须重新登录；选择有 Developer/Master/Owner 角色的凭据，失败时仍可用能读的凭据查看状态。令牌还需 `repo-basic-info:r`、`repo-code:r`、`repo-pr:r`、`repo-pr:rw`、`repo-notes:r`，私有仓库需授权资源；Git 推送仍使用用户已有的 Git 认证。默认分支取 `/-/git/head`，PR 按仓库完整路径和 head 分支匹配并排除 fork。请求固定发往绑定的 API，不跟随重定向，15 秒超时、单次响应上限 5 MiB；429 按 `Retry-After` 退避。按分支发现 PR 时读取最近 3 页，读不完则返回已找到的结果，创建请求由 CNB 的冲突响应兜底；评审和评论等需要完整结果的分页最多读取 1000 条，超限时报错，不把未完整读取当成没有 PR。
+CNB 仓库（core 声明 `pull-requests-cnb`）同样可从任务创建、发现并跟踪 PR。需先安装 CNB 来源插件（来源 ID `cnb`），登录相应站点；使用插件凭据中绑定的 `baseUrl` / `apiBaseUrl`，每次使用前都与实例当前设置比较。旧的仅含 token 的凭据只用于公有云 `https://cnb.cool` / `https://api.cnb.cool`。更改站点或 API 地址后须重新登录；选择有 Developer/Master/Owner 角色的凭据，失败时仍可用能读的凭据查看状态。令牌还需 `repo-basic-info:r`、`repo-code:r`、`repo-pr:r`、`repo-pr:rw`、`repo-notes:r`，盯公开仓库的 PR 时认出项目成员要 `repo-manage:r`，私有仓库需授权资源；Git 推送仍使用用户已有的 Git 认证。默认分支取 `/-/git/head`，PR 按仓库完整路径和 head 分支匹配并排除 fork。请求固定发往绑定的 API，不跟随重定向，15 秒超时、单次响应上限 5 MiB；429 按 `Retry-After` 退避。按分支发现 PR 时读取最近 3 页，读不完则返回已找到的结果，创建请求由 CNB 的冲突响应兜底；评审和评论等需要完整结果的分页最多读取 1000 条，超限时报错，不把未完整读取当成没有 PR。
 
 CNB 检查来自确切 head SHA 的 `/-/git/commit-statuses/{sha}`，未知状态保持待检查；评审及普通、行内评论来自 PR 的 reviews/comments 接口。失败检查交回时附上检查链接，暂不抓取构建日志。CNB OpenAPI 的创建表单没有草稿字段，界面只提供普通 PR，core 在推送前拒绝草稿请求。合并表单没有预期 head SHA 参数，无法保证合并的正是用户确认的提交，因此 `mergeMethodsFor('cnb')` 返回空数组，界面引导到 CNB 页面合并；在 CNB 合并后仍会跟踪状态、支持任务验收。
 
@@ -144,7 +144,7 @@ CNB 检查来自确切 head SHA 的 `/-/git/commit-statuses/{sha}`，未知状�
 **盯 PR**（core 声明 `pull-request-watch`）：用户在面板打开「有新情况就叫醒智能体」，或让 Agent 调 `antumi_pull_request_watch`，之后有新情况由 core 叫醒会话的 Agent（`PullRequestWatcher`）。等待期间只有 core 向托管轮询，不开回合、不花 token。状态存在 `pull_request_watches` 表，读链接时并进 `PullRequestLink.watch`。
 
 - **什么会叫醒**（`pull-request-news.ts`，纯函数，和上次说过的基线比）：head 提交的检查全部结束且有失败的，所有失败合成一条，结束后再等 20 秒，免得依赖它的 job 还没建出来；别人新写或改过内容的评论和评审；新出现的冲突。检查全过、合并、关闭只更新标签、在聊天里加一行事件并通知用户。刚打开时已有的评论算看过，已有的失败和冲突算新的。
-- **不叫醒**：用户自己账号说的（取不到账号时评论先等着）、平台说明不是仓库成员的人说的（`REPO_MEMBERS`，和自动交回同一条规则；公开仓库谁都能评论，用户仍可在面板上自己交给 Agent；GitLab 和 CNB 的评论不带这个身份，分不出来）、草稿上的评论、已解决的讨论、没有正文的批准。机器人只有**新的、写在 diff 上的评论或要求修改的评审**才算，它的汇总、致谢、进度和对旧评论的改动都不算。
+- **不叫醒**：用户自己账号说的（取不到账号时评论先等着）、不是仓库成员的人说的（`REPO_MEMBERS`，和自动交回同一条规则；公开仓库谁都能评论，用户仍可在面板上自己交给 Agent）、草稿上的评论、已解决的讨论、没有正文的批准。GitHub 的评论自带这个身份；GitLab 和 CNB 的不带，由 core 按人查项目成员（`ProjectMembers`：GitLab 的 `/members/all`，CNB 的 `/-/list-members`，加上只在这个仓库有角色的 `/-/outside-collaborators`，令牌要有 `repo-manage:r`；CNB 的私有和加密仓库只有被授权的人能评论，不查，都算成员），记 10 分钟。查不到时没有身份，这条评论先等着，查到了再决定叫不叫。CNB 的评审从此也带身份，成员要求修改的评审会像 GitHub 上一样自动交回。GitLab 访问令牌的账号要是这个项目或群组的成员才算机器人，光是名字像不算。机器人只有**新的、写在 diff 上的评论或要求修改的评审**才算，它的汇总、致谢、进度和对旧评论的改动都不算。
 - **攒成一条**：评论从最后一条起等 60 秒，最多从第一条起等 5 分钟。会话在忙、有问题或确认等着用户时不发，回合结束再合成一条；发之前重新读一次状态，失败日志这时才取。
 - **不丢不重**：消息和它对应的新基线先写进 `sending` 再发，引用是 `pr-watch:<uuid>`；重启后按投递回执决定补发还是只记为已发。用户在面板上自己交给 Agent 的，记为说过。
 - **暂停**：连续 3 次修了仍失败、连续 5 次只为评论叫醒、别人往分支推了提交（远端 head 不在本地分支的历史里）、3 次没送到。原因写在标签上并通知；用户在会话里说一句话就继续。合并、关闭、归档、删除、任务结束或关掉开关即停止。
@@ -157,7 +157,7 @@ CNB 检查来自确切 head SHA 的 `/-/git/commit-statuses/{sha}`，未知状�
 
 **合并与验收**（`pullRequests.merge`）：可选的方式由 protocol 的 `mergeMethodsFor` 按托管给出，界面照它列：GitHub 是 squash、merge、rebase；GitLab 只有 squash 和合并提交（`PUT …/merge`，`squash: true|false`），变基与否是项目的合并方式，core 拒绝 GitLab 上的 rebase（`pull-request-merge-method`）。都带 `expectedHeadSha`（GitLab 传 `sha`），有新提交就拒绝；不删远端分支（GitLab 传 `should_remove_source_branch: false`），worktree 还占着它。每个仓库的 PR 都合并后（`checkAcceptOnMerge`，规则在 protocol），任务卡片和头部直接给「接受」；设置里「PR 合并后自动接受任务」（`ChatSettings.pullRequestAutoAccept`，默认关）让 core 在刷新发现合并时自己 `move` 到已完成。worktree 清理页用 `ManagedWorktree.pullRequest` 标出「PR 已合并」，squash 合并后 `unmerged` 仍会计数，清理规则本身不变。
 
-**Agent 的工具**：`antumi_pull_request_status`（只读）和 `antumi_pull_request_create`（`repoPath` 可以是项目路径或它的 worktree，按真实路径比较；创建时的推送不等 Agent 空闲，因为发起的正是这一轮的 Agent）；创建走 `pullRequests.agentCreate`，不自己询问 MCP 权限的 Agent（`mcpApproval === 'antumi'`）由 Antumi 在聊天里先问（`AgentPullRequests`，和终端命令的确认一样，20 秒没答复返回「等待用户确认」，之后再调一次即可）。两个工具名不变，GitLab 上同样可用。`antumi_pull_request_watch`（`on: true|false`）开始或停止盯 PR，说明里写明只在用户要求时用；只提供给可以被叫醒的会话。
+**Agent 的工具**：`antumi_pull_request_status`（只读，分支名、检查名、评审和评论包在 `<untrusted-source>` 里）和 `antumi_pull_request_create`（`repoPath` 可以是项目路径或它的 worktree，按真实路径比较；创建时的推送不等 Agent 空闲，因为发起的正是这一轮的 Agent）；创建走 `pullRequests.agentCreate`，不自己询问 MCP 权限的 Agent（`mcpApproval === 'antumi'`）由 Antumi 在聊天里先问（`AgentPullRequests`，和终端命令的确认一样，20 秒没答复返回「等待用户确认」，之后再调一次即可）。两个工具名不变，GitLab 上同样可用。`antumi_pull_request_watch`（`on: true|false`）开始或停止盯 PR，说明里写明只在用户要求时用；只提供给可以被叫醒的会话。
 
 **新旧客户端**：旧客户端的 schema 不认 `host: 'gitlab'`，一条这样的链接会让它整个 `pullRequests.listAll` 解析失败、丢掉全部链接。所以客户端在 `system.hello` 里用 `reads` 声明读得懂什么（`CLIENT_READS`，现在是 `pull-requests-gitlab` 和 `pull-requests-cnb`，两者独立声明；旧 core 会忽略这个字段），core 记在连接上，`pull-request-readers.ts` 据此过滤：没声明的连接收不到 GitLab 的链接（`list`、`listAll`、`refresh`、`pullRequests.changed` 按连接分别发），`check` 对它把 GitLab 仓库报成 `not-github`，`create` 在推送之前就拒绝。CNB 同样按独立声明过滤，能读 GitLab 的旧客户端仍收不到 CNB 链接；普通会话的链接也一样，要声明 `pull-request-conversations`。`watch` 是可选字段，旧客户端忽略它；聊天里的事件行带一句文字，不认识它的客户端照普通说明显示。不升 `PROTOCOL_VERSION`；手机不调用这些方法，不受影响。
 
@@ -390,7 +390,7 @@ OpenCode 发消息时不告诉 Antumi 用户消息的 ID，只有回复的块带
 
 - 这条会话或它上面的某一级正在无人值守地运行；
 - 这条会话或它上面的某一级，内容来自外部：从 issue 开的会话、事项自动化、来源或聊天平台建的任务；
-- 这条会话或它上面的某一级读过外部内容（见「读过外部内容」）：内置浏览器里的网页，别的会话或任务里来自外部的记录，或者它是从这样的会话 fork 出来的；向它们回话的会话读过也算；
+- 这条会话或它上面的某一级读过外部内容（见「读过外部内容」）：内置浏览器里的网页，PR 的失败检查、评审和评论，别的会话或任务里来自外部的记录，读过这些的定时任务的结果，或者它是从这样的会话 fork 出来的；向它们回话的会话读过也算；
 - 它上面的某一级已经找不到了：发起委派的会话被删、成员的团队运行记录不在了、调用团队的会话被删而团队还在做。那一级当时是什么情况已无从得知，按没人担保处理；
 - 这条会话读到的记忆是用户清空之前的（见 epoch；调用者留言不看这一条）。
 
@@ -410,9 +410,11 @@ OpenCode 发消息时不告诉 Antumi 用户消息的 ID，只有回复的块带
 
 **读过外部内容**：不靠事后推断（标签页会关，浏览历史会被清、会过期，也不记用户操作过的标签页上智能体读的那一页），而是在 core 把页面交给智能体的那一刻记下。`BrowserService` 每次要把页面上的东西交给某条会话的智能体时通知 `AgentMemoryService.readOutside`：导航成功，快照，点击、输入、滚动、等待、上传这些动作返回的快照，截图，控制台，以及列出这条会话名下的标签页或下载（标题、地址、文件名都是页面说了算）。没有交出页面内容的不算：新开一个空白标签页、被用户拒绝的站点、改页面尺寸、关标签页，用户自己在面板里的操作也不算。`readOutside` 在 `conversation_outside_content` 表里给这条会话和它上面的每一级各记一行，记了就一直在，core 重启后照旧。往上记是因为它读到的东西会随结果回到上面：成员读过网页之后，调用者自己的写入和它给别的智能体的留言、它之后派出的其他成员、同一团队的队长和其他成员都落为待确认；反过来，调用者读过网页之后派出的成员在写入时往上查到这一行。这一行只在会话删除时删掉，那时它上面各级早已各有一行。升级前就用过内置浏览器的会话，由迁移补记：`browser_history` 的每一行记着是哪条会话打开的（`opened_by`），迁移给这些会话和它们上面的每一级（发起委派的会话、团队的队长、调用团队的会话）各补一行，升级后接着用的会话照样待确认。
 
-除了网页，还有两处记同样的一行，标记跟着内容走：
+除了网页，还有几处记同样的一行，标记跟着内容走：
 
 - **读别的会话或任务的记录**：`history_read` 把一条会话、一个任务或一个群聊的记录交给智能体之前，用 `agentMemories.readHistory` 告诉 core 交出去的是哪些会话说的话、哪些任务的内容（只报 id；告诉不了就不返回内容）。其中有来源或聊天平台建的任务、内容来自外部的会话、读过外部内容的会话，或向这样的会话回话的会话（已经找不到的也算），core 就给读的这条会话和它上面每一级各记一行，和读了一页网页一样。任务连同它的聊天一起算，群聊按现有成员各自的会话算。只列标题的 `history_list` 不算。
+- **PR 上的评审和评论**：把失败检查或评论交给智能体（`PullRequestService.handoff`）、「盯 PR」带着检查或评论叫醒它之前直接记，只说有冲突时不记；`antumi_pull_request_status` 返回的内容里有评论或要求修改的评审时，先用 `agentMemories.readHistory {pullRequests: true}` 告诉 core。
+- **定时任务的结果**：一次运行的结果记进智能体的主会话时，运行的那条会话读过外部内容，主会话就跟着记一行。结果移交成任务时记在任务的 id 下，接手它的会话都算读过；这一行不随任务删除。
 - **Fork**：新会话接着原会话的聊天记录往下走，原会话读到过的外部内容都在里面。`ConversationService.fork` 在新会话的智能体启动之前发出 `forked` 事件，`AgentMemoryService.forked` 当场判断：原会话或它上面的某一级内容来自外部、读过外部内容，就给新会话记一行。只在 fork 的那一刻记这一次，写入时不回头查 `forkedFromId`：原会话之后才读到的东西不在 fork 出来的记录里，原会话也可能已经删了。原会话当时无人值守不算，那说的是有没有人看着，不是读过什么，而 fork 是用户自己点的。
 
 **epoch**：「清空」删掉全部条目并把这个智能体的 `epoch` 加一。每条会话启动时读到的 `epoch` 和注入的文本一起记在 `agent_memory_notes` 里；写入时这个数比当前的小，说明它读的是清空之前的记忆，写入落为待确认，在途的回合就不能把刚清掉的内容原样写回去。这个数只由 core 自己记：`agentMemories.remember` 不收 `epoch`，调用方说不了自己读的是哪一版。
@@ -438,7 +440,7 @@ OpenCode 发消息时不告诉 Antumi 用户消息的 ID，只有回复的块带
 
 **调用者留言**：对成员工作的反馈是在主会话里说的，成员自己听不到。能委派的会话在 `antumi_agent_dispatch` 旁边多一个 `antumi_agent_remember {profileId, text, scope?}`（core 声明 `agent-memory` 才列出），只能写给这条会话可以调用的已保存智能体（`AgentProfileService.available`，和委派同一份名单），来源记为 `caller`，范围按调用者会话的项目，待确认的规则和智能体自己写入时一样（不看 `epoch`）。答复的第一句和 `memory_save` 的是同一种写法。启动指令里关于委派的那段多一句：用户对某个智能体的工作提出今后也适用的要求时，用它记下。
 
-**协议**：feature `agent-memory`。客户端读写用 `agentMemories.list / save / remove / accept / clear / configure`，历史用 `history / undo / clearHistory`；智能体一侧是 `agentMemories.scope / remember / forget / note`，只收 `conversationId`，是谁的记忆、记到哪个范围、是否待确认都由 core 推出；`agentMemories.readHistory {conversationId, conversations?, tasks?}` 由读记录的工具调用，只报读了谁的记录，算不算读过外部内容由 core 判断。变化时广播 `agentMemories.changed {profileId, pending?}`，客户端自己重新读取。feature `agent-memory-pending`：`agentMemories.pending` 一次给出每个智能体有几条待确认（没有的不列），客户端连上时读一次，之后跟着 `changed` 里的 `pending` 走，不轮询。待确认的条目若是为替换某一条而写的，带可选字段 `replaces`（那一条的 id），客户端可以据此说明「接受后会替换哪一条」；`agentMemories.accept` 返回生效后的条目，被替换的那条随同一次 `changed` 从列表里消失，替换只发生在这个方法里（`agentMemories.save` 改写一条待确认的条目不替换别的）。`agentMemories.remember` 的 `outcome` 多一个值 `replace-refused`。这些方法都不在 `MOBILE_METHODS` 里。`agentMemories.forget` 的结果带可选字段 `text`，是删掉的那条的原文。没有新增聊天条目类型，「记住了」「忘掉了」由工具调用本身推出，旧客户端显示成普通的工具行；「忘掉了」后面的原文从工具的结果里读回（`describeForgottenMemory` / `parseForgottenMemory`），结果里没有原文的调用显示 id。`memory_save` 和 `antumi_agent_remember` 的结果用 `parseMemoryWrite` 读回 `{id, scope, pending, outcome}`：工具调用成功不等于已生效，待确认的写入不该显示成「记住了」。读不出来的（这个写法之前的结果、被拒绝的调用）返回 `null`，按不知道处理；更新的 core 多出来的结果读成 `saved`，和 `MemoryWrite` 的 `outcome` 一样。`PROTOCOL_VERSION` 不变。 手机能读列表和待确认数、接受和删除（`mobile-agent-memories`，见 MOBILE.md），其余只在电脑上。
+**协议**：feature `agent-memory`。客户端读写用 `agentMemories.list / save / remove / accept / clear / configure`，历史用 `history / undo / clearHistory`；智能体一侧是 `agentMemories.scope / remember / forget / note`，只收 `conversationId`，是谁的记忆、记到哪个范围、是否待确认都由 core 推出；`agentMemories.readHistory {conversationId, conversations?, tasks?, pullRequests?}` 由读记录的工具调用，只报读了谁的记录，算不算读过外部内容由 core 判断。变化时广播 `agentMemories.changed {profileId, pending?}`，客户端自己重新读取。feature `agent-memory-pending`：`agentMemories.pending` 一次给出每个智能体有几条待确认（没有的不列），客户端连上时读一次，之后跟着 `changed` 里的 `pending` 走，不轮询。待确认的条目若是为替换某一条而写的，带可选字段 `replaces`（那一条的 id），客户端可以据此说明「接受后会替换哪一条」；`agentMemories.accept` 返回生效后的条目，被替换的那条随同一次 `changed` 从列表里消失，替换只发生在这个方法里（`agentMemories.save` 改写一条待确认的条目不替换别的）。`agentMemories.remember` 的 `outcome` 多一个值 `replace-refused`。这些方法都不在 `MOBILE_METHODS` 里。`agentMemories.forget` 的结果带可选字段 `text`，是删掉的那条的原文。没有新增聊天条目类型，「记住了」「忘掉了」由工具调用本身推出，旧客户端显示成普通的工具行；「忘掉了」后面的原文从工具的结果里读回（`describeForgottenMemory` / `parseForgottenMemory`），结果里没有原文的调用显示 id。`memory_save` 和 `antumi_agent_remember` 的结果用 `parseMemoryWrite` 读回 `{id, scope, pending, outcome}`：工具调用成功不等于已生效，待确认的写入不该显示成「记住了」。读不出来的（这个写法之前的结果、被拒绝的调用）返回 `null`，按不知道处理；更新的 core 多出来的结果读成 `saved`，和 `MemoryWrite` 的 `outcome` 一样。`PROTOCOL_VERSION` 不变。 手机能读列表和待确认数、接受和删除（`mobile-agent-memories`，见 MOBILE.md），其余只在电脑上。
 
 **聊天里的行**：没有专门的聊天条目，行由工具调用推出（`memory-tool-presentation.ts`）。写入的行按 `parseMemoryWrite` 读回的结果命名。已生效的各说各的：记住了、已经记着（折叠）、改记为（改写了原来那条）、记成了新的一条（要替换的那条已不在）、已经记着，没有替换。待确认的写「记下了，待你确认」，留言是「给 X 留了一条，待你确认」，不能替换它指明的那条时是「单独记下了，待你确认」；行旁有「接受」和「查看记忆」。这两个动作只在条目属于一个已保存的智能体、core 声明 `agent-memory` 时出现：`memory_save` 的行属于会话自己的智能体（`Conversation.profile`，经 `ChatMemoryOwner` 传到行上），留言的行属于参数里的 `profileId`。行的现状以桌面端读到的那份记忆为准（`heldMemory`），读到之前没有「接受」：还在等的可以接受（`agentMemories.accept`，用结果里的 id），它要替换的那条还在时，行下先写「接受后替换：…」，和「记忆」页待确认一组的写法相同；已经生效的（在这一行、在「记忆」页或别的窗口接受的）改回「记住了」并标「已接受」；已经删掉的写「记下后已删除」。core 不肯接受时（范围满了）原因写在行下。读不出结果的调用（这个写法之前的会话、旧 core、被拒绝的）照旧只按工具状态显示。每次记忆调用单独一行，不收进回合的「N 步」（收进去就看不见了）；一个回合里超过 3 次时（`MEMORY_ROWS_SHOWN`，`chat-state.ts` 的 `gatherMemory`），它们合成一行，排在最后一次调用的位置，同样不收进「N 步」：「记住了 12 条，忘掉了 3 条，2 条待你确认」，数的是结果而不是调用（折叠的单说「N 条已经记着」，待确认后被删掉的单说「N 条已删除」），被拒绝的照工具调用的写法标「N 项异常」；展开是每一次调用自己的行，待确认的在那里接受，接受后这一行的数字跟着变。
 
@@ -460,7 +462,7 @@ OpenCode 发消息时不告诉 Antumi 用户消息的 ID，只有回复的块带
 
 - 外部智能体 CLI 自带的联网读取（Claude 的 WebFetch、Codex 的搜索等）core 看不到，读过网页之后的写入不会因此变成待确认；只有内置浏览器算数。
 - 「读过外部内容」按会话记，不按结果有没有送到：成员一读网页，它上面各级的写入当即待确认，哪怕它的结果还没交回去；同一调用者名下的其他成员也一样。宁可多拦。
-- 「读过外部内容」记了就不撤销，只随会话删除。实际效果：一条会话只要用过一次内置浏览器、读过一次带外部内容的记录，或者是从这样的会话 fork 出来的，它之后的写入全部待确认，在那里也删不了已经生效的条目；读过网页的调用者之后再委派，成员的写入同样待确认。这时由用户在智能体的「记忆」页里接受或删除。想让智能体直接记下，换一条没读过外部内容的会话说。
+- 「读过外部内容」记了就不撤销，只随会话删除。实际效果：一条会话只要用过一次内置浏览器、读过一次带外部内容的记录或 PR 评论，或者是从这样的会话 fork 出来的，它之后的写入全部待确认，在那里也删不了已经生效的条目；读过网页的调用者之后再委派，成员的写入同样待确认。这时由用户在智能体的「记忆」页里接受或删除。想让智能体直接记下，换一条没读过外部内容的会话说。主会话收过一次读过外部内容的定时任务的结果之后也是如此；想让它照旧直接生效，在智能体的权限里打开「记下的直接生效」。
 - 升级时的补记只看得到浏览历史里还在的记录：用户清掉的、过了保留期的、超出条数上限被挤掉的，都补不上，这样的旧会话升级后的写入直接生效。
 - `history_list` 列出的标题不算外部内容，尽管来源任务和 issue 会话的标题是外面写的；只有 `history_read` 交出正文时才记。群聊里已移除的成员，它的会话随移除删掉了，它读过什么已无从得知，读这个群聊的记录时不计入。
 - 「无人值守」只说当下有没有人看着，不跟着内容走：无人值守运行过的会话，用户回来在里面说了话，之后的写入就直接生效（用户在场，聊天里看得到这一行），哪怕它引用的是无人值守时读到的东西。这个标记也只在内存里（`ConversationService.unattended`），core 重启后丢失：重启前开始的定时运行，重启后的写入按有人值守处理。
@@ -498,8 +500,8 @@ OpenCode 发消息时不告诉 Antumi 用户消息的 ID，只有回复的块带
 - **配置快照**：每次运行保存完整团队配置。修改或归档团队不改变正在运行的成员与模型；接着修改沿用快照，重做生成新的运行。
 - **本次任务的模型**（core 声明 `squad-member-model-switch`）在任务的「团队」面板里更换。运行中或暂停时，`squads.setMemberModel` 按成员原有的外部智能体、模型服务商和权限校验模型与推理强度，只改当前 `SquadRun.squad` 的成员快照。正在工作或等审批时要先等工作结束或停止团队。成员下次派活或重试时按快照启动。队长空闲时释放旧进程，下一条消息或成员结果在原任务会话里用新模型接收。无法原生续接时，移交文件随这条消息一起送达。
 - **移交成员的工作**（core 声明 `squad-member-handoff`）：成员的 Agent 用不了时（限流、积分用完），在成员会话的输入框里换 Agent 再发送，就把这项失败或已取消的工作交给它（`squads.handoffMember`）。只改这次运行的成员快照（Agent、模型、推理强度、模型服务商；权限按启动时的规则给新 Agent 重新定下，或用户选的，不超过团队允许的），保存的团队不变。旧工作取消、新工作以 `retryOf` 接上（`SquadWork.handoff` 记下原 Agent 和用户的话），沿用同一个会话和工作区，已改的文件留在原处；新 Agent 启动时把之前的聊天写成移交文件，随工作指令在同一条消息里交给它，并说明是接手、不要从头重来。队长在下一批结果里收到「用户已把成员 X 的这项工作移交给 <Agent> 继续，结果稍后交回」：它已经重新派了这项工作的话，由它决定那一项还要不要。引用智能体的成员也能移交：这次运行里它仍是那个智能体（名字、指令、技能、MCP 服务、编码规则照旧），只是跑在新 Agent 上，模型、推理强度、模型服务商按移交时选的；运行快照里成员的 `profile` 和会话的 `profile` 副本换上新路线，保存的智能体和团队都不变，下次运行仍用智能体自己的 Agent。智能体点名的技能或 MCP 服务新 Agent 用不了的（Agent 不接技能，或这个 MCP 服务没给它开），这次不带上，记在 `SquadWork.handoff` 的 `skippedSkills`、`skippedMcpServers`，新 Agent 启动时在成员会话里提示一次，队长的移交消息里也说明。开发工作的权限不超过智能体设定的（`agentMode`）：选的更宽就拒绝，按规则定下的新 Agent 没有不更宽的模式也拒绝。成员正在工作、工作在排队、已完成或已重试过、团队已提交或运行已结束时不能移交。手机暂不支持。
-- **结果与恢复**：队长派活后结束回合、释放空闲容量；成员完成后先停止其 Agent 和归属命令，再释放开发位置，将结果交给队长；成员回合结束时还有后台命令在跑、它的 Agent 又会在命令结束后自己接着做时，和委派一样等那一轮（见「智能体与委派」），等待期间工作仍显示进行中。结果批次先持久化，以稳定消息引用去重。core 重启先接回 daemon 会话，再恢复派活；不能确认完成的工作保留为失败，允许显式重试。
-- **完成与停止**：只有队长显式提交，并且提交回合成功结束、所有工作处理完成，任务才进入待验收；已完成仍由用户决定。停止会暂停运行并中断工作；取消、重开、重做和删除任务统一处理成员会话，worktree 按现有规则保留。
+- **结果与恢复**：队长派活后结束回合、释放空闲容量；成员完成后先停止其 Agent 和归属命令，再释放开发位置，将结果交给队长；成员回合结束时还有后台命令在跑、它的 Agent 又会在命令结束后自己接着做时，和委派一样等那一轮（见「智能体与委派」），等待期间工作仍显示进行中。结果批次先持久化，以稳定消息引用去重。交给队长的结果最多 20,000 字，超出时保留开头，注明总字数和能读到全文的工具（`antumi_squad_roster`）；委派和派出的任务同样处理，分别指向 `antumi_agent_status` 和 `antumi_task_status`。不写会话 ID：`history_read` 读不到成员会话。core 重启先接回 daemon 会话，再恢复派活；不能确认完成的工作保留为失败，允许显式重试。
+- **完成与停止**：只有队长显式提交，并且提交回合成功结束、所有工作处理完成，任务才进入待验收；已完成仍由用户决定。普通团队任务进入待验收前和单 Agent 任务一样运行项目配置的检查，检查期间团队仍是运行中，停止团队会一并停掉检查，core 重启后接着检查。没通过时任务留在进行中，失败内容作为一批结果交回队长（`SquadRun.delivery`），由队长安排修复后重新提交；连续 3 次没通过，或检查根本没能运行（比如项目配置还没被信任），团队暂停并说明原因（`SquadRun.check`），等用户处理后继续。停止会暂停运行并中断工作；取消、重开、重做和删除任务统一处理成员会话，worktree 按现有规则保留。
 - **界面**：主聊天与队长交流，任务检查器的「团队」标签列出成员、工作状态和结果，点击打开成员完整会话。成员审批进入待处理列表，并能定位到该成员。普通会话列表不显示团队成员。
 
 协议新增 `squads` feature、团队管理和运行 RPC，以及可选的任务和会话归属字段。老数据迁移后仍按单 Agent 执行，协议版本不变；支持团队的客户端显式请求成员会话摘要。
@@ -695,7 +697,7 @@ Agent 描述符可提供英语展示文本，客户端传入语言读取，执�
 
 输入框里可以粘贴、拖入图片，或点输入框下方的「＋」选「添加图片」（PNG、JPEG、GIF、WebP，一条消息最多 10 张，上传后先显示缩略图，发送时一起发出）：Claude Code 在消息里直接收到图片，Codex 收到图片文件的路径，Cursor 在 ACP 声明支持图片时收到图片内容；超过 4MB 的大图会先缩到 2000px 以内，Claude Code 只接受 5MB 以内的图片。排队的消息也带着图片。发出的图片显示在自己的消息里，点开可以放大；图片和任务附件存在同一个 `~/.antumi/attachments/` 里，移交给另一个 Agent 时它只知道那条消息附了几张图片。
 
-**附件清理**（`core/src/attachment-sweep.ts`）：附件库按内容哈希存图片，同一张只存一份，所以不能随某一处删除就删文件。一张图有没有人用，看 core 保存的东西里有没有提到它的 id：数据库每张表的每一列（用 SQL 逐行读，不按文件扫：删掉的行还留在页里，会让被删任务的图片永远留着），以及每个会话的 `stages`、`wire`、`handoffs` 日志（工作区和 MCP 配置不读）。客户端草稿里还没发出的图片 core 看不到，所以只清一段时间没人碰过的：手动清理（设置 → 通用 → 存储，`attachments.usage` / `attachments.sweep`）要一周，删除会话或任务后顺带清它用过的图片要一小时；同一张图再次存入会刷新文件时间。删除会话时，先读出它的日志提到哪些图片再删日志，删完在后台清掉别处都不再提到的；粘贴的长文本目录（`attachments/pasted/<会话>`）随会话一起删，手动清理也会删掉已不存在的会话留下的。在一份 2.1GB 日志、1925 张图片的数据上统计一次约 7 秒。
+**附件清理**（`core/src/attachment-sweep.ts`）：附件库按内容哈希存图片，同一张只存一份，所以不能随某一处删除就删文件。一张图有没有人用，看 core 保存的东西里有没有提到它的 id：数据库每张表里能存文字的每一列（每张表只扫一遍；`usage_records` 只有用量、不会提到附件，又常占数据库的大半，跳过；用 SQL 逐行读，不按文件扫：删掉的行还留在页里，会让被删任务的图片永远留着），以及每个会话的 `stages`、`wire`、`handoffs` 日志（工作区和 MCP 配置不读）。客户端草稿里还没发出的图片 core 看不到，所以只清一段时间没人碰过的：手动清理（设置 → 通用 → 存储，`attachments.usage` / `attachments.sweep`）要一周，删除会话或任务后顺带清它用过的图片要一小时；同一张图再次存入会刷新文件时间。删除会话时，先读出它的日志提到哪些图片再删日志，删完在后台清掉别处都不再提到的；粘贴的长文本目录（`attachments/pasted/<会话>`）随会话一起删，手动清理也会删掉已不存在的会话留下的。在一份 2.1GB 日志、1925 张图片的数据上统计一次约 7 秒。
 
 **分屏**
 
@@ -1124,7 +1126,7 @@ Git 仓库检查更新跟随远端当前的默认 HEAD，从提交对象读新�
 
 只有未归档的普通主会话及单 Agent 任务会话可用；规划、只读模式和只读工作区仅提供查询工具。团队成员与队长（包括还未产生团队运行记录的规划阶段）、委派子会话、群聊成员、例程和小助手均不提供这些工具。服务器启动时根据会话范围、模式和 core 的 feature 列表筛选工具；每次调用在同一条 RPC 连接里重新检查范围和模式，再调用业务 RPC。切到规划或只读后，旧工具调用也会被拒绝；读取会话或检查权限失败时不继续操作。未开启的工具在下次启动 MCP 时重新确定。整组默认关闭，用户在 设置 → 运行与权限 → 内置工具 打开后才提供（见下节）。关着的时候，智能体和定时任务还可以由智能体提议、用户点了才建（`antumi_propose`，见「提议，用户点了才建」）。
 
-新增查询工具列入 `antumiReadTools`（Claude 启动时就不问）。其余 Antumi 工具 Agent 来问时由 core 替用户允许（`antumiToolAnswer`，在 `ConversationService` 的各种自动回答之后，无人值守和锁死的会话先按它们自己的规则答）：它们只在 Antumi 里动作，要用户拿主意的地方 Antumi 自己会问（比如浏览器打开新网站）。只有越出 Antumi 的三个照旧按权限模式由 Agent 问：`terminal_run`（等同于跑 shell 命令）、创建 PR（发到代码托管平台）、安装技能（从外面下载）。Codex 本来就不为 MCP 工具发审批。MCP annotations 分别标明只读、重复调用和外部访问：创建与安装不标幂等，技能启用和各修改工具标幂等，修改工具另标 `destructiveHint`（覆盖已有值），市场搜索与仓库安装标记访问外部资源。参数错误和 core 的业务拒绝以工具错误返回，不自动重试写操作。历史工具的读取开关独立，管理工具不额外提供任务或会话历史查询；预约目标须来自已知 ID 或用户允许读取的历史。
+新增查询工具列入 `antumiReadTools`（Claude 启动时就不问）。其余 Antumi 工具 Agent 来问时由 core 替用户允许（`antumiToolAnswer`，在 `ConversationService` 的各种自动回答之后，无人值守和锁死的会话先按它们自己的规则答）：它们只在 Antumi 里动作，要用户拿主意的地方 Antumi 自己会问（比如浏览器打开新网站）。只有越出 Antumi 的四个照旧按权限模式由 Agent 问：`terminal_run`（等同于跑 shell 命令）、创建 PR（发到代码托管平台）、安装技能（从外面下载）、`device_app`（在模拟器里运行应用、打开链接）。Codex 本来就不为 MCP 工具发审批。MCP annotations 分别标明只读、重复调用和外部访问：创建与安装不标幂等，技能启用和各修改工具标幂等，修改工具另标 `destructiveHint`（覆盖已有值），市场搜索与仓库安装标记访问外部资源。参数错误和 core 的业务拒绝以工具错误返回，不自动重试写操作。历史工具的读取开关独立，管理工具不额外提供任务或会话历史查询；预约目标须来自已知 ID 或用户允许读取的历史。
 
 ### Antumi 工具的开关与体积
 
@@ -1320,7 +1322,7 @@ Codex 隔离阶段的 `CODEX_HOME` 和 `CODEX_SQLITE_HOME` 都在 `<ANTUMI_HOME>
 
 命令来自仓库，不一定是用户写的，所以第一次运行前要用户确认：core 在 `~/.antumi/project-trust.json` 里按仓库记下 setup 和 check 的哈希，哈希对不上时拒绝启动或提交（`project-config-untrusted`）。桌面端随后显示这些命令，用户允许后再试一次。只改 `copy` 不需要重新确认。文件格式有误时同样拒绝（`project-config-invalid`），不会悄悄跳过 setup。
 
-这个文件也可以在应用里填：设置 → 项目，每个最近用过的项目一行，显示配置了哪几项，「项目配置」打开表单（复制的文件每行一个，setup 和 check 各一个文本框）。保存由 core 写回项目里的 `.antumi/project.json`（`projects.writeConfig`，格式化后写，空项不写，全部清空则删除文件；原文件损坏也直接覆盖），并把写入的命令记为已允许：是用户自己填的，不必再确认。不是 Git 仓库的目录用不到 worktree，拒绝写入。表单上的「按项目填入建议」请 core 看项目根目录（`projects.suggestConfig`）：已有给 Superset（`.superset/config.json`）、Conductor（`conductor.json`）、Orca（`orca.yaml`）或 T3 Code（`t3.json`）写的 setup 就沿用；否则按清单文件认项目类型——Node 按锁文件选 pnpm、yarn、bun 或 npm，check 用 package.json 里的 typecheck 和 test 脚本；Go、Cargo、uv / Poetry / pip、Maven / Gradle、Bundler、Composer 各有一套命令，认出几种就依次串起来；根目录下的 `.env`、`.env.local` 这类本地文件列进复制。只填表单里还空着的项，不改用户已经写的；只看根目录，子目录里的项目（如 `server/go.mod`）认不出来。
+这个文件也可以在应用里填：设置 → 项目，每个最近用过的项目一行，显示配置了哪几项，「项目配置」打开表单（复制的文件每行一个，setup 和 check 各一个文本框）。保存由 core 写回项目里的 `.antumi/project.json`（`projects.writeConfig`，格式化后写，空项不写，表单里没有的 `pullRequest` 保留原值，什么都不剩则删除文件；原文件损坏也直接覆盖），并把写入的命令记为已允许：是用户自己填的，不必再确认。不是 Git 仓库的目录用不到 worktree，拒绝写入。表单上的「按项目填入建议」请 core 看项目根目录（`projects.suggestConfig`）：已有给 Superset（`.superset/config.json`）、Conductor（`conductor.json`）、Orca（`orca.yaml`）或 T3 Code（`t3.json`）写的 setup 就沿用；否则按清单文件认项目类型——Node 按锁文件选 pnpm、yarn、bun 或 npm，check 用 package.json 里的 typecheck 和 test 脚本；Go、Cargo、uv / Poetry / pip、Maven / Gradle、Bundler、Composer 各有一套命令，认出几种就依次串起来；根目录下的 `.env`、`.env.local` 这类本地文件列进复制。只填表单里还空着的项，不改用户已经写的；只看根目录，子目录里的项目（如 `server/go.mod`）认不出来。
 
 第一版不做服务启动编排、拆除和端口自动分配，这些和端口面板、浏览器的职责重叠。
 
@@ -1415,7 +1417,7 @@ Linux 上只有 AppImage 换自己（`app-image-swap.ts`）：运行中的 AppIm
 
 发版要改的文件和逐步操作见 [RELEASING.md](RELEASING.md)。
 
-[Release 工作流](../.github/workflows/release.yml) 在推送 `v*` 标签时运行：校验五个应用包的版本号与标签一致、运行类型检查和测试，分别在 macOS 和 Windows 上打包，再创建 GitHub Release 并上传 DMG 和 EXE。发布说明取自 `CHANGELOG.md` 对应版本；带 `-alpha`、`-beta` 等后缀的版本标为预发布。
+[Release 工作流](../.github/workflows/release.yml) 在推送 `v*` 标签时运行：校验五个应用包的版本号与标签一致、运行类型检查和测试，分别在 macOS 和 Windows 上打包，再创建 GitHub Release 并上传 DMG 和 EXE。发布说明取自 `CHANGELOG.md` 和 `CHANGELOG.en.md` 的对应版本，中文在前；带 `-alpha`、`-beta` 等后缀的版本标为预发布。
 
 发布前先更新并提交版本号和更新日志，再创建、推送标签，例如 `v2026.12.0`。工作流使用内置 `GITHUB_TOKEN`，仅发布阶段有 `contents: write` 权限，无需额外配置个人令牌或签名证书。macOS 继续使用 ad-hoc 签名，Windows 安装包不签名。
 

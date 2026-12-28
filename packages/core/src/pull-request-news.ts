@@ -31,17 +31,18 @@ export type PullRequestNews = {
   told: PullRequestBaseline
 }
 
-const hashOf = (item: Said) => createHash('sha1').update(`${'state' in item ? item.state : ''}\0${item.body}`).digest('hex').slice(0, 16)
+// What is kept of something somebody said, to know it again.
+export const hashOf = (item: Said) => createHash('sha1').update(`${'state' in item ? item.state : ''}\0${item.body}`).digest('hex').slice(0, 16)
 
 // Whether somebody said something the agent is to hear. Not the user's own accounts, a resolved
 // thread, nor a review with nothing in it (what was said is in its comments, an approval asks for
 // nothing). A program's counts only when it is new and either on the diff or a review asking for
 // changes, which is where findings are; its summaries, thanks and progress reports are not news.
-// Nor somebody the host says is no member of the repo: a stranger on a public one is not to set an
-// agent to work. The user can still hand those over.
+// Nor somebody who is no member of the repo: a stranger on a public one is not to set an agent to
+// work. The user can still hand those over.
 function worthTelling(item: Said, known: boolean, own: ReadonlySet<string>): boolean {
   if (own.has(item.author.toLowerCase())) return false
-  if (!item.bot && item.association !== undefined && !REPO_MEMBERS.has(item.association)) return false
+  if (!item.bot && !REPO_MEMBERS.has(item.association ?? '')) return false
   if ('path' in item) return item.resolved !== true && (!item.bot || (!known && item.path !== null))
   if (item.bot) return !known && item.state === 'changes_requested'
   return item.state === 'changes_requested' || item.body.trim() !== ''
@@ -55,7 +56,7 @@ export function startingBaseline(status: PullRequestStatus): PullRequestBaseline
 }
 
 // own: the user's accounts on the host, in lower case; null while they are not known, when what
-// people said waits.
+// people said waits. So does what somebody said while the host does not tell who they are to the repo.
 export function newsOf(baseline: PullRequestBaseline, status: PullRequestStatus, own: ReadonlySet<string> | null): PullRequestNews {
   const counted = status.checks.filter((check) => check.state !== 'skipped' && check.state !== 'neutral')
   const finished = counted.length > 0 && counted.every((check) => check.state === 'success' || check.state === 'failure')
@@ -71,11 +72,12 @@ export function newsOf(baseline: PullRequestBaseline, status: PullRequestStatus,
   for (const item of [...status.reviews, ...status.comments]) {
     const before = baseline.said[item.id]
     const hash = hashOf(item)
-    const news = before !== hash && (own === null || (!status.draft && worthTelling(item, before !== undefined, own)))
-    if (news && own) said.push(item)
+    const waits = own === null || (!item.bot && item.association === undefined && !own.has(item.author.toLowerCase()))
+    const news = before !== hash && (waits || (!status.draft && worthTelling(item, before !== undefined, own)))
+    if (news && !waits) said.push(item)
     if (!news) known[item.id] = hash
     else if (before !== undefined) known[item.id] = before
-    if (own || !news) all[item.id] = hash
+    if (!waits || !news) all[item.id] = hash
     else if (before !== undefined) all[item.id] = before
   }
   const quiet = { sha: status.headSha, failed: toldFailed, passed: allPassed || (same && baseline.passed && !finished), conflict: baseline.conflict && status.mergeable !== 'mergeable', said: known }

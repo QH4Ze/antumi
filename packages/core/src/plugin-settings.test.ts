@@ -1,4 +1,4 @@
-import { access, chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,9 +25,9 @@ describe('plugin settings', () => {
   })
   afterEach(async () => { await backend.close(); await rm(root, { recursive: true, force: true }) })
 
-  const install = async (version = '1.0.0', settings: unknown[] = fields) => {
+  const install = async (version = '1.0.0', settings: unknown[] = fields, antumi = '>=0.23.4-beta.4') => {
     const from = path.join(root, `input-${version}`)
-    await pluginFixture(from, { source: null, version, pages: [page], behavior: { echoContext: true }, extra: { contributes: { settings }, engines: { antumi: '>=0.23.4-beta.4' } } })
+    await pluginFixture(from, { source: null, version, pages: [page], behavior: { echoContext: true }, extra: { contributes: { settings }, engines: { antumi } } })
     return backend.plugins.install({ kind: 'local', path: from })
   }
   const context = async (id: string) => (await backend.plugins.pageCall(id, 'demo', 'echo', null, undefined, 'zh-CN')).result
@@ -135,6 +135,32 @@ describe('plugin settings', () => {
     expect(JSON.parse(await readFile(path.join(root, 'plugin-settings.json'), 'utf8'))).toEqual({ version: 1, plugins: {} })
     await install('1.1.0', [fields[0], { key: 'loud', type: 'text', label: '提醒', required: false }])
     expect(backend.plugins.settings(id).values).toEqual({})
+  })
+
+  it('lets a plugin work only in a folder the user picked as one', async () => {
+    await backend.close()
+    backend = await open('0.26.0')
+    const library = path.join(root, 'library')
+    await mkdir(library)
+    await writeFile(path.join(root, 'file'), '')
+    const text = { key: 'library', type: 'text', label: '内容库', required: true }
+    const { id } = await install('1.0.0', [text])
+    await backend.plugins.saveSettings(id, { library })
+    expect(backend.plugins.folders(id)).toEqual([])
+    // What was typed into a plain setting was not picked as a folder to work in.
+    expect(await install('1.1.0', [{ ...text, folder: true }], '>=0.26.0')).toMatchObject({ settingsMissing: true })
+    expect(backend.plugins.settings(id).values).toEqual({})
+    for (const value of ['library', path.join(root, 'file'), path.join(root, 'gone')]) await expect(backend.plugins.saveSettings(id, { library: value })).rejects.toThrow(/^内容库/)
+    expect(backend.plugins.folders(id)).toEqual([])
+    await backend.plugins.saveSettings(id, { library: library + path.sep })
+    expect(backend.plugins.folders(id)).toEqual([library])
+    // It stays across an update and a restart, and goes with the plugin.
+    await install('1.2.0', [{ ...text, folder: true, hint: '新' }], '>=0.26.0')
+    await backend.close()
+    backend = await open('0.26.0')
+    expect(backend.plugins.folders(id)).toEqual([library])
+    await backend.plugins.uninstall(id)
+    expect(backend.plugins.folders(id)).toEqual([])
   })
 
   // As an Antumi before them leaves it: the record without the field, the package with it.

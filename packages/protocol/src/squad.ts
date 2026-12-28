@@ -142,6 +142,9 @@ export const SquadRun = z.object({
     id: z.string(), workIds: z.array(z.string().uuid()), text: z.string(),
     wakeRetry: z.object({ failures: z.number().int().positive(), retryAt: z.number().nullable() }).optional()
   }).nullable().default(null),
+  // The projects' checks run before review: how many in a row did not pass, and why the run is paused
+  // over them, their having failed too often or not having run at all.
+  check: z.object({ failures: z.number().int().nonnegative(), blocked: z.enum(['failed', 'unavailable']).nullable() }).nullable().optional(),
   works: z.array(SquadWork),
   createdAt: z.number(),
   updatedAt: z.number()

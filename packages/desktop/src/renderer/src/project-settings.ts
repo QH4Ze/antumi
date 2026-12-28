@@ -8,14 +8,30 @@ import type { ProjectPlace } from './merged-projects'
 import { projectColorKey } from './project-colors'
 import { showError } from './window-store'
 
+// One key for the ways of writing a folder that core takes as the same. Links, and case outside a
+// Windows drive, are left to core: a folder wrongly taken for a repeat would be dropped silently.
+export function canonicalFolderKey(raw: string): string {
+  const path = raw.trim()
+  const root = /^[\\/]{2}/.test(path) ? '//' : /^[\\/]/.test(path) ? '/' : ''
+  const parts: string[] = []
+  for (const part of path.split(/[\\/]+/)) {
+    // Without a root the first part is a drive or ~, which .. cannot leave.
+    if (part === '..') { if (parts.length > (root ? 0 : 1)) parts.pop() }
+    else if (part && part !== '.') parts.push(part)
+  }
+  if (!parts.length) return ''
+  const key = root + parts.join('/')
+  return /^[a-z]:/i.test(key) ? key.toLowerCase() : key
+}
+
 function dedupeAdditionalFolders(primaryPath: string, folders: readonly string[]): string[] {
   const seen = new Set<string>()
-  const primaryKey = projectColorKey(primaryPath)
+  const primaryKey = canonicalFolderKey(primaryPath)
   if (primaryKey) seen.add(primaryKey)
   const out: string[] = []
   for (const raw of folders) {
     const folder = raw.trim()
-    const key = projectColorKey(folder)
+    const key = canonicalFolderKey(folder)
     if (!folder || !key || seen.has(key)) continue
     seen.add(key)
     out.push(folder)

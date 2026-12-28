@@ -4,6 +4,7 @@ import { readdir, realpath, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { encodeWebScanLink, type WebAccessState, type WebAccessStatus, type WebScanOpened, type WebScanRequest, type WebScanState, type WebSignIn } from '@antumi/protocol'
+import { manageGatewayChild } from './gateway-child'
 import { Rejection } from './rejection'
 import type { Connection } from './rpc-server'
 import { WebAccessStore, type StoredWebDevice, type WebAccessSettings } from './web-access-store'
@@ -22,7 +23,6 @@ const STEADY_MS = 60_000
 const SEEN_WRITE_MS = 5 * 60_000
 // While it runs: a browser that stays connected for weeks counts as used.
 const SEEN_CHECK_MS = 6 * 60 * 60_000
-const STOP_TIMEOUT_MS = 3_000
 
 export type WebGatewayLink = { send(message: CoreToWebGateway): void; stop(): Promise<void> }
 export type WebGatewayLauncher = (onMessage: (message: WebGatewayToCore) => void, onExit: () => void) => WebGatewayLink
@@ -38,31 +38,7 @@ export const forkWebGateway: WebGatewayLauncher = (onMessage, onExit) => {
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     env: { ...process.env, ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }
   })
-  child.on('message', (raw) => {
-    const message = WebGatewayToCore.safeParse(raw)
-    if (message.success) onMessage(message.data)
-  })
-  // A program that could not start at all has an error and no exit.
-  const gone = new Promise<void>((resolve) => {
-    child.once('exit', () => resolve())
-    child.on('error', (error) => {
-      console.error('[antumi-core] web gateway:', error.message)
-      if (child.pid === undefined) resolve()
-    })
-  })
-  void gone.then(onExit)
-  return {
-    send: (message) => {
-      if (child.connected) child.send(message)
-    },
-    // Its port is free once this ends.
-    stop: async () => {
-      child.kill('SIGTERM')
-      const force = setTimeout(() => child.kill('SIGKILL'), STOP_TIMEOUT_MS)
-      await gone
-      clearTimeout(force)
-    }
-  }
+  return manageGatewayChild(child, 'web gateway', (raw) => WebGatewayToCore.safeParse(raw), onMessage, onExit)
 }
 
 // Where the interface files are without being given: the packaged app's, beside its backend, or the

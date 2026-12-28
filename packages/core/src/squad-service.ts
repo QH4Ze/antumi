@@ -17,12 +17,15 @@ import type { DelegationWorkspaces, GitLock } from './agent-profile-service'
 import { worktreeRoots } from './worktree-roots'
 import { squadChangedFiles } from './squad-changed-files'
 import { SquadStore } from './squad-store'
+import { deliveredResult } from './delivered-result'
 
 type Events = { squad: (squad: Squad) => void; run: (run: SquadRun) => void; deferSubmit?: (taskId: string) => boolean; workFailed?: (notice: WorkFailureNotice) => void }
 type Chats = Pick<ConversationService, 'get' | 'create' | 'continue' | 'routeSquadHandoff' | 'takeOverSquadMember' | 'profileCarryOver' | 'pickedProvider' | 'send' | 'stop' | 'cancelStart' | 'interrupt' | 'delete' | 'chatPage' | 'endedWithUnfinishedTurn' | 'messages' | 'planForTransfer' | 'validateStartOptions' | 'startModesFor' | 'capacityAvailable' | 'followSquadLeaderModel' | 'turnOver' | 'steer' | 'steerUnsettled' | 'followSquadMode' | 'sentRef' | 'setOption' | 'allowsBypass'>
 const failure = (error: unknown) => error instanceof Rejection ? error.reason : error instanceof Error ? error.message : String(error)
 const refOf = (work: SquadWork) => `squad:${work.id}`
 const openingRef = (runId: string) => `squad-opening:${runId}`
+// Checks failing in a row before the run waits for the user, as they do for a task handed to an agent.
+const MAX_SQUAD_CHECKS = 3
 // Only developers sharing a checkout can claim overlapping directories.
 const clashes = (left: SquadWork, right: SquadWork) => left.capability === 'develop' && right.capability === 'develop' && left.workspace !== 'worktree' && right.workspace !== 'worktree' && (!left.scope || !right.scope || overlapping(left.scope, right.scope))
 
@@ -85,6 +88,8 @@ export class SquadService {
   private readonly chains = new Map<string, Promise<unknown>>()
   // A start of the task's squad under way, by task, settled when it ends (see callOff).
   private readonly starting = new Map<string, Promise<void>>()
+  // Runs whose projects' checks are running before review.
+  private readonly checking = new Set<string>()
   // Tasks whose leader is being brought back for a follow-up: not waiting on the user meanwhile.
   private readonly following = new Set<string>()
   private readonly pendingRuns = new Map<string, SquadRun>()
@@ -208,7 +213,8 @@ export class SquadService {
     if (!run || run.state === 'review' || run.state === 'cancelled') return false
     if (run.state === 'paused' || run.works.some((work) => work.state === 'awaiting')) return true
     const leader = run.leaderConversationId ? this.chats.get(run.leaderConversationId) : null
-    return leader?.chat?.turn === 'awaiting' || (!run.works.some(squadWorkOpen) && leader?.chat?.turn !== 'running')
+    // Handed in, it waits on the projects' check rather than on the user.
+    return leader?.chat?.turn === 'awaiting' || (!run.summary && !run.works.some(squadWorkOpen) && leader?.chat?.turn !== 'running')
   }
 
   // planFirst: the leader plans the task with the user before the squad runs (see plan); without it,
@@ -686,12 +692,21 @@ export class SquadService {
     }
     const run = this.store.run(id)
     if (action === 'stop') await this.stopRun(id, false)
-    else if (run.state === 'paused' && run.delivery && !run.openingPending && this.tasks.get(run.taskId).status === 'running') {
+    else if (run.state === 'paused' && run.summary && run.check?.blocked === 'unavailable') {
+      // Refused here while a project's commands are untrusted, so the user is asked and tries again.
+      await this.tasks.requireCheckTrust(run.taskId)
+      await this.serially(id, async () => {
+        const live = this.store.run(id)
+        if (live.state !== 'paused' || !live.summary || this.latest(live.taskId)?.id !== id) return
+        this.announce(this.store.patchRun(id, { state: 'running', check: null }))
+        this.tick()
+      })
+    } else if (run.state === 'paused' && run.delivery && !run.openingPending && this.tasks.get(run.taskId).status === 'running') {
       // Retry the saved batch through advance so another timeout gets the same bounded retries.
       await this.serially(id, async () => {
         const live = this.store.run(id)
         if (live.state !== 'paused' || !live.delivery || this.latest(live.taskId)?.id !== id) return
-        this.announce(this.store.patchRun(id, { state: 'running', delivery: { ...live.delivery, wakeRetry: undefined } }))
+        this.announce(this.store.patchRun(id, { state: 'running', check: null, delivery: { ...live.delivery, wakeRetry: undefined } }))
         this.tick()
       })
     } else await this.resume(run.taskId)
@@ -775,7 +790,7 @@ export class SquadService {
     const current = this.store.run(id)
     this.announce(this.store.patchRun(id, {
       state: 'running',
-      ...(current.state === 'running' ? {} : { summary: null }),
+      ...(current.state === 'running' ? {} : { summary: null, check: null }),
       delivery: current.delivery ? { ...current.delivery, wakeRetry: undefined } : null
     }))
     this.tick()
@@ -856,7 +871,7 @@ export class SquadService {
       const run = this.store.run(id)
       clearTimeout(this.wakeTimers.get(id))
       this.wakeTimers.delete(id)
-      this.announce(this.store.patchRun(id, { delivery: null, state: cancel ? 'cancelled' : 'paused', summary: null }))
+      this.announce(this.store.patchRun(id, { delivery: null, state: cancel ? 'cancelled' : 'paused', summary: null, check: null }))
       const task = this.tasks.get(run.taskId)
       const pending = this.pendingRuns.get(run.taskId)
       const chat = (conversationId: string): Conversation | undefined => {
@@ -974,6 +989,50 @@ export class SquadService {
       })
     }
   }
+  // The run stays running until its projects' checks pass, as review is what callers of the team take
+  // for its work being done. Out of the run's chain: a check can take minutes, and stopping the team
+  // ends it.
+  private handIn({ id, taskId, summary }: SquadRun): void {
+    if (this.checking.has(id)) return
+    this.checking.add(id)
+    void this.tasks.projectChecks(taskId)
+      .catch((error: unknown) => {
+        if (!this.closed) console.error('[antumi-core] running the checks of a squad failed', error)
+        return null
+      })
+      .then((failures) => this.closed ? undefined : this.serially(id, () => this.checked(id, summary, failures)))
+      .catch((error: unknown) => {
+        console.error('[antumi-core] handing in a squad failed', error)
+        if (!this.closed) this.announce(this.store.patchRun(id, { state: 'paused' }))
+      })
+      .finally(() => { this.checking.delete(id); this.tick() })
+  }
+  // failures: null when a check could not run at all.
+  private async checked(id: string, summary: string | null, failures: string[] | null): Promise<void> {
+    const run = this.store.run(id)
+    if (run.state !== 'running' || run.summary !== summary || this.tasks.get(run.taskId).status !== 'running') return
+    const leader = run.leaderConversationId ? this.chats.get(run.leaderConversationId) : null
+    // The user went on with the leader meanwhile: the end of that turn hands the work in again.
+    if (leader && midTurn(leader, (each) => this.chats.turnOver(each))) return
+    if (!failures) {
+      // The summary stays, so going on runs the checks again.
+      this.announce(this.store.patchRun(id, { state: 'paused', check: { failures: run.check?.failures ?? 0, blocked: 'unavailable' } }))
+      return
+    }
+    if (failures.length) {
+      const failed = (run.check?.failures ?? 0) + 1
+      const last = failed >= MAX_SQUAD_CHECKS
+      // Handed over as members' results are, so a restart or a leader slow to start does not lose it.
+      this.announce(this.store.patchRun(id, {
+        state: last ? 'paused' : 'running', summary: null, check: { failures: failed, blocked: last ? 'failed' : null },
+        delivery: { id: `squad-check:${randomUUID()}`, workIds: [], text: `提交验收前运行项目配置的检查，没有通过，任务没有提交：\n\n${failures.join('\n\n')}\n\n请安排修复后再调用 ${SQUAD_TOOL_NAMES.finish} 提交。` }
+      }))
+      return
+    }
+    if (leader) await this.chats.stop(leader.id)
+    this.announce(this.store.patchRun(id, { state: 'review', check: null }))
+    this.tasks.submit(run.taskId)
+  }
   private async advance(id: string, recovering = false): Promise<void> {
     if (this.closed) return
     let run = this.store.run(id)
@@ -1057,9 +1116,9 @@ export class SquadService {
       if (turn?.kind !== 'turn' || turn.state !== 'completed') { this.announce(this.store.patchRun(id, { state: 'paused', summary: null })); return }
       // Task submission requires an inactive chat, including when only background work remains.
       if (leader) await this.chats.stop(leader.id)
-      this.announce(this.store.patchRun(id, { state: 'review' }))
-      // Automatic source tasks still have to pass their project checks before review.
-      if (!this.events.deferSubmit?.(run.taskId)) this.tasks.submit(run.taskId)
+      // Automatic source tasks run their project checks on their own before review.
+      if (this.events.deferSubmit?.(run.taskId)) this.announce(this.store.patchRun(id, { state: 'review' }))
+      else this.handIn(run)
       return
     }
     if (leaderBusy) return
@@ -1187,7 +1246,7 @@ export class SquadService {
     const next = run.works.find((each) => each.retryOf === work.id && each.handoff)
     if (next && member) return { member: member.name, workId: work.id, state: 'handedOff', newWorkId: next.id,
       note: `用户已把成员「${member.name}」的这项工作移交给 ${agentDescriptor(member.agent).label} 继续，结果稍后交回（新工作 ID ${next.id}），不用重试它。如果你已经把这项工作重新派了出去，由你决定那一项还要不要；不要的话用 ${SQUAD_TOOL_NAMES.steer} 让它停下。${next.handoff ? skippedNote(member, next.handoff) ?? '' : ''}` }
-    return { member: member?.name, workId: work.id, state: work.state, result: work.result?.slice(0, 20000), error: work.error }
+    return { member: member?.name, workId: work.id, state: work.state, result: deliveredResult(work.result, SQUAD_TOOL_NAMES.roster), error: work.error }
   }
   // The other developers editing the worktree while this work runs.
   private neighbours(run: SquadRun, work: SquadWork): SquadNeighbour[] {

@@ -3177,6 +3177,9 @@
     "getHelp": "Feedback e comunidade",
     "newIssue": "Criar issue",
     "browseIssues": "Ver issues",
+    "discord": "Antumi no Discord",
+    "discordDescription": "Tire dúvidas, compartilhe sua configuração e saiba das novas versões. A conversa é em inglês.",
+    "joinDiscord": "Entrar no Discord",
     "wechat": "Contato pelo WeChat",
     "enlarge": "Ampliar código QR",
     "support": "Apoie o Antumi",
@@ -5975,8 +5978,7 @@
   },
   "SidebarTasks": {
     "tasks": "Tarefas{value1}",
-    "needYourResponse": ", {waiting} aguardando sua resposta",
-    "tasksNeedYourResponse": "{waiting} {waiting, plural, one {tarefa precisa} other {tarefas precisam}} da sua resposta"
+    "needYourResponse": ", {waiting} aguardando sua resposta"
   },
   "SmallModelStats": {
     "smallModelUsage": "Uso de modelo pequeno",
@@ -6095,6 +6097,8 @@
     "pastRuns": "Corridas anteriores",
     "teamPaused": "Equipe pausada",
     "retryingLeader": "Tentando novamente a inicialização do líder",
+    "handingIn": "Enviando para revisão",
+    "checkBlocked": "A equipe fez uma pausa porque a verificação do projeto falhou repetidamente ou não pôde ser executada. Veja a aba da verificação na conversa do líder e selecione Retomar equipe.",
     "wakeTimeout": "A equipe fez uma pausa após repetidos tempos limite de inicialização do líder. Os resultados dos membros são salvos. Selecione Retomar equipe para tentar novamente.",
     "resumeSquad": "Retomar equipe",
     "stopSquad": "Pare a equipe",
@@ -7563,7 +7567,7 @@
     "blocker.detachedHead": "O worktree não tem nenhuma branch em check-out",
     "blocker.auth": "Nenhuma credencial GitHub {place, select, there {em {host}} other {nesta máquina}}: faça login com gh ou em Configurações → Fontes de tarefas → GitHub",
     "blocker.notHostedCnb": "A origem do projeto não está em GitHub ou em uma instância do GitLab ou CNB na qual você está conectado",
-    "blocker.authCnb": "Instale o plugin CNB e faça login neste site em Configurações → Fontes de tarefas → CNB; PRs também precisam de permissões repo-basic-info:r, repo-code:r, repo-pr:r, repo-pr:rw e repo-notes:r",
+    "blocker.authCnb": "Instale o plugin CNB e faça login neste site em Configurações → Fontes de tarefas → CNB; PRs também precisam de permissões repo-basic-info:r, repo-code:r, repo-pr:r, repo-pr:rw e repo-notes:r, e acompanhar um PR de um repositório público precisa de repo-manage:r",
     "draftUnsupportedCnb": "Atualmente, o CNB suporta a criação apenas de PRs regulares",
     "mergeOnCnb": "Mesclar no CNB",
     "blocker.authGitlab": "Nenhuma credencial para este GitLab {place, select, there {em {host}} other {nesta máquina}}: faça login com glab ou em Configurações → Fontes de tarefas → GitLab",
@@ -8824,6 +8828,8 @@
     "loadFailed": "Não foi possível carregar as configurações",
     "required": "Obrigatório",
     "invalidUrl": "Insira um endereço começando com http:// ou https://",
+    "invalidFolder": "Informe o caminho completo de uma pasta",
+    "folderAllows": "Depois de salvar, {name} pode pedir a agentes que leiam e gravem arquivos e executem comandos nesta pasta.",
     "invalidValue": "Este valor não é válido",
     "secretSet": "Definir",
     "secretWillClear": "Limpo quando você salva",
