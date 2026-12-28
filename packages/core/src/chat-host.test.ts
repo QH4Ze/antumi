@@ -561,6 +561,29 @@ describe('ChatHost', () => {
     expect(host.request(stage.conversationId)).toMatchObject({ requestId: 'plan:p1', open: 1 })
   })
 
+  it('offers a plan its agent asks to approve within the turn, which no turn end would bring back', async () => {
+    const stage: ChatStage = { ...STAGE, agent: 'cursor' }
+    const host = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    daemon.deliver = (event) => {
+      if (event.event === 'data') host.handleData(event.sessionId, event.offset, event.data)
+    }
+    const { sessionId } = await daemon.request('spawnPipe', { command: 'cursor-agent', args: [], cwd: '/work/repo', env: {} })
+    await host.open(stage, sessionId, 0, false)
+    const modes = { currentModeId: 'agent', availableModes: [{ id: 'agent', name: 'Agent' }, { id: 'plan', name: 'Plan' }] }
+    daemon.emit(sessionId, { id: 'cursor-init', result: { protocolVersion: 1 } })
+    await flushMicrotasks()
+    daemon.emit(sessionId, { id: 'cursor-session', result: { sessionId: 'ses', modes, models: { currentModelId: 'auto', availableModels: [{ modelId: 'auto', name: 'Auto' }] } } })
+    daemon.emit(sessionId, { id: 'cursor-models', result: { models: [] } })
+    await flushMicrotasks()
+    await host.send(stage.conversationId, 'make a plan')
+    daemon.emit(sessionId, { id: 'plan', method: 'cursor/create_plan', params: { toolCallId: 'plan-call', plan: '# Plan' } })
+    await flushMicrotasks()
+
+    expect(host.activity(stage.conversationId)).toBe('awaiting')
+    expect(host.planActionable(stage.conversationId)).toBeUndefined()
+    expect(host.request(stage.conversationId)).toMatchObject({ kind: 'approval', tool: 'cursor/create_plan', open: 1 })
+  })
+
   it('tells what a running turn is on, and tells again when it moves on', async () => {
     const recorded = recordingSink()
     const { host, sessionId } = await started(recorded.sink)

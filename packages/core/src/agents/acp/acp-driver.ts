@@ -486,6 +486,7 @@ export class AcpDriver implements ChatDriver {
 
   activity(): ChatTurnActivity { return this.pending.size || this.antumi.pending || (!this.turn && this.plans.size) ? 'awaiting' : this.turn || this.changing() ? 'running' : 'idle' }
   waitingPlans(): string[] { return this.turn ? [] : [...this.plans.keys()] }
+  planAside(): boolean { return this.turn !== null && this.plans.size > 0 }
   providerSessionId(): string | null { return this.session }
   canSteer(): boolean { return Boolean(this.steerBy && this.session && this.turn && !this.stopping && !(this.steerBy.mode === 'takeover' && this.pending.size > 0)) }
 

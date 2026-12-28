@@ -5,7 +5,8 @@ type RequestItem = Extract<ChatItem, { kind: 'approval' | 'question' }>
 // What the dock offers to answer, and whether the composer steps aside for it. With no agent
 // running only a question left with ask_user can be answered; one may stay open for days, so it
 // alone leaves the composer there to write something else. A plan left waiting while another turn
-// runs or awaits a tool approval (`planActionable === false`) takes no answer until that turn ends.
+// runs, or waits on a request of its own (`planActionable` false), takes no answer until that turn
+// ends: it steps aside.
 export function dockRequests<T extends RequestItem>(
   pending: readonly T[],
   running: boolean,

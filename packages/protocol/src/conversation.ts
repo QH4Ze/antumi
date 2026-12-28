@@ -104,8 +104,9 @@ export const Conversation = z.object({
     // Running only on what the agent left in the background, its turn over: the model and effort
     // change and a message starts a turn, as when idle. Older cores leave it out.
     betweenTurns: z.boolean().optional(),
-    // Whether a waiting plan (Codex, Pi, omp) can be answered right now: false while another turn
-    // is running or awaiting its own tool approval. Older cores leave it out.
+    // Whether a plan that outlasted its turn (Codex, Pi, omp) can be answered right now: false while
+    // another turn is under way. Left out with no such plan, for a plan its own turn waits on
+    // (Claude Code, Cursor), and by older cores.
     planActionable: z.boolean().optional()
   }).nullable().optional(),
   // The question its agent left for the user and nobody has answered (feature ask-user), whether or

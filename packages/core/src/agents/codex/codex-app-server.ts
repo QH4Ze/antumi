@@ -1042,6 +1042,10 @@ export class CodexAppServer implements ChatDriver {
     return this.turn ? [] : [...this.pending].filter(([, pending]) => pending.kind === 'plan').map(([requestId]) => requestId)
   }
 
+  planAside(): boolean {
+    return this.turn !== null && [...this.pending.values()].some((pending) => pending.kind === 'plan')
+  }
+
   interrupt(): unknown[] {
     if (!this.turn || !this.threadId) throw new Rejection('chat-idle', 'no turn is running')
     if (!this.turn.turnId) throw new Rejection('chat-turn-not-started', 'the turn has not started yet')

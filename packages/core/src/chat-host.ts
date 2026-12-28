@@ -191,6 +191,11 @@ function inTurn(driver: ChatDriver): boolean {
   return driver.activity() !== 'idle' && !betweenTurns(driver)
 }
 
+function planActionable(driver: ChatDriver): boolean | undefined {
+  if (driver.planAside?.()) return false
+  return driver.waitingPlans?.().length ? true : undefined
+}
+
 function openRequests(driver: ChatDriver): OpenRequest[] {
   return driver.items.list().filter((item): item is OpenRequest => (item.kind === 'approval' || item.kind === 'question') && item.resolution === null)
 }
@@ -534,17 +539,11 @@ export class ChatHost {
     return this.liveOf(conversationId)?.driver.suggestion?.() ?? null
   }
 
-  // Whether a driver-managed waiting plan (Codex, Pi, omp) can be acted on right now.
-  // Returns undefined when the driver does not manage cross-turn waiting plans or none is open.
+  // Whether a plan that outlasted its turn (Codex, Pi, omp) can be answered right now; undefined
+  // with none open.
   planActionable(conversationId: string): boolean | undefined {
     const live = this.liveOf(conversationId)
-    return live ? this.livePlanActionable(live) : undefined
-  }
-
-  private livePlanActionable(live: Live): boolean | undefined {
-    if (!live.driver.waitingPlans) return undefined
-    if (!openRequests(live.driver).some(isPlanApproval)) return undefined
-    return live.driver.waitingPlans().length > 0
+    return live ? planActionable(live.driver) : undefined
   }
 
   // The oldest request the turn waits on, and how many it does; with none, the oldest question
@@ -555,7 +554,7 @@ export class ChatHost {
     const blocking = live.driver.activity() === 'awaiting' ? openRequests(live.driver).filter((item) => !(item.kind === 'question' && item.async)) : []
     const open = blocking.length ? blocking : asksOf(live.driver)
     // A waiting plan from an earlier turn cannot be answered while another turn is still open.
-    const actionable = this.livePlanActionable(live) === false ? open.filter((item) => !isPlanApproval(item)) : open
+    const actionable = live.driver.planAside?.() ? open.filter((item) => !isPlanApproval(item)) : open
     const first = actionable.find((item) => !isPlanApproval(item)) ?? actionable[0]
     if (!first) return null
     return first.kind === 'approval'
@@ -1510,9 +1509,9 @@ export class ChatHost {
     const requests = [...(activity === 'awaiting' ? openRequests(live.driver).map((item) => item.requestId) : []), ...asksOf(live.driver).map((item) => item.requestId)].join(' ')
     const doing = activity === 'running' ? JSON.stringify(doingOf(live.driver)) : ''
     const between = betweenTurns(live.driver)
-    const planActionable = this.livePlanActionable(live)
+    const actionable = planActionable(live.driver)
     const steering = this.steerState(live)
-    if (silentSince !== live.silentSince || stuckSince !== live.stuckSince || activity !== live.activity || suggestion !== live.suggestion || requests !== live.requests || doing !== live.doing || between !== live.betweenTurns || planActionable !== live.planActionable || steering !== live.steering || turnStartChanged || previousTurn !== live.lastTurn) {
+    if (silentSince !== live.silentSince || stuckSince !== live.stuckSince || activity !== live.activity || suggestion !== live.suggestion || requests !== live.requests || doing !== live.doing || between !== live.betweenTurns || actionable !== live.planActionable || steering !== live.steering || turnStartChanged || previousTurn !== live.lastTurn) {
       live.steering = steering
       live.silentSince = silentSince
       live.stuckSince = stuckSince
@@ -1521,7 +1520,7 @@ export class ChatHost {
       live.requests = requests
       live.doing = doing
       live.betweenTurns = between
-      live.planActionable = planActionable
+      live.planActionable = actionable
       this.sink.activity(live.conversationId)
     }
     for (const turn of failedTurns) this.sink.turnFailed?.(live, turn)
