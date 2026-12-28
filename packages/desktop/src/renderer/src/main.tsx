@@ -1,8 +1,10 @@
-import { StrictMode, Suspense, lazy } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/geist-mono/wght.css'
 import '@xterm/xterm/css/xterm.css'
 import './styles.css'
+import { App } from './App'
+import { PetPlayground } from './components/PetPlayground'
 import { startAppearance } from './appearance'
 import { startBackgroundRest } from './background-rest'
 import { startCodeFont } from './code-font'
@@ -16,12 +18,14 @@ import { startPanelWindowHost } from './panel-window-host'
 import { startPluginPanels } from './plugin-panel-arrivals'
 import { thisPanelKind } from './panel-window-kind'
 import { startPanelWindowPage } from './panel-window-page'
+import { PanelWindow } from './components/PanelWindow'
 import { CloseConfirmDialog } from './components/CloseConfirmDialog'
 import { AddPullRequestDialog } from './components/AddPullRequestDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ContactAuthorDialog } from './components/ContactAuthor'
 import { WindowErrorBoundary } from './components/WindowErrorBoundary'
 import { ServerFolderDialog } from './components/ServerFolderDialog'
+import { SettingsPage } from './components/SettingsPage'
 import { applyTitleBar, onConversationLinked } from './desktop-bridge'
 import { openLinkedConversation } from './linked-conversation'
 import { startInboxSeen } from './inbox-news'
@@ -124,11 +128,6 @@ if (playground) {
   })
 }
 
-const App = lazy(() => import('./App').then((module) => ({ default: module.App })))
-const PanelWindow = lazy(() => import('./components/PanelWindow').then((module) => ({ default: module.PanelWindow })))
-const SettingsPage = lazy(() => import('./components/SettingsPage').then((module) => ({ default: module.SettingsPage })))
-const PetPlayground = lazy(() => import('./components/PetPlayground').then((module) => ({ default: module.PetPlayground })))
-
 const root = document.getElementById('root')
 if (!root) {
   throw new Error('missing #root')
@@ -138,19 +137,17 @@ void languageReady().then(() => createRoot(root).render(
   <StrictMode>
     <WindowErrorBoundary>
       <HostsKnown>
-        <Suspense fallback={null}>
-          {desktopPet
-            ? <DesktopPetWindow />
-            : (
-              <>
-                {settingsPreview ? <div className="app"><SettingsPage /></div> : playground ? <PetPlayground /> : popup ? <RequestPopup /> : panelKind ? <PanelWindow kind={panelKind} /> : <App />}
-                <AddPullRequestDialog />
-                <ConfirmDialog />
-                <CloseConfirmDialog />
-                <ServerFolderDialog />
-              </>
-            )}
-        </Suspense>
+        {desktopPet
+          ? <DesktopPetWindow />
+          : (
+            <>
+              {settingsPreview ? <div className="app"><SettingsPage /></div> : playground ? <PetPlayground /> : popup ? <RequestPopup /> : panelKind ? <PanelWindow kind={panelKind} /> : <App />}
+              <AddPullRequestDialog />
+              <ConfirmDialog />
+              <CloseConfirmDialog />
+              <ServerFolderDialog />
+            </>
+          )}
       </HostsKnown>
     </WindowErrorBoundary>
     {!desktopPet && <ContactAuthorDialog />}
