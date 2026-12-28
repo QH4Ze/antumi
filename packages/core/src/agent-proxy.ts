@@ -126,13 +126,44 @@ export class AgentProxyService {
     return this.refreshPending
   }
   async start(): Promise<void> {
+    if (this.settings.mode !== 'system') {
+      this.stopTimer()
+      return
+    }
     await this.refresh()
-    this.timer ??= setInterval(() => void this.refresh(), 30_000)
-    this.timer.unref()
+    this.ensureTimer()
   }
   async updateSettings(settings: AgentProxySettings = DEFAULT_AGENT_PROXY_SETTINGS): Promise<void> {
     this.settings = AgentProxySettings.parse(settings)
-    await this.refresh()
+    if (this.settings.mode === 'system') {
+      await this.refresh()
+      this.ensureTimer()
+    } else {
+      this.stopTimer()
+    }
+    this.pruneProxies()
+  }
+  private ensureTimer(): void {
+    if (this.timer) return
+    this.timer = setInterval(() => void this.refresh(), 30_000)
+    this.timer.unref()
+  }
+  private stopTimer(): void {
+    if (!this.timer) return
+    clearInterval(this.timer)
+    this.timer = undefined
+  }
+  private pruneProxies(): void {
+    const active = new Set<string>()
+    for (const url of [this.os.http, this.os.https, this.os.socks, this.settings.manual.url, this.settings.manual.httpProxy, this.settings.manual.httpsProxy, this.settings.manual.allProxy]) {
+      if (url) active.add(undiciProxyUrl(url))
+    }
+    for (const [key, agent] of this.proxies) {
+      if (!active.has(key)) {
+        this.proxies.delete(key)
+        void agent.close().catch(() => {})
+      }
+    }
   }
   async ensureFresh(maxAgeMs = 3_000): Promise<void> {
     if (this.settings.mode !== 'system' || (this.checkedAt && Date.now() - this.checkedAt < maxAgeMs)) return

@@ -13,21 +13,31 @@ export async function readBrowserHostEndpoint(file: string): Promise<Endpoint | 
 }
 
 // Says when the host file may have changed: the app came up, or went. Coarse on purpose; the
-// caller reads the file and decides.
+// caller reads the file and decides. Uses fs.watch when available and falls back to polling only
+// if watching cannot start or errors out.
 export function watchBrowserHostFile(file: string, changed: () => void): () => void {
   let watcher: FSWatcher | null = null
+  let poll: ReturnType<typeof setInterval> | null = null
+  const startPolling = () => {
+    if (poll) return
+    poll = setInterval(changed, POLL_MS)
+    poll.unref()
+  }
   try {
     watcher = watch(path.dirname(file), { persistent: false }, (_event, name) => {
       if (!name || name === path.basename(file)) changed()
     })
-    watcher.on('error', () => {})
+    watcher.on('error', () => {
+      watcher?.close()
+      watcher = null
+      startPolling()
+    })
   } catch {
     // The directory is not there yet, or cannot be watched: polling covers it.
+    startPolling()
   }
-  const poll = setInterval(changed, POLL_MS)
-  poll.unref()
   return () => {
     watcher?.close()
-    clearInterval(poll)
+    if (poll) clearInterval(poll)
   }
 }
