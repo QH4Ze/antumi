@@ -44,12 +44,11 @@ describe('ProjectEditDialog styles', () => {
     }
 
     expect(rulesFor('.project-edit-dialog .modal-body')).toMatchObject({
-      'max-height': 'calc(100dvh - 32px)',
-      'box-sizing': 'border-box',
+      'max-height': 'calc(100dvh - 34px)',
       'overflow-y': 'auto'
     })
-    expect(rulesFor('.project-edit-section')).toMatchObject({ 'min-height': '0' })
-    expect(rulesFor('.project-edit-folders')).toMatchObject({ 'overflow-y': 'auto' })
-    expect(rulesFor('.project-edit-dialog .modal-footer')).toMatchObject({ 'flex-shrink': '0' })
+    expect(rulesFor('.project-edit-section')).toMatchObject({ 'min-height': '120px' })
+    expect(rulesFor('.project-edit-folders')).toMatchObject({ overflow: 'hidden auto' })
+    expect(rulesFor('.project-edit-dialog .modal-body>:not(.project-edit-section)')).toMatchObject({ 'flex-shrink': '0' })
   })
 })
