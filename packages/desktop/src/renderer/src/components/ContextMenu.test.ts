@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { generate, parse, walk } from 'css-tree'
 import { describe, expect, it, vi } from 'vitest'
-import { firstFocused, liftMenuPopover, menuItems, menuKeyTarget, menuPortalHost, originScrollers, placeContextMenu, placeSubmenu, shouldHandleMenuKey } from './ContextMenu'
+import { firstFocused, liftMenuPopover, menuItems, menuKeyTarget, menuPortalHost, originScrollers, placeContextMenu, placeSubmenu, shortcutTarget, shouldHandleMenuKey } from './ContextMenu'
 
 function menuElement({ isConnected = true, open = false } = {}) {
   return {
@@ -350,5 +350,19 @@ describe('the keyboard in a menu', () => {
     expect(menuKeyTarget('Home', 2, 3)).toBe(0)
     expect(menuKeyTarget('End', 0, 3)).toBe(2)
     expect(menuKeyTarget('a', 0, 3)).toBeNull()
+  })
+
+  it('matches single-key shortcuts case-insensitively and ignores modifiers, IME and text inputs', () => {
+    const pin = { id: 'pin', dataset: { menuShortcut: 'p' } }
+    const open = { id: 'open', dataset: { menuShortcut: 'o' } }
+    expect(shortcutTarget([pin, open], { key: 'p' })).toBe(pin)
+    expect(shortcutTarget([pin, open], { key: 'O' })).toBe(open)
+    expect(shortcutTarget([pin, open], { key: 'p', ctrlKey: true })).toBeNull()
+    expect(shortcutTarget([pin, open], { key: 'p', metaKey: true })).toBeNull()
+    expect(shortcutTarget([pin, open], { key: 'p', altKey: true })).toBeNull()
+    expect(shortcutTarget([pin, open], { key: 'p', isComposing: true })).toBeNull()
+    expect(shortcutTarget([pin, open], { key: 'p' }, 'INPUT')).toBeNull()
+    expect(shortcutTarget([pin, open], { key: 'p' }, 'TEXTAREA')).toBeNull()
+    expect(shortcutTarget([pin, open], { key: 'Enter' })).toBeNull()
   })
 })

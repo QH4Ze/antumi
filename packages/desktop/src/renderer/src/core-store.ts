@@ -809,6 +809,10 @@ export function selectConversation(id: string | null): void {
   setSplitPanes(panesAfterSelect(savedPanes(), section === 'conversations' ? selectedConversationId : null, id))
   useWindow.setState((w) => ({ selectedConversationId: id, section: 'conversations', inspectorFile: w.section === 'conversations' && w.selectedConversationId === id ? w.inspectorFile : null, chatTodoReveal: w.section === 'conversations' && w.selectedConversationId === id ? w.chatTodoReveal : null, settingsOpen: false, marketOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false }))
   if (!id) return
+  markConversationRead(id)
+}
+
+export function markConversationRead(id: string): void {
   clearUnseen(id)
   markRoutineRunSeen(id)
 }

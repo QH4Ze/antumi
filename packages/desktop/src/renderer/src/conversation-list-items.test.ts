@@ -89,6 +89,22 @@ describe('conversation list items', () => {
     expect(groups.map((group) => [group.project, group.items.map((item) => item.id)])).toEqual([['/code/orca', [id(2), id(1)]]])
   })
 
+  it('orders pinned projects first in pinned order, keeping unpinned projects alphabetical and projectless last', () => {
+    const items = [
+      chat(1, { projectPaths: ['/code/alpha'] }),
+      chat(2, { projectPaths: ['/code/zeta'] }),
+      chat(3, { projectPaths: ['/code/beta'] }),
+      chat(4)
+    ]
+    const groups = arrangeItems(items, 'project', 'created', { pinnedProjects: ['/code/zeta', '/code/beta'] })
+    expect(groups.map((group) => [group.project ?? group.key, Boolean(group.pinned)])).toEqual([
+      ['/code/zeta', true],
+      ['/code/beta', true],
+      ['/code/alpha', false],
+      ['group:无项目', false]
+    ])
+  })
+
   it('gives group chats a group of their own after the agents', () => {
     const groups = arrangeItems([chat(1), group(2), chat(3, { agent: 'codex' })], 'agent', 'recent')
     expect(groups.map((each) => [each.label, each.items.map((item) => item.id)])).toEqual([['Claude Code', [id(1)]], ['Codex', [id(3)]], ['群聊', [id(2)]]])
