@@ -101,7 +101,7 @@ describe('web api', () => {
     const response = await createWebApi(backend, async () => {})(request('GET', '/antumi/preview', 'path=/srv/site/index.html'))
     expect(response?.status).toBe(200)
     expect(response?.type).toBe('text/html; charset=utf-8')
-    expect(response?.headers).toEqual({ 'x-content-type-options': 'nosniff' })
+    expect(response?.headers).toEqual({ 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox' })
     expect(String(response?.body)).toBe('<pre>hi</pre>')
   })
 
