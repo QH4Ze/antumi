@@ -1,5 +1,8 @@
 import { t } from './i18n'
-import type { ResolvedFile } from '@antumi/protocol'
+import { readWholeFile } from './file-feed'
+import { downloadBlob } from './download-markdown'
+import { fileName } from './plugin-file-viewers'
+import { MAX_WEB_DOWNLOAD_BYTES, type ResolvedFile } from '@antumi/protocol'
 import { openFileInBrowser } from './browser-state'
 import { perform, showFilesPanel, useBrowserSupported, useCore, useHostKey } from './core-store'
 import { showError, useWindow } from './window-store'
@@ -55,6 +58,31 @@ export async function resolveChatFile(host: HostKey, scope: FileScope, reference
     const found = await rpc.call('files.resolve', { ...fileScopeParams(scope), path: reference.path })
     if (!found) showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
     return found
+  })
+}
+
+export function useWebDownloadSupported(): boolean {
+  const bytes = useCore((state) => state.rpc?.features.includes('file-bytes') ?? false)
+  return bytes && typeof window !== 'undefined' && window.antumi?.platform === 'web'
+}
+
+export async function downloadWebFile(host: HostKey, scope: FileScope, path: string): Promise<void> {
+  const file = await resolveChatFile(host, scope, { path, line: null })
+  if (!file) return
+  if (file.kind === 'directory') return showError(t('FileMenu.cannotDownloadFolder'))
+  await perform(host, async (rpc) => {
+    const result = await readWholeFile(
+      (offset, length) => rpc.call('files.readBytes', { ...fileScopeParams(scope), path: file.path, offset, length, download: true }),
+      () => true,
+      MAX_WEB_DOWNLOAD_BYTES
+    )
+    if (!result) return
+    if (result.kind === 'unavailable') {
+      if (result.reason === 'too-large') return showError(t('FileMenu.downloadTooLarge'))
+      if (result.reason === 'changing') return showError(t('FileViewer.changing'))
+      return showError(t('FileEditor.cannotReadFileCheckAccessPermissions'))
+    }
+    downloadBlob(fileName(file.path), new Blob([result.bytes], { type: 'application/octet-stream' }))
   })
 }
 

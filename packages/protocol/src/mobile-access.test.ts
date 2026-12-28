@@ -68,6 +68,7 @@ describe('the phone allowlist', () => {
 
   it('lets a viewing phone read and nothing more, and keeps settings and terminals off every phone', () => {
     expect(mobileMayCall('conversations.list', 'view')).toBe(true)
+    expect(mobileMayCall('agentCalls.index', 'view')).toBe(true)
     expect(mobileMayCall('agentCalls.list', 'view')).toBe(true)
     expect(mobileMayCall('agentCalls.list', 'operate')).toBe(true)
     expect(MOBILE_NOTIFICATIONS.has('agentCalls.changed')).toBe(true)

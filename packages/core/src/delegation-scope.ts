@@ -38,7 +38,7 @@ export function overlapping(left: readonly string[], right: readonly string[], p
 
 // The real path of a directory that may not exist yet (a module about to be made): its nearest
 // existing parent's, with the rest as written, so a link cannot carry it out of the project.
-async function realOrPlanned(dir: string): Promise<string> {
+export async function realOrPlanned(dir: string): Promise<string> {
   const rest: string[] = []
   let at = dir
   for (;;) {

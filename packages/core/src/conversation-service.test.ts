@@ -183,6 +183,21 @@ describe('ConversationService', () => {
     service = serve()
   })
 
+  it.each([1, 3, 25])('reads delegation status once per chat page across %i stages', (count) => {
+    const chat = store.create('antigravity', root, [root])
+    for (let i = 0; i < count; i++) store.endStage(store.startStage(chat.id, chat.agent, null, 0).id, 0)
+    const reader = new ConversationService(store, daemon, path.join(root, 'sessions'), () => {}, projects,
+      attachmentsAt(root), () => ({ command: 'node', args: ['mcp.mjs'] }))
+    services.push(reader)
+    const summary = vi.fn(() => undefined)
+    reader.setDelegationStatus(summary)
+    for (const limit of [100, 300]) {
+      summary.mockClear()
+      reader.chatPage(chat.id, undefined, limit)
+      expect(summary).toHaveBeenCalledTimes(1)
+    }
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
@@ -752,6 +767,8 @@ describe('ConversationService', () => {
         for (const access of ['view', 'operate'] as const) {
           const phone: Connection = { ...connection, mobile: { deviceId: 'phone', access } }
           expect(await handlers['agentCalls.list']({ id: parent.id }, phone)).toMatchObject([{ id: call.id, delivered: false }])
+          expect(await handlers['agentCalls.index']({ id: parent.id }, phone)).toMatchObject([{ id: call.id, state: 'completed' }])
+          expect(await handlers['agentCalls.list']({ id: parent.id, ids: [call.id] }, phone)).toEqual([call])
           expect(() => handlers['agentCalls.list']({ id: parent.id, read: true }, phone)).toThrow(expect.objectContaining({ reason: 'mobile-not-allowed' }))
           expect(records.call(call.id).delivered).toBe(false)
         }
@@ -1785,6 +1802,60 @@ describe('ConversationService', () => {
       expect(service.isUnattended(chat.id)).toBe(false)
       expect(schedules.runForLimit(limit)?.status).toBe('cancelled')
       await expect(rpc['conversations.retryTurn']({ ...params, itemId: 'missing', syncOnly: true }, connection)).rejects.toMatchObject({ reason: 'chat-item-not-found' })
+    })
+  })
+
+  describe('across a reconnect to the daemon', () => {
+    const said = (text: string) => ({ type: 'assistant', uuid: text, message: { id: text, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
+    const replies = (id: string) => service.stageChatItems(id, service.stages(id).at(-1)!.id).flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))
+    // Printed while core was away from the daemon.
+    const unseen = (sessionId: string, text: string) => {
+      const deliver = daemon.deliver
+      daemon.deliver = () => {}
+      daemon.emit(sessionId, said(text))
+      daemon.deliver = deliver
+    }
+
+    it('keeps the last reply of an agent that exits before anything is caught up', async () => {
+      const chat = await service.create('claude', [])
+      unseen(chat.sessionId!, 'final reply')
+      service.reconnected()
+      daemon.exit(chat.sessionId!, 3)
+      await settle()
+      expect(replies(chat.id)).toEqual(['final reply'])
+      expect(service.get(chat.id).sessionId).toBeNull()
+      expect(service.stages(chat.id).at(-1)).toMatchObject({ exitCode: 3 })
+    })
+
+    it('goes on with a chat no recovery has reached yet', async () => {
+      const chat = await service.create('claude', [])
+      service.reconnected()
+      await service.send(chat.id, 'hello')
+      await settle()
+      expect(replies(chat.id)).toEqual(['echo: hello'])
+      await service.stop(chat.id)
+      expect(service.get(chat.id).sessionId).toBeNull()
+    })
+
+    it('finishes a start under way', async () => {
+      daemon.answerInit = false
+      const starting = service.create('claude', [])
+      await vi.waitFor(() => expect(daemon.writes).toHaveLength(1))
+      const sessionId = daemon.writes[0]!.sessionId
+      service.reconnected()
+      await service.reconcile((await daemon.request('list', {})).sessions)
+      daemon.emit(sessionId, { type: 'control_response', response: { subtype: 'success', request_id: 'antumi-init', response: { models: daemon.models } } })
+      await expect(starting).resolves.toMatchObject({ sessionId })
+    })
+
+    it('ends a chat whose daemon restarted', async () => {
+      const chat = await service.create('claude', [])
+      daemon.sessions.clear()
+      service.reconnected()
+      await service.reconcile([], Date.now() + 1)
+      expect(service.get(chat.id).sessionId).toBeNull()
+      expect(service.stages(chat.id).at(-1)?.endedAt).not.toBeNull()
+      await expect(service.send(chat.id, 'again')).rejects.toMatchObject({ reason: 'chat-not-running' })
     })
   })
 

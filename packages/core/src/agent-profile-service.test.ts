@@ -327,6 +327,19 @@ describe('reusable agent roles and delegated work', () => {
     // Named by its agent kind, a saved agent is refused with how to name the ones it may call.
     await expect(profiles.dispatch(parentId, { agent: 'claude' }, 'Wrongly named')).rejects.toMatchObject({ reason: 'agent-call-forbidden', message: expect.stringContaining(`「Developer」（只传 profileId ${developer.id}）`) })
   })
+  it('goes by whom its agent may call now in a conversation already open', async () => {
+    const lead = profiles.save({ name: 'Lead', agent: 'claude', capability: 'develop', callableProfiles: [] })
+    const open = await chats.create('claude', chats.get(parentId).projectPaths, false, { profile: lead, deferStart: true })
+    const allow = (callableProfiles: string[]) => profiles.save({ ...lead, callableProfiles }, lead.id)
+    expect(profiles.targets(open.id)).toEqual([])
+    allow([reviewer.id])
+    expect(profiles.targets(open.id).map((target) => target.profileId)).toEqual([reviewer.id])
+    expect(profiles.delegates(open.id)).toBe(true)
+    expect(await profiles.dispatch(open.id, reviewer.id, 'Review it')).toMatchObject({ parentId: open.id })
+    allow([])
+    expect(profiles.targets(open.id)).toEqual([])
+    await expect(profiles.dispatch(open.id, reviewer.id, 'Once more')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+  })
   it('answers for the agent taking a conversation over, not the one without Antumi\'s tools it still names', () => {
     expect(profiles.delegates(parentId)).toBe(true)
     expect(profiles.delegates(parentId, 'penguin')).toBe(false)

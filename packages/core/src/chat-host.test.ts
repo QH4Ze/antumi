@@ -106,6 +106,79 @@ describe('ChatHost', () => {
     expect(items.filter((item) => item.kind === 'notice')).toEqual([])
   })
 
+  describe('told of an exit right after reconnecting', () => {
+    async function missed() {
+      const deferredExits: Array<{ sessionId: string; exitCode: number | null }> = []
+      const recorded = recordingSink()
+      const { host, sessionId } = await started({ ...recorded.sink, deferredExit: (id, exitCode) => deferredExits.push({ sessionId: id, exitCode }) })
+      const deliver = daemon.deliver
+      daemon.deliver = () => {}
+      daemon.emit(sessionId, { type: 'assistant', uuid: 'final-reply', message: { id: 'final-reply', content: [{ type: 'text', text: 'final-reply' }] }, parent_tool_use_id: null })
+      daemon.deliver = deliver
+      host.reconnected()
+      const replies = () => recorded.items.flatMap((item) => (item.kind === 'assistant' ? [item.text] : []))
+      return { host, sessionId, deferredExits, replies }
+    }
+
+    it('reads the final reply before ending the stage', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      expect(host.handleExit(sessionId, 0)).toBe(false)
+      expect(host.owns(sessionId)).toBe(true)
+      expect(deferredExits).toEqual([])
+      expect(daemon.released).toEqual([])
+      await flushMicrotasks()
+      expect(replies()).toEqual(['final-reply'])
+      expect(host.owns(sessionId)).toBe(false)
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+      expect(daemon.released).toEqual([sessionId])
+    })
+
+    it('reads and ends once, though recovery opens the stage at the same time', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      const request = vi.spyOn(daemon, 'request')
+      const opened = host.open(STAGE, sessionId, 0, false)
+      expect(host.handleExit(sessionId, 0)).toBe(false)
+      await opened
+      await flushMicrotasks()
+      expect(request.mock.calls.filter(([method]) => method === 'attach')).toHaveLength(1)
+      expect(replies()).toEqual(['final-reply'])
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+      expect([...ChatLog.of(root, STAGE.conversationId, STAGE.stageId).records()].filter((record) => record.dir === 'exit')).toHaveLength(1)
+    })
+
+    it('leaves the stage to the next connection when this one goes too', async () => {
+      const { host, sessionId, deferredExits, replies } = await missed()
+      vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Rejection('daemon-unavailable'))
+      host.handleExit(sessionId, 0)
+      await flushMicrotasks()
+      expect(host.owns(sessionId)).toBe(true)
+      expect(deferredExits).toEqual([])
+      host.reconnected()
+      await host.open(STAGE, sessionId, 0, false)
+      expect(replies()).toEqual(['final-reply'])
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+    })
+
+    it('ends the stage all the same when the daemon has nothing left of it', async () => {
+      const { host, sessionId, deferredExits } = await missed()
+      daemon.sessions.clear()
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      host.handleExit(sessionId, 1)
+      await flushMicrotasks()
+      error.mockRestore()
+      expect(host.owns(sessionId)).toBe(false)
+      expect(deferredExits).toEqual([{ sessionId, exitCode: 1 }])
+    })
+
+    it('ends the stage at once when newer output shows nothing was missed', async () => {
+      const { host, sessionId } = await started()
+      host.reconnected()
+      daemon.emit(sessionId, { type: 'system', subtype: 'status', status: null })
+      expect(host.handleExit(sessionId, 0)).toBe(true)
+      expect(host.owns(sessionId)).toBe(false)
+    })
+  })
+
   it('shows what an ended stage left asking as no longer waiting', () => {
     // An agent killed while core was down leaves no exit behind to close what it asked.
     ChatLog.of(root, STAGE.conversationId, STAGE.stageId).append([{ dir: 'in', at: 1, frame: canUseTool('req-1') }])
@@ -286,6 +359,27 @@ describe('ChatHost', () => {
     expect(restarted.items(STAGE).find((item) => item.kind === 'approval')).toMatchObject({ resolution: 'allowed' })
   })
 
+  // The saved offset is written late, so a core that dies leaves one from before the last chunks.
+  it('picks a stage up from an offset older than what was read, losing and repeating nothing', async () => {
+    const first = recordingSink()
+    const { host, sessionId } = await started(first.sink)
+    daemon.reply = () => {}
+    await host.send(STAGE.conversationId, 'hello')
+    const stale = first.offsets.at(-1) ?? 0
+    const stream = (event: unknown) => daemon.emit(sessionId, { type: 'stream_event', event })
+    stream({ type: 'message_start', message: { id: 'm1', role: 'assistant' } })
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+    for (const text of ['one ', 'two ', 'three']) stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+    const plain = (from: ChatHost) => from.items(STAGE).map(({ revision: _revision, at: _at, ...item }) => item)
+    const before = plain(host)
+    expect(JSON.stringify(before)).toContain('one two three')
+    expect(first.offsets.at(-1)).toBeGreaterThan(stale)
+
+    const restarted = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    await restarted.open(STAGE, sessionId, stale, false)
+    expect(plain(restarted)).toEqual(before)
+  })
+
   describe('in a build', () => {
     beforeEach(() => { vi.stubGlobal('__ANTUMI_BUILD_ID__', 'build-1') })
     afterEach(() => {
@@ -423,6 +517,71 @@ describe('ChatHost', () => {
     expect(host.request(STAGE.conversationId)).toMatchObject({ requestId: 'req-2', open: 2 })
     await host.respond(STAGE.conversationId, 'req-2', { decision: 'allow' })
     expect(host.request(STAGE.conversationId)).toMatchObject({ requestId: 'req-1', open: 1 })
+  })
+
+  it('marks a waiting Codex plan unactionable while another turn awaits a tool approval', async () => {
+    const stage: ChatStage = { ...STAGE, agent: 'codex' }
+    const host = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    daemon.deliver = (event) => {
+      if (event.event === 'data') host.handleData(event.sessionId, event.offset, event.data)
+      if (event.event === 'exit') host.handleExit(event.sessionId, event.exitCode)
+    }
+    const { sessionId } = await daemon.request('spawnPipe', { command: 'codex', args: [], cwd: '/work/repo', env: {} })
+    await host.open(stage, sessionId, 0, false)
+    daemon.emit(sessionId, { id: 'antumi-init', result: {} })
+    await flushMicrotasks()
+    daemon.emit(sessionId, { id: 'antumi-thread', result: { thread: { id: 'thread-1' } } })
+    await flushMicrotasks()
+    await host.setOption(stage.conversationId, 'permissionMode', 'plan')
+    await host.send(stage.conversationId, 'make a plan')
+    daemon.emit(sessionId, { method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 't1', status: 'inProgress' } } })
+    daemon.emit(sessionId, { method: 'item/completed', params: { threadId: 'thread-1', turnId: 't1', item: { id: 'p1', type: 'plan', text: '1. Edit file' } } })
+    daemon.emit(sessionId, { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 't1', status: 'completed', error: null } } })
+    await flushMicrotasks()
+
+    expect(host.planActionable(stage.conversationId)).toBe(true)
+    expect(host.request(stage.conversationId)).toMatchObject({ requestId: 'plan:p1', open: 1 })
+
+    // An ordinary message starts a new turn that pauses on a tool approval: the older plan waits aside.
+    await host.setOption(stage.conversationId, 'permissionMode', 'ask')
+    await host.send(stage.conversationId, 'check the status first')
+    daemon.emit(sessionId, { method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 't2', status: 'inProgress' } } })
+    daemon.emit(sessionId, { id: 99, method: 'item/commandExecution/requestApproval', params: { threadId: 'thread-1', turnId: 't2', itemId: 'cmd_1', command: 'ls' } })
+    await flushMicrotasks()
+
+    expect(host.activity(stage.conversationId)).toBe('awaiting')
+    expect(host.planActionable(stage.conversationId)).toBe(false)
+    expect(host.request(stage.conversationId)).toMatchObject({ requestId: '99', open: 1 })
+
+    // Once the ordinary turn finishes, the waiting plan becomes actionable again.
+    daemon.emit(sessionId, { method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 't2', status: 'completed', error: null } } })
+    await flushMicrotasks()
+
+    expect(host.planActionable(stage.conversationId)).toBe(true)
+    expect(host.request(stage.conversationId)).toMatchObject({ requestId: 'plan:p1', open: 1 })
+  })
+
+  it('offers a plan its agent asks to approve within the turn, which no turn end would bring back', async () => {
+    const stage: ChatStage = { ...STAGE, agent: 'cursor' }
+    const host = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    daemon.deliver = (event) => {
+      if (event.event === 'data') host.handleData(event.sessionId, event.offset, event.data)
+    }
+    const { sessionId } = await daemon.request('spawnPipe', { command: 'cursor-agent', args: [], cwd: '/work/repo', env: {} })
+    await host.open(stage, sessionId, 0, false)
+    const modes = { currentModeId: 'agent', availableModes: [{ id: 'agent', name: 'Agent' }, { id: 'plan', name: 'Plan' }] }
+    daemon.emit(sessionId, { id: 'cursor-init', result: { protocolVersion: 1 } })
+    await flushMicrotasks()
+    daemon.emit(sessionId, { id: 'cursor-session', result: { sessionId: 'ses', modes, models: { currentModelId: 'auto', availableModels: [{ modelId: 'auto', name: 'Auto' }] } } })
+    daemon.emit(sessionId, { id: 'cursor-models', result: { models: [] } })
+    await flushMicrotasks()
+    await host.send(stage.conversationId, 'make a plan')
+    daemon.emit(sessionId, { id: 'plan', method: 'cursor/create_plan', params: { toolCallId: 'plan-call', plan: '# Plan' } })
+    await flushMicrotasks()
+
+    expect(host.activity(stage.conversationId)).toBe('awaiting')
+    expect(host.planActionable(stage.conversationId)).toBeUndefined()
+    expect(host.request(stage.conversationId)).toMatchObject({ kind: 'approval', tool: 'cursor/create_plan', open: 1 })
   })
 
   it('tells what a running turn is on, and tells again when it moves on', async () => {

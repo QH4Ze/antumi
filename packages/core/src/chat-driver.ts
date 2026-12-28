@@ -211,6 +211,9 @@ export interface ChatDriver {
   stopBackground?(itemId: string): unknown[]
   // Plans waiting with no turn running, for an agent whose plan outlasts its turn (Codex).
   waitingPlans?(): string[]
+  // Whether such a plan is put aside while another turn runs, taking no answer until it is over.
+  // Never so for a plan the turn itself waits on (Claude Code, Cursor): that one is answered now.
+  planAside?(): boolean
   // Frames that switch an option, after checking the stage offers the value (a Rejection if not).
   setOption(option: ChatOption, value: string): unknown[]
   // Providers whose configuration responses acknowledge a switch, rather than just the write.

@@ -99,6 +99,17 @@ describe('Codex next-message prediction', () => {
   })
 
   it.each([
+    ['再帮我看看目前的进展\n\n---\nOpenViking · 1 source · 1 preference', '再帮我看看目前的进展'],
+    ['NONE\r\n---\r\nOpenViking · 2 sources · 2 past events', null],
+    ['---\nOpenViking · 1 source', null],
+    ['查一下 OpenViking 的记录', '查一下 OpenViking 的记录'],
+    ['继续\n\n---\n来源：3 条记忆 | 2 个文件', '继续'],
+    ['Run the tests\n---', 'Run the tests'],
+    ['跑一下 pnpm test -- --run', '跑一下 pnpm test -- --run'],
+    ['看看 a---b 这个分支', '看看 a---b 这个分支'],
+    ['解释 OpenViking · 1 source · 1 preference', '解释 OpenViking · 1 source · 1 preference'],
+    ['继续 --- OpenViking · 2 sources · 1 preference · 1 past event', '继续'],
+    ['“继续并测试\n---\nOpenViking · 1 source”', '继续并测试'],
     ['NONE', null],
     ['none.', null],
     ['   ', null],

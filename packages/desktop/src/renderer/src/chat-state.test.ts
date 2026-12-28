@@ -7,6 +7,7 @@ import {
   foldHolding,
   finalReplies,
   flushChatDeltas,
+  keepBlocks,
   mergeItems,
   pathShortener,
   prependChatPage,
@@ -226,6 +227,47 @@ describe('questionAnswers', () => {
       { text: 'Rust, Zig', typed: true }
     ])
     expect(questionAnswers(question, ['Go, TypeScript'])).toEqual([{ text: 'Go', typed: false }, { text: 'TypeScript', typed: false }])
+  })
+})
+
+describe('keepBlocks', () => {
+  const call = (id: string, over: { revision?: number; title?: string; diffs?: Extract<ChatItem, { kind: 'tool' }>['diffs'] } = {}): ChatItem => ({
+    id, stageId: 's', revision: 1, at: 1, kind: 'tool', name: 'Bash', title: 'ls', input: '', output: '', status: 'done', diffs: [], ...over
+  })
+  const ended: ChatItem = { id: 'end', stageId: 's', revision: 1, at: 9, kind: 'turn', state: 'completed', error: null, durationMs: null, usage: null }
+  const blocksOf = (items: ChatItem[]) => chatBlocks(timeline([], items))
+  const edited = call('edit', { diffs: [{ path: '/repo/a.ts', change: 'update', patch: '-a\n+b' }] })
+  const history = [text('ask', 'working', 's'), call('one'), call('two'), edited, text('answer', 'done', 's'), ended]
+
+  it('keeps every block but the reply that streams', () => {
+    const before = blocksOf([...history, text('live', 'a', 's')])
+    const after = blocksOf([...history, text('live', 'ab', 's', 2)])
+    const kept = keepBlocks(before, after)
+    expect(kept).toEqual(after)
+    expect(before.map((block) => block.kind)).toEqual(['fold', 'entry', 'changes', 'entry'])
+    expect(kept.map((block, index) => block === before[index])).toEqual([true, true, true, false])
+  })
+
+  it('takes a fold again once a call inside it changed', () => {
+    const before = blocksOf(history)
+    const after = blocksOf(history.map((item) => item.id === 'two' ? call('two', { revision: 2, title: 'pwd' }) : item))
+    const kept = keepBlocks(before, after)
+    expect(kept).toEqual(after)
+    expect(kept[0]).toBe(after[0])
+    expect(kept[1]).toBe(before[1])
+  })
+
+  it('takes a run again once a call joins it, and an equal copy of an item as a new one', () => {
+    const before = blocksOf([call('one')])
+    expect(keepBlocks(before, blocksOf([call('one'), call('two')]))).toMatchObject([{ kind: 'tools', tools: [{ id: 'one' }, { id: 'two' }] }])
+    const copy = blocksOf([call('one')])
+    expect(keepBlocks(before, copy)[0]).toBe(copy[0])
+  })
+
+  it('finds a block again after older messages went in before it', () => {
+    const before = blocksOf(history)
+    const kept = keepBlocks(before, blocksOf([{ id: 'older', stageId: 's', revision: 1, at: 0, kind: 'user', text: 'earlier', images: [] }, ...history]))
+    expect(kept.slice(1).every((block, index) => block === before[index])).toBe(true)
   })
 })
 

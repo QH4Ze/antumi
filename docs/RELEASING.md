@@ -104,7 +104,7 @@ node -e 'for (const d of [".","packages/core","packages/daemon","packages/deskto
 
 离线时市场显示 `packages/core/src/plugins-market-snapshot.json`，所以发版前把它和 `flyhero/antumi-plugins` 里的 `market/plugins.json` 对一遍：索引里已经列出的插件，快照里的条目换成索引里的那一条（钉住的版本、ZIP 哈希和访问清单），保留快照原有的 `previousRepositories`；索引里还没有的，保持快照里未钉版本的旧条目。改完跑 `pnpm test`，快照格式有测试检查，之后快照随其他文件一起提交。快照过时不会出错，只是离线时列出的版本旧一些。
 
-### 3. 改 `CHANGELOG.md`
+### 3. 改 `CHANGELOG.md` 和 `CHANGELOG.en.md`
 
 在 `## 未发布` 下面插入一行版本标题，原来「未发布」里的条目就归到这个版本下；`## 未发布` 本身保留，下面留空。日期用今天（`date +%F`），中间是长破折号 `—`，工作流靠这个格式找发布说明：
 
@@ -122,17 +122,25 @@ node -e 'for (const d of [".","packages/core","packages/daemon","packages/deskto
 
 上次发版后市场新上架的第三方插件（看 `flyhero/antumi-plugins` 里 `market/plugins.json` 的提交记录），在版本段落最后加一节 `### 新插件`，每个一行：名称、一句话说明、作者的 GitHub 账号，如 `- Gitea：同步 Gitea 的 Issue。（作者 @cfeeling）`。没有就不写这一节。
 
-桌面端会把更新日志随安装包保存，按实际运行版本取对应段落：更新后首次启动展示前五条摘要，有破坏性改动时单独列在最前面，可展开完整说明，也可从「设置 → 更新 → 本次更新」重新打开。首次安装和降级不自动展示；已有安装首次使用这项功能时展示一次。没有对应版本说明的临时测试包不自动展示，「未发布」不会作为已发布说明。
+中文定稿后，把这个版本译成英文，放到 `CHANGELOG.en.md` 顶部说明的下面、上一个版本的前面。「未发布」不译，平时也不用改这个文件。
+
+- 版本标题和中文那行一样；小标题依次对应 `### Breaking changes`、`### New features`、`### Improvements`、`### Fixes`、`### New plugins`。
+- 逐条对应，顺序和条数不变：工作流按小标题核对条数，对不上就停。
+- 功能名用英文界面里的叫法（查 `packages/desktop/src/shared/locales/en.json`），不直译中文名。
+- 贡献者写成 `(Thanks @<GitHub 账号>)`。
+- 带 `-beta` 等后缀的测试版可以不译，应用和发布说明就只有中文。
+
+桌面端会把两份更新日志随安装包保存，按实际运行版本取对应段落，中文界面显示中文，其他语言显示英文，没有英文时显示中文：更新后首次启动展示前五条摘要，有破坏性改动时单独列在最前面，可展开完整说明，也可从「设置 → 更新 → 本次更新」重新打开。首次安装和降级不自动展示；已有安装首次使用这项功能时展示一次。没有对应版本说明的临时测试包不自动展示，「未发布」不会作为已发布说明。
 
 ### 4. 校验并提交
 
 ```bash
 pnpm typecheck && pnpm test && pnpm build
-git add package.json packages/core/package.json packages/daemon/package.json packages/desktop/package.json packages/protocol/package.json CHANGELOG.md
+git add package.json packages/core/package.json packages/daemon/package.json packages/desktop/package.json packages/protocol/package.json CHANGELOG.md CHANGELOG.en.md
 git commit -m "build: release X.Y.Z" -m "Align the application and workspace package versions at X.Y.Z and record the accumulated changes in the changelog."
 ```
 
-提交里只能有这六个文件（刷新了市场快照时，快照单独先提交）。需要安装包时，再按[本地打包](#本地打包)执行 `pnpm dist:mac`，此时不需要 `extraMetadata`，产物名就是新版本。
+提交里只能有这七个文件（刷新了市场快照时，快照单独先提交）。需要安装包时，再按[本地打包](#本地打包)执行 `pnpm dist:mac`，此时不需要 `extraMetadata`，产物名就是新版本。
 
 ### 5. 推送并发布（对外，先确认）
 
@@ -146,9 +154,9 @@ git push origin vX.Y.Z
 
 标签一推送，[Release 工作流](../.github/workflows/release.yml)自动运行：
 
-1. 校验标签格式，五个 `package.json` 的版本必须等于标签去掉 `v`，`CHANGELOG.md` 里必须有非空的 `## X.Y.Z` 段落；然后跑类型检查和测试。
+1. 校验标签格式，五个 `package.json` 的版本必须等于标签去掉 `v`，`CHANGELOG.md` 里必须有非空的 `## X.Y.Z` 段落，正式版在 `CHANGELOG.en.md` 里也要有，条数一致；然后跑类型检查和测试。
 2. 在 Linux 上打出给 WSL 用的后端包，再分别在 macOS、Windows 和 Linux 上执行 `dist:mac`、`dist:win` 和 `dist:linux`；Windows 那一个把后端包带进安装包。
-3. 创建 GitHub Release，标题 `Antumi vX.Y.Z`，说明取自 CHANGELOG 的这一段，附上 DMG、EXE、AppImage、deb 和它们的 `SHA256SUMS`（App 在 GitHub 接口限流、改读发布订阅时，靠它校验安装包）。
+3. 创建 GitHub Release，标题 `Antumi vX.Y.Z`，说明取自两份更新日志的这一段（中文在前，英文在下载表格后面），附上 DMG、EXE、AppImage、deb 和它们的 `SHA256SUMS`（App 在 GitHub 接口限流、改读发布订阅时，靠它校验安装包）。
 
 查看进度：`gh run list --workflow=Release --limit 3`，`gh run watch <id>`。
 
@@ -253,6 +261,6 @@ HAP 和 `SHA256SUMS-harmony` 传到 Release，标题 `Antumi 鸿蒙手机端 vX.
 ## 出错时
 
 - **工作流报 `does not match`**：有 `package.json` 的版本和标签不一致。不要移动已推送的标签：补一个修正提交，打下一个版本号（或下一个 `-beta.N`）重新发。
-- **工作流报 `CHANGELOG.md has no entry`**：标题格式不对。必须是 `## X.Y.Z` 或 `## X.Y.Z — 日期`，版本号前后没有 `v`。
+- **工作流报 `CHANGELOG.md has no entry` 或 `CHANGELOG.en.md has no entry`**：标题格式不对，或英文没写。必须是 `## X.Y.Z` 或 `## X.Y.Z — 日期`，版本号前后没有 `v`。
 - **构建中途失败**：留下的草稿 Release 可以重跑：Actions → Release → Run workflow，分支选 `main`，填已推送的标签。已经发布的 Release 拒绝覆盖。
 - **本地 `dist:mac` 失败**：先单独跑 `pnpm build`，看是不是代码本身编译不过。

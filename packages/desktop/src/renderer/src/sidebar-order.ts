@@ -17,6 +17,7 @@ type Edge = 'before' | 'after'
 // and `children`.
 export const PROJECT_ORDER_SCOPE = 'projects'
 export const PINNED_PROJECT_ORDER_SCOPE = 'pinned-projects'
+export type ProjectOrderScope = typeof PROJECT_ORDER_SCOPE | typeof PINNED_PROJECT_ORDER_SCOPE
 const PINNED_ORDER_SCOPE = 'pinned'
 const PROJECTLESS_ORDER_SCOPE = 'projectless'
 const ALL_ORDER_SCOPE = 'all'

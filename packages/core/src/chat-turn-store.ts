@@ -69,12 +69,20 @@ export class ChatTurnStore {
     for (const stage of this.source.stages()) {
       if (!stage.ended || done.has(stage.stageId)) continue
       const facts = this.source.facts(stage.conversationId, stage.stageId)
-      if (facts) {
-        for (const item of this.source.items(stage.conversationId, stage.stageId)) {
-          if (item.kind === 'turn' || item.kind === 'usageLimit') this.count(stage.conversationId, item, facts)
+      const items = facts ? this.source.items(stage.conversationId, stage.stageId) : []
+      this.db.exec('BEGIN IMMEDIATE')
+      try {
+        if (facts) {
+          for (const item of items) {
+            if (item.kind === 'turn' || item.kind === 'usageLimit') this.count(stage.conversationId, item, facts)
+          }
         }
+        this.db.prepare('INSERT OR IGNORE INTO chat_turn_stages (stage_id, counted_at) VALUES (?, ?)').run(stage.stageId, this.now())
+        this.db.exec('COMMIT')
+      } catch (error) {
+        this.db.exec('ROLLBACK')
+        throw error
       }
-      this.db.prepare('INSERT OR IGNORE INTO chat_turn_stages (stage_id, counted_at) VALUES (?, ?)').run(stage.stageId, this.now())
       await new Promise((resolve) => setImmediate(resolve))
     }
   }

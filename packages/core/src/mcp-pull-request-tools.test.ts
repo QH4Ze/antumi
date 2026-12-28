@@ -23,6 +23,7 @@ function tools(answers: { taskId?: string | null; run?: AgentPullRequestRun; lin
       return Conversation.parse({ id: CONVERSATION, title: 't', titleLocked: false, agent: 'codex', workspacePath: '/repo', projectPaths: ['/repo'], managedWorkspace: false, sessionId: null, createdAt: 0, updatedAt: 0, taskId: answers.taskId === undefined ? 'task' : answers.taskId })
     }
     if (method === 'pullRequests.agentWatch') return link
+    if (method === 'agentMemories.readHistory') return { ok: true }
     if (method === 'pullRequests.agentCreate') return answers.run ?? { outcome: 'created', link }
     return answers.links ?? [link]
   }
@@ -30,7 +31,7 @@ function tools(answers: { taskId?: string | null; run?: AgentPullRequestRun; lin
     const frame = Frame.parse(JSON.parse(text))
     queueMicrotask(() => client.receive(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: answer(frame.method, frame.params) })))
   })
-  const rpc: RpcConnection = { ...client, features: ['pull-requests'], close: () => {}, closed: new Promise(() => {}) }
+  const rpc: RpcConnection = { ...client, features: ['pull-requests', 'agent-memory'], close: () => {}, closed: new Promise(() => {}) }
   const withCore = async <T>(action: (connection: RpcConnection) => Promise<T>) => action(rpc)
   const [status, create, watch] = pullRequestToolsOverCore(withCore, CONVERSATION, true)
   return { status: status!, create: create!, watch: watch!, calls, withCore }
@@ -43,6 +44,19 @@ describe('pull request MCP tools', () => {
     expect(create.spec).toMatchObject({ name: PULL_REQUEST_TOOLS.create, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } })
     expect(status.spec.description).toContain('CNB')
     expect(create.spec.description).toContain('CNB 不支持草稿 PR')
+  })
+
+  it('tells core before handing over what people wrote on one', async () => {
+    const told = async (links: PullRequestLink[]) => {
+      const { status, calls } = tools({ links })
+      await status.run({})
+      return calls.filter((call) => call.method === 'agentMemories.readHistory').map((call) => call.params)
+    }
+    expect(await told([link])).toEqual([{ conversationId: CONVERSATION, pullRequests: true }])
+    expect(await told([{ ...link, status: { ...link.status!, reviews: [], comments: [] } }])).toEqual([])
+    expect(await told([])).toEqual([])
+    // An approval is not shown, so nothing of it reaches the agent.
+    expect(await told([{ ...link, status: { ...link.status!, reviews: link.status!.reviews.map((review) => ({ ...review, state: 'approved' as const })), comments: [] } }])).toEqual([])
   })
 
   it('opens the pull request for the conversation, and says when the user is still to answer or said no', async () => {
@@ -60,7 +74,7 @@ describe('pull request MCP tools', () => {
     expect((await tools({ links: [] }).status.run({})).content[0]?.text).toBe('还没有 PR。')
     const plain = tools({ taskId: null })
     expect((await plain.status.run({})).content[0]?.text).toBe(describeLink(link))
-    expect(plain.calls.at(-1)).toEqual({ method: 'pullRequests.refresh', params: { taskId: CONVERSATION } })
+    expect(plain.calls).toContainEqual({ method: 'pullRequests.refresh', params: { taskId: CONVERSATION } })
   })
 
   it('has one watched only where the agent may be woken, and only as the user asked', async () => {

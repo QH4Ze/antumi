@@ -82,6 +82,8 @@ export type ChatSink = {
   // Whether a request of an ended stage is a question left for the user (ask_user) and still open:
   // core holds those, so the agent's end does not close them.
   leftOpen?(conversationId: string, requestId: string): boolean
+  // An exit handleExit held back is over: the stage has ended, with all its agent printed in it.
+  deferredExit?(sessionId: string, exitCode: number | null): void
   // What plugins say of a call the agent holds; null at once where none is asked.
   held?(stage: ChatStage, call: HeldCall): Promise<ToolVerdict> | null
 }
@@ -114,6 +116,9 @@ type Live = ChatStage & {
   framer: LineFramer
   // Until the daemon's buffer has been read, live output waits here.
   attached: boolean
+  // Whether output may have gone by unseen since the last read, with the connection to the daemon.
+  behind: boolean
+  catchingUp: Promise<void> | null
   queued: Array<{ offset: number; data: string }>
   exitedEarly: { code: number | null } | null
   stderr: string
@@ -134,6 +139,8 @@ type Live = ChatStage & {
   doing: string
   // Whether it ran only on background work, its turn over, as last told to the sink.
   betweenTurns: boolean
+  // Whether a waiting plan can be answered right now, as last told to the sink.
+  planActionable: boolean | undefined
   provider: string | null
   started: { resolve(): void; reject(error: Error): void } | null
   // When anything last went either way, or the user last changed something.
@@ -182,6 +189,11 @@ function betweenTurns(driver: ChatDriver): boolean {
 // Whether a turn is under way or waits on the user: not idle, and not just background work.
 function inTurn(driver: ChatDriver): boolean {
   return driver.activity() !== 'idle' && !betweenTurns(driver)
+}
+
+function planActionable(driver: ChatDriver): boolean | undefined {
+  if (driver.planAside?.()) return false
+  return driver.waitingPlans?.().length ? true : undefined
 }
 
 function openRequests(driver: ChatDriver): OpenRequest[] {
@@ -257,6 +269,18 @@ export class ChatHost {
     return this.lives.has(sessionId)
   }
 
+  // Connected to the daemon again. The stages stay in use meanwhile: newer output shows a hole by
+  // itself (handleData), and only an exit has to be told to look for one.
+  reconnected(): void {
+    for (const live of this.lives.values()) live.behind = true
+  }
+
+  // Ends a stage whose process the daemon no longer knows: there is nothing left to read.
+  endMissing(sessionId: string): void {
+    const live = this.lives.get(sessionId)
+    if (live) this.end(live, live.exitedEarly?.code ?? null)
+  }
+
   // Takes over the process a chat stage runs: its log is replayed first, then whatever the daemon
   // holds past it, while output arriving meanwhile waits so nothing is read twice or out of order.
   // With waitForStart it resolves once the agent can take a message.
@@ -298,6 +322,8 @@ export class ChatHost {
       log,
       framer: new LineFramer(end),
       attached: false,
+      behind: false,
+      catchingUp: null,
       queued: [],
       exitedEarly: null,
       stderr: '',
@@ -313,6 +339,7 @@ export class ChatHost {
       requests: '',
       doing: '',
       betweenTurns: false,
+      planActionable: undefined,
       provider: null,
       started: null,
       lastActive: lastActive ?? this.now(),
@@ -374,8 +401,13 @@ export class ChatHost {
   }
 
   // Reads what the daemon holds past what the stage has seen: on open, and again after the
-  // connection to the daemon dropped and output went by unseen.
-  private async catchUp(live: Live): Promise<void> {
+  // connection to the daemon dropped and output went by unseen. Asked for twice, it reads once.
+  private catchUp(live: Live): Promise<void> {
+    live.catchingUp ??= this.readMissed(live).finally(() => { live.catchingUp = null })
+    return live.catchingUp
+  }
+
+  private async readMissed(live: Live): Promise<void> {
     live.attached = false
     const snapshot = await this.daemon.request('attach', { sessionId: live.sessionId })
     live.stderr = (snapshot.stderr ?? '').slice(-STDERR_TAIL_CHARS)
@@ -389,10 +421,14 @@ export class ChatHost {
     live.queued.sort((a, b) => a.offset - b.offset).forEach((event) => this.feed(live, event.offset, event.data))
     live.queued = []
     live.attached = true
+    live.behind = false
     if (!snapshot.exited && !live.exitedEarly) this.pump(live)
     this.flush(live)
-    const exitCode = snapshot.exited ? snapshot.exitCode : live.exitedEarly?.code
-    if (exitCode !== undefined) this.end(live, exitCode)
+    // The exit told of comes first: a stop the user asked for has its code masked there.
+    const told = live.exitedEarly
+    const exited = told ?? (snapshot.exited ? { code: snapshot.exitCode } : null)
+    if (exited) this.end(live, exited.code)
+    if (told) this.sink.deferredExit?.(live.sessionId, told.code)
   }
 
   handleData(sessionId: string, offset: number, data: string): boolean {
@@ -411,6 +447,8 @@ export class ChatHost {
       void this.catchUp(live).catch((error: unknown) => console.error('[antumi-core] reading missed output failed', error))
       return true
     }
+    // Nothing is missing before it, so nothing went by unseen.
+    live.behind = false
     this.feed(live, offset, data)
     this.pump(live)
     this.flush(live)
@@ -429,15 +467,24 @@ export class ChatHost {
     if (live.attached) this.tap(live, [{ dir: 'stderr', text: data }])
   }
 
-  handleExit(sessionId: string, exitCode: number | null): void {
+  // False where what the agent printed is still to be read: the stage ends, and deferredExit tells
+  // of it, once it is. Ending lets go of the daemon's buffer, the only copy of that output.
+  handleExit(sessionId: string, exitCode: number | null): boolean {
     const live = this.lives.get(sessionId)
-    if (!live) return
-    // The attach reply may predate the exit; open() finishes the stage once it has the buffer.
-    if (!live.attached) {
-      live.exitedEarly = { code: exitCode }
-      return
+    if (!live) return true
+    if (live.attached && !live.behind) {
+      this.end(live, exitCode)
+      return true
     }
-    this.end(live, exitCode)
+    live.exitedEarly = { code: exitCode }
+    void this.catchUp(live).catch((error: unknown) => {
+      // The connection went again: the next one finds the process exited (reconcile).
+      if (error instanceof Rejection && error.reason === 'daemon-unavailable') return
+      console.error('[antumi-core] reading the last output failed', error)
+      this.endMissing(sessionId)
+      this.sink.deferredExit?.(sessionId, exitCode)
+    }).catch((error: unknown) => console.error('[antumi-core] ending a stage failed', error))
+    return false
   }
 
   activity(conversationId: string): ChatTurnActivity | null {
@@ -492,6 +539,13 @@ export class ChatHost {
     return this.liveOf(conversationId)?.driver.suggestion?.() ?? null
   }
 
+  // Whether a plan that outlasted its turn (Codex, Pi, omp) can be answered right now; undefined
+  // with none open.
+  planActionable(conversationId: string): boolean | undefined {
+    const live = this.liveOf(conversationId)
+    return live ? planActionable(live.driver) : undefined
+  }
+
   // The oldest request the turn waits on, and how many it does; with none, the oldest question
   // the agent asked in passing.
   request(conversationId: string): ConversationRequest | null {
@@ -499,12 +553,13 @@ export class ChatHost {
     if (!live) return null
     const blocking = live.driver.activity() === 'awaiting' ? openRequests(live.driver).filter((item) => !(item.kind === 'question' && item.async)) : []
     const open = blocking.length ? blocking : asksOf(live.driver)
-    // A plan left waiting from before takes no answer until the turn that asks the rest is over.
-    const first = open.find((item) => !isPlanApproval(item)) ?? open[0]
+    // A waiting plan from an earlier turn cannot be answered while another turn is still open.
+    const actionable = live.driver.planAside?.() ? open.filter((item) => !isPlanApproval(item)) : open
+    const first = actionable.find((item) => !isPlanApproval(item)) ?? actionable[0]
     if (!first) return null
     return first.kind === 'approval'
-      ? { requestId: first.requestId, kind: 'approval', tool: first.tool, title: first.title, decisions: first.decisions, open: open.length }
-      : { requestId: first.requestId, kind: 'question', tool: null, title: first.questions[0]?.question ?? '', decisions: [], open: open.length, ...(first.async ? { async: true } : {}) }
+      ? { requestId: first.requestId, kind: 'approval', tool: first.tool, title: first.title, decisions: first.decisions, open: actionable.length }
+      : { requestId: first.requestId, kind: 'question', tool: null, title: first.questions[0]?.question ?? '', decisions: [], open: actionable.length, ...(first.async ? { async: true } : {}) }
   }
 
   // For every running stage of the agent at once: the setting is the agent's, not one conversation's.
@@ -1454,8 +1509,9 @@ export class ChatHost {
     const requests = [...(activity === 'awaiting' ? openRequests(live.driver).map((item) => item.requestId) : []), ...asksOf(live.driver).map((item) => item.requestId)].join(' ')
     const doing = activity === 'running' ? JSON.stringify(doingOf(live.driver)) : ''
     const between = betweenTurns(live.driver)
+    const actionable = planActionable(live.driver)
     const steering = this.steerState(live)
-    if (silentSince !== live.silentSince || stuckSince !== live.stuckSince || activity !== live.activity || suggestion !== live.suggestion || requests !== live.requests || doing !== live.doing || between !== live.betweenTurns || steering !== live.steering || turnStartChanged || previousTurn !== live.lastTurn) {
+    if (silentSince !== live.silentSince || stuckSince !== live.stuckSince || activity !== live.activity || suggestion !== live.suggestion || requests !== live.requests || doing !== live.doing || between !== live.betweenTurns || actionable !== live.planActionable || steering !== live.steering || turnStartChanged || previousTurn !== live.lastTurn) {
       live.steering = steering
       live.silentSince = silentSince
       live.stuckSince = stuckSince
@@ -1464,6 +1520,7 @@ export class ChatHost {
       live.requests = requests
       live.doing = doing
       live.betweenTurns = between
+      live.planActionable = actionable
       this.sink.activity(live.conversationId)
     }
     for (const turn of failedTurns) this.sink.turnFailed?.(live, turn)

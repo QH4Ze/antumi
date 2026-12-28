@@ -25,4 +25,13 @@ describe('dockRequests', () => {
   it('sets a waiting plan aside while another turn runs, leaving the composer', () => {
     expect(dockRequests([plan], true, 'running')).toEqual({ shown: [], holdsComposer: false })
   })
+
+  it('hides a waiting plan while another turn awaits tool approval and restores it once actionable', () => {
+    expect(dockRequests([plan, approval], true, 'awaiting', false)).toEqual({ shown: [approval], holdsComposer: true })
+    expect(dockRequests([plan], true, 'awaiting', true)).toEqual({ shown: [plan], holdsComposer: true })
+  })
+
+  it('offers a plan its own turn waits on, which core says nothing of', () => {
+    expect(dockRequests([plan], true, 'awaiting', undefined)).toEqual({ shown: [plan], holdsComposer: true })
+  })
 })

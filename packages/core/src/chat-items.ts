@@ -175,9 +175,17 @@ export class ChatItems {
     level: 'info' | 'warning' | 'error',
     text: string,
     at: number,
-    options: { id?: string; action?: { kind: 'retryTurn'; userItemId: string; stop?: boolean } | null } = {}
+    options: {
+      id?: string
+      action?: { kind: 'retryTurn'; userItemId: string; stop?: boolean } | null
+      compaction?: { before?: number; after?: number; estimated?: boolean }
+    } = {}
   ): void {
-    this.put({ id: options.id ?? `n:${++this.notices}`, kind: 'notice', level, text, ...(options.action !== undefined ? { action: options.action } : {}) }, at)
+    this.put({
+      id: options.id ?? `n:${++this.notices}`, kind: 'notice', level, text,
+      ...(options.action !== undefined ? { action: options.action } : {}),
+      ...(options.compaction ? { compaction: options.compaction } : {})
+    }, at)
   }
 
   // Follows a turn that failed on the account's usage limit: limit:<ref> after turn:<ref>. What is

@@ -2,7 +2,7 @@ import { constants, type Stats } from 'node:fs'
 import { open, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { MAX_DIRECTORY_ENTRIES, MAX_FILE_PREVIEW_BYTES, MAX_FILE_VIEW_BYTES, type Conversation, type DirectoryEntry, type DirectoryListing, type FileBytes, type FileRead, type FileWrite, type ResolvedFile } from '@antumi/protocol'
+import { MAX_DIRECTORY_ENTRIES, MAX_FILE_PREVIEW_BYTES, MAX_FILE_VIEW_BYTES, MAX_WEB_DOWNLOAD_BYTES, type Conversation, type DirectoryEntry, type DirectoryListing, type FileBytes, type FileRead, type FileWrite, type ResolvedFile } from '@antumi/protocol'
 import { findFiles } from './file-search'
 import { Rejection } from './rejection'
 
@@ -29,9 +29,9 @@ function missing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 }
 
-function bytesRefusal(info: Stats): FileBytes | null {
+function bytesRefusal(info: Stats, limit: number): FileBytes | null {
   if (!info.isFile()) return { kind: 'unavailable', reason: info.isDirectory() ? 'is-directory' : 'not-a-file' }
-  return info.size > MAX_FILE_VIEW_BYTES ? { kind: 'unavailable', reason: 'too-large', size: info.size } : null
+  return info.size > limit ? { kind: 'unavailable', reason: 'too-large', size: info.size } : null
 }
 
 export class ConversationFiles {
@@ -71,6 +71,8 @@ export class ConversationFiles {
     return null
   }
 
+  // Reading is not held to the scope's folders as listing and saving are: a chat opens files outside
+  // its projects too, such as a plan or a scratch file the agent wrote.
   async read(scope: FileScope, file: string): Promise<FileRead> {
     this.roots(scope)
     if (!path.isAbsolute(file)) throw new Rejection('file-path-invalid', '读取文件需要绝对路径')
@@ -108,19 +110,20 @@ export class ConversationFiles {
     }
   }
 
-  // One piece of any file, for a plugin's viewer to join up; length 0 only looks at it.
-  async readBytes(scope: FileScope, file: string, offset: number, length: number): Promise<FileBytes> {
+  // One piece of any file, for previews or web downloads; length 0 only looks at it.
+  async readBytes(scope: FileScope, file: string, offset: number, length: number, download = false): Promise<FileBytes> {
+    const limit = download ? MAX_WEB_DOWNLOAD_BYTES : MAX_FILE_VIEW_BYTES
     this.roots(scope)
     if (!path.isAbsolute(file)) throw new Rejection('file-path-invalid', '读取文件需要绝对路径')
     try {
       const info = await stat(file)
-      const refusal = bytesRefusal(info)
+      const refusal = bytesRefusal(info, limit)
       if (refusal) return refusal
       if (length === 0) return { kind: 'bytes', base64: '', size: info.size, mtimeMs: info.mtimeMs }
       const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK)
       try {
         const opened = await handle.stat()
-        const replaced = bytesRefusal(opened)
+        const replaced = bytesRefusal(opened, limit)
         if (replaced) return replaced
         const buffer = Buffer.alloc(Math.min(length, Math.max(0, opened.size - offset)))
         let read = 0

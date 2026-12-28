@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, Task, type RpcConnection } from '@antumi/protocol'
+import { ChatFilesContext } from './ChatContextMenu'
 import { ChatMarkdown, ChatRoots } from './ChatMarkdown'
 import { ChatRunScope } from './ChatCodeRun'
 import { parseSvgDimensions } from './ChatDiagram'
@@ -215,6 +216,34 @@ describe('chat link presentation', () => {
       ':codex-file-citation{path="/work/a'
     ]
     expect(render(examples.join('\n\n')).match(/:codex-file-citation/g)).toHaveLength(examples.length)
+  })
+
+  it.each([
+    ['web', true, 'C:/Users/me/Downloads/Antumi-Mi-Setup-v4.cmd', true],
+    ['web', true, '/tmp/报表%201.zip', true],
+    ['web', true, 'C:/Users/me/app/main.ts:12', false],
+    ['web', true, '/code/app/main.ts#L12', false],
+    ['web', true, 'https://example.com/file.zip', false],
+    ['web', false, 'C:/Users/me/Downloads/app.cmd', false],
+    ['win32', true, 'C:/Users/me/Downloads/app.cmd', false]
+  ] as const)('offers downloads only for web file links with byte reads (%s, %s, %s)', (platform, bytes, path, expected) => {
+    const rpc: RpcConnection = {
+      ...createRpcClient(() => {}), features: bytes ? ['file-preview', 'file-bytes'] : ['file-preview'],
+      closed: Promise.resolve(), close: () => {}
+    }
+    testCore.setState({ rpc })
+    const desktop = window.antumi
+    Object.assign(window, { antumi: { platform } })
+    try {
+      const html = renderToStaticMarkup(createElement(ChatFilesContext.Provider, {
+        value: { conversationId: 'chat', inspector: 'conversation', roots: ['/project'] }
+      }, createElement(ChatMarkdown, { text: '[下载文件](' + path + ')', highlight: false })))
+      expect(html.includes('chat-file-download')).toBe(expected)
+      if (expected) expect(html).toContain('data-file-path=')
+    } finally {
+      Object.assign(window, { antumi: desktop })
+      testCore.setState({ rpc: null })
+    }
   })
 
   it.each([true, false])('resolves drive links using the connected backend platform (Windows: %s)', (windows) => {

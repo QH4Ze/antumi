@@ -293,7 +293,7 @@ export class AgentProfileService {
   busy(id: string): boolean { return this.store.calls(id).some(agentCallOpen) }
   summary(id: string): Conversation['delegation'] {
     if (this.closed) return undefined
-    const calls = this.store.calls(id).filter(agentCallOpen)
+    const calls = this.store.openCalls(id)
     // A member in a worktree of its own edits nothing of the caller's.
     return calls.length ? { open: calls.length, awaiting: calls.filter((call) => call.state === 'awaiting').length, asksCaller: calls.filter((call) => call.state === 'awaiting' && openQuestion(call)).length,
       writing: calls.some((call) => !call.readOnly && call.state !== 'queued' && call.workspace !== 'worktree') } : undefined
@@ -384,7 +384,12 @@ export class AgentProfileService {
     if (this.closed) return []
     const parent = this.caller(id, agent)
     if (!this.canDelegate(parent)) return []
-    return this.availableTo(parent.profile)
+    return this.availableTo(this.callerProfile(parent))
+  }
+  // The caller's agent as it is saved now, whom it may call being the user's to change under a
+  // conversation already open; the one the conversation started with once that agent is deleted.
+  callerProfile(parent: Pick<Conversation, 'profile'>): AgentProfile | null {
+    return parent.profile ? this.store.find(parent.profile.id) ?? parent.profile : null
   }
   private availableTo(caller: AgentProfile | null | undefined): AgentProfile[] {
     const disabled = this.sources.disabled()
@@ -437,7 +442,8 @@ export class AgentProfileService {
     if (modelProvider) return { state: 'provider', window: null, stale: false }
     return quotaVerdict(this.sources.usage().find((entry) => entry.agent === agent), Date.now(), model)
   }
-  calls(id: string): AgentCall[] { this.chats.get(id); return this.store.calls(id) }
+  callIndex(id: string) { this.chats.get(id); return this.store.callIndex(id) }
+  calls(id: string, ids?: string[]): AgentCall[] { this.chats.get(id); return this.store.calls(id, ids) }
   // The delegations to a saved agent that have not ended, whoever called.
   openCallsTo(profileId: string): AgentCall[] { return this.store.calls().filter((call) => call.profile.id === profileId && agentCallOpen(call)) }
   // The calls as the caller's own status tool reads them: a finished result it sees there counts as

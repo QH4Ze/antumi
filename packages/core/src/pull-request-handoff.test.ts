@@ -103,6 +103,7 @@ describe('PullRequestService.handoff', () => {
     turnOver: ReturnType<typeof vi.fn<PullRequestChat['turnOver']>>
     resumeChat: ReturnType<typeof vi.fn<PullRequestChat['resumeChat']>>
     ready: ReturnType<typeof vi.fn<PullRequestChat['ready']>>
+    outside: ReturnType<typeof vi.fn<PullRequestChat['outside']>>
     send: ReturnType<typeof vi.fn<PullRequestChat['send']>>
     putText: ReturnType<typeof vi.fn<PullRequestChat['putText']>>
   }
@@ -120,7 +121,7 @@ describe('PullRequestService.handoff', () => {
     tasks = new TaskStore(path.join(dir, 'antumi.db'))
     store = new PullRequestStore(path.join(dir, 'antumi.db'))
     task = Task.parse({ ...tasks.create('A'), status: 'running', conversationId: '11111111-1111-4111-8111-111111111111', repos: [{ path: '/repo', worktreePath: '/repo-wt', branch: 'antumi/abc', startRef: null, start: null }] })
-    chat = { turnOver: vi.fn<PullRequestChat['turnOver']>(() => true), resumeChat: vi.fn<PullRequestChat['resumeChat']>(async () => {}), ready: vi.fn<PullRequestChat['ready']>(async () => {}), send: vi.fn<PullRequestChat['send']>(async () => {}), putText: vi.fn<PullRequestChat['putText']>(async () => '/tmp/text.md') }
+    chat = { turnOver: vi.fn<PullRequestChat['turnOver']>(() => true), resumeChat: vi.fn<PullRequestChat['resumeChat']>(async () => {}), ready: vi.fn<PullRequestChat['ready']>(async () => {}), outside: vi.fn<PullRequestChat['outside']>(), send: vi.fn<PullRequestChat['send']>(async () => {}), putText: vi.fn<PullRequestChat['putText']>(async () => '/tmp/text.md') }
     const client = new GitHubClient({ credentialsFor: () => [] }, { ghAccounts: async () => [], fetch: async () => { throw new Error('offline') } })
     service = new PullRequestService({ get: () => task }, { status: async () => { throw new Error('unused') }, execute: async () => { throw new Error('unused') } }, store, client, { chat })
     store.put(stored())
@@ -150,6 +151,12 @@ describe('PullRequestService.handoff', () => {
     const text = String(chat.send.mock.calls[0]?.[1])
     expect(text).toContain('1. bob 的评审')
     expect(text).toContain('2. ann 在 src/a.ts:12')
+  })
+
+  it('says the agent is about to be told text from outside before it is', async () => {
+    await service.handoff(task.id, '/repo', 'reviews', ['diff:3'])
+    expect(chat.outside).toHaveBeenCalledWith(task.conversationId)
+    expect(chat.outside.mock.invocationCallOrder[0]).toBeLessThan(chat.send.mock.invocationCallOrder[0]!)
   })
 
   it('keeps a long message as a file the agent reads', async () => {

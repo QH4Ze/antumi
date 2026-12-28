@@ -14,6 +14,7 @@ import { canRevealFile, canShowFileImages, revealFile } from '../desktop-bridge'
 import { chatSettingsSection } from '../guide-page'
 import { openWebPage } from '../browser-state'
 import { fileCandidates, fileReference, isAbsolutePath, isImagePath, linkTarget, previewUrl, type FileReference, type LinkTarget } from '../file-links'
+import { WebDownloadButton } from './FileMenu'
 import { CopyButton } from './CopyButton'
 import { ChatCodeRun, ChatRunnable } from './ChatCodeRun'
 import { ChatBoxDiagram } from './ChatBoxDiagram'
@@ -56,7 +57,7 @@ function FileLink({ reference, code = true, children }: { reference: FileReferen
     if (found && found.length > 0 && await revealFile(host, found)) return
     showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
   }
-  return (
+  return (<>
     <button
       type="button"
       className={code ? 'chat-file-link' : 'chat-link'}
@@ -67,7 +68,9 @@ function FileLink({ reference, code = true, children }: { reference: FileReferen
     >
       {code ? <code>{children}</code> : children}
     </button>
-  )
+    {/* A link to a line cites code rather than handing over a file; its context menu still downloads it. */}
+    {!code && scope && reference.line === null && <WebDownloadButton inline scope={scope} path={target.path} />}
+  </>)
 }
 
 export type LocalImage = { path: string; src: string }
@@ -116,12 +119,14 @@ function LocalImageStrip({ images }: { images: readonly LocalImage[] }) {
 }
 
 function ImageLink({ image, children }: { image: LocalImage; children: ReactNode }) {
+  const scope = useChatFiles()
   const [open, setOpen] = useState(false)
   return (
     <>
       <button type="button" className="chat-link" data-file-path={image.path} title={t('ChatMarkdown.viewImage', { value1: image.path })} onClick={() => setOpen(true)}>
         {children}
       </button>
+      {scope && <WebDownloadButton inline scope={scope} path={image.path} />}
       {open && <LocalImageViewer images={[image]} index={0} onIndex={() => {}} onClose={() => setOpen(false)} />}
     </>
   )
