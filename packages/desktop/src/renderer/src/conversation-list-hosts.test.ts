@@ -74,4 +74,15 @@ describe('multi-host manual project order', () => {
     const nextGroups = mergeGroups([nextPartA, partB], view, projects)
     expect(mergedProjectOrder(nextGroups, HOST_A, PINNED_PROJECT_ORDER_SCOPE)).toEqual(['project:/a/app', 'project:/a/docs'])
   })
+
+  it('leaves the order set by hand out of a search, as the list of one computer does', () => {
+    const view = { by: 'project' as const, sort: 'manual' as const, kinds: 'all' as const, showArchived: false, query: '会话', several: true }
+    const stateA = stateOf([chat(1, '/a/app'), chat(2, '/a/docs')])
+    const stateB = stateOf([chat(3, '/b/other')])
+    const part = (state: ListState, host: HostKey, projects: string[]) =>
+      arrangePart({ state, preferences: prefs({ conversationSidebarOrder: { projects, rows: {}, children: {} } }), rows: listRows(state, true), current: null, hits: null }, host, view)
+    const partA = part(stateA, HOST_A, ['project:/a/docs', 'project:/a/app'])
+    const keys = (parts: ReturnType<typeof part>[]) => mergeGroups(parts, view).filter(({ host }) => host === HOST_A).map(({ key }) => key)
+    expect(keys([partA, part(stateB, HOST_B, [])])).toEqual(keys([partA]))
+  })
 })
