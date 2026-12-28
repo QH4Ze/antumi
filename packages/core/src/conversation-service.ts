@@ -509,6 +509,7 @@ export class ConversationService {
         if (!grace) return
         void this.stopAfterCancel(sessionId, grace).catch(() => {})
       },
+      deferredExit: (sessionId, exitCode) => this.handleExit(sessionId, exitCode),
       leftOpen: (conversationId, requestId) => this.userQuestions?.isOpen(conversationId, requestId) ?? false,
       maySendQueued: (sessionId) => !this.stopping.has(sessionId),
       sessionLost: (stage, sessionId) => {
@@ -5273,6 +5274,10 @@ export class ConversationService {
     this.changed(this.store.touch(conversation.id))
   }
 
+  prepareReconnect(): void {
+    this.chats.beginReconnect()
+  }
+
   // Output before the host has opened the stage (core just restarted) is left: open() reads it from
   // the daemon's buffer.
   handleData(event: Extract<DaemonEvent, { event: 'data' }>): void {
@@ -5286,7 +5291,7 @@ export class ConversationService {
   handleExit(sessionId: string, exitCode: number | null): void {
     // On Windows taskkill /F exits with code 1; mask intentional stops so stderr diagnostics are not reported as crashes.
     const stopped = this.stopping.has(sessionId)
-    this.chats.handleExit(sessionId, stopped ? null : exitCode)
+    if (!this.chats.handleExit(sessionId, stopped ? null : exitCode)) return
     this.readied.delete(sessionId)
     const current = this.store.bySession(sessionId)
     const pending = current && this.store.pendingLaunch(current.id)?.stage
@@ -5352,6 +5357,7 @@ export class ConversationService {
         // Started, or spawned, since the list was taken.
         if (!info && stage && (stage.startedAt >= listedAt || (this.launches.get(conversation.sessionId)?.at ?? -Infinity) >= listedAt)) continue
         if (!info || !stage) {
+          this.chats.finishMissing(conversation.sessionId, null)
           this.handleExit(conversation.sessionId, null)
         } else {
           // Still its process's, until it exits; one the daemon says exited goes whatever else fails.

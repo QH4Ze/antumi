@@ -106,6 +106,43 @@ describe('ChatHost', () => {
     expect(items.filter((item) => item.kind === 'notice')).toEqual([])
   })
 
+  it('keeps the final reply when an exit arrives after reconnect before catch-up runs', async () => {
+    const deferredExits: Array<{ sessionId: string; exitCode: number | null }> = []
+    const recorded = recordingSink()
+    const sink: ChatSink = {
+      ...recorded.sink,
+      deferredExit: (sessionId, exitCode) => deferredExits.push({ sessionId, exitCode })
+    }
+    const { host, sessionId } = await started(sink)
+    const deliver = daemon.deliver
+    const said = (text: string) => ({ type: 'assistant', uuid: text, message: { id: text, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
+
+    // Connection drops: the agent writes its final reply while core is disconnected.
+    daemon.deliver = () => {}
+    daemon.emit(sessionId, said('final-reply'))
+    daemon.deliver = deliver
+
+    // Reconnect starts: live sessions wait for catch-up before handling exits.
+    host.beginReconnect()
+    expect(host.handleExit(sessionId, 0)).toBe(false)
+    expect(host.owns(sessionId)).toBe(true)
+    expect(deferredExits).toEqual([])
+
+    // Reconcile catches up from the daemon buffer, persists the reply, then finishes the exit.
+    await host.open(STAGE, sessionId, 0, false)
+    expect(recorded.items.filter((item) => item.kind === 'assistant').map((item) => item.text)).toEqual(['final-reply'])
+    expect(host.owns(sessionId)).toBe(false)
+    expect(deferredExits).toEqual([{ sessionId, exitCode: 0 }])
+  })
+
+  it('ends a pending-recovery session when the daemon no longer knows it', async () => {
+    const { sink } = recordingSink()
+    const { host, sessionId } = await started(sink)
+    host.beginReconnect()
+    host.finishMissing(sessionId, null)
+    expect(host.owns(sessionId)).toBe(false)
+  })
+
   it('shows what an ended stage left asking as no longer waiting', () => {
     // An agent killed while core was down leaves no exit behind to close what it asked.
     ChatLog.of(root, STAGE.conversationId, STAGE.stageId).append([{ dir: 'in', at: 1, frame: canUseTool('req-1') }])

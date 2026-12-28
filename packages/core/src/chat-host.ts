@@ -82,6 +82,8 @@ export type ChatSink = {
   // Whether a request of an ended stage is a question left for the user (ask_user) and still open:
   // core holds those, so the agent's end does not close them.
   leftOpen?(conversationId: string, requestId: string): boolean
+  // A deferred exit finished after catchUp drained the daemon buffer.
+  deferredExit?(sessionId: string, exitCode: number | null): void
   // What plugins say of a call the agent holds; null at once where none is asked.
   held?(stage: ChatStage, call: HeldCall): Promise<ToolVerdict> | null
 }
@@ -114,6 +116,7 @@ type Live = ChatStage & {
   framer: LineFramer
   // Until the daemon's buffer has been read, live output waits here.
   attached: boolean
+  catchingUp: Promise<void> | null
   queued: Array<{ offset: number; data: string }>
   exitedEarly: { code: number | null } | null
   stderr: string
@@ -257,6 +260,21 @@ export class ChatHost {
     return this.lives.has(sessionId)
   }
 
+  // Marks every live session as needing buffer catch-up on reconnect so an exit event arriving
+  // before reconcile cannot end the stage and release the daemon's buffer first.
+  beginReconnect(): void {
+    for (const live of this.lives.values()) live.attached = false
+  }
+
+  // Ends a pending-recovery session that the daemon no longer knows about (e.g. daemon restarted).
+  finishMissing(sessionId: string, exitCode: number | null): void {
+    const live = this.lives.get(sessionId)
+    if (!live || live.attached) return
+    const code = live.exitedEarly ? live.exitedEarly.code : exitCode
+    live.exitedEarly = null
+    this.end(live, code)
+  }
+
   // Takes over the process a chat stage runs: its log is replayed first, then whatever the daemon
   // holds past it, while output arriving meanwhile waits so nothing is read twice or out of order.
   // With waitForStart it resolves once the agent can take a message.
@@ -298,6 +316,7 @@ export class ChatHost {
       log,
       framer: new LineFramer(end),
       attached: false,
+      catchingUp: null,
       queued: [],
       exitedEarly: null,
       stderr: '',
@@ -375,24 +394,36 @@ export class ChatHost {
 
   // Reads what the daemon holds past what the stage has seen: on open, and again after the
   // connection to the daemon dropped and output went by unseen.
-  private async catchUp(live: Live): Promise<void> {
+  private catchUp(live: Live): Promise<void> {
+    if (live.catchingUp) return live.catchingUp
     live.attached = false
-    const snapshot = await this.daemon.request('attach', { sessionId: live.sessionId })
-    live.stderr = (snapshot.stderr ?? '').slice(-STDERR_TAIL_CHARS)
-    if (live.freshStderr) {
-      live.stderrHead = (snapshot.stderr ?? '').slice(0, STDERR_HEAD_CHARS)
-      live.stderrTotal = snapshot.stderr?.length ?? 0
-    }
-    if (live.freshStderr && snapshot.stderr) this.tap(live, [{ dir: 'stderr', text: snapshot.stderr }])
-    live.freshStderr = false
-    this.feed(live, snapshot.bufferStart, snapshot.buffer)
-    live.queued.sort((a, b) => a.offset - b.offset).forEach((event) => this.feed(live, event.offset, event.data))
-    live.queued = []
-    live.attached = true
-    if (!snapshot.exited && !live.exitedEarly) this.pump(live)
-    this.flush(live)
-    const exitCode = snapshot.exited ? snapshot.exitCode : live.exitedEarly?.code
-    if (exitCode !== undefined) this.end(live, exitCode)
+    const run = (async () => {
+      const snapshot = await this.daemon.request('attach', { sessionId: live.sessionId })
+      live.stderr = (snapshot.stderr ?? '').slice(-STDERR_TAIL_CHARS)
+      if (live.freshStderr) {
+        live.stderrHead = (snapshot.stderr ?? '').slice(0, STDERR_HEAD_CHARS)
+        live.stderrTotal = snapshot.stderr?.length ?? 0
+      }
+      if (live.freshStderr && snapshot.stderr) this.tap(live, [{ dir: 'stderr', text: snapshot.stderr }])
+      live.freshStderr = false
+      this.feed(live, snapshot.bufferStart, snapshot.buffer)
+      live.queued.sort((a, b) => a.offset - b.offset).forEach((event) => this.feed(live, event.offset, event.data))
+      live.queued = []
+      live.attached = true
+      if (!snapshot.exited && !live.exitedEarly) this.pump(live)
+      this.flush(live)
+      const deferred = live.exitedEarly
+      const exitCode = snapshot.exited ? snapshot.exitCode : deferred?.code
+      if (exitCode !== undefined) {
+        live.exitedEarly = null
+        this.end(live, exitCode)
+        if (deferred) this.sink.deferredExit?.(live.sessionId, exitCode)
+      }
+    })()
+    live.catchingUp = run
+    return run.finally(() => {
+      if (live.catchingUp === run) live.catchingUp = null
+    })
   }
 
   handleData(sessionId: string, offset: number, data: string): boolean {
@@ -429,15 +460,16 @@ export class ChatHost {
     if (live.attached) this.tap(live, [{ dir: 'stderr', text: data }])
   }
 
-  handleExit(sessionId: string, exitCode: number | null): void {
+  handleExit(sessionId: string, exitCode: number | null): boolean {
     const live = this.lives.get(sessionId)
-    if (!live) return
-    // The attach reply may predate the exit; open() finishes the stage once it has the buffer.
+    if (!live) return true
+    // The attach reply may predate the exit; catchUp finishes the stage once it has the buffer.
     if (!live.attached) {
       live.exitedEarly = { code: exitCode }
-      return
+      return false
     }
     this.end(live, exitCode)
+    return true
   }
 
   activity(conversationId: string): ChatTurnActivity | null {
