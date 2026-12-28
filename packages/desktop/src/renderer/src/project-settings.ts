@@ -1,8 +1,9 @@
-import { conversationProject, MAX_TASK_REPOS } from '@antumi/protocol'
+import { MAX_TASK_REPOS } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
-import { itemArchived, itemConversation, type ListItem } from './conversation-list-items'
+import { itemArchived, itemConversation, itemProject, type ListItem } from './conversation-list-items'
 import { canOpenFile, filesHere, openFile } from './desktop-bridge'
 import { setHostPreference, useHostPreferences } from './host-preferences'
+import type { OfHost } from './host-scope'
 import { coreOf, hostOf } from './hosts'
 import type { ProjectPlace } from './merged-projects'
 import { projectColorKey } from './project-colors'
@@ -93,19 +94,9 @@ export function projectUnseenIds(items: readonly ListItem[]): string[] {
   })
 }
 
-// Every non-archived unread conversation belonging to any of the project's places, including
-// pinned, folded, or search-filtered conversations that do not appear in the visible group rows.
-export function projectPlacesUnseenIds(places: readonly ProjectPlace[]): string[] {
-  const ids = new Set<string>()
-  for (const { host, project } of places) {
-    const target = projectColorKey(project)
-    if (!target) continue
-    const { conversations, unseen } = coreOf(host).getState()
-    for (const conversation of Object.values(conversations)) {
-      if (conversation.archivedAt || !unseen[conversation.id]) continue
-      const owned = conversationProject(conversation)
-      if (owned && projectColorKey(owned) === target) ids.add(conversation.id)
-    }
-  }
-  return [...ids]
+// The same for all of a project's rows on the computers listed, wherever the list has them: pinned
+// ones are in a group of their own, and a search leaves out what it did not find.
+export function projectPlacesUnseenIds(places: readonly ProjectPlace[], rows: readonly OfHost<{ items: readonly ListItem[] }>[]): string[] {
+  return places.flatMap(({ host, project }) =>
+    projectUnseenIds(rows.find((each) => each.host === host)?.value.items.filter((item) => itemProject(item) === project) ?? []))
 }

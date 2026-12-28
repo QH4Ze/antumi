@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Conversation, MAX_TASK_REPOS } from '@antumi/protocol'
-import { conversationItem } from './conversation-list-items'
+import { Conversation, MAX_TASK_REPOS, Task } from '@antumi/protocol'
+import { conversationItem, itemConversation, taskItem } from './conversation-list-items'
 import { DEFAULT_HOST_PREFERENCES, useHostPreferences } from './host-preferences'
-import { canonicalFolderKey, isProjectPinned, pinProject, projectAdditionalFolders, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
+import { canonicalFolderKey, isProjectPinned, pinProject, projectAdditionalFolders, projectPlacesUnseenIds, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
 import { TEST_HOST, testCore } from './test-host'
 
 const chat = (n: number, patch: Partial<Conversation> = {}) => conversationItem(Conversation.parse({
@@ -75,15 +75,29 @@ describe('project settings', () => {
     expect(projectUnseenIds([a, b, c])).toEqual([a.id])
   })
 
-  it('collects all non-archived unread conversations for project places, including pinned or filtered ones', () => {
+  it('collects the unread of all of a project\'s rows, by the project each is listed under', () => {
     const normal = chat(1)
     const pinned = chat(2, { pinnedAt: 1 })
-    const archived = chat(3, { archivedAt: 10 })
-    const read = chat(4)
-    const other = chat(5, { workspacePath: '/code/other', projectPaths: ['/code/other'] })
-    const conversations = Object.fromEntries([normal, pinned, archived, read, other].flatMap((item) => item.kind === 'conversation' ? [[item.id, item.conversation]] : []))
-    testCore.setState({ conversations, unseen: { [normal.id]: true, [pinned.id]: true, [archived.id]: true, [other.id]: true } })
+    const read = chat(3)
+    const other = chat(4, { workspacePath: '/code/other', projectPaths: ['/code/other'] })
+    // A running task's chat is in the task's worktree, not in the project's folder.
+    const worktree = { workspacePath: '/worktrees/1/app', projectPaths: ['/worktrees/1/app'] }
+    const taskRow = (n: number, status: Task['status']) => {
+      const item = chat(n, worktree)
+      if (item.kind !== 'conversation') throw new Error('not a conversation')
+      return taskItem(Task.parse({ id: `task-${n}`, title: 'Task', details: '', status, repos: [{ path: '/code/app', worktreePath: '/worktrees/1/app', branch: 'main' }], dependsOn: [], agent: 'claude', createdAt: 0, updatedAt: 0 }), item.conversation)
+    }
+    const running = taskRow(5, 'running')
+    const accepted = taskRow(6, 'done')
+    const items = [normal, pinned, read, other, running, accepted]
+    const chats = items.flatMap((item) => itemConversation(item) ?? [])
+    testCore.setState({
+      conversations: Object.fromEntries(chats.map((each) => [each.id, each])),
+      unseen: Object.fromEntries(chats.filter((each) => each.id !== read.id).map((each) => [each.id, true as const]))
+    })
 
-    expect(projectPlacesUnseenIds([{ host: TEST_HOST, project: '/code/app/' }])).toEqual([normal.id, pinned.id])
+    expect(projectPlacesUnseenIds([{ host: TEST_HOST, project: '/code/app' }], [{ host: TEST_HOST, value: { items } }]))
+      .toEqual([normal.id, pinned.id, itemConversation(running)?.id])
+    expect(projectPlacesUnseenIds([{ host: 'ssh:box', project: '/code/app' }], [{ host: TEST_HOST, value: { items } }])).toEqual([])
   })
 })
