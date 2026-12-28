@@ -12927,7 +12927,8 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 /* Asking before a project's own setup and check run (ProjectTrustDialog). */
 .project-trust-dialog .modal-footer, .project-config-dialog .modal-footer, .project-edit-dialog .modal-footer { justify-content: flex-end; }
 .project-edit-dialog { width: min(480px, calc(100vw - 32px)); }
-.project-edit-dialog .modal-body { gap: 16px; padding: 22px 24px 20px; }
+.project-edit-dialog .modal-body { gap: 16px; padding: 22px 24px 20px; max-height: calc(100dvh - 32px); box-sizing: border-box; overflow-y: auto; }
+.project-edit-dialog .modal-footer { flex-shrink: 0; }
 .project-edit-name-field {
   display: flex;
   align-items: stretch;
@@ -12958,7 +12959,7 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
   font-size: 14px;
 }
 .project-edit-name-input:focus { outline: none; }
-.project-edit-section { display: flex; flex-direction: column; gap: 8px; }
+.project-edit-section { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .project-edit-section-label { font-weight: 600; color: var(--text); }
 .project-edit-folders {
   display: flex;
@@ -12966,7 +12967,8 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .project-edit-folder-row {
   display: flex;
