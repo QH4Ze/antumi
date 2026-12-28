@@ -73,7 +73,8 @@ export type ServerFolderResolveRpc = {
   call(method: 'files.resolve', params: { roots: string[]; path: string }): Promise<{ path: string; kind: string } | null>
 }
 
-const EVERYWHERE = ['/']
+// Core lists any folder under these: the dialog is for the whole machine, not one project.
+export const EVERYWHERE = ['/']
 
 // Loads a directory on the target host, distinguishing disconnected, error, and ready states.
 export async function loadServerFolder(

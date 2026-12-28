@@ -2,16 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useCore } from '../core-store'
 import { HostScope } from '../host-scope'
+import { coreOf } from '../hosts'
 import { t } from '../i18n'
-import { choosable, loadServerFolder, parentFolder, pathSteps, resolveServerStartFolder, useServerFolderDialog, type ServerFolderState } from '../server-folder-dialog'
+import { choosable, EVERYWHERE, loadServerFolder, parentFolder, pathSteps, resolveServerStartFolder, useServerFolderDialog, type ServerFolderState } from '../server-folder-dialog'
 import { NamedTitle } from './HostPicker'
 import { ArrowUpIcon, DocumentIcon, FolderIcon, PersonIcon } from './icons'
 
 // The server's folders, listed through core (docs/REMOTE.md 路径和文件): what the system's folder
 // dialog would be if it could see that machine. Every path is core's.
-
-// Core lists any folder under these: the dialog is for the whole machine, not one project.
-const EVERYWHERE = ['/']
 
 export function ServerFolderDialog() {
   const asking = useServerFolderDialog((state) => state.asking)
@@ -40,11 +38,12 @@ function ServerFolderForm() {
       setState({ status: 'disconnected', path })
       return
     }
-    setState({ status: 'loading', path })
+    // A folder already on screen stays until the next one arrives, rather than blinking away.
+    setState((current) => current.status === 'ready' ? current : { status: 'loading', path })
     const next = await loadServerFolder(rpc, path)
     if (ask === asked.current) {
       setState(next)
-      if (next.status !== 'disconnected') setTyped(path)
+      setTyped(path)
     }
   }
 
@@ -63,7 +62,8 @@ function ServerFolderForm() {
     }
     void (async () => {
       const target = lastPath.current || await resolveServerStartFolder(rpc, asking?.start)
-      if (!target || ask !== asked.current) return
+      // A connection lost while asking answers '/' for want of a home: the next one asks again.
+      if (!target || ask !== asked.current || !asking || coreOf(asking.host).getState().rpc !== rpc) return
       await open(target)
     })()
   }, [rpc, asking?.start])
@@ -84,18 +84,6 @@ function ServerFolderForm() {
     ? state.entries.filter((entry) => (hidden || !entry.name.startsWith('.')) && (entry.kind === 'directory' || choosable(entry.name, files)))
     : []
   const picking = files?.length ? chosenFile : path || null
-  const retry = () => {
-    if (!rpc) return
-    if (path) {
-      void open(path)
-      return
-    }
-    const ask = ++asked.current
-    setState({ status: 'loading', path: '' })
-    void resolveServerStartFolder(rpc, asking.start).then((target) => {
-      if (target && ask === asked.current) void open(target)
-    })
-  }
 
   return <dialog ref={dialog} className="modal server-folder-dialog" aria-labelledby="server-folder-title" onCancel={(event) => { event.preventDefault(); answer(null) }}>
     <form className="server-folder-body" onSubmit={(event) => { event.preventDefault(); if (picking && state.status === 'ready') answer(picking) }}>
@@ -126,7 +114,7 @@ function ServerFolderForm() {
         {state.status === 'error' && (
           <li className="server-folder-note" data-error>
             <span>{t('ServerFolder.unreadable', { detail: state.error })}</span>{' '}
-            <button type="button" className="link-button" disabled={!rpc} onClick={retry}>{t('FileSource.reload')}</button>
+            <button type="button" className="link-button" disabled={!rpc} onClick={() => void open(path)}>{t('FileSource.reload')}</button>
           </li>
         )}
         {state.status === 'ready' && entries.length === 0 && <li className="server-folder-note">{t('ServerFolder.empty')}</li>}
