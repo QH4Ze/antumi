@@ -234,9 +234,9 @@ describe('keepBlocks', () => {
   const call = (id: string, over: { revision?: number; title?: string; diffs?: Extract<ChatItem, { kind: 'tool' }>['diffs'] } = {}): ChatItem => ({
     id, stageId: 's', revision: 1, at: 1, kind: 'tool', name: 'Bash', title: 'ls', input: '', output: '', status: 'done', diffs: [], ...over
   })
-  const ended: ChatItem = { id: 'end', stageId: 's', revision: 1, at: 9, kind: 'turn', state: 'completed', error: null, durationMs: null, usage: null, costUsd: null }
+  const ended: ChatItem = { id: 'end', stageId: 's', revision: 1, at: 9, kind: 'turn', state: 'completed', error: null, durationMs: null, usage: null }
   const blocksOf = (items: ChatItem[]) => chatBlocks(timeline([], items))
-  const edited = call('edit', { diffs: [{ path: '/repo/a.ts', change: 'update', hunks: [] }] })
+  const edited = call('edit', { diffs: [{ path: '/repo/a.ts', change: 'update', patch: '-a\n+b' }] })
   const history = [text('ask', 'working', 's'), call('one'), call('two'), edited, text('answer', 'done', 's'), ended]
 
   it('keeps every block but the reply that streams', () => {
@@ -266,7 +266,7 @@ describe('keepBlocks', () => {
 
   it('finds a block again after older messages went in before it', () => {
     const before = blocksOf(history)
-    const kept = keepBlocks(before, blocksOf([{ ...text('older', 'earlier', 's'), kind: 'user', images: [] } as const, ...history]))
+    const kept = keepBlocks(before, blocksOf([{ id: 'older', stageId: 's', revision: 1, at: 0, kind: 'user', text: 'earlier', images: [] }, ...history]))
     expect(kept.slice(1).every((block, index) => block === before[index])).toBe(true)
   })
 })
