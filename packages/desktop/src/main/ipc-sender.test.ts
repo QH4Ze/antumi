@@ -32,4 +32,12 @@ describe('createIpcSenderGuards', () => {
     expect(guards.isAppWindow({ sender: popup, senderFrame: popup.mainFrame })).toBe(false)
     expect(guards.isAppWindow({ sender: pet, senderFrame: pet.mainFrame })).toBe(false)
   })
+
+  it('allows every window of the app, but no subframe, for handlers the card and the pet use too', () => {
+    for (const sender of [main, panel, popup, pet]) {
+      expect(guards.isMainFrame({ sender, senderFrame: sender.mainFrame })).toBe(true)
+      expect(guards.isMainFrame({ sender, senderFrame: { id: 'iframe' } })).toBe(false)
+      expect(guards.isMainFrame({ sender, senderFrame: null })).toBe(false)
+    }
+  })
 })

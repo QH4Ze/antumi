@@ -926,7 +926,8 @@ ipcMain.handle('antumi:bookmark-pick-html', async (event) => {
   return htmlBookmarks(await readFile(file, 'utf8'))
 })
 
-ipcMain.handle('antumi:reveal-file', (event, host: unknown, candidates: unknown) => ipcGuards.isAppWindow(event) ? hostCalls.revealFile(host, candidates) : null)
+// The request card and the pet show plans too, whose file links reveal: showing never runs a file.
+ipcMain.handle('antumi:reveal-file', (event, host: unknown, candidates: unknown) => ipcGuards.isMainFrame(event) ? hostCalls.revealFile(host, candidates) : null)
 ipcMain.handle('antumi:open-file', (event, host: unknown, path: unknown) => ipcGuards.isAppWindow(event) ? hostCalls.openFile(host, path) : 'invalid-sender')
 
 // Moves a core-verified native agent rule file to the local OS Recycle Bin / Trash on explicit user
