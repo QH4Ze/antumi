@@ -1,6 +1,6 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import { tidyProjectConfig, type ProjectConfig } from '@antumi/protocol'
+import { tidyProjectConfig, type ProjectConfig, type ProjectConfigInfo } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useCodingRulesSupported, useCore, usePerform, useHostKey } from '../core-store'
 import { openHostSettings } from '../front-host'
@@ -49,6 +49,30 @@ export function configOf(draft: Draft): ProjectConfig {
   return tidyProjectConfig({ copy: draft.copy.split('\n'), setup: draft.setup, check: draft.check })
 }
 
+export type ProjectConfigSaveResult =
+  | { status: 'saved'; config: ProjectConfig }
+  | { status: 'deleted' }
+  | { status: 'failed' }
+
+type WriteConfigRunner = <T>(
+  action: (connection: {
+    call(method: 'projects.writeConfig', params: { path: string; config: ProjectConfig }): Promise<ProjectConfigInfo | null>
+  }) => Promise<T>
+) => Promise<T | null>
+
+// Wraps the RPC result so a successful deletion (`null` info) is distinct from a failed `perform`.
+export async function saveProjectConfig(
+  perform: WriteConfigRunner,
+  projectPath: string,
+  config: ProjectConfig
+): Promise<ProjectConfigSaveResult> {
+  const result = await perform(async (connection) => ({
+    info: await connection.call('projects.writeConfig', { path: projectPath, config })
+  }))
+  if (!result) return { status: 'failed' }
+  return result.info ? { status: 'saved', config: result.info.config } : { status: 'deleted' }
+}
+
 // A project's .antumi/project.json as a form: what a new worktree copies from the project, the
 // command that readies it, and the one a task's work must pass before review. Saving writes the
 // file in the project, where it is meant to be committed.
@@ -87,9 +111,12 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
     setSaving(true)
     try {
       const config = configOf(draft)
-      const saved = await perform((connection) => connection.call('projects.writeConfig', { path: projectPath, config }))
-      if (saved !== null || Object.keys(config).length === 0) {
-        onSaved?.(saved?.config ?? null)
+      const outcome = await saveProjectConfig(perform, projectPath, config)
+      if (outcome.status === 'saved') {
+        onSaved?.(outcome.config)
+        onClose()
+      } else if (outcome.status === 'deleted') {
+        onSaved?.(null)
         onClose()
       }
     } finally {

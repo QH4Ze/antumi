@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { configOf, fillFromSuggestion, projectConfigSummary } from './ProjectConfigDialog'
+import { configOf, fillFromSuggestion, projectConfigSummary, saveProjectConfig } from './ProjectConfigDialog'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
@@ -29,5 +29,16 @@ describe('the project config form', () => {
     const draft = { copy: '', setup: 'make deps', check: 'make test' }
     expect(fillFromSuggestion(draft, { config: {}, from: [] })).toEqual({ draft, note: '没认出项目类型，可以参考输入框里的示例自己填。' })
     expect(fillFromSuggestion(draft, { config: { setup: 'go mod download' }, from: ['Go'] }).note).toContain('都已有内容')
+  })
+
+  it('distinguishes saved, deleted, and failed config writes', async () => {
+    const savedInfo = { path: '/repo', config: { setup: 'pnpm i' }, hash: 'h', trusted: true }
+    const saved = await saveProjectConfig((action) => action({ call: async () => savedInfo }), '/repo', { setup: 'pnpm i' })
+    const deleted = await saveProjectConfig((action) => action({ call: async () => null }), '/repo', {})
+    const failed = await saveProjectConfig(async () => null, '/repo', {})
+
+    expect(saved).toEqual({ status: 'saved', config: { setup: 'pnpm i' } })
+    expect(deleted).toEqual({ status: 'deleted' })
+    expect(failed).toEqual({ status: 'failed' })
   })
 })
