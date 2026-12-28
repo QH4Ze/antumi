@@ -202,9 +202,14 @@ export function startRpcServer(options: {
 
   wss.on('connection', (socket) => {
     const send = (frame: string) => {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(frame)
+      if (socket.readyState !== WebSocket.OPEN) return
+      // Leave room for a full reply behind another. A stalled reader needs a
+      // disconnect it can detect, not a gap in an otherwise live stream.
+      if (socket.bufferedAmount + Buffer.byteLength(frame) > 2 * RPC_MAX_FRAME_BYTES) {
+        socket.terminate()
+        return
       }
+      socket.send(frame)
     }
     const closeListeners = new Set<() => void>()
     const connection: Connection = {

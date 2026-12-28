@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
-import { PROTOCOL_VERSION, RPC_ERROR, connectRpc, coreUrl, isRpcMethod, rpcSchemas } from '@antumi/protocol'
+import { PROTOCOL_VERSION, RPC_ERROR, RPC_MAX_FRAME_BYTES, connectRpc, coreUrl, isRpcMethod, rpcSchemas } from '@antumi/protocol'
 import { until } from './fake-connection'
 import { Rejection } from './rejection'
 import { startRpcServer, type Connection, type RpcHandlers, type RpcServer } from './rpc-server'
@@ -14,7 +14,7 @@ function stubHandlers(implemented: Partial<RpcHandlers>): RpcHandlers {
   ) as RpcHandlers
 }
 
-describe('startRpcServer close listeners', () => {
+describe('startRpcServer connections', () => {
   let server: RpcServer
   let url: string
   let onHello: ((connection: Connection) => void) | null
@@ -38,6 +38,35 @@ describe('startRpcServer close listeners', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
     await server.close()
+  })
+
+  it('delivers notifications behind a full frame and disconnects a stalled reader on overflow', async () => {
+    const client = await connectRpc(url)
+    const peer = await until(() => [...server.connections][0])
+    const received: string[] = []
+    client.on('conversations.chatDelta', ({ append }) => received.push(append))
+    // Keep the queue depth independent of the platform's TCP buffer size.
+    const queued = vi.spyOn(WebSocket.prototype, 'bufferedAmount', 'get').mockReturnValue(RPC_MAX_FRAME_BYTES)
+    try {
+      const delta = { conversationId: 'c', itemId: 'i', append: 'one' }
+      peer.notify('conversations.chatDelta', delta)
+      await client.call('conversations.list', {})
+      expect(received).toEqual(['one'])
+
+      queued.mockReturnValue(2 * RPC_MAX_FRAME_BYTES)
+      peer.notify('conversations.chatDelta', delta)
+      await client.closed
+    } finally {
+      queued.mockRestore()
+      client.close()
+    }
+
+    const next = await connectRpc(url)
+    try {
+      expect(await next.call('conversations.list', {})).toEqual([])
+    } finally {
+      next.close()
+    }
   })
 
   it('runs remaining close listeners and stays up when one throws', async () => {
