@@ -13,6 +13,7 @@ import { messageText, QUESTION_REPLY_PREFIX, steerRefusedText, type ChatAnswer, 
 import { ChatItems, clip, clipInput, type UsageLimitHit } from '../../chat-items'
 import { ChatQueue } from '../../chat-queue'
 import { StageState } from '../../chat-stage-state'
+import { PLAN_RUN, PLAN_SAVED, isPlanRun, planContinue, planLanguage } from '../../plan-replies'
 import { Rejection } from '../../rejection'
 import { codexCommand, codexCommands, codexMessageSkills, commandRequest, requestText, type CodexSkill } from './codex-commands'
 import { offeredCommand } from '../../agent-commands'
@@ -358,7 +359,6 @@ export const CODEX_MODES: Record<string, CodexMode> = {
   plan: { approvalPolicy: 'on-request', sandbox: 'read-only', network: true }
 }
 const PLAN_MODE = 'plan'
-const PLAN_SAVED = '计划已保存到任务里，等它依赖的任务完成后再执行。现在不要实现，也不要再修改计划，回复一句确认即可。'
 
 // The protocol spells a sandbox in kebab case on a thread and as a tagged object in a policy.
 function sandboxName(type: string | undefined): Sandbox | null {
@@ -887,7 +887,8 @@ export class CodexAppServer implements ChatDriver {
   activity(): ChatTurnActivity {
     if (this.antumi.pending > 0) return 'awaiting'
     if (!this.turn) return [...this.pending.values()].some((pending) => pending.kind === 'plan') ? 'awaiting' : this.backgroundCommands() > 0 ? 'running' : 'idle'
-    return this.pending.size > 0 ? 'awaiting' : 'running'
+    // A plan left waiting is not what this turn waits on: it is answered once the turn is over.
+    return [...this.pending.values()].some((pending) => pending.kind !== 'plan') ? 'awaiting' : 'running'
   }
 
   betweenTurns(): boolean {
@@ -989,9 +990,11 @@ export class CodexAppServer implements ChatDriver {
       if (!this.threadId || this.turn) throw new Rejection('chat-busy', 'the agent is still working on the last message')
       // Carrying the plan out is the next turn, out of plan mode, in the mode picked for it; sending
       // it back is one more plan-mode turn with the user's note, and so is keeping it for later.
-      if (answer.saved) return [this.turnStart(this.threadId, PLAN_SAVED, PLAN_MODE)]
+      const item = this.items.get(pending.itemId)
+      const plan = item?.kind === 'approval' ? item.detail : null
+      if (answer.saved) return [this.turnStart(this.threadId, PLAN_SAVED[planLanguage(plan)], PLAN_MODE)]
       if (answer.decision === 'deny') {
-        return [this.turnStart(this.threadId, answer.message ? `继续规划：${answer.message}` : '继续规划：请完善这个计划后再给我。', PLAN_MODE)]
+        return [this.turnStart(this.threadId, planContinue(answer.message, plan), PLAN_MODE)]
       }
       // Its checkout stays read-only however the plan is answered.
       if (this.options.planOnly || this.options.readOnly) throw new Rejection('plan-only', 'this stage may only plan')
@@ -999,7 +1002,7 @@ export class CodexAppServer implements ChatDriver {
       if (mode === PLAN_MODE || !this.state.current.permissionModes.includes(mode)) {
         throw new Rejection('chat-option-invalid', `this stage offers no permission mode ${mode} to carry out a plan in`)
       }
-      return [this.turnStart(this.threadId, '按这个计划开始执行。', mode)]
+      return [this.turnStart(this.threadId, PLAN_RUN[planLanguage(plan)], mode)]
     }
     return [{ id: pending.rawId, result: this.answerBody(pending, answer) }]
   }
@@ -2122,9 +2125,10 @@ export class CodexAppServer implements ChatDriver {
     this.sawStreamDeltas = false
     this.state.set({ turnUsage: null })
     this.leftCommands.turnStarted()
+    const typed = inputText(frame.params)
     const params = TurnParams.safeParse(frame.params)
     // A command's turn runs in the thread's mode and leaves a waiting plan waiting.
-    if (params.success && frame.method === 'turn/start') this.turnMode(params.data, at)
+    if (params.success && frame.method === 'turn/start') this.turnMode(params.data, at, typed)
     if (isResume(frame)) {
       this.leftCommands.told()
       this.resumesInARow++
@@ -2132,7 +2136,6 @@ export class CodexAppServer implements ChatDriver {
       return
     }
     this.resumesInARow = 0
-    const typed = inputText(frame.params)
     const text = frame.method ? (requestText(frame.method, frame.params) ?? typed) : typed
     const id = ref ?? `turn-${this.turns}`
     this.items.put({ id: `u:${id}`, kind: 'user', text, images: [...images] }, at)
@@ -2165,10 +2168,11 @@ export class CodexAppServer implements ChatDriver {
     this.messages.push({ role: 'user', text: messageText(message.text, message.images), eventKey: `chat:${message.ref}:user`, complete: false })
   }
 
-  // A turn answers a waiting plan by the mode it runs in: plan mode keeps planning, any other
-  // carries the plan out, and the conversation goes on in that mode. Read off the frame, so a
+  // A turn answers a waiting plan only when it is the user's answer: plan mode keeps planning,
+  // and the card's run message carries the plan out. Any other turn runs in its own mode and
+  // leaves the plan waiting, so an ordinary message cannot approve it. Read off the frame, so a
   // stage rebuilt from its log comes out the same.
-  private turnMode(params: z.infer<typeof TurnParams>, at: number): void {
+  private turnMode(params: z.infer<typeof TurnParams>, at: number, text: string): void {
     if (params.collaborationMode) this.planning = this.threadPlanning = params.collaborationMode.mode === PLAN_MODE
     const plans = [...this.pending].filter(([, pending]) => pending.kind === 'plan').map(([requestId]) => requestId)
     if (plans.length === 0) return
@@ -2177,6 +2181,7 @@ export class CodexAppServer implements ChatDriver {
       this.chosen.permissionMode = mode
       this.showMode(mode)
     }
+    if (!this.planning && !isPlanRun(text)) return
     const resolution = this.planning ? 'denied' : mode === 'ask' ? 'allowed' : 'allowedForSession'
     const carriedOutIn = ChatPermissionMode.safeParse(mode)
     plans.forEach((requestId) => this.resolve(requestId, resolution, null, at, null, carriedOutIn.success ? carriedOutIn.data : null))

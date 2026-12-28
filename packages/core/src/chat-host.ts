@@ -1,7 +1,7 @@
 import { stripAnsi } from './ansi-text'
 import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { agentDescriptor, isUserQuestion, ANTUMI_REQUEST_PREFIX, BACKGROUND_ASSISTANT_PREFIX, CONTEXT_COMPACTED, isAntumiRequest, isQuietReply, type AgentKind, type ChatReference, type ChatImage, type ChatItem, type ChatModelRequest, type ChatOption, type ChatQueued, type ChatTurnActivity, type Conversation, type ConversationDoing, type ConversationRequest, type FileRewind, type PluginRemark } from '@antumi/protocol'
+import { agentDescriptor, isPlanApproval, isUserQuestion, ANTUMI_REQUEST_PREFIX, BACKGROUND_ASSISTANT_PREFIX, CONTEXT_COMPACTED, isAntumiRequest, isQuietReply, type AgentKind, type ChatReference, type ChatImage, type ChatItem, type ChatModelRequest, type ChatOption, type ChatQueued, type ChatTurnActivity, type Conversation, type ConversationDoing, type ConversationRequest, type FileRewind, type PluginRemark } from '@antumi/protocol'
 import type { AttachmentStore } from './attachment-store'
 import { NO_FILES_TO_REWIND, QUESTION_REPLY_PREFIX, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatRecord, type ChatStageOptions, type HeldCall, type StageMessage } from './chat-driver'
 import { ChatLog, type LoggedRecord } from './chat-log'
@@ -408,6 +408,15 @@ export class ChatHost {
       live.queued.push({ offset, data })
       return true
     }
+    // The daemon dropped a connection that fell behind and its agent went on: read what it still
+    // holds first, as reading past the hole would leave that out for good.
+    if (live.framer.missing(offset)) {
+      live.attached = false
+      live.queued.push({ offset, data })
+      // Failing, the connection is gone again, and the next one reads it (reconcile).
+      void this.catchUp(live).catch((error: unknown) => console.error('[antumi-core] reading missed output failed', error))
+      return true
+    }
     this.feed(live, offset, data)
     this.pump(live)
     this.flush(live)
@@ -496,7 +505,8 @@ export class ChatHost {
     if (!live) return null
     const blocking = live.driver.activity() === 'awaiting' ? openRequests(live.driver).filter((item) => !(item.kind === 'question' && item.async)) : []
     const open = blocking.length ? blocking : asksOf(live.driver)
-    const first = open[0]
+    // A plan left waiting from before takes no answer until the turn that asks the rest is over.
+    const first = open.find((item) => !isPlanApproval(item)) ?? open[0]
     if (!first) return null
     return first.kind === 'approval'
       ? { requestId: first.requestId, kind: 'approval', tool: first.tool, title: first.title, decisions: first.decisions, open: open.length }

@@ -1573,7 +1573,9 @@ export const rpcMethods = {
   'devices.open': { params: z.object({ id: DeviceId }), result: DeviceStream },
   'devices.shutdown': { params: z.object({ id: DeviceId }), result: DevicesStatus },
   // An agent's device_* tool. Refused as devices.open is, and with 'device-in-use' while another
-  // conversation has the emulator, or 'device-user-driving' while the user is using it.
+  // conversation has the emulator, or 'device-user-driving' while the user is using it. Installing or
+  // starting an app and opening a link wait for the user's yes where the agent asks nothing itself:
+  // 'device-awaiting-user' without one yet, 'device-denied' on a no.
   'devices.act': { params: z.object({ conversationId: z.string().uuid(), id: DeviceId, action: DeviceAction }), result: DeviceActionResult },
   // Web access (docs/WEB.md). Needs web-access. A signed-in browser may only call status and
   // revoke, the latter for itself (webMayCall).

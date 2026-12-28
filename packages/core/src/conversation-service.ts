@@ -2923,6 +2923,7 @@ export class ConversationService {
       ...(knowledgeBase ? { knowledgeBase } : {}),
       ...(skills ? { skills } : {}),
       ...nativeMemory,
+      ...(this.squadLeader?.(current) ? { nativeSubagents: 'off' as const } : {}),
       ...(provider ? { provider } : {}),
       ...(account?.env ? { account: { id: account.id, env: account.env } } : {})
     }
@@ -4475,6 +4476,12 @@ export class ConversationService {
   // (its title, and branch → base); the same card and answers again.
   askPullRequest(id: string, title: string, detail: string): Promise<ChatDecision> {
     return this.askInChat(id, { kind: 'pull-request', title, detail }).then((answer) => answer.decision)
+  }
+
+  // Asks the user, in the running chat, whether the agent may do that with an app in an emulator
+  // (what, and on which); the same card and answers again.
+  askDeviceApp(id: string, title: string, detail: string): Promise<ChatDecision> {
+    return this.askInChat(id, { kind: 'device-app', title, detail }).then((answer) => answer.decision)
   }
 
   private askInChat(id: string, ask: AntumiAsk): Promise<ChatAnswer> {

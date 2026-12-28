@@ -40,6 +40,7 @@ import { useSupportIssueUrl } from './ContactAuthor'
 import { SponsorDialog } from './SponsorDialog'
 import { SshConnectionStatus, useSshStartup } from './SshConnectionStatus'
 import { joinClauses } from '../text-punctuation'
+import './bar-icon-motion.css'
 
 type ConnectionIssue = Exclude<ConnectionState, 'connected'>
 

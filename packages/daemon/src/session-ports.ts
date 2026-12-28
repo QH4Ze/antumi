@@ -60,7 +60,9 @@ export class SessionPorts {
 
   async stop(ref: PortRef): Promise<void> {
     const snapshot = await this.snapshot()
-    const port = (await this.ports(snapshot)).find((each) => each.sessionId === ref.sessionId && each.pid === ref.pid && each.startedAt === ref.startedAt && each.port === ref.port && each.address === ref.address)
+    // A session's own port needs no look at what the stray ones were started under.
+    const found = ref.sessionId ? sessionPorts(snapshot, this.sessions()) : await this.ports(snapshot)
+    const port = found.find((each) => each.sessionId === ref.sessionId && each.pid === ref.pid && each.startedAt === ref.startedAt && each.port === ref.port && each.address === ref.address)
     if (!port) throw new Error('port-process-changed')
     if (!port.canStop) throw new Error('port-process-protected')
     const identity = snapshot.processes.find((each) => each.pid === port.pid)

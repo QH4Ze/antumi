@@ -141,6 +141,8 @@
 .appearance-preview-thread { width: 100%; margin: 0 auto; overflow-wrap: anywhere; font-family: var(--reading-font); font-size: var(--reading-size); line-height: var(--reading-line-height); }
 .appearance-preview-thread[data-width='narrow'] { width: 84%; }
 .appearance-preview-thread[data-width='medium'] { width: 92%; }
+.appearance-preview-chat:has(> .chat-backdrop) { isolation: isolate; }
+.appearance-preview-chat:has(> .chat-backdrop) .appearance-preview-composer { background: var(--surface); }
 .appearance-preview-user { width: fit-content; max-width: 90%; margin: 0 0 16px auto; padding: 8px 12px; background: var(--fill-2); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg); font-size: inherit; line-height: 1.6; }
 .appearance-preview-agent { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; font-family: var(--font); font-size: var(--chat-font-small); }
 .appearance-preview-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--accent-bg); color: var(--accent); font-weight: 600; }

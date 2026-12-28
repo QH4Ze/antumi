@@ -1,11 +1,14 @@
-import { useMemo, type ReactNode } from 'react'
-import { Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SvgXml } from 'react-native-svg'
+import * as Clipboard from 'expo-clipboard'
+import { Check, Copy, Square, SquareCheck } from 'lucide-react-native'
 import type { Token, Tokens } from 'marked'
+import { t } from '../i18n'
 import { safeMarkdownLink } from '../markdown-link'
 import { mathSvg } from '../markdown-math'
 import { markdownHtmlBreak, markdownTokens, type MathToken } from '../markdown-syntax'
-import { mono, radius, space, useTheme, type Theme } from '../theme'
+import { mono, radius, space, type, useTheme, type Theme } from '../theme'
 
 // An agent's reply as the phone shows it: marked's tokens drawn as native text. Covers what
 // replies use (paragraphs, headings, lists, quotes, code, tables, emphasis, links); anything else
@@ -71,6 +74,58 @@ function decode(text: string): string {
   return text.replace(/&(amp|lt|gt|quot|#39);/g, (match, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': '\'' })[name] ?? match)
 }
 
+type CodeCopy = { status: 'pending' | 'copied'; text: string } | { status: 'failed' }
+
+function CodeBlock({ code, theme }: { code: Tokens.Code; theme: Theme }) {
+  const [wrap, setWrap] = useState(true)
+  const [copy, setCopy] = useState<CodeCopy | null>(null)
+  // As the reply grows, keep manual copy instructions but never mark new text as copied.
+  const status = copy && (copy.status === 'failed' || copy.text === code.text) ? copy.status : null
+  useEffect(() => {
+    if (copy?.status !== 'copied') return
+    const timer = setTimeout(() => setCopy(null), 2000)
+    return () => clearTimeout(timer)
+  }, [copy])
+
+  async function copyCode() {
+    const request = { text: code.text, status: 'pending' } as const
+    setCopy(request)
+    const saved = await Clipboard.setStringAsync(request.text).catch(() => false)
+    setCopy((current) => {
+      if (current !== request) return current
+      return saved === true ? { text: request.text, status: 'copied' } : { status: 'failed' }
+    })
+  }
+
+  const WrapIcon = wrap ? SquareCheck : Square
+  const CopyIcon = status === 'copied' ? Check : Copy
+  const content = <Text selectable style={[styles.code, wrap && styles.wrappedCode, { color: theme.text }]}>{code.text}</Text>
+  return (
+    <View style={[styles.codeBlock, { backgroundColor: theme.codeBg }]}>
+      <View style={styles.codeHeader}>
+        {code.lang ? <Text numberOfLines={1} style={[styles.codeLang, { color: theme.textMuted }]}>{code.lang}</Text> : null}
+        <View style={styles.codeActions}>
+          <Pressable accessibilityRole="checkbox" accessibilityLabel={t('codeWrapLines')} accessibilityState={{ checked: wrap }}
+            onPress={() => setWrap((value) => !value)}
+            style={({ pressed }) => [styles.codeAction, pressed && { backgroundColor: theme.press }]}>
+            <WrapIcon size={16} color={wrap ? theme.selected : theme.textMuted} />
+            <Text style={[type.caption, styles.codeLabel, { color: theme.text }]}>{t('codeWrap')}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('codeCopyBlock')} accessibilityLiveRegion="polite"
+            accessibilityValue={status === 'copied' ? { text: t('codeCopied') } : undefined}
+            disabled={status === 'pending'} accessibilityState={{ busy: status === 'pending' }} onPress={copyCode}
+            style={({ pressed }) => [styles.codeAction, pressed && { backgroundColor: theme.press }]}>
+            <CopyIcon size={16} color={status === 'copied' ? theme.success : theme.textMuted} />
+            <Text style={[type.caption, styles.codeLabel, { color: theme.text }]}>{t(status === 'copied' ? 'codeCopied' : 'codeCopy')}</Text>
+          </Pressable>
+        </View>
+      </View>
+      {status === 'failed' ? <Text accessibilityLiveRegion="polite" style={[type.caption, { color: theme.textMuted }]}>{t('codeCopyFailed')}</Text> : null}
+      {wrap ? content : <ScrollView horizontal contentContainerStyle={styles.scrolledCode}>{content}</ScrollView>}
+    </View>
+  )
+}
+
 function block(token: Token, theme: Theme, key: string): ReactNode {
   switch (token.type) {
     case 'space':
@@ -88,17 +143,8 @@ function block(token: Token, theme: Theme, key: string): ReactNode {
       const text = token as Tokens.Text
       return <Text key={key} selectable style={[styles.body, { color: theme.text }]}>{text.tokens ? inline(text.tokens, theme, key) : decode(text.text)}</Text>
     }
-    case 'code': {
-      const code = token as Tokens.Code
-      return (
-        <View key={key} style={[styles.codeBlock, { backgroundColor: theme.codeBg }]}>
-          {code.lang ? <Text style={[styles.codeLang, { color: theme.text3 }]}>{code.lang}</Text> : null}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <Text selectable style={[styles.code, { color: theme.text }]}>{code.text}</Text>
-          </ScrollView>
-        </View>
-      )
-    }
+    case 'code':
+      return <CodeBlock key={key} code={token as Tokens.Code} theme={theme} />
     case 'blockquote':
       return (
         <View key={key} style={[styles.quote, { borderLeftColor: theme.borderStrong }]}>
@@ -164,8 +210,16 @@ const styles = StyleSheet.create({
   del: { textDecorationLine: 'line-through' },
   codespan: { fontFamily: mono, fontSize: 14.5 },
   heading: { fontWeight: '700', marginTop: space.xs },
-  codeBlock: { borderRadius: radius.md, padding: space.md, gap: space.xs },
-  codeLang: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase' },
+  codeBlock: { maxWidth: '100%', borderRadius: radius.md, paddingHorizontal: space.md, paddingBottom: space.md, gap: space.xs },
+  codeHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' },
+  // A long name is cut short to keep the buttons beside it; large text still moves them below.
+  codeLang: { ...type.badge, flexGrow: 1, flexShrink: 1, flexBasis: 48, paddingVertical: space.sm, textTransform: 'uppercase' },
+  codeActions: { maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.xs },
+  codeAction: { minWidth: 44, minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, paddingHorizontal: space.sm, borderRadius: radius.sm },
+  codeLabel: { flexShrink: 1, fontWeight: '500' },
+  wrappedCode: { width: '100%' },
+  // Room for the scroll bar, which would lie over the last line.
+  scrolledCode: { paddingBottom: space.sm },
   code: { fontFamily: mono, fontSize: 13, lineHeight: 20 },
   mathBlock: { minWidth: '100%', justifyContent: 'center' },
   quote: { borderLeftWidth: 3, paddingLeft: space.md, gap: space.sm },

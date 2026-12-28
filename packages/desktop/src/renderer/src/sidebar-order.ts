@@ -16,6 +16,7 @@ type Edge = 'before' | 'after'
 // namespaced, so switching grouping keeps each order. Rows and family children have scopes in `rows`
 // and `children`.
 export const PROJECT_ORDER_SCOPE = 'projects'
+export const PINNED_PROJECT_ORDER_SCOPE = 'pinned-projects'
 const PINNED_ORDER_SCOPE = 'pinned'
 const PROJECTLESS_ORDER_SCOPE = 'projectless'
 const ALL_ORDER_SCOPE = 'all'
@@ -85,8 +86,11 @@ export function orderSidebarGroups<T extends ItemGroup>(groups: readonly T[], or
   const pinned = groups.filter((group) => group.key === 'pinned')
   const fixed = by === 'project' ? groups.filter((group) => group.key !== 'pinned' && !group.project) : []
   const movable = groups.filter((group) => group.key !== 'pinned' && (by !== 'project' || Boolean(group.project)))
-  const ordered = applySidebarOrder(movable, order.projects, (group) => sidebarGroupOrderKey(group, by), unsavedGroups(by))
-  const arranged = [...pinned, ...ordered, ...fixed].map((group) => {
+  const pinnedProjects = by === 'project' ? movable.filter((group) => group.pinned) : []
+  const regular = by === 'project' ? movable.filter((group) => !group.pinned) : movable
+  const orderedPinned = applySidebarOrder(pinnedProjects, order.projects, (group) => sidebarGroupOrderKey(group, by), unsavedGroups(by))
+  const ordered = applySidebarOrder(regular, order.projects, (group) => sidebarGroupOrderKey(group, by), unsavedGroups(by))
+  const arranged = [...pinned, ...orderedPinned, ...ordered, ...fixed].map((group) => {
     const scope = sidebarGroupRowScope(group, by)
     const families = applySidebarOrder(group.families, order.rows[scope] ?? [], (family) => family.item.id, 'first')
       .map((family) => {
@@ -99,6 +103,7 @@ export function orderSidebarGroups<T extends ItemGroup>(groups: readonly T[], or
     scopes.set(scope, families.map((family) => family.item.id))
     return { ...group, families }
   })
+  if (by === 'project') scopes.set(PINNED_PROJECT_ORDER_SCOPE, orderedPinned.map((group) => sidebarGroupOrderKey(group, by)))
   scopes.set(PROJECT_ORDER_SCOPE, ordered.map((group) => sidebarGroupOrderKey(group, by)))
   return { groups: arranged, scopes }
 }
