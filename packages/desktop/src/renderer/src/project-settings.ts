@@ -86,8 +86,8 @@ export async function openProjectFolder(host: HostKey, path: string): Promise<vo
   if (error) showError(error)
 }
 
-// Picks the active host/path for a merged project so creating conversations, editing folders,
-// and opening project configuration all target the same online computer (falling back to the lead).
+// Which of a merged project's computers its ＋, folders and configuration are for: the first in reach,
+// or its lead when none is.
 export function activeProjectPlace(
   places: readonly ProjectPlace[],
   isOffline: (host: HostKey) => boolean

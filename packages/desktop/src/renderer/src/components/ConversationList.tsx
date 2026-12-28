@@ -619,7 +619,7 @@ export function ConversationList() {
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[] } | null>(null)
+  const [projectMenu, setProjectMenu] = useState<{ host: HostKey; path: string; startsAt: ProjectPlace; name: string; places: readonly ProjectPlace[]; at: MenuPoint; conversations: Conversation[] } | null>(null)
   const closeProjectMenu = useCallback(() => setProjectMenu(null), [])
   const [editingProject, setEditingProject] = useState<{ host: HostKey; path: string; places: readonly ProjectPlace[] } | null>(null)
   const [configProject, setConfigProject] = useState<{ host: HostKey; path: string } | null>(null)
@@ -828,11 +828,13 @@ export function ConversationList() {
                 aria-expanded={!isFolded}
                 {...(orderHost && sortableProps({ host: orderHost, id: orderKey, scope: projectScope, orderId: projectOrderId(orderHost, orderKey) }, actions))}
                 onClick={() => toggleFold(group)}
-                onContextMenu={startsAt ? (event) => {
+                onContextMenu={host && project && startsAt ? (event) => {
                   event.preventDefault()
                   setProjectMenu({
-                    host: startsAt.host,
-                    path: startsAt.project,
+                    // The lead's, whose colour the heading shows; what is edited is where ＋ starts.
+                    host,
+                    path: project,
+                    startsAt,
                     name: placesName(places),
                     places,
                     at: menuPoint(event),
@@ -912,8 +914,8 @@ export function ConversationList() {
           at={projectMenu.at}
           conversations={projectMenu.conversations}
           unseenIds={projectPlacesUnseenIds(projects.places(projectMenu.host, projectMenu.path), rows)}
-          onEdit={() => setEditingProject({ host: projectMenu.host, path: projectMenu.path, places: projectMenu.places })}
-          onSettings={stateOf(projectMenu.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.host, path: projectMenu.path }) : undefined}
+          onEdit={() => setEditingProject({ host: projectMenu.startsAt.host, path: projectMenu.startsAt.project, places: projectMenu.places })}
+          onSettings={stateOf(projectMenu.startsAt.host)?.rpc?.features.includes('project-config-edit') ? () => setConfigProject({ host: projectMenu.startsAt.host, path: projectMenu.startsAt.project }) : undefined}
           onClose={closeProjectMenu}
         />
       </HostScope>}
