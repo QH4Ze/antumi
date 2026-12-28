@@ -797,7 +797,15 @@ export const MIGRATIONS = [
      WHERE title GLOB '#*' AND ltrim(title, '#') GLOB ' *' AND id IN (SELECT task_id FROM squad_calls);`,
   // Added two columns for a feature taken out before any release. Its place stays, so that a home
   // which ran it still runs the next one.
-  `SELECT 1;`
+  `SELECT 1;`,
+  // Indexes covering high-frequency stage attribution, conversation hierarchy/routine lookups,
+  // free-conversation turn range scans, and quota-sample pruning.
+  `CREATE INDEX IF NOT EXISTS conversation_stages_provider_session ON conversation_stages(provider_session_id) WHERE provider_session_id IS NOT NULL;
+   CREATE INDEX IF NOT EXISTS conversation_stages_agent_started ON conversation_stages(agent, started_at DESC);
+   CREATE INDEX IF NOT EXISTS conversations_parent ON conversations(parent_conversation_id) WHERE parent_conversation_id IS NOT NULL;
+   CREATE INDEX IF NOT EXISTS conversations_routine ON conversations(routine_id) WHERE routine_id IS NOT NULL;
+   CREATE INDEX IF NOT EXISTS chat_turns_ended ON chat_turns(ended_at) WHERE task_id IS NULL;
+   CREATE INDEX IF NOT EXISTS usage_quota_samples_at ON usage_quota_samples(at);`
 ]
 
 
