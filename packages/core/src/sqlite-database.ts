@@ -1,21 +1,16 @@
 import { DatabaseSync } from 'node:sqlite'
 
-const DEFAULT_BUSY_TIMEOUT_MS = 5_000
-
-export type OpenDatabaseOptions = {
-  foreignKeys?: boolean
-  busyTimeoutMs?: number
-}
-
-// Opens Antumi's SQLite database with consistent WAL, NORMAL sync, memory temp store, and busy
-// timeout pragmas so concurrent store connections avoid SQLITE_BUSY and redundant fsync stalls.
-export function openDatabase(file: string, options: OpenDatabaseOptions = {}): DatabaseSync {
+export function openDatabase(file: string, options: { busyTimeoutMs?: number } = {}): DatabaseSync {
   const db = new DatabaseSync(file)
-  const busyTimeout = Math.max(0, Math.trunc(options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS))
-  db.exec(`PRAGMA busy_timeout = ${busyTimeout}`)
-  db.exec('PRAGMA journal_mode = WAL')
-  db.exec('PRAGMA synchronous = NORMAL')
-  db.exec('PRAGMA temp_store = MEMORY')
-  if (options.foreignKeys) db.exec('PRAGMA foreign_keys = ON')
-  return db
+  try {
+    db.exec('PRAGMA journal_mode = WAL')
+    // Most stores retry asynchronously; waiting here blocks the core event loop.
+    if (options.busyTimeoutMs !== undefined) {
+      db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.trunc(options.busyTimeoutMs))}`)
+    }
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
 }

@@ -79,8 +79,7 @@ export class UserQuestions {
   private wake: { at: number; timer: ReturnType<typeof setTimeout> } | null = null
 
   constructor(file: string, private readonly deps: UserQuestionDeps, private readonly now: () => number = Date.now) {
-    this.db = openDatabase(file, { foreignKeys: true })
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
+    this.db = openDatabase(file)
     for (const row of this.rows("WHERE state = 'open' OR (state = 'answered' AND told = 0) ORDER BY rowid")) {
       if (row.state === 'open') this.keepOpen(row)
       else {

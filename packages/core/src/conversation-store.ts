@@ -112,8 +112,7 @@ export class ConversationStore {
   private stageContextRetry: NodeJS.Timeout | null = null
 
   constructor(file: string, private readonly now: () => number = Date.now) {
-    this.db = openDatabase(file, { foreignKeys: true })
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
+    this.db = openDatabase(file)
   }
 
   close(): void {

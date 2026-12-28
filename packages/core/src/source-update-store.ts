@@ -37,8 +37,7 @@ export function transferSourceUpdates(db: DatabaseSync, from: SourceUpdateTarget
 export class SourceUpdateStore {
   private readonly db: DatabaseSync
   constructor(file: string) {
-    this.db = openDatabase(file)
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000')
+    this.db = openDatabase(file, { busyTimeoutMs: 5_000 })
   }
   close(): void { this.db.close() }
   private read<T>(table: string, schema: z.ZodType<T>): T[] {

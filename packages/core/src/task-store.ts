@@ -957,7 +957,7 @@ export class TaskStore {
     file: string,
     private readonly now: () => number = Date.now
   ) {
-    this.db = openDatabase(file, { foreignKeys: true })
+    this.db = openDatabase(file)
     try {
       this.migrate()
     } catch (error) {

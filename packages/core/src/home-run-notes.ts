@@ -13,8 +13,7 @@ export class HomeRunNotes {
   // place: shows the notice in the conversation as it stands, and says in which stage; null where it
   // has none to show it in yet, its agent never started.
   constructor(file: string, private readonly place: (conversationId: string, note: RoutineRunNote) => string | null, private readonly now: () => number = Date.now) {
-    this.db = openDatabase(file, { foreignKeys: true })
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
+    this.db = openDatabase(file)
   }
 
   close(): void { this.db.close() }

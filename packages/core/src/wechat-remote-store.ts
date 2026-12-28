@@ -22,8 +22,7 @@ export class WechatRemoteStore {
   private readonly db: DatabaseSync
 
   constructor(path: string) {
-    this.db = openDatabase(path)
-    this.db.exec('PRAGMA busy_timeout = 5000')
+    this.db = openDatabase(path, { busyTimeoutMs: 5_000 })
   }
 
   binding(): WechatBinding | null {
