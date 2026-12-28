@@ -105,7 +105,7 @@ const action = (lenient: boolean) => z.object({
 // A form's fields are a plugin setting's, less secrets: what is typed in goes to the plugin's
 // command with the form's values, and a secret has no business in a view.
 const FormField = PluginSettingField.refine((field) => field.type !== 'secret', { message: 'A form has no secret fields' })
-  .refine((field) => !field.bindsCredential && field.requiredUnless === undefined, { message: 'bindsCredential and requiredUnless belong to contributes.settings' })
+  .refine((field) => !field.bindsCredential && field.requiredUnless === undefined && !field.folder, { message: 'bindsCredential, requiredUnless and folder belong to contributes.settings' })
 const leaves = (lenient: boolean) => {
   const Action = action(lenient)
   const Actions = z.array(Action).max(PLUGIN_VIEW_LIMITS.actions)

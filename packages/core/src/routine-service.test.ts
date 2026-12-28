@@ -48,6 +48,7 @@ describe('RoutineService', () => {
   let handedStarts: { id: string; unattended: UnattendedMode }[] = []
   // When set, a handoff's tasks.create throws, as it does when the handoff names a target gone.
   let handoffCreateFails = false
+  let handedOn: { conversationId: string; taskId: string; started: number }[] = []
   let teams = new Map<string, Squad>()
   // The saved agents a routine may run, as the user has them now.
   let saved: Map<string, AgentProfile>
@@ -109,6 +110,7 @@ describe('RoutineService', () => {
           if (link) withTestDatabase(database, (raw) => link.write(raw))
           return made
         },
+        handedOn: (conversationId, taskId) => { handedOn.push({ conversationId, taskId, started: handedStarts.length }) },
         start: async (id, unattended) => { handedStarts.push({ id, unattended }); return handedTasks.find((each) => each.id === id)! }
       },
       unattendedMode: () => mode,
@@ -238,6 +240,7 @@ describe('RoutineService', () => {
     handedTasks = []
     handedStarts = []
     handoffCreateFails = false
+    handedOn = []
     teams = new Map()
     serve()
   })
@@ -1298,6 +1301,8 @@ describe('RoutineService', () => {
       expect(task!.details).toMatch(/^修复审查发现的问题\n\n[\s\S]*<untrusted-source source="routine">\n[\s\S]*echo:[\s\S]*\n<\/untrusted-source>\n\n——/)
       expect(task!.details).toContain('—— 来自定时任务「日报」的运行结果')
       expect(handedStarts).toEqual([{ id: task!.id, unattended: mode }])
+      // Said of the task before it starts, for what the run had read to go with it.
+      expect(handedOn).toEqual([{ conversationId: runs(routine.id)[0]?.conversationId, taskId: task!.id, started: 0 }])
     })
 
     it('cuts a long routine name so the handoff task title stays within the limit', async () => {

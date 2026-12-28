@@ -23,6 +23,9 @@ export const PLUGIN_RATE_LIMITS = {
   conversationEdit: 60,
   // A turn stopped, which throws away work under way.
   interrupt: 30,
+  // The models of an agent (agents.models): kept once heard, but one that will not say is started
+  // anew on every ask.
+  agentModels: 120,
   model: 60,
   notification: 10,
   // A pull request read from its host (pullRequests.*), which spends the user's API quota there.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { noticeSummary, readableNotice } from './chat-notices'
+import { CONTEXT_COMPACTED } from '@antumi/protocol'
+import { compactionTitle, noticeSummary, readableNotice } from './chat-notices'
 
 describe('readableNotice', () => {
   it('says when a Claude usage limit lifts in local time', () => {
@@ -18,5 +19,25 @@ describe('noticeSummary', () => {
   it('keeps a notice to its first line, saying when there is more', () => {
     expect(noticeSummary('Claude Code 异常退出（code 1）：\nstack\ntrace')).toEqual({ first: 'Claude Code 异常退出（code 1）：', more: true })
     expect(noticeSummary('对话上下文已压缩')).toEqual({ first: '对话上下文已压缩', more: false })
+  })
+})
+
+describe('compactionTitle', () => {
+  it('shows the context counts the agent reported before and after a compaction', () => {
+    expect(compactionTitle({ text: CONTEXT_COMPACTED })).toBe('上下文已压缩')
+    expect(compactionTitle({ text: CONTEXT_COMPACTED, compaction: { before: 120_000 } })).toBe('上下文已压缩 · 压缩前 120k tokens')
+    expect(compactionTitle({ text: CONTEXT_COMPACTED, compaction: { after: 30_000 } })).toBe('上下文已压缩 · 压缩后 30k tokens')
+    expect(compactionTitle({ text: CONTEXT_COMPACTED, compaction: { before: 120_000, after: 30_000 } })).toBe('上下文已压缩 · 120k → 30k tokens')
+  })
+
+  it('marks counts derived from a usage snapshot as estimates', () => {
+    expect(compactionTitle({ text: CONTEXT_COMPACTED, compaction: { before: 120_000, after: 30_000, estimated: true } })).toBe('上下文已压缩 · 120k → 30k tokens（估算）')
+    expect(compactionTitle({ text: CONTEXT_COMPACTED, compaction: { before: 120_000, estimated: true } })).toBe('上下文已压缩 · 压缩前 120k tokens（估算）')
+    expect(compactionTitle({ text: CONTEXT_COMPACTED, compaction: { after: 30_000, estimated: true } })).toBe('上下文已压缩 · 压缩后 30k tokens（估算）')
+    expect(compactionTitle({ text: CONTEXT_COMPACTED, compaction: { before: 120_000, after: 30_000, estimated: false } })).toBe('上下文已压缩 · 120k → 30k tokens')
+  })
+
+  it('leaves any other notice as it was', () => {
+    expect(compactionTitle({ text: 'other' })).toBe('other')
   })
 })

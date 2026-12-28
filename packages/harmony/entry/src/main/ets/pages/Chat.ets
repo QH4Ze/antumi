@@ -8,7 +8,7 @@ import { ChatRow, chatRows } from '../model/chat-rows';
 import { RowSource } from '../common/RowSource';
 import { PreviewFile, PreviewRoute, previewPages } from '../model/preview';
 import { uniqueKeys } from '../model/row-changes';
-import { CONTEXT_COMPACTED, ContextUse, contextUse, diffCounts, exitCode, readableNotice, resolutionText, runSummary, toolLabel, toolStatus, turnText,
+import { CONTEXT_COMPACTED, ContextUse, compactionText, contextUse, diffCounts, exitCode, readableNotice, resolutionText, runSummary, toolLabel, toolStatus, turnText,
   questionLine, runLabel, runNoteText, usageLimitText } from '../model/chat-text';
 import { BackgroundWork, LIMIT_SOON_MS, backgroundCount, backgroundLabel, backgroundWork, canStop, limitAt, limitText, ranFor } from '../model/background';
 import { TodoCheck, TodoGroup, checklistDone, checklistOpen, handOverDraft } from '../model/todos';
@@ -862,7 +862,7 @@ struct ChatPage {
       this.RunNotice(item.notice.run)
     } else if (item.notice !== null) {
       if (item.text === CONTEXT_COMPACTED) {
-        Text(`—— ${say('context_compacted')} ——`)
+        Text(`—— ${compactionText(item.notice)} ——`)
           .fontSize(12)
           .fontColor(this.colors.text3)
           .textAlign(TextAlign.Center)

@@ -1493,7 +1493,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     expect(asked).toEqual(['login'])
   })
 
-  it('follows what a conversation handed out, answers a member\'s question and sends a task back at review, only as the user', async () => {
+  it.each([false, true])('follows what a conversation handed out (paged=%s), answers a member\'s question and sends a task back at review, only as the user', async (paged) => {
     await computer.close()
     const MEMBER_CHAT = '8c3d1e74-5a2f-4f8c-9d9a-4e0f6a7b8c9d'
     const CALL = '9d4e2f85-6b3a-4a9d-8eab-5f1a7b8c9d0e'
@@ -1524,7 +1524,9 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
       'conversations.list': () => [held], 'tasks.list': () => tasks, 'usage.list': () => [], 'agentProfiles.list': () => [profile],
       'conversations.get': ({ id }) => conversation({ id, parentConversationId: ID, chat: { turn: 'awaiting', request: { requestId: 'req-m', kind: 'approval', tool: 'Bash', title: 'ls', decisions: ['allow', 'deny'], open: 1 } } }),
       // Held until released, so a change told meanwhile can overtake it.
-      'agentCalls.list': ({ id, read }) => {
+      'agentCalls.index': () => [call()],
+      'agentCalls.list': ({ id, read, ids }) => {
+        expect(ids).toEqual(paged ? [CALL] : undefined)
         lists.push(`calls ${id} ${read ?? ''}`)
         return new Promise((resolve) => (releaseList = () => resolve([call({ state: 'queued', questions: [] })])))
       },
@@ -1540,7 +1542,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
         messages.push(params)
         return taskCall({ state: 'running' })
       }
-    }, null, ['agent-mobile', 'mobile-agent-calls'])
+    }, null, ['agent-mobile', 'mobile-agent-calls', ...(paged ? ['agent-call-pages'] : [])])
     const phone = session()
     await paired(phone)
     await until(() => (phone.tasks.size === 2 ? true : undefined))
@@ -1555,7 +1557,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     await until(() => (phone.agentCallsRead(ID) ? true : undefined))
     expect(phone.agentCallsOf(ID).map((each) => each.state)).toEqual(['awaiting'])
     // Asked without `read`: looking from a phone takes no result meant for the caller.
-    expect(lists).toEqual([`calls ${ID} `, `tasks ${ID} `])
+    expect(lists.sort()).toEqual([`calls ${ID} `, `tasks ${ID} `])
     const questions = openCallerQuestions(phone.agentCallsOf(ID), phone.taskCallsOf(ID))
     expect(questions.map((each) => [each.name, each.text, each.openId])).toEqual([['审查员', '用哪个库？', QUESTION]])
     // The task back for review, acceptable by the task's own rules.

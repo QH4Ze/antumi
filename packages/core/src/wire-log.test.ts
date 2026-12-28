@@ -43,6 +43,33 @@ describe('WireLog', () => {
     expect(older.before).toBeNull()
   })
 
+  it('pages back through a log of several pages without losing or repeating an entry', () => {
+    const texts = Array.from({ length: 30 }, (_, index) => `${index} ${'中é😀'.repeat(50_000)}`)
+    wire.record('c', 's', texts.map((text) => ({ dir: 'stdout' as const, text })))
+    const seen: WireEntry[] = []
+    let pages = 0
+    for (let before: number | null | undefined; before !== null; pages++) {
+      const page = wire.page('c', 's', before)
+      seen.unshift(...page.entries)
+      before = page.before
+    }
+    expect(pages).toBeGreaterThan(2)
+    expect(seen.map((entry) => entry.pos)).toEqual(added.map((entry) => entry.pos))
+    expect(seen.map((entry) => entry.text)).toEqual(texts)
+  })
+
+  it('gives an entry longer than a page a page of its own', () => {
+    // Six bytes each once escaped, so the line is longer than the 4 MB a page holds.
+    const long = '\u0001'.repeat(WIRE_LINE_LIMIT_CHARS)
+    wire.record('c', 's', [{ dir: 'stdout', text: 'one' }, { dir: 'stdout', text: long }, { dir: 'stdout', text: 'three' }])
+    const newest = wire.page('c', 's')
+    expect(newest.entries.map((entry) => entry.text)).toEqual(['three'])
+    const middle = wire.page('c', 's', newest.before ?? undefined)
+    expect(middle.entries).toHaveLength(1)
+    expect(middle.entries[0]?.text === long).toBe(true)
+    expect(wire.page('c', 's', middle.before ?? undefined)).toEqual({ entries: [added[0]], before: null })
+  })
+
   it('cuts a very long line short and says how long it was', () => {
     const long = 'x'.repeat(WIRE_LINE_LIMIT_CHARS + 10)
     wire.record('c', 's', [{ dir: 'stdin', text: long }])

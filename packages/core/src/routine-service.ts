@@ -84,6 +84,8 @@ export type RoutineDeps = {
   tasks?: {
     create(fields: { title: string; details: string; repos: string[]; agent?: AgentKind; squadId?: string; profileId?: string }, link?: TaskCreationLink): Task
     start(id: string, unattended: UnattendedMode): Promise<Task>
+    // The task was made of what the run's conversation came to; said before it starts.
+    handedOn?(conversationId: string, taskId: string): void
   }
   unattendedMode?: () => UnattendedMode
   // Puts how a run came out into the home conversation of the agent it ran as, where it has one now
@@ -664,6 +666,7 @@ export class RoutineService {
         repos,
         ...(handoff.kind === 'agent' ? { agent: handoff.agent } : handoff.kind === 'profile' ? { profileId: handoff.profileId } : { squadId: handoff.squadId })
       }, this.deps.schedules.handoffLink(run.id))
+      if (run.conversationId) tasks.handedOn?.(run.conversationId, task.id)
       if (handoff.kind !== 'squad' && handoff.autoStart !== false) {
         void tasks.start(task.id, mode).catch((error) => {
           console.warn(`[antumi-core] handoff task ${task.id} of routine ${routine.id} did not start:`, error)

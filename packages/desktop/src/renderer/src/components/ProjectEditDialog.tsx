@@ -6,18 +6,21 @@ import { canPickFolder, pickFolder } from '../desktop-bridge'
 import { MAX_PROJECT_NAME } from '../host-preferences'
 import { t } from '../i18n'
 import type { ProjectPlace } from '../merged-projects'
-import { projectColorKey } from '../project-colors'
 import { placesName, projectFolderName, renameProject } from '../project-names'
-import { projectAdditionalFolders, setProjectAdditionalFolders } from '../project-settings'
+import { canonicalFolderKey, projectAdditionalFolders, setProjectAdditionalFolders } from '../project-settings'
 import { parentDir, useProjectLocation } from './ProjectPicker'
 import { CloseIcon, FolderIcon, FolderPlusIcon } from './icons'
 
 export function appendSourceFolder(folders: readonly string[], candidate: string): string[] {
   const trimmed = candidate.trim()
-  const key = projectColorKey(trimmed)
+  const key = canonicalFolderKey(trimmed)
   if (!trimmed || !key || folders.length >= MAX_TASK_REPOS) return [...folders]
-  if (folders.some((folder) => projectColorKey(folder) === key)) return [...folders]
+  if (folders.some((folder) => canonicalFolderKey(folder) === key)) return [...folders]
   return [...folders, trimmed]
+}
+
+export function folderListChanged(initial: readonly string[], next: readonly string[]): boolean {
+  return initial.length !== next.length || initial.some((folder, index) => folder !== next[index])
 }
 
 // A project's name in the lists, and the folders its ＋ brings along. Its own folder is what makes it
@@ -33,7 +36,8 @@ export function ProjectEditDialog({ projectPath, places, onClose }: {
   const location = useProjectLocation()
   const [shownName] = useState(() => placesName(places))
   const [name, setName] = useState(shownName)
-  const [folders, setFolders] = useState<string[]>(() => [projectPath, ...projectAdditionalFolders(host, projectPath)])
+  const [initialAdditional] = useState<string[]>(() => projectAdditionalFolders(host, projectPath))
+  const [folders, setFolders] = useState<string[]>(() => [projectPath, ...initialAdditional])
   const [pathDraft, setPathDraft] = useState('')
   const full = folders.length >= MAX_TASK_REPOS
 
@@ -56,7 +60,8 @@ export function ProjectEditDialog({ projectPath, places, onClose }: {
     event.preventDefault()
     // Its places on other computers may be folders of another name: only a name the user changed goes to all.
     if (name.trim() !== shownName) for (const place of places) renameProject(place.host, place.project, name)
-    setProjectAdditionalFolders(host, projectPath, appendSourceFolder(folders, pathDraft).slice(1))
+    const nextAdditional = appendSourceFolder(folders, pathDraft).slice(1)
+    if (folderListChanged(initialAdditional, nextAdditional)) setProjectAdditionalFolders(host, projectPath, nextAdditional)
     onClose()
   }
 

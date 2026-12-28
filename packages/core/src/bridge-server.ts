@@ -118,6 +118,9 @@ export class BridgeServer {
 
   private upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
     const from = request.socket.remoteAddress ?? ''
+    // Nobody else listens on a socket taken for an upgrade: a caller that hangs up on a refusal would
+    // end the bridge for everybody.
+    socket.on('error', () => socket.destroy())
     const refuse = (status: 400 | 404 | 429 | 503) => {
       const reason = status === 400 ? 'Bad Request' : status === 404 ? 'Not Found' : 'Too Many Requests'
       socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`)
