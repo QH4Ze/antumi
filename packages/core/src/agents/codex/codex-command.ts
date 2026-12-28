@@ -6,6 +6,7 @@ import { codexProviderLaunch } from './codex-provider'
 import { codexThreadEnv } from './codex-threads'
 import { LEFT_COMMANDS_NOTE } from './codex-left-commands'
 import { lockedCodexCommand } from './codex-lockdown'
+import { NO_CODEX_SUBAGENT_FEATURES } from './codex-subagents'
 
 // The ChatGPT app's own browser, which its unified-computer-use plugin gives every Codex as the
 // cua_repl MCP server: beside Antumi's browser tools Codex reached for it first, and its policy,
@@ -59,6 +60,7 @@ export function codexCommand(launch: AgentLaunch): AgentCommand {
     ...userMcp.flatMap((server) => ['-c', `mcp_servers.${server.name}=${codexServer(server)}`]),
     ...(note ? ['-c', `developer_instructions=${JSON.stringify(note)}`] : []),
     ...(launch.nativeMemory === 'off' ? NO_CODEX_MEMORIES : []),
+    ...(launch.nativeSubagents === 'off' ? NO_CODEX_SUBAGENT_FEATURES : []),
     ...(context?.window ? ['-c', `model_context_window=${context.window}`] : []),
     ...(context?.compactLimit ? ['-c', `model_auto_compact_token_limit=${context.compactLimit}`] : []),
     ...(onProvider?.args ?? [])
