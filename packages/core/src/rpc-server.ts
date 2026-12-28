@@ -27,6 +27,10 @@ import {
 import { MAX_FRAME_BYTES } from '@antumi/protocol/mobile'
 import { Rejection } from './rejection'
 
+// Past both, a client is taken to have stopped reading: this much waiting for it, and nothing taken for this long.
+const MAX_QUEUED_BYTES = 2 * RPC_MAX_FRAME_BYTES
+const STALLED_MS = 60_000
+
 export type Connection = {
   readonly attached: Set<string>
   // Conversations whose chat items this client wants as they change.
@@ -201,10 +205,20 @@ export function startRpcServer(options: {
   })
 
   wss.on('connection', (socket) => {
+    // When this client last took a frame off its queue, or had none waiting.
+    let takenAt = Date.now()
+    const taken = () => { takenAt = Date.now() }
     const send = (frame: string) => {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(frame)
+      if (socket.readyState !== WebSocket.OPEN) return
+      if (socket.bufferedAmount === 0) taken()
+      // A long queue alone is no stall: a client may ask for several large files at once. One that
+      // stopped reading needs a disconnect it can detect, not a gap in an otherwise live stream.
+      else if (socket.bufferedAmount > MAX_QUEUED_BYTES && Date.now() - takenAt > STALLED_MS) {
+        console.error(`[antumi-core] disconnected a client that stopped reading, ${socket.bufferedAmount} bytes queued`)
+        socket.terminate()
+        return
       }
+      socket.send(frame, taken)
     }
     const closeListeners = new Set<() => void>()
     const connection: Connection = {
