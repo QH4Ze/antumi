@@ -7517,6 +7517,23 @@ describe('ConversationService', () => {
     expect(daemon.spawns).toHaveLength(10)
   })
 
+  it('starts a Codex squad leader without its own subagents, and keeps them for members and ordinary chats', async () => {
+    const leader = { id: 'codex-lead', title: 'Codex lead', agent: 'codex' as const }
+    service.setSquadLeader((conversation) => conversation.taskId === leader.id)
+    await codexOpens(service.startForTask(leader, { cwd: root, extraDirs: [], planOnly: false, session: 'new' }))
+    expect(daemon.spawns.at(-1)!.args).toEqual(expect.arrayContaining(['features.multi_agent=false', 'features.multi_agent_v2=false']))
+    // The same leader planning before its run exists.
+    await codexOpens(service.startForTask(leader, { cwd: root, extraDirs: [], planOnly: true, session: 'new' }), 'thread-plan')
+    expect(daemon.spawns.at(-1)!.args).toEqual(expect.arrayContaining(['features.multi_agent=false', 'features.multi_agent_v2=false']))
+    // A Codex team member, or the user's own chat, keeps the CLI's subagents.
+    await codexOpens(service.create('codex', [], false, {}, null, randomUUID(), null, { runId: randomUUID(), readOnly: false }))
+    expect(daemon.spawns.at(-1)!.args).not.toContain('features.multi_agent=false')
+    expect(daemon.spawns.at(-1)!.args).not.toContain('features.multi_agent_v2=false')
+    await codexOpens(service.create('codex', []))
+    expect(daemon.spawns.at(-1)!.args).not.toContain('features.multi_agent=false')
+    expect(daemon.spawns.at(-1)!.args).not.toContain('features.multi_agent_v2=false')
+  })
+
   it('falls back from bypass to an unattended agent’s own careful mode when the agent does not support bypass', async () => {
     expect(await service.unattendedStartMode('kiro', 'bypass')).toBe('acceptEdits')
     expect(await service.unattendedStartMode('kiro', 'acceptEdits')).toBe('acceptEdits')

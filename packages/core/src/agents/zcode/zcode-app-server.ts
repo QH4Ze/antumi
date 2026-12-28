@@ -11,6 +11,7 @@ import { messageText, NO_FILES_TO_REWIND, type ChatAnswer, type ChatDriver, type
 import { ChatItems, clip } from '../../chat-items'
 import { ChatQueue } from '../../chat-queue'
 import { StageState } from '../../chat-stage-state'
+import { PLAN_SAVED, planContinue, planLanguage } from '../../plan-replies'
 import { referencePathIn } from '../../reference-paths'
 import { Rejection } from '../../rejection'
 import { createRequestDraft, finalizeRequestDraft, recordOutput, recordVisibleText, visibleOutputTokens, type RequestDraft } from '../../turn-requests'
@@ -30,8 +31,6 @@ const ID = {
 // ZCode's own tools whose calls show elsewhere: a question as its card, the checklist in the stage's
 // state, the search for a deferred tool not at all.
 const HIDDEN_TOOLS: ReadonlySet<string> = new Set(['AskUserQuestion', 'ExitPlanMode', 'TodoWrite', 'TodoRead', 'ToolSearch'])
-const PLAN_SAVED = '计划已保存到任务里，等它依赖的任务完成后再执行。现在不要实现，也不要再修改计划，回复一句确认即可。'
-const REVISE_PLAN = '继续规划：请完善这个计划后再给我。'
 const DECLINED = '用户拒绝了这次调用。'
 const READ_ONLY_DENIAL = '此阶段只读，Antumi 已拒绝这次修改'
 // The tools that change files: what a read-only stage refuses without asking. Commands still ask,
@@ -324,8 +323,10 @@ export class ZCodeAppServer implements ChatDriver {
     }
     if (pending.kind === 'plan') {
       // A plan kept for later, or sent back, goes back as the user's words: ZCode keeps planning on them.
-      if (answer.saved) return [{ id: pending.rawId, result: { action: 'accept', content: { answer: PLAN_SAVED } } }]
-      if (answer.decision === 'deny') return [{ id: pending.rawId, result: { action: 'accept', content: { answer: answer.message ? `继续规划：${answer.message}` : REVISE_PLAN } } }]
+      const item = this.items.get(pending.itemId)
+      const plan = item?.kind === 'approval' ? item.detail : null
+      if (answer.saved) return [{ id: pending.rawId, result: { action: 'accept', content: { answer: PLAN_SAVED[planLanguage(plan)] } } }]
+      if (answer.decision === 'deny') return [{ id: pending.rawId, result: { action: 'accept', content: { answer: planContinue(answer.message, plan) } } }]
       if (this.options.planOnly || this.options.readOnly) throw new Rejection('plan-only', '此阶段只能规划，请先保存计划')
       const mode = answer.mode ?? (answer.decision === 'allowForSession' ? 'acceptEdits' : 'ask')
       if (mode === 'plan' || !this.permissionModes().includes(mode) || !isZCodeMode(mode)) throw new Rejection('chat-option-invalid', `ZCode 不能在 ${mode} 模式执行计划`)

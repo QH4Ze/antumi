@@ -107,11 +107,14 @@ describe('session port ownership', () => {
 
   it('stops only the verified listening process and includes its actual cwd', async () => {
     const stop = vi.fn(async () => {})
-    const service = new SessionPorts(() => roots, async () => snapshot, stop, async () => new Map([[120, '/worktree/frontend']]), async () => new Map())
+    const owners = vi.fn(async () => new Map<number, string>())
+    const service = new SessionPorts(() => roots, async () => snapshot, stop, async () => new Map([[120, '/worktree/frontend']]), owners)
     const [port] = await service.list()
     if (!port) throw new Error('missing port')
     expect(port.cwd).toBe('/worktree/frontend')
+    owners.mockClear()
     await service.stop(port)
+    expect(owners).not.toHaveBeenCalled()
     expect(stop).toHaveBeenCalledExactlyOnceWith(snapshot.processes[2])
   })
 })

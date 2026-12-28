@@ -143,10 +143,11 @@ export async function resolveCliTarget(agent: AgentKind, environment: Environmen
     // tap not tapped here fails without tapping it.
     for (const name of [brew.name, ...(brew.cask ? [] : brew.tap?.formulae ?? [])]) {
       try {
-        const prefix = await host.run({ command: 'brew', args: ['--prefix', ...(brew.cask ? ['--cask'] : []), name] }, agent)
-        const root = await host.canonical(prefix.trim())
+        // brew --prefix takes formulae only; a cask's files are in its Caskroom folder.
+        const prefix = (await host.run({ command: 'brew', args: ['--prefix', ...(brew.cask ? [] : [name])] }, agent)).trim()
+        const root = await host.canonical(brew.cask ? paths.join(prefix, 'Caskroom', name) : prefix)
         if (!inside(canonical, root, host.platform)) continue
-        const json = BrewInfo.parse(JSON.parse(await host.run({ command: 'brew', args: ['info', '--json=v2', ...(brew.cask ? ['--cask'] : ['--formula']), name] }, agent)))
+        const json = BrewInfo.parse(JSON.parse(await host.run({ command: 'brew', args: ['info', '--json=v2', brew.cask ? '--cask' : '--formula', name] }, agent)))
         if (brew.cask) {
           if (json.casks?.[0]?.installed) return target('homebrew', { command: 'brew', args: ['upgrade', '--cask', name] }, `https://formulae.brew.sh/api/cask/${name}.json`)
           continue

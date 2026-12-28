@@ -8,7 +8,9 @@ const callbacks = vi.hoisted(() => ({
   env: new Map<string, string | undefined>(),
   data: (_text: string) => {},
   exit: (_event: { exitCode?: number }) => {},
-  resizes: [] as Array<{ cols: number; rows: number }>
+  resizes: [] as Array<{ cols: number; rows: number }>,
+  gone: false,
+  kills: 0
 }))
 
 vi.mock('node-pty', () => ({
@@ -19,8 +21,14 @@ vi.mock('node-pty', () => ({
       onData: (handler: (text: string) => void) => { callbacks.data = handler },
       onExit: (handler: (event: { exitCode?: number }) => void) => { callbacks.exit = handler },
       write: () => {},
-      resize: (cols: number, rows: number) => { callbacks.resizes.push({ cols, rows }) },
-      kill: () => {}
+      resize: (cols: number, rows: number) => {
+        if (callbacks.gone) throw new Error('Cannot resize a pty that has already exited')
+        callbacks.resizes.push({ cols, rows })
+      },
+      kill: () => {
+        callbacks.kills++
+        if (callbacks.gone) throw new Error('gone')
+      }
     }
   }
 }))
@@ -67,6 +75,40 @@ describe('PTY output offsets', () => {
 })
 
 describe('PTY termination', () => {
+  // Core may be away for days, and a finished command's tab reads its output from here.
+  it('keeps what an exited session printed until it is released', () => {
+    vi.useFakeTimers()
+    try {
+      const host = createSessionHost(() => {})
+      const { sessionId } = host.handlers.spawn({ command: process.execPath, args: [], cwd: '/tmp', env: {}, cols: 80, rows: 24 })
+      callbacks.data('the answer')
+      callbacks.exit({ exitCode: 0 })
+      vi.advanceTimersByTime(7 * 24 * 60 * 60_000)
+      expect(host.handlers.attach({ sessionId })).toMatchObject({ buffer: 'the answer', exited: true, exitCode: 0 })
+      host.handlers.release({ sessionId })
+      expect(host.handlers.list({}).sessions).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes a resize or a stop that meets a process already gone', () => {
+    const host = createSessionHost(() => {})
+    const spawn = () => host.handlers.spawn({ command: process.execPath, args: [], cwd: '/tmp', env: {}, cols: 80, rows: 24 }).sessionId
+    const sessionId = spawn()
+    spawn()
+    callbacks.gone = true
+    callbacks.kills = 0
+    try {
+      expect(host.handlers.resize({ sessionId, cols: 100, rows: 30 })).toEqual({ ok: true })
+      expect(host.handlers.kill({ sessionId })).toEqual({ ok: true })
+      host.killAll()
+      expect(callbacks.kills).toBe(3)
+    } finally {
+      callbacks.gone = false
+    }
+  })
+
   it.each([
     { native: {}, expected: -1 },
     { native: { exitCode: 0 }, expected: 0 },

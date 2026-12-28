@@ -93,6 +93,18 @@ export function menuItems<T = HTMLElement>(menu: { querySelectorAll(selector: st
   return [...menu.querySelectorAll(ITEMS)]
 }
 
+// A single-key menu shortcut fires only on plain keystrokes outside text inputs.
+export function shortcutTarget<T extends { dataset: { menuShortcut?: string } }>(
+  items: readonly T[],
+  event: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; isComposing?: boolean; keyCode?: number },
+  activeTag?: string | null
+): T | null {
+  if (!shouldHandleMenuKey(event) || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return null
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return null
+  const key = event.key.toLowerCase()
+  return items.find((item) => item.dataset.menuShortcut === key) ?? null
+}
+
 // Where the keyboard starts in a menu: in one that opens on a choice, at the one made, as a select does.
 export function firstFocused<T extends { getAttribute(name: string): string | null }>(items: readonly T[]): T | undefined {
   const chosen = items.find((item) => item.getAttribute('role') === 'menuitemradio' && item.getAttribute('aria-checked') === 'true')
@@ -190,9 +202,16 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
         if ((event.key === 'Home' || event.key === 'End') && document.activeElement?.matches('input, textarea')) return
         const items = focusedMenuItems(panel.current)
         const next = menuKeyTarget(event.key, items.findIndex((item) => item === document.activeElement), items.length)
-        if (next === null) return
-        event.preventDefault()
-        items[next]?.focus()
+        if (next !== null) {
+          event.preventDefault()
+          items[next]?.focus()
+          return
+        }
+        const match = shortcutTarget(items, event, document.activeElement?.tagName)
+        if (match) {
+          event.preventDefault()
+          match.click()
+        }
       }
     }
     document.addEventListener('pointerdown', onPointerDown, true)
@@ -242,26 +261,32 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
   )
 }
 
-export function MenuItem({ label, icon, hint, danger, disabled, onSelect }: {
+export function MenuItem({ label, icon, hint, shortcut, danger, disabled, onSelect }: {
   label: string
   // Before the label; a menu gives every item one or none, so the labels line up.
   icon?: ReactNode
   hint?: string | null
+  // Single-key menu shortcut shown at the right and triggered while this menu is open.
+  shortcut?: string
   danger?: boolean
   disabled?: boolean
   onSelect: () => void
 }) {
+  const key = shortcut?.trim().slice(0, 1).toUpperCase() || null
   return (
     <button
       type="button"
       role="menuitem"
       className={danger ? 'menu-item menu-item-danger' : 'menu-item'}
+      data-menu-shortcut={key ? key.toLowerCase() : undefined}
+      aria-keyshortcuts={key ?? undefined}
       disabled={disabled}
       onClick={onSelect}
     >
       {icon && <span className="menu-item-icon">{icon}</span>}
       <span className="menu-item-title">{label}</span>
       {hint && <span className="menu-item-path">{hint}</span>}
+      {key && <kbd className="menu-item-shortcut">{key}</kbd>}
     </button>
   )
 }

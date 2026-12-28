@@ -12,7 +12,7 @@ import { requirePickedMode, type AgentProfileService } from './agent-profile-ser
 import type { ConversationService } from './conversation-service'
 import type { DelegationResultSource } from './delegation-delivery-service'
 import { readWorktreeOutcome } from './delegation-worktree'
-import { PLAN_RUN } from './plan-replies'
+import { PLAN_RUN, planLanguage } from './plan-replies'
 import { findProject, unknownProject } from './project-choice'
 import { Rejection } from './rejection'
 import type { TaskCallStore } from './task-call-store'
@@ -406,7 +406,7 @@ export class TaskCallService {
         if (!conversation) return
         await this.chats.setOption(conversation.id, 'permissionMode', call.permissionMode)
         const ref = `task-call:${call.id}#${call.steps + 1}`
-        await this.chats.send(conversation.id, PLAN_RUN, [], false, false, ref)
+        await this.chats.send(conversation.id, PLAN_RUN[planLanguage(task?.title, task?.details)], [], false, false, ref)
         this.patch(call.id, { planning: false, step: ref, steps: call.steps + 1, handledTurn: step.turn, state: 'running', ...(step.again ? { planRetried: true } : {}) })
         return
       }

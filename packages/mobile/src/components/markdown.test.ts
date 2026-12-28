@@ -1,13 +1,16 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { openURL } = vi.hoisted(() => ({
+const { openURL, setStringAsync, useState } = vi.hoisted(() => ({
+  useState: vi.fn<(initial: unknown) => unknown>(),
+  setStringAsync: vi.fn<(text: string) => Promise<boolean>>(),
   openURL: vi.fn<(url: string) => Promise<void>>(() => Promise.resolve())
 }))
 
 vi.mock('react-native', () => ({
   Linking: { openURL },
   Platform: { OS: 'android' },
+  Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: <T>(styles: T): T => styles, hairlineWidth: 1 },
   Text: 'Text',
@@ -16,10 +19,12 @@ vi.mock('react-native', () => ({
 }))
 
 vi.mock('react-native-svg', () => ({ SvgXml: 'SvgXml' }))
+vi.mock('expo-clipboard', () => ({ setStringAsync }))
+vi.mock('lucide-react-native', () => ({ Check: 'Check', Copy: 'Copy', Square: 'Square', SquareCheck: 'SquareCheck' }))
 
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>()
-  return { ...actual, useMemo: <T>(factory: () => T) => factory() }
+  return { ...actual, useMemo: <T>(factory: () => T) => factory(), useState, useEffect: vi.fn() }
 })
 
 // Called outside a render, where the palette store's hook cannot run.
@@ -29,11 +34,15 @@ vi.mock('../theme', async (importOriginal) => {
 })
 
 import { Markdown } from './markdown'
+import { t } from '../i18n'
 import { useTheme } from '../theme'
 
 interface ElementProps {
   children?: ReactNode
-  onPress?: () => void
+  onPress?: () => void | Promise<void>
+  accessibilityRole?: string
+  selectable?: boolean
+  horizontal?: boolean
   style?: unknown
 }
 
@@ -123,4 +132,93 @@ describe('Markdown component link filtering', () => {
 it('draws HTML line breaks in table cells as native line breaks', () => {
   const tree = Markdown({ text: '| Steps |\n| --- |\n| First<br>Second<br />Third |' })
   expect(textContent(tree)).toContain('First\nSecond\nThird')
+})
+
+// Keep hook state by the keys Markdown gives its blocks across successive renders.
+function markdownFences() {
+  const states = new Map<string, unknown[]>()
+  return (text: string, index = 0) => {
+    const block = collectElements(Markdown({ text })).filter((el) => 'code' in el.props)[index]
+    if (!block?.key || typeof block.type !== 'function') throw new Error('Missing code block')
+    const state = states.get(block.key) ?? []
+    states.set(block.key, state)
+    let slot = 0
+    useState.mockImplementation((initial) => {
+      const i = slot++
+      if (!(i in state)) state[i] = initial
+      return [state[i], (next: unknown) => { state[i] = typeof next === 'function' ? next(state[i]) : next }]
+    })
+    const tree = Reflect.apply(block.type, null, [block.props])
+    const elements = collectElements(tree)
+    const wrap = elements.find((el) => el.props.accessibilityRole === 'checkbox')
+    const copy = elements.find((el) => el.props.accessibilityRole === 'button')
+    if (!wrap?.props.onPress || !copy?.props.onPress) throw new Error('Missing code controls')
+    return {
+      tree, wrap, copy, toggle: wrap.props.onPress, write: copy.props.onPress,
+      scroll: elements.find((el) => el.props.horizontal),
+      content: elements.find((el) => el.props.selectable)
+    }
+  }
+}
+
+describe('mobile Markdown fences', () => {
+  const draft = '  Zoë 👋 世界\n\n\t&lt;raw&gt;  \n' + 'x'.repeat(480) + '\n'
+  const partial = '~~~text\n  Zoë'
+  const source = ['~~~text', draft, '~~~', '```', draft, '```'].join('\n')
+
+  beforeEach(() => {
+    setStringAsync.mockReset()
+  })
+
+  it('wraps identical adjacent fences independently and scrolls only selectable text', () => {
+    const render = markdownFences()
+    const first = render(source)
+    expect(first.scroll).toBeUndefined()
+    expect(first.wrap.props).toMatchObject({ accessibilityLabel: t('codeWrapLines'), accessibilityState: { checked: true } })
+    expect(first.copy.props).toMatchObject({ accessibilityLabel: t('codeCopyBlock') })
+    expect(textContent(first.wrap)).toBe(t('codeWrap'))
+    expect(textContent(first.content)).toBe(draft)
+    first.toggle()
+    const off = render(source)
+    expect(off.wrap.props).toMatchObject({ accessibilityState: { checked: false } })
+    expect(off.scroll?.props.children).toBe(off.content)
+    expect(textContent(off.content)).toBe(draft)
+    expect(render(source, 1).scroll).toBeUndefined()
+    off.toggle()
+    expect(render(source).scroll).toBeUndefined()
+  })
+
+  it('copies the current token verbatim and ignores an earlier write that finishes late', async () => {
+    const render = markdownFences()
+    let finish!: (saved: boolean) => void
+    const pending = new Promise<boolean>((resolve) => { finish = resolve })
+    setStringAsync.mockReturnValueOnce(pending).mockResolvedValueOnce(true)
+    render(partial).toggle()
+    const earlier = render(partial).write()
+    expect(textContent(render(partial).copy)).toBe(t('codeCopy'))
+    expect(render(source).scroll).toBeDefined()
+    await render(source).write()
+    expect(setStringAsync.mock.calls).toEqual([['  Zoë'], [draft]])
+    finish(false)
+    await earlier
+    expect(textContent(render(source).copy)).toBe(t('codeCopied'))
+    expect(textContent(render(source, 1).copy)).toBe(t('codeCopy'))
+    expect(textContent(render(partial).copy)).toBe(t('codeCopy'))
+  })
+
+  it.each(['false', 'rejection'])('keeps manual selection and retry available as text streams after %s', async (failure) => {
+    const render = markdownFences()
+    if (failure === 'false') setStringAsync.mockResolvedValueOnce(false)
+    else setStringAsync.mockRejectedValueOnce(new Error('Unavailable'))
+    await render(partial).write()
+    const failed = render(source)
+    expect(textContent(failed.copy)).toBe(t('codeCopy'))
+    expect(textContent(failed.tree)).toContain(t('codeCopyFailed'))
+    expect(textContent(failed.content)).toBe(draft)
+    setStringAsync.mockResolvedValueOnce(true)
+    await failed.write()
+    expect(setStringAsync.mock.calls).toEqual([['  Zoë'], [draft]])
+    expect(textContent(render(source).tree)).not.toContain(t('codeCopyFailed'))
+    expect(textContent(render(source).copy)).toBe(t('codeCopied'))
+  })
 })
