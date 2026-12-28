@@ -113,6 +113,13 @@ describe('plugin manifest declarations', () => {
     expect(changedBindings([PluginSettingField.parse(field({}))], { webhook: 'a' }, { webhook: 'b' })).toEqual([])
   })
 
+  it('takes a folder only on a text the package gives no value for, and only a full path', () => {
+    const folder = PluginSettingField.parse(field({ type: 'text', folder: true }))
+    expect(['', '/a/b', 'C:\\notes', '\\\\server\\notes'].every((value) => acceptsValue(folder, value))).toBe(true)
+    expect(['notes', '~/notes', './notes', 'https://a.test'].some((value) => acceptsValue(folder, value))).toBe(false)
+    for (const wrong of [{ type: 'url' }, { type: 'text', default: '/' }]) expect(PluginSettingField.safeParse(field({ ...wrong, folder: true })).error?.issues[0]?.message).toContain('needs type text and no default')
+  })
+
   it('requires a setting only while the one it names is empty', () => {
     const settings = [field({ key: 'server', type: 'url' }), field({ key: 'token', type: 'secret', required: true, requiredUnless: 'server' }), field({ key: 'loud', type: 'boolean' })]
     const run = { commands: [{ id: 'run', title: 'Run' }] }

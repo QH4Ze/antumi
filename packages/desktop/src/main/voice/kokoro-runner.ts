@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, unlink } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { ReadAloudResult } from '../../shared/read-aloud'
 import { kokoroText } from './model-text'
 import { sherpaRuntimeEnv } from './sherpa-runner'
+import { voiceTempDir } from './voice-temp-dir'
 import type { KokoroModel } from './kokoro'
 import type { ResolvedLocalRuntime } from './sherpa-runtime'
 
@@ -30,9 +30,8 @@ export function kokoroArgs(model: KokoroModel, speaker: number, output: string, 
 export async function speakWithKokoro({ runtime, model }: { runtime: ResolvedLocalRuntime; model: KokoroModel }, speaker: number, text: string, platform: string, signal: AbortSignal): Promise<ReadAloudResult> {
   const spoken = kokoroText(text)
   if (!/[\p{L}\p{N}]/u.test(spoken)) return { ok: false, code: 'invalid-response', message: 'Nothing to say' }
-  const dir = path.join(os.tmpdir(), 'antumi-voice')
-  await mkdir(dir, { recursive: true, mode: 0o700 })
-  const output = path.join(dir, `${randomUUID()}.wav`)
+  const dir = await voiceTempDir()
+  const output = path.join(dir, 'speech.wav')
   try {
     const { code, stderr } = await run(runtime.executable, kokoroArgs(model, speaker, output, spoken, os.cpus().length / 2), sherpaRuntimeEnv(runtime, platform), signal)
     if (code !== 0) return { ok: false, code: 'process-failed', message: stderr.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 240) || `sherpa-onnx exited with code ${String(code)}` }
@@ -41,7 +40,7 @@ export async function speakWithKokoro({ runtime, model }: { runtime: ResolvedLoc
     if (signal.aborted) return { ok: false, code: 'canceled', message: 'Speech stopped' }
     return { ok: false, code: 'process-failed', message: error instanceof Error ? error.message : String(error) }
   } finally {
-    await unlink(output).catch(() => {})
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
 }
 

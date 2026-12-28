@@ -31,7 +31,7 @@ export function callModeText(call: AgentCall, caller: Conversation, member?: Con
 // other conversation.
 export function useMemberModeHint(conversation: Conversation | undefined): string | null {
   const parentId = conversation?.agentCallId ? conversation.parentConversationId ?? null : null
-  const { calls } = useAgentCalls(parentId)
+  const { calls } = useAgentCalls(parentId, conversation?.agentCallId)
   if (!conversation || !parentId) return null
   const call = calls?.find((each) => each.id === conversation.agentCallId)
   const running = conversation.chatOptions?.permissionMode ?? call?.permissionMode

@@ -157,6 +157,36 @@ describe('CNB pull requests', () => {
     expect(h.calls.filter((call) => call.path.includes('/reviews?'))).toHaveLength(1)
   })
 
+  it('says who of the reviewers and commenters is a member of the repo, where the token may ask', async () => {
+    const by = (id: string, username: string, extra = {}) => ({ id, author: { username }, body: 'x', created_at: DATE, ...extra })
+    const answers = (members: () => Response) => (call: Call) => {
+      if (call.path.includes('/list-members?')) return members()
+      if (call.path.includes('/reviews?')) return Response.json([by('r1', 'bob', { state: 'changes_requested' })])
+      if (call.path.includes('/pulls/3/comments?')) return Response.json([by('c1', 'bob'), by('c2', 'stranger'), by('c3', 'Bob')])
+      return undefined
+    }
+    const read = async (h: ReturnType<typeof harness>) => (await Promise.all([h.client.reviews(repo, 3), h.client.comments(repo, 3)])).flat().map((each) => each.association)
+    const h = harness(answers(() => Response.json([{ username: 'bob', access_level: 'Developer' }])))
+    expect(await read(h)).toEqual(['MEMBER', 'MEMBER', 'NONE', 'NONE'])
+    expect(h.calls.find((call) => call.path.includes('/list-members?'))?.path).toMatch(/\/-\/list-members\?names=bob&page=1&page_size=100$/)
+    expect(await read(harness(answers(() => new Response('', { status: 403 }))))).toEqual([undefined, undefined, undefined, undefined])
+  })
+
+  it('takes one given a role in the repo alone for a member too', async () => {
+    const h = harness((call) => call.path.includes('/pulls/3/comments?') ? Response.json(['bob', 'helper', 'stranger'].map((username, i) => ({ id: `c${i}`, author: { username }, body: 'x', created_at: DATE })))
+      : call.path.includes('/list-members?') ? Response.json([{ username: 'bob' }])
+      : call.path.includes('/outside-collaborators?') ? Response.json([{ username: 'helper', access_level: 'Developer' }]) : undefined)
+    expect((await h.client.comments(repo, 3)).map((each) => each.association)).toEqual(['MEMBER', 'MEMBER', 'NONE'])
+  })
+
+  it.each([['Private', 'MEMBER', 0], ['Secret', 'MEMBER', 0], ['Public', undefined, 1], [undefined, undefined, 1]])('asks who is a member only where anyone may write: %s', async (visibility_level, association, asked) => {
+    const h = harness((call) => call.path.endsWith(PATH) ? Response.json({ access: 'Developer', visibility_level })
+      : call.path.includes('/pulls/3/comments?') ? Response.json([{ id: 'c1', author: { username: 'bob' }, body: 'x', created_at: DATE }])
+      : call.path.includes('/list-members?') ? new Response('', { status: 403 }) : undefined)
+    expect((await h.client.comments(repo, 3)).map((each) => each.association)).toEqual([association])
+    expect(h.calls.filter((call) => call.path.includes('/list-members?'))).toHaveLength(asked)
+  })
+
   it('never writes for unsupported drafts or merges', async () => {
     const h = harness()
     await expect(h.client.createPull(repo, { title: 'T', body: '', head: 'b', base: 'main', draft: true })).rejects.toMatchObject({ code: 'request-failed' })

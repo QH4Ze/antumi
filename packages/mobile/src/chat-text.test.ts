@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   proposalItem, scheduledRunMessage, UNATTENDED_NOTE, userAnswerMessage, userQuestionItem, WAKE_NOTE, withoutMessageNotes, type Proposal, type ProposalOutcome, type UserQuestionState
 } from '@antumi/protocol'
-import { questionLine, routineNoteText, runLabel } from './chat-text'
+import { compactionLabel, questionLine, routineNoteText, runLabel } from './chat-text'
 import { fill, strings } from './i18n'
 
 describe('messages the user did not write', () => {
@@ -47,4 +47,17 @@ it('says how a routine’s run came out and when', () => {
   const note = { runId: 'r', title: 'Report', at, result: '', error: null, conversationId: null }
   expect(routineNoteText({ ...note, outcome: 'completed' }, at)).toBe(fill(strings.routineNote.completed, { time: '9:05' }))
   expect(routineNoteText({ ...note, outcome: 'not-started' }, at)).toBe(fill(strings.routineNote['not-started'], { time: '9:05' }))
+})
+
+it('shows the context counts the agent reported before and after a compaction', () => {
+  const text = '对话上下文已压缩'
+  expect(compactionLabel({ text })).toBe(strings.contextCompacted)
+  expect(compactionLabel({ text, compaction: { before: 120_000 } })).toBe(fill(strings.contextCompactedBefore, { before: '120k' }))
+  expect(compactionLabel({ text, compaction: { after: 30_000 } })).toBe(fill(strings.contextCompactedAfter, { after: '30k' }))
+  expect(compactionLabel({ text, compaction: { before: 120_000, after: 30_000 } })).toBe(fill(strings.contextCompactedRange, { before: '120k', after: '30k' }))
+  expect(compactionLabel({ text, compaction: { before: 120_000, after: 30_000, estimated: true } })).toBe(fill(strings.contextCompactedRangeEstimated, { before: '120k', after: '30k' }))
+  expect(compactionLabel({ text, compaction: { before: 120_000, estimated: true } })).toBe(fill(strings.contextCompactedBeforeEstimated, { before: '120k' }))
+  expect(compactionLabel({ text, compaction: { after: 30_000, estimated: true } })).toBe(fill(strings.contextCompactedAfterEstimated, { after: '30k' }))
+  expect(compactionLabel({ text, compaction: { before: 120_000, after: 30_000, estimated: false } })).toBe(fill(strings.contextCompactedRange, { before: '120k', after: '30k' }))
+  expect(compactionLabel({ text: 'other' })).toBeNull()
 })

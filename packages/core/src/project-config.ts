@@ -71,11 +71,13 @@ export class ProjectConfigStore {
 
   // Writes the config the user filled in, over whatever the file held, broken or not: these are
   // the user's own commands, so they are allowed as written. Nothing left in it removes the file.
+  // The form has no pullRequest field, so a config without one keeps the file's; an empty one clears it.
   async write(repoPath: string, config: ProjectConfig): Promise<ProjectConfigInfo | null> {
     const topLevel = await gitTopLevel(repoPath)
     if (!topLevel) throw new Rejection('worktree-not-git', `${repoPath} 不是 Git 仓库，用不到项目配置`)
     const file = path.join(topLevel, '.antumi', PROJECT_CONFIG_FILE)
-    const tidy = tidyProjectConfig(config)
+    const pullRequest = config.pullRequest ?? (await readProjectConfig(topLevel).catch(() => null))?.config.pullRequest
+    const tidy = tidyProjectConfig({ ...config, pullRequest })
     if (Object.keys(tidy).length === 0) {
       await rm(file, { force: true })
       return null

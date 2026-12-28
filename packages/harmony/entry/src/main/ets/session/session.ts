@@ -241,6 +241,7 @@ export class Session {
   taskCalls: Map<string, TaskCall[]> = new Map<string, TaskCall[]>()
   agentCallsFailed: Map<string, string> = new Map<string, string>()
   private readonly following: Map<string, number> = new Map<string, number>()
+  private olderCalls: Map<string, string[]> = new Map<string, string[]>()
   private callLists: Map<string, LiveList<AgentCall>> = new Map<string, LiveList<AgentCall>>()
   private taskLists: Map<string, LiveList<TaskCall>> = new Map<string, LiveList<TaskCall>>()
 
@@ -447,6 +448,7 @@ export class Session {
     this.agentCalls = new Map<string, AgentCall[]>()
     this.taskCalls = new Map<string, TaskCall[]>()
     this.agentCallsFailed = new Map<string, string>()
+    this.olderCalls.clear()
     this.callLists = new Map<string, LiveList<AgentCall>>()
     this.taskLists = new Map<string, LiveList<TaskCall>>()
     this.discussions.clear()
@@ -1031,6 +1033,7 @@ export class Session {
       return
     }
     this.following.delete(id)
+    this.olderCalls.delete(id)
     this.callLists.delete(id)
     this.taskLists.delete(id)
     this.agentCalls.delete(id)
@@ -1075,8 +1078,31 @@ export class Session {
     if (!this.hasFeature('mobile-agent-calls')) return
     const calls = new LiveList<AgentCall>()
     this.callLists.set(id, calls)
+    this.olderCalls.delete(id)
     try {
-      const read = parseAgentCalls(await rpc.call('agentCalls.list', { id: id }))
+      let read: AgentCall[] = []
+      if (this.hasFeature('agent-call-pages')) {
+        const rows = await rpc.call('agentCalls.index', { id: id })
+        if (this.rpc !== rpc || this.callLists.get(id) !== calls) return
+        const open: string[] = []
+        const ended: string[] = []
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            if (!isRecord(row)) continue
+            const key = textOrNull(row['id'])
+            if (key === null) continue
+            const state = textOrNull(row['state'])
+            if (state === 'completed' || state === 'failed' || state === 'cancelled') ended.push(key)
+            else open.push(key)
+          }
+        }
+        const first = open.concat(ended.splice(Math.max(0, ended.length - 20)))
+        read = await this.callPage(rpc, id, first)
+        if (this.rpc !== rpc || this.callLists.get(id) !== calls) return
+        this.olderCalls.set(id, ended)
+      } else {
+        read = parseAgentCalls(await rpc.call('agentCalls.list', { id: id }))
+      }
       if (this.rpc !== rpc || this.callLists.get(id) !== calls) return
       this.agentCalls.set(id, calls.arrived(read))
       this.agentCallsFailed.delete(id)
@@ -1086,6 +1112,45 @@ export class Session {
       this.agentCallsFailed.set(id, failureText(asError(error)))
       this.changed()
     }
+  }
+
+  private async callPage(rpc: RpcClient, id: string, ids: string[]): Promise<AgentCall[]> {
+    if (ids.length === 0) return []
+    if (ids.length > 20) {
+      const page = await this.callPage(rpc, id, ids.slice(0, 20))
+      return page.concat(await this.callPage(rpc, id, ids.slice(20)))
+    }
+    try {
+      return parseAgentCalls(await rpc.call('agentCalls.list', { id: id, ids: ids }))
+    } catch (error) {
+      if (!(error instanceof RpcError) || error.reason !== 'mobile-response-too-large') throw error
+      // One call no phone can take must not hold back the rest.
+      if (ids.length === 1) return []
+      const half = Math.floor(ids.length / 2)
+      const left = await this.callPage(rpc, id, ids.slice(0, half))
+      return left.concat(await this.callPage(rpc, id, ids.slice(half)))
+    }
+  }
+
+  olderCallCount(id: string): number { return this.olderCalls.get(id)?.length ?? 0 }
+
+  async moreAgentCalls(id: string): Promise<void> {
+    const rpc = this.rpc
+    const calls = this.callLists.get(id)
+    const older = this.olderCalls.get(id)
+    if (rpc === null || calls === undefined || !older || older.length === 0) return
+    this.olderCalls.delete(id)
+    this.changed()
+    try {
+      const page = await this.callPage(rpc, id, older.splice(Math.max(0, older.length - 20)))
+      if (this.rpc !== rpc || this.callLists.get(id) !== calls) return
+      this.agentCalls.set(id, calls.arrived(this.agentCallsOf(id).concat(page)))
+      this.olderCalls.set(id, older)
+    } catch (error) {
+      if (this.rpc !== rpc || this.callLists.get(id) !== calls) return
+      this.agentCallsFailed.set(id, failureText(asError(error)))
+    }
+    this.changed()
   }
 
   private async readTaskCalls(rpc: RpcClient, id: string): Promise<void> {

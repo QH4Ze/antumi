@@ -3,7 +3,7 @@ import { PROJECT_GITHUB_URL } from '@antumi/protocol'
 import { releaseHighlights, shouldAnnounceRelease } from '../../../shared/release-notes'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useHostKey } from '../core-store'
-import { t } from '../i18n'
+import { contentText, t } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
 import { loadCurrentRelease, openReleaseNotes, useReleaseNotes } from '../release-notes-state'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -22,7 +22,7 @@ export function ReleaseNotesDialog() {
     if (!ready || import.meta.env.DEV || !window.antumi) return
     const previous = usePreferences.getState().releaseNotesVersion
     const announce = shouldAnnounceRelease(previous, currentRelease.version, existingInstallation.current)
-    if ((previous === null && !announce) || (announce && !currentRelease.notes)) {
+    if ((previous === null && !announce) || (announce && !contentText(currentRelease.notes))) {
       setPreference('releaseNotesVersion', currentRelease.version)
       return
     }
@@ -58,7 +58,8 @@ function ReleaseDialog() {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [full, setFull] = useState(false)
-  const highlights = releaseHighlights(currentRelease.notes)
+  const notes = contentText(currentRelease.notes)
+  const highlights = releaseHighlights(notes)
   const close = () => {
     const previous = usePreferences.getState().releaseNotesVersion
     if (previous === null || shouldAnnounceRelease(previous, currentRelease.version)) setPreference('releaseNotesVersion', currentRelease.version)
@@ -78,7 +79,7 @@ function ReleaseDialog() {
         <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={close}><CloseIcon /></button>
       </header>
       <div className="release-notes-content">
-        {currentRelease.notes ? <ChatMarkdown text={full || !highlights ? currentRelease.notes : highlights} highlight={false} /> : <p className="muted">{t('Updates.noNotes')}</p>}
+        {notes ? <ChatMarkdown text={full || !highlights ? notes : highlights} highlight={false} /> : <p className="muted">{t('Updates.noNotes')}</p>}
       </div>
       <div className="update-actions">
         <button type="button" className="button ghost" onClick={() => setFull(!full)}>{full ? t('Updates.highlights') : t('Updates.fullChangelog')}</button>

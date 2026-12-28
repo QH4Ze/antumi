@@ -113,6 +113,8 @@ const Blocks = z.array(z.unknown()).transform((blocks) => blocks.flatMap((block)
   return parsed.success ? [parsed.data] : []
 }))
 const Subagent = z.string().nullish()
+// A count that cannot be read is left out on its own.
+export const TokenCount = z.number().nonnegative().optional().catch(undefined)
 const SystemFrame = z.looseObject({
   subtype: z.string().optional(),
   session_id: z.string().optional(),
@@ -120,8 +122,8 @@ const SystemFrame = z.looseObject({
   permissionMode: z.string().optional(),
   // task_summary: what the agent is doing right now, null once it stops.
   detail: z.string().nullish(),
-  // compact_boundary: how much of the context the summary left filled.
-  compact_metadata: z.looseObject({ post_tokens: z.number().optional() }).optional().catch(undefined),
+  // compact_boundary: how full the context was before, and how much the summary left filled.
+  compact_metadata: z.looseObject({ pre_tokens: TokenCount, post_tokens: TokenCount }).optional().catch(undefined),
   skills: z.array(z.string()).optional().catch(undefined),
   fast_mode_state: z.string().optional(),
   fast_mode_disabled_reason: z.string().optional(),
@@ -132,6 +134,11 @@ const SystemFrame = z.looseObject({
 // The servers Antumi handed Claude that did not start, Antumi's own aside: the user's.
 function unreachableMcp(servers: z.infer<typeof SystemFrame>['mcp_servers']) {
   return (servers ?? []).filter((server) => server.status === 'failed' && server.source === 'dynamic' && server.name && server.name !== RESERVED_MCP_SERVER_NAME)
+}
+
+// What a compaction's divider says of the context, of the counts the CLI named.
+export function compactionCounts(before: number | undefined, after: number | undefined): { compaction?: { before?: number; after?: number } } {
+  return before === undefined && after === undefined ? {} : { compaction: { before, after } }
 }
 // What the CLI says of work it keeps in the background: a task started (a command run with
 // run_in_background is local_bash, a subagent local_agent), and one done, with how it ended.
@@ -874,8 +881,8 @@ export class ClaudeStream implements ChatDriver {
         const changed = CommandsChanged.safeParse(frame)
         if (changed.success) return { type: 'system', subtype: changed.data.subtype, commands: commandRows(changed.data.commands) }
         if (subtype !== 'compact_boundary') return null
-        const left = system.data.compact_metadata?.post_tokens
-        return { type: 'system', subtype, ...(left === undefined ? {} : { compact_metadata: { post_tokens: left } }) }
+        const { pre_tokens, post_tokens } = system.data.compact_metadata ?? {}
+        return { type: 'system', subtype, ...(pre_tokens === undefined && post_tokens === undefined ? {} : { compact_metadata: { pre_tokens, post_tokens } }) }
       }
       case 'user': {
         const user = UserFrame.safeParse(frame)
@@ -1166,7 +1173,7 @@ export class ClaudeStream implements ChatDriver {
     if (subtype === 'task_summary') this.state.set({ activity: detail ?? null })
     if (subtype === 'task_started' || subtype === 'task_notification') this.backgroundTask(frame, at)
     if (subtype === 'compact_boundary') {
-      this.items.notice('info', CONTEXT_COMPACTED, at)
+      this.items.notice('info', CONTEXT_COMPACTED, at, compactionCounts(compact_metadata?.pre_tokens, compact_metadata?.post_tokens))
       // The last request's fill is gone with what was compacted. An older CLI says nothing of
       // what is left, so the ring waits for the next request rather than show the old figure.
       const left = compact_metadata?.post_tokens

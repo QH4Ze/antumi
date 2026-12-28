@@ -13,7 +13,7 @@ import { TaskStore } from './task-store'
 
 const MIN = 60_000
 const check = (name: string, state: PullRequestCheck['state']): PullRequestCheck => ({ id: name, name, state, url: null, completedAt: null })
-const comment = (id: string, body = 'please rename it', author = 'ana'): PullRequestComment => ({ id, author, path: null, line: null, body, url: 'https://github.com/o/r/pull/7', resolved: null, createdAt: 1 })
+const comment = (id: string, body = 'please rename it', author = 'ana'): PullRequestComment => ({ id, author, path: null, line: null, body, url: 'https://github.com/o/r/pull/7', association: 'MEMBER', resolved: null, createdAt: 1 })
 const FAILED = [check('unit', 'failure'), check('lint', 'failure')]
 
 describe('watching a pull request', () => {
@@ -32,6 +32,7 @@ describe('watching a pull request', () => {
   let refuse: (() => unknown) | null
   let receipts: Map<string, SourceDelivery['state']>
   let sent: { id: string; text: string; ref: string }[]
+  let outside: string[]
   let notes: { id: string; note: PullRequestNote }[]
   let pushed: string[]
   let pushFails: unknown
@@ -62,6 +63,7 @@ describe('watching a pull request', () => {
     return new PullRequestWatcher(store, pulls, {
       allowed: () => allowed,
       idle: () => idle,
+      outside: (id) => { outside.push(id) },
       wake: async ({ conversationId }, text, ref) => {
         const failure = refuse?.()
         if (failure) throw failure
@@ -87,7 +89,7 @@ describe('watching a pull request', () => {
     local = 'sha1'
     foreign = new Set()
     refuse = pushFails = null
-    receipts = new Map(); sent = []; notes = []; pushed = []
+    receipts = new Map(); sent = []; outside = []; notes = []; pushed = []
     put(chat.id)
     watcher = make()
   })
@@ -178,6 +180,8 @@ describe('watching a pull request', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]?.text).toContain('origin/main')
     expect(events()).toEqual(['conflict'])
+    // All in Antumi's own words, so what the agent remembers from here on is not held.
+    expect(outside).toEqual([])
   })
 
   it('waits for a busy chat, then says all that is new in one message', async () => {
@@ -195,6 +199,7 @@ describe('watching a pull request', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]?.text).toMatch(/2 项检查失败、1 条新的评论或评审、与 main 有冲突/)
     expect(events()).toEqual(['checks-failed', 'comments', 'conflict'])
+    expect(outside).toEqual([chat.id])
   })
 
   it('looks at the host again before it speaks', async () => {
@@ -289,6 +294,19 @@ describe('watching a pull request', () => {
     await settle(2 * MIN)
     expect(sent).toHaveLength(1)
     expect(sent[0]?.text).not.toContain('expected 1')
+  })
+
+  it('does not repeat one they handed over before the host told who wrote it', async () => {
+    await start()
+    const { association: _unsaid, ...unknown } = comment('1')
+    await poll({ comments: [unknown] })
+    watcher.handedOver(chat.id, root, ['1'])
+    await poll({ comments: [comment('1')] })
+    await settle(2 * MIN)
+    expect(sent).toEqual([])
+    await poll({ comments: [comment('1'), comment('2')] })
+    await settle(2 * MIN)
+    expect(sent).toHaveLength(1)
   })
 
   it('wakes one of two chats on a pull request; the user\'s switch moves it, the agent\'s does not', async () => {
@@ -466,7 +484,7 @@ describe('what it reads of git', () => {
     const watcher = new PullRequestWatcher(store, {
       owner: () => conversationOwner(chat), fresh: async () => store.get(chat.id, root) ?? link, accounts: async () => [], failedChecks: async () => [],
       pushesTo: async () => true, same: () => store.all(), changed: () => {}, push
-    }, { allowed: () => true, idle: () => true, wake: async () => {}, receipt: () => null, note: (_id, _item, note) => { notes.push(note) }, putText: async () => '' })
+    }, { allowed: () => true, idle: () => true, outside: () => {}, wake: async () => {}, receipt: () => null, note: (_id, _item, note) => { notes.push(note) }, putText: async () => '' })
     await watcher.set(chat.id, root, true, { autoPush: true })
     const turn = async (work: () => void) => {
       watcher.turnStarted(chat.id)

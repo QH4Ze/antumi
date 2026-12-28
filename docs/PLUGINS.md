@@ -126,7 +126,7 @@ core 在远程机器上时，`files` 和 `processes` 指的是那台机器，界
 | `conversations:send` | 向智能体发消息，让它执行操作 | `conversations.create`、`conversations.send`、`chat.card` |
 | `workspace:read` | 读取代码改动和 PR | `workspace.changes`、`workspace.diff`、`workspace.pullRequest`；事件 `pullRequest.changed` |
 | `sources:read` | 读取任务来源的事项 | `sources.inbox`、`sources.item`；事件 `source.itemArrived`、`source.commentArrived` |
-| `agents:read` | 读取智能体配置 | `agents.list` |
+| `agents:read` | 读取智能体配置 | `agents.list`、`agents.models` |
 | `usage:read` | 读取用量 | `usage.summary`；事件 `quota.alert` |
 | `routines:run` | 运行例程 | `routines.run` |
 | `model:quick` | 使用你的模型额度 | `model.ask` |
@@ -254,7 +254,7 @@ npm run check
 
 `normalizeSettings` 负责校验和规范化地址，包括平台是否支持自定义域名、端口或部署子目录。`bindsCredential: true` 会在地址变更时退出登录；Token 等密钥通过登录问答获取，不做成设置字段。需要环境变量时，同时写进 manifest 的 `env` 白名单和 `envCredential` 实现。
 
-`engines.antumi` 写的是**插件接口版本**的范围，不是 Antumi 自己的版本号：0.23.4 及以前两者相同，从 Antumi 0.24.0 起，接口版本单独编号（`packages/protocol/src/plugin-engines.ts` 的 `PLUGIN_INTERFACE_VERSION`，现在是 0.24.0），Antumi 换编号方式不影响已有插件。插件能用的东西有新增时升第二位，有不兼容的改动时升到 1.0.0，所以上限写 `<1.0.0`。已有的范围照常有效，不用改。下限按实际验证过的接口版本填写，不要直接沿用模板范围。协议都是 v1，也可能只有较新的宿主支持图片等可选能力。
+`engines.antumi` 写的是**插件接口版本**的范围，不是 Antumi 自己的版本号：0.23.4 及以前两者相同，从 Antumi 0.24.0 起，接口版本单独编号（`packages/protocol/src/plugin-engines.ts` 的 `PLUGIN_INTERFACE_VERSION`，现在是 0.26.0），Antumi 换编号方式不影响已有插件。插件能用的东西有新增时升第二位，有不兼容的改动时升到 1.0.0，所以上限写 `<1.0.0`。已有的范围照常有效，不用改。下限按实际验证过的接口版本填写，不要直接沿用模板范围。协议都是 v1，也可能只有较新的宿主支持图片等可选能力。
 
 ### 3. 实现来源接口
 
@@ -625,6 +625,7 @@ worker-src blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-ac
 | `options` | `select` 必须有、其他类型不能有：`[{ "value", "label" }]`，1 到 100 项 |
 | `placeholder`、`hint`、`mono` | 占位文字（最多 200 字符）、说明（最多 1000 字符）、是否用等宽字体 |
 | `bindsCredential` | 可选，写 `true` 表示密钥是给这个值用的，通常标在服务器地址上：保存时它的值变了，这个插件的密钥全部清除，同一次保存里新填的除外，旧密钥就不会发到新地址。不能标在 `secret` 上 |
+| `folder` | 可选，写 `true` 表示这一项是文件夹，见[让用户选文件夹](#让用户选文件夹)。只能用在 `text` 上，不能有默认值 |
 | `translations` | 按语言给的 `label`、`hint`、`placeholder`，如 `{ "en": { … }, "pt-BR": { … } }`，见[翻译](#翻译) |
 
 一个插件最多 32 个设置项。文本最多 4096 字符，`textarea` 最多 32000 字符。
@@ -633,7 +634,7 @@ worker-src blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-ac
 
 值怎么到后台手里：每次调用都带着用户保存的值，加上你声明的默认值，boolean 没有默认值时是 `false`。处理函数从参数里读：
 
-- `settings`：非密钥字段的值，字符串或布尔。
+- `settings`：非密钥字段的值，字符串或布尔。选好的 `folder` 是文件夹的完整路径。
 - `secrets`：已设置的密钥，字段名到值；没设置的密钥不在里面。
 
 必填字段没填时，Antumi 在这个插件的行上标出「需要设置」，但不拦住调用：后台要自己检查，缺了就给用户一句明白话（见[抛出的错误](#抛出的错误)）。更新插件后，不再有对应字段、或不再符合新字段的旧值会被丢掉，其余保留；停用再启用不影响设置，卸载时设置和密钥一起删除。
@@ -650,6 +651,22 @@ worker-src blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-ac
 表单里，访问令牌的必填标记会随着服务器地址填没填出现和消失；地址和保存的不一样时，表单会要求重新填写令牌。它们只用在 `contributes.settings`，视图里的表单不接受。
 
 用了其中任何一个，`engines.antumi` 的每一段都要用 `>=` 写出最低版本，而且不低于 `0.23.4-beta.4`，否则拒绝安装。更早的 Antumi 不认识它们，会装上插件却丢掉这两项：地址改了，旧密钥照样交给后台；等 Antumi 升级后，安装记录又和 manifest 对不上。
+
+#### 让用户选文件夹
+
+需要插件接口 0.26.0。插件只能在用户打开过的项目里开会话、建任务。要在用户指定的另一个文件夹里工作（内容库、笔记库），就声明一个 `folder` 设置：
+
+```json
+{ "key": "library", "type": "text", "folder": true, "label": "内容库文件夹", "required": true }
+```
+
+表单里这一项多一个「选择文件夹…」按钮。用户选好并保存，就是同意这个插件在里面开会话、建任务，不用先在 Antumi 里打开它；插件的访问清单里有 `conversations:send` 或 `tasks:write` 时，这一项下面会说明这一点。
+
+- 只有这个文件夹本身，不含它的子文件夹；只对这个插件有效。
+- 把 `settings` 里的路径原样交给 `projects`，不要先解析符号链接。
+- 换了文件夹，原来那个随即不再允许，除非用户也在 Antumi 里打开过它。
+- 把已有的 `text` 设置改成 `folder` 时，用户原来填的值会清空，要重新选一次。
+- `engines.antumi` 的每一段都要从 `>=0.26.0` 或更高写起，否则拒绝安装。
 
 最小的例子，一个命令读一个设置和一个密钥：
 
@@ -741,7 +758,7 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 ```
 
 - 答案来自 Antumi 在握手里报的方法列表，马上返回，不算一次宿主请求。
-- 旧的 Antumi 不报这个列表，SDK 按它们都有的那些方法回答：[宿主方法](#宿主方法)里除了 `tasks.update`、`conversations.archive`、`conversations.rename`、`conversations.interrupt` 和 `pullRequests.*` 的全部。没有宿主接口的更旧的 Antumi，一律是 `false`。
+- 旧的 Antumi 不报这个列表，SDK 按它们都有的那些方法回答：[宿主方法](#宿主方法)里除了 `tasks.update`、`conversations.archive`、`conversations.rename`、`conversations.interrupt`、`conversations.setModel`、`agents.models` 和 `pullRequests.*` 的全部。没有宿主接口的更旧的 Antumi，一律是 `false`。
 - 它只说有没有这个方法，不说插件有没有它要的范围。范围写在你自己的 manifest 里，用户装上就是同意了；没有声明时，`has` 是 `true`，调用仍以 `access-denied` 拒绝。
 - 需要新范围的方法（比如 `conversations:manage`）不能靠它兼容旧版本：旧 Antumi 不认识这个范围，插件装不上，要写好 `engines.antumi`。
 
@@ -758,14 +775,15 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 | `storage.get`、`storage.set`、`storage.delete`、`storage.keys` | 插件自己的键值存储 | 无 | 见[插件数据](#插件数据) |
 | `tasks.list` | 列出任务，可按状态筛 | `tasks:read` | `limit` 1 到 200（默认 50），`offset` 翻页，返回总数 |
 | `tasks.get` | 读一个任务 | `tasks:read` | |
-| `tasks.create` | 新建任务 | `tasks:write` | 标题最多 200 字符，说明最多 20,000；`projects` 只能是用户已经打开过的项目（最多 10 个）；可交给一个智能体或一个已保存的智能体（二选一），都不给则等用户挑 |
+| `tasks.create` | 新建任务 | `tasks:write` | 标题最多 200 字符，说明最多 20,000；`projects` 只能是用户已经打开过的项目，或在这个插件设置里[选的文件夹](#让用户选文件夹)（最多 10 个）；可交给一个智能体或一个已保存的智能体（二选一），都不给则等用户挑 |
 | `tasks.start` | 启动任务 | `tasks:write` | 和用户不选任何选项直接启动一样，用任务或它的已保存智能体已有的模式；返回任务的 `id` 和 `status`，有 `tasks:read` 时另带整个 `task` |
 | `tasks.complete` | 把评审中的任务验收为完成 | `tasks:write` | 只在用户也能这样做的时候；返回同 `tasks.start` |
 | `tasks.update` | 改一个还没开始的任务的标题、说明 | `tasks:edit` | `title`（最多 200 字符）和 `details`（最多 20,000）至少给一个，别的字段改不了；任务已经开始，或正在启动，以 `not-pending` 拒绝；返回同 `tasks.start` |
 | `conversations.list` | 列出会话 | `conversations:read` | 默认只列没有归档的、不属于任务的会话；`tasks` 加上任务里的，`archived: true` 只列已归档的；聊天平台的会话、小助手会话和委派、团队、群聊成员的会话不列，按 ID 读、设徽标、开视图、通知跳转也一律当作不存在（`not-found`） |
 | `conversations.get` | 读一个会话的标题和状态 | `conversations:read` | 不含对话内容 |
 | `conversations.items` | 分页读会话里说过的话 | `conversations:content` | 最新的在最后；`limit` 最多 100（默认 50），一页最多约 256 KiB；文字每条最多 16,000 字符并标 `truncated`；工具调用只给摘要和最多 1000 字符的节选；没有推理过程，图片只给张数 |
-| `conversations.create` | 新开一个会话 | `conversations:send` | 项目同样限于用户已打开过的；智能体和已保存的智能体二选一；不能指定模式、模型和账号，只能用 `readOnly: true` 让它只读，见[只读的会话](#只读的会话)；智能体没能启动（比如没登录）时会被拒绝，不留下会话 |
+| `conversations.create` | 新开一个会话 | `conversations:send` | 项目同样限于用户已打开过的，或在这个插件设置里[选的文件夹](#让用户选文件夹)；智能体和已保存的智能体二选一；`model` 可指定模型，见[选模型](#选模型)；不能指定模式和账号，只能用 `readOnly: true` 让它只读，见[只读的会话](#只读的会话)；智能体没能启动（比如没登录）时会被拒绝，不留下会话 |
+| `conversations.setModel` | 给插件自己开的会话换模型 | `conversations:send` | 从下一轮开始生效；别的会话一律以 `conversation-unavailable` 拒绝，见[选模型](#选模型) |
 | `conversations.send` | 向会话发一条消息 | `conversations:send` | 最多 16,000 字符；任务里的会话、已归档的、聊天平台的、自动分析的会话一律拒绝；返回这条消息的 `ref` |
 | `conversations.archive` | 归档一个会话 | `conversations:manage` | 有 `conversations:read` 时返回带 `conversation`，下面两个也一样；智能体还在工作（`chat-busy`）、任务里的会话（`task-conversation`）等用户自己也归档不了的一律拒绝，另见下文；没有取消归档和删除 |
 | `conversations.rename` | 给会话改名 | `conversations:manage` | 最多 200 字符；改过之后 Antumi 不再自动起名，和用户自己改名一样 |
@@ -780,6 +798,7 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 | `sources.inbox` | 任务来源同步到的事项 | `sources:read` | 只给上次同步的结果，不会替插件去拉；每个来源最多 200 项 |
 | `sources.item` | 一个事项和它存下的正文、评论 | `sources:read` | 正文最多 64 KiB，评论最多 50 条、每条 4000 字符；都是外部写的文字，当作不可信的 |
 | `agents.list` | 智能体、已保存的智能体和团队 | `agents:read` | |
+| `agents.models` | 一个智能体能用的模型 | `agents:read` | 参数是 `{ agent }` 或 `{ profileId }`，见[选模型](#选模型)；第一次问可能要启动一下那个智能体，等上几秒 |
 | `usage.summary` | 各智能体的额度和用量 | `usage:read` | |
 | `routines.run` | 立刻运行一个例程 | `routines:run` | |
 | `model.ask` | 用小模型问一句话 | `model:quick` | 提示最多 16,000 字符，回答最多 8000；用的是用户为小任务选的模型和额度。`agent` 指定问哪个智能体，不写时问最近启动过的。SDK 0.22.0 起可带 `modelProvider`（要和 `agent` 一起写，值来自[草稿](#改写还没发出的消息)的 `agents`），改用那个模型服务商的小模型；`maxTokens`（1 到 8192，默认 2048）是走模型服务商时回答的上限，超出的部分会被服务商截掉，长回答要写大一些 |
@@ -791,7 +810,7 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 读到的都是为插件定制的记录（`PluginTask`、`PluginConversation`、`PluginChatItem`、`PluginPullRequest` 等），不是 Antumi 内部的数据：没有凭据、账号、模型服务商的原始数据，也没有项目和它的 worktree 以外的路径。智能体的种类是字符串，Antumi 新增智能体不会让旧插件读不了。主要记录的字段：
 
 - `PluginTask`：`id`、`title`、`details`、`status`（`pending`、`running`、`review`、`done`、`abandoned`）、`agent`、`profileName`、`projects`（`path`、`branch`、`worktreePath`、`reference`，第一个是主项目）、`dependsOn`、`source`（来源事项）、`conversationId`、`awaitingInput`、`plugin`、`createdAt`、`updatedAt`。
-- `PluginConversation`：`id`、`title`、`agent`、`profileName`、`projects`、`taskId`、`routineId`、`state`（`stopped`、`starting`、`idle`、`running`、`waiting`）、`lastTurn`（`completed`、`interrupted`、`failed`）、`archived`、`pinned`、`source`、`plugin`、`readOnly`、`createdAt`、`updatedAt`。
+- `PluginConversation`：`id`、`title`、`agent`、`profileName`、`projects`、`taskId`、`routineId`、`state`（`stopped`、`starting`、`idle`、`running`、`waiting`）、`lastTurn`（`completed`、`interrupted`、`failed`）、`archived`、`pinned`、`source`、`plugin`、`readOnly`、`model`（下一轮用的模型，`null` 是智能体自己的默认）、`createdAt`、`updatedAt`。
 - `PluginChatItem`，按 `kind` 分：`user` 和 `assistant`（`text`、`truncated`，用户的还有 `images` 张数和 `plugin`，助手的有 `streaming`）、`tool`（`name`、`summary`、`status`、`excerpt`）、`turn`（`state`、`durationMs`、`failure`、`usage`）。
 - `PluginPullRequest`：`project`、`number`、`url`、`headBranch`、`base`、`state`、`draft`、`title`、`mergeable`、`checks`、`fetchedAt`；还没读过的字段是 `null`。
 - `PluginPullRequestDetail`（`pullRequests.get` 的 `pullRequest`）：`host`（`github`、`gitlab`、`cnb`，以后可能有别的）、`repository`（`owner/name`）、`number`、`url`、`state`（`open`、`merged`、`closed`）、`draft`、`title`、`headBranch`、`headSha`、`base`、`mergeable`（`mergeable`、`conflicting`、`unknown`）、`mergedAt`、`updatedAt`。
@@ -816,7 +835,8 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 | 新开会话（`conversations.create`） | 10 |
 | 建任务（`tasks.create`） | 60 |
 | 改任务（`tasks.update`） | 60 |
-| 归档和改名（`conversations.archive`、`conversations.rename` 合计） | 60 |
+| 归档、改名和换模型（`conversations.archive`、`conversations.rename`、`conversations.setModel` 合计） | 60 |
+| 问有哪些模型（`agents.models`） | 120 |
 | 中断一轮（`conversations.interrupt`） | 30 |
 | 小模型提问（`model.ask`） | 60 |
 | 发通知（`notify`） | 10 |
@@ -832,6 +852,22 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 其他的读（包括读存储），以及 `tasks.start`、`tasks.complete` 和 `ui.clearBadge`，不限次数。计数在 Antumi 重启时清零。
 
 宿主也永远不给：其他插件的数据、任何凭据的明文、内置浏览器里用户自己的标签页和 Cookie、流式输出的逐字文本、终端的原始输出。
+
+### 选模型
+
+需要插件接口 0.26.0。`agents.models` 列出一个智能体（`{ agent }`）或一个已保存的智能体（`{ profileId }`，按它自己的模型服务商）能用的模型，`default` 是不指定时会用的那个，`null` 表示由智能体自己决定。智能体不报模型时 `models` 是空的，这时不要给用户选。
+
+```ts
+if (host.has('agents.models')) {
+  const { models, default: usual } = await host.call('agents.models', { agent: 'claude' })
+  await host.call('conversations.create', { projects, agent: 'claude', model: picked ?? usual ?? undefined })
+}
+```
+
+- 旧的 Antumi 会忽略 `conversations.create` 的 `model`，所以先用 `host.has('agents.models')` 判断，再把选项给用户看。
+- 换了已保存智能体的模型时，它原来设的思考强度不再沿用。
+- `conversations.setModel` 只能改插件自己开的会话：用户自己的会话用什么模型、花多少额度，由用户决定。
+- 列表里没有的模型以 `chat-option-invalid` 拒绝。
 
 ### 只读的会话
 

@@ -3,7 +3,7 @@ import { proposalItem, QUIET_REPLY, scheduledRunMessage, UNATTENDED_NOTE, WAKE_N
 import { appendChatText, chatItemKey, collectQuestionAnswers, latestState, mergeChatItems, openRequest, parseCachedChatItem, parseChatItems, prependChatItems, replaceChatStage, shownInFull, shownOptions } from '../entry/src/main/ets/model/chat'
 import { chatRows } from '../entry/src/main/ets/model/chat-rows'
 import { heldReplies, mayBecomeQuietReply } from '../entry/src/main/ets/model/quiet-turn'
-import { diffCounts, modeName, questionLine, runLabel, runNoteText, runSummary, toolLabel, toolStatus, turnText, usageLimitText } from '../entry/src/main/ets/model/chat-text'
+import { compactionText, diffCounts, modeName, questionLine, runLabel, runNoteText, runSummary, toolLabel, toolStatus, turnText, usageLimitText } from '../entry/src/main/ets/model/chat-text'
 import { backgroundCount, backgroundLabel, backgroundWork, bareCommand, canStop, limitText } from '../entry/src/main/ets/model/background'
 import { checklistDone, checklistOpen, currentStep, doneTodoCount, openTodoCount, parseTodoGroups, todoGroupDone, todoView } from '../entry/src/main/ets/model/todos'
 import { parseCachedConversation, parseConversation, where } from '../entry/src/main/ets/model/conversation'
@@ -155,6 +155,32 @@ describe('the HarmonyOS chat model', () => {
     expect(parseCachedChatItem(JSON.parse(JSON.stringify(read)))).toEqual(read)
     const say = (outcome: string) => runNoteText({ ...read.notice!.run!, outcome }, when)
     expect(['completed', 'failed', 'interrupted', 'not-started'].map(say)).toEqual(['9:05 完成', '9:05 失败', '9:05 中断', '9:05 没能开始'])
+  })
+
+  it('reads and shows the context counts a compaction reported', () => {
+    const read = (before: number | null = null, after: number | null = null, estimated = false) => {
+      const item: JsonRecord = { ...at, id: 'n', kind: 'notice', level: 'info', text: '对话上下文已压缩' }
+      if (before !== null || after !== null) {
+        const compaction: JsonRecord = {}
+        if (before !== null) compaction['before'] = before
+        if (after !== null) compaction['after'] = after
+        if (estimated) compaction['estimated'] = true
+        item['compaction'] = compaction
+      }
+      return parseChatItems([item])[0]!
+    }
+    expect(read().notice?.compaction).toBeNull()
+    const both = read(120_000, 30_000)
+    expect(both.notice?.compaction).toEqual({ before: 120_000, after: 30_000, estimated: false })
+    expect(parseCachedChatItem(JSON.parse(JSON.stringify(both)))).toEqual(both)
+    expect(compactionText(both.notice!)).toBe('上下文已压缩 · 120k → 30k tokens')
+    expect(compactionText(read(120_000).notice!)).toBe('上下文已压缩 · 压缩前 120k tokens')
+    expect(compactionText(read(null, 30_000).notice!)).toBe('上下文已压缩 · 压缩后 30k tokens')
+    expect(compactionText(read().notice!)).toBe('上下文已压缩')
+    expect(read(120_000, 30_000, true).notice?.compaction).toEqual({ before: 120_000, after: 30_000, estimated: true })
+    expect(compactionText(read(120_000, 30_000, true).notice!)).toBe('上下文已压缩 · 120k → 30k tokens（估算）')
+    expect(compactionText(read(120_000, null, true).notice!)).toBe('上下文已压缩 · 压缩前 120k tokens（估算）')
+    expect(compactionText(read(null, 30_000, true).notice!)).toBe('上下文已压缩 · 压缩后 30k tokens（估算）')
   })
 
   it('gives a call that showed pages a row of its own, where the computer lets a phone open them', () => {
