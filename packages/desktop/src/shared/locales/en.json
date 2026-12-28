@@ -4161,7 +4161,8 @@
     "showIn": "Show {value2} in {FILE_MANAGER}",
     "imageIsNoLongerAvailable": "Image is no longer available: {value1}",
     "viewImage": "View image {value1}",
-    "image": "Image: {value1}"
+    "image": "Image: {value1}",
+    "wrapCode": "Wrap"
   },
   "ChatMentionMenu": {
     "categories": "Reference categories",

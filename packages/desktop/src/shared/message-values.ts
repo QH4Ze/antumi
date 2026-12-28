@@ -3898,6 +3898,7 @@ export interface MessageValues {
   "ChatMarkdown.imageIsNoLongerAvailable": { value1: unknown }
   "ChatMarkdown.viewImage": { value1: unknown }
   "ChatMarkdown.image": { value1: unknown }
+  "ChatMarkdown.wrapCode": NoValues
   "ChatMentionMenu.categories": NoValues
   "ChatMentionMenu.files": NoValues
   "ChatMentionMenu.projects": NoValues

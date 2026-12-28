@@ -4161,7 +4161,8 @@
     "showIn": "在{FILE_MANAGER}中显示 {value2}",
     "imageIsNoLongerAvailable": "图片不在了：{value1}",
     "viewImage": "查看图片 {value1}",
-    "image": "图片：{value1}"
+    "image": "图片：{value1}",
+    "wrapCode": "换行"
   },
   "ChatMentionMenu": {
     "categories": "引用类型",

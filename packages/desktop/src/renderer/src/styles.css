@@ -7582,7 +7582,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-reply-images .chat-image-button img { width: auto; height: auto; max-width: 100%; max-height: 160px; object-fit: contain; }
 .chat-image-missing { font-size: 12px; }
 
-/* A fenced block of code: its language and a copy button above it, coloured by highlight.js's
+/* A fenced block of code: its language and actions above it, coloured by highlight.js's
    classes against the theme's own tokens. */
 .chat-markdown .chat-code {
   max-width: 100%;
@@ -7605,6 +7605,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 .chat-code-actions { display: flex; align-items: center; gap: 2px; }
+.chat-code-language { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Drawn diagrams (Mermaid and box-drawing): fit cleanly inside the reading column by default,
    expand to 100% with horizontal scrolling on demand, and open the fullscreen vector viewer on click. */
 .chat-diagram-figure-wrap {
@@ -7778,6 +7779,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-code-run { display: inline-flex; align-items: center; }
 .chat-code-run-button,
 .chat-code-run-more,
+.chat-code-wrap,
 .chat-diagram-toggle {
   display: inline-flex;
   align-items: center;
@@ -7794,12 +7796,16 @@ div.inspector-empty > p { margin: 0 0 8px; }
   cursor: pointer;
 }
 .chat-code-run-more { padding: 0 3px; }
+.chat-code-wrap { white-space: nowrap; }
 .chat-code-run-button svg { width: 12px; height: 12px; }
 .chat-code-run-more svg { width: 12px; height: 12px; }
 .chat-diagram-toggle:hover,
 .chat-code-run-button:hover,
 .chat-code-run-more:hover,
+.chat-code-wrap:hover,
 .chat-code-run-more[aria-expanded='true'] { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.chat-code-wrap:focus-visible { outline: 2px solid var(--focus); }
+.chat-code-wrap[aria-pressed='true'] { background: var(--fill-2); color: var(--text); }
 .chat-markdown .chat-code pre {
   margin: 0;
   padding: 0 12px 12px;
@@ -7808,6 +7814,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: 0;
   background: transparent;
 }
+.chat-markdown .chat-code[data-wrap='true'] > pre,
+.chat-markdown .chat-code[data-wrap='true'] > pre > code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hljs-keyword, .hljs-selector-tag, .hljs-doctag { color: var(--code-keyword); }
 .hljs-string, .hljs-regexp, .hljs-selector-attr, .hljs-selector-pseudo, .hljs-addition { color: var(--code-string); }
 .hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-symbol, .hljs-bullet, .hljs-link { color: var(--code-number); }
