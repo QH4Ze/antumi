@@ -453,7 +453,7 @@ const browser = new BrowserService(
 browser.allowSitesFrom(browserSites)
 // The desktop app runs the browser; core follows its host file to connect, and connects now in
 // case the app is already up. Earlier versions kept a Chromium download and profile beside it.
-watchBrowserHostFile(paths.browserHostFile, () => browser.hostFileChanged())
+const stopWatchBrowserHostFile = watchBrowserHostFile(paths.browserHostFile, () => browser.hostFileChanged())
 browser.hostFileChanged()
 for (const stale of ['ms-playwright', 'profile']) {
   const dir = path.join(paths.browser, stale)
@@ -843,7 +843,9 @@ const automation = new UsageAutomation(paths.database, {
 })
 // Speaks for the scheduler on the usage-limit cards; built after it, called only once runs change.
 const limits = new UsageLimitResumes(schedules, conversations, standingUsage, notifyChatItems, Date.now, (agent, spent) => accounts.switchFrom(agent, spent, usage.list(), Date.now()))
-const homeRunNotes = new HomeRunNotes(paths.database, (id, note) => conversations.placeRunNote(id, note))
+const homeRunNotes = new HomeRunNotes(paths.database, (id, note) => conversations.placeRunNote(id, note),
+  // What the run had read from outside may be in its result.
+  (id, ranIn) => memories.readHistory(id, { conversations: [ranIn] }))
 conversations.setRunNotes(homeRunNotes)
 // Makes the scheduler's runs for what comes due; built after it, called only from its passes.
 const routines = new RoutineService(paths.database, {
@@ -855,7 +857,8 @@ const routines = new RoutineService(paths.database, {
   // agent in the mode unattended runs go in; a team's task waits for the user (squad-schedule-unsupported).
   tasks: {
     create: (fields, link) => service.create(fields, undefined, undefined, undefined, link),
-    start: (id, unattended) => service.start(id, undefined, unattended)
+    start: (id, unattended) => service.start(id, undefined, unattended),
+    handedOn: (conversationId, taskId) => memories.handedOn(conversationId, taskId)
   },
   unattendedMode: () => chatSettings.current().unattendedMode,
   noteHome: (profileId, note) => {
@@ -1857,6 +1860,8 @@ async function shutdown(): Promise<void> {
   routines.stop()
   autoArchive.stop()
   worktreeAutoClean.stop()
+  environment.stop()
+  stopWatchBrowserHostFile()
   await delegationDelivery?.close()
   await userQuestions?.stop()
   await squadCalls?.close()
@@ -1893,6 +1898,10 @@ async function shutdown(): Promise<void> {
   channelReports.close()
   await sourceUpdates?.close()
   sourceUpdateStore.close()
+  todos.close()
+  terminals.close()
+  terminalCommands.close()
+  chatCommands.close()
   store.close()
   homeRunNotes.close()
   conversationsStore.close()

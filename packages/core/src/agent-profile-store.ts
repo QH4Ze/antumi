@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { AgentCall, AgentGroup, AgentProfile, AgentProfileFields, sortAgentGroups } from '@antumi/protocol'
+import { AgentCall, AgentCallIndex, AgentGroup, AgentProfile, AgentProfileFields, sortAgentGroups } from '@antumi/protocol'
 import { Rejection } from './rejection'
 
 // What else is written in the transaction that makes something, given its id: both are kept or neither.
@@ -118,9 +118,26 @@ export class AgentProfileStore {
     })
     return changed
   }
-  calls(parentId?: string): AgentCall[] {
+  callIndex(parentId: string): AgentCallIndex[] {
+    const rows = this.db.prepare(`SELECT id, json_extract(data, '$.createdAt') AS createdAt, json_extract(data, '$.ref') AS ref,
+      json_extract(data, '$.state') AS state, coalesce(json_extract(data, '$.attempt'), 0) AS attempt
+      FROM agent_calls WHERE parent_id = ? ORDER BY rowid`).all(parentId)
+    return rows.map((row) => AgentCallIndex.parse(row))
+  }
+  calls(parentId?: string, ids?: string[]): AgentCall[] {
+    if (ids) {
+      const page = this.db.prepare('SELECT data FROM agent_calls WHERE parent_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY rowid')
+      return page.all(parentId ?? null, JSON.stringify(ids)).map((row) => AgentCall.parse(JSON.parse(String(row.data))))
+    }
     const rows = parentId ? this.db.prepare('SELECT data FROM agent_calls WHERE parent_id = ? ORDER BY rowid').all(parentId)
       : this.db.prepare('SELECT data FROM agent_calls ORDER BY rowid').all()
+    return rows.map((row) => AgentCall.parse(JSON.parse(String(row.data))))
+  }
+  // Do not deserialize finished instructions and results just to show a conversation's status.
+  openCalls(parentId: string): AgentCall[] {
+    const rows = this.db.prepare(
+      "SELECT data FROM agent_calls WHERE parent_id = ? AND json_extract(data, '$.state') IN ('queued', 'starting', 'running', 'awaiting') ORDER BY rowid"
+    ).all(parentId)
     return rows.map((row) => AgentCall.parse(JSON.parse(String(row.data))))
   }
   // Callers with a call still open or a result not yet delivered, in the order they first called:

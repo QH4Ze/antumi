@@ -289,6 +289,9 @@ const McpToolApproval = z.looseObject({
   _meta: z.looseObject({
     codex_approval_kind: z.literal('mcp_tool_call'),
     persist: z.array(z.string()).catch([]),
+    // Newer Codex names the tool here; the message, which a connector may word itself, need not.
+    tool_name: z.string().optional().catch(undefined),
+    tool_params: z.unknown().optional(),
     tool_params_display: z.array(z.looseObject({ name: z.string().nullish(), display_name: z.string().nullish(), value: z.unknown() })).catch([])
   })
 })
@@ -605,8 +608,9 @@ export class CodexAppServer implements ChatDriver {
   private readonly forks = new Set<string>()
   // Requests to edit a reference project, declined without asking (ChatStageOptions.references).
   private readonly refused = new Map<string, string | number>()
-  // The MCP tool call each server is running, to tie Codex's asking about it to its card.
-  private readonly mcpCalls = new Map<string, { itemId: string; tool: string }>()
+  // The MCP tool calls of the turn still running, by item, to tie Codex's asking about one to its
+  // card; shown: what the card says of its arguments. A subagent's are not among them.
+  private readonly mcpCalls = new Map<string, { server: string; tool: string; shown: string }>()
   private turns = 0
   private interrupts = 0
   // The session each command runs in, by its item; and the stops asked for, by request, of items.
@@ -1803,10 +1807,9 @@ export class CodexAppServer implements ChatDriver {
       case 'mcpToolCall': {
         this.trackToolItem(item.id, completed, at)
         const name = `${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`
-        if (item.server && item.tool) {
-          if (completed) this.mcpCalls.delete(item.server)
-          else this.mcpCalls.set(item.server, { itemId: item.id, tool: item.tool })
-        }
+        const input = item.antumiInput ?? mcpInput(item.arguments, name)
+        if (completed) this.mcpCalls.delete(item.id)
+        else if (item.server && item.tool) this.mcpCalls.set(item.id, { server: item.server, tool: item.tool, shown: JSON.stringify(input) })
         const result = completed ? mcpResult(item, this.keepImages(item)) : { text: null, images: [] }
         const earlier = this.items.get(toolId)
         const images = result.images.length ? result.images : earlier?.kind === 'tool' ? earlier.images : undefined
@@ -1814,7 +1817,7 @@ export class CodexAppServer implements ChatDriver {
           id: toolId,
           kind: 'tool',
           name,
-          ...(item.antumiInput ?? mcpInput(item.arguments, name)),
+          ...input,
           status: completed ? this.settled(item.error ? 'failed' : toolStatus(item.status, null)) : 'running',
           output: result.text,
           diffs: [],
@@ -1982,11 +1985,15 @@ export class CodexAppServer implements ChatDriver {
   // Once, this run (where Codex offers to remember it for the session), or no. Remembering it
   // always is left out: Codex would keep that in its own config, outside what Antumi can show.
   private mcpToolApproval(requestId: string, rawId: string | number, request: z.infer<typeof McpToolApproval>, method: string, params: unknown, at: number): void {
-    const call = this.mcpCalls.get(request.serverName)
-    const tool = call?.tool ?? /"([^"]+)"/.exec(request.message)?.[1] ?? null
+    const said = request._meta.tool_name ?? /run tool "([^"]+)"/.exec(request.message)?.[1] ?? null
+    const call = this.childThread(method, params) ? null : this.mcpCallAsked(request, said)
+    const tool = said ?? call?.tool ?? null
     const name = tool ? `${request.serverName}.${tool}` : request.serverName
     // The call's card already shows its arguments; listed again they made the headline the whole input.
-    const shown = call ? [] : request._meta.tool_params_display.map((param) => `${param.display_name ?? param.name ?? ''}: ${typeof param.value === 'string' ? param.value : JSON.stringify(param.value)}`)
+    const shown = call?.itemId ? [] : [
+      ...(tool ? [] : [request.message]),
+      ...request._meta.tool_params_display.map((param) => `${param.display_name ?? param.name ?? ''}: ${typeof param.value === 'string' ? param.value : JSON.stringify(param.value)}`)
+    ]
     const choices: CodexChoice[] = [
       { id: 'allow', decision: 'allow', grants: [], raw: { action: 'accept', content: null, _meta: null } },
       ...(request._meta.persist.includes('session') ? [{ id: 'allowForSession', decision: 'allowForSession' as const, grants: [{ kind: 'rules' as const, values: [name], scope: 'run' as const, behavior: 'allow' as const }], raw: { action: 'accept', content: null, _meta: { persist: 'session' } } }] : []),
@@ -1995,6 +2002,18 @@ export class CodexAppServer implements ChatDriver {
     this.approval(requestId, rawId, 'mcpToolCall', name, this.requestDetail(method, params, shown.length ? clip(shown.join('\n'), 2000) : null), call?.itemId, choices, 'decline', at)
     const pending = this.pending.get(requestId)
     if (pending) pending.elicitation = true
+  }
+
+  // The running call a request is about. Codex does not say which, and others of the same server
+  // may run beside it, so only one whose card shows what the request asks for: the user answers by
+  // that card. Several look alike where long arguments are cut short on the card: then only their tool
+  // is known. Null when none does, or when calls of different tools do and the request names none.
+  private mcpCallAsked(request: z.infer<typeof McpToolApproval>, tool: string | null): { itemId?: string; tool: string } | null {
+    const alike = [...this.mcpCalls].filter(([, call]) => call.server === request.serverName && (tool === null || call.tool === tool) &&
+      call.shown === JSON.stringify(mcpInput(request._meta.tool_params, `${call.server}.${call.tool}`)))
+    const [first] = alike
+    if (!first || !alike.every(([, call]) => call.tool === first[1].tool)) return null
+    return { ...(alike.length === 1 ? { itemId: first[0] } : {}), tool: first[1].tool }
   }
 
   // A subagent's request is the user's to answer too, in the chat that sent it off, said to be its.
@@ -2240,6 +2259,7 @@ export class CodexAppServer implements ChatDriver {
     this.currentRequest = null
     this.openWaits.clear()
     this.activeToolItems.clear()
+    this.mcpCalls.clear()
     this.sawStreamDeltas = false
     this.state.set({ turnUsage: null })
     if (turn?.assistant) {

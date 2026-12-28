@@ -320,6 +320,10 @@ struct DelegationsPage {
             .backgroundColor(this.colors.surface)
             .clip(true)
           }
+          if (this.online() && this.live().olderCallCount(this.conversationId) > 0) {
+            ActionButton({ label: say('more_rows', this.live().olderCallCount(this.conversationId)), compact: true,
+              onTap: () => { this.live().moreAgentCalls(this.conversationId); } })
+          }
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)

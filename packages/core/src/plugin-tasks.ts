@@ -33,10 +33,11 @@ export function pluginTask(task: Task, profileName: (id: string) => string | nul
   }
 }
 
-// A plugin works in folders the user already works in (their recent projects), as a phone does.
-export function requireRecent(projects: readonly string[], recent: readonly string[]): void {
-  const known = new Set(recent.map((folder) => path.normalize(folder)))
-  if (!projects.every((project) => known.has(normalizeRepoPath(project)))) throw new Rejection('project-not-recent', '只能用你已经打开过的项目')
+// A plugin works in folders the user already works in (their recent projects), as a phone does, and
+// in those they picked for it in its settings.
+export function requireAllowed(projects: readonly string[], recent: readonly string[], picked: readonly string[]): void {
+  const known = new Set([...recent, ...picked].map((folder) => path.normalize(folder)))
+  if (!projects.every((project) => known.has(normalizeRepoPath(project)))) throw new Rejection('project-not-recent', '只能用你已经打开过的项目，或在这个插件的设置里选的文件夹')
 }
 
 // What the tasks group reaches of core. start and complete are the user's own start and accept,
@@ -52,6 +53,8 @@ export type PluginTaskDeps = {
   disabledAgents(): readonly AgentKind[]
   // The folders the user already works in: a plugin gives a task no other.
   recentProjects(): readonly string[]
+  // Those they picked in the plugin's settings.
+  pickedFolders(plugin: string): readonly string[]
   create(fields: RpcParsedParams<'tasks.create'>, plugin: string): Task | Promise<Task>
   start(id: string): Promise<Task>
   complete(id: string): Promise<Task>
@@ -99,7 +102,7 @@ export function pluginTaskMethods(deps: PluginTaskDeps): PluginHostHandlers {
       const kind = agent ?? (profileId ? deps.profileAgent(profileId) : null)
       if (kind && deps.disabledAgents().includes(kind)) return refusal('agent-disabled', '这个智能体已被停用')
       return refusing(async () => {
-        requireRecent(projects, deps.recentProjects())
+        requireAllowed(projects, deps.recentProjects(), deps.pickedFolders(manifest.id))
         return { ok: true as const, task: view(await deps.create({ title, details: details ?? '', repos: projects, dependsOn, agent, profileId }, manifest.id)) }
       })
     },

@@ -183,6 +183,21 @@ describe('ConversationService', () => {
     service = serve()
   })
 
+  it.each([1, 3, 25])('reads delegation status once per chat page across %i stages', (count) => {
+    const chat = store.create('antigravity', root, [root])
+    for (let i = 0; i < count; i++) store.endStage(store.startStage(chat.id, chat.agent, null, 0).id, 0)
+    const reader = new ConversationService(store, daemon, path.join(root, 'sessions'), () => {}, projects,
+      attachmentsAt(root), () => ({ command: 'node', args: ['mcp.mjs'] }))
+    services.push(reader)
+    const summary = vi.fn(() => undefined)
+    reader.setDelegationStatus(summary)
+    for (const limit of [100, 300]) {
+      summary.mockClear()
+      reader.chatPage(chat.id, undefined, limit)
+      expect(summary).toHaveBeenCalledTimes(1)
+    }
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
@@ -752,6 +767,8 @@ describe('ConversationService', () => {
         for (const access of ['view', 'operate'] as const) {
           const phone: Connection = { ...connection, mobile: { deviceId: 'phone', access } }
           expect(await handlers['agentCalls.list']({ id: parent.id }, phone)).toMatchObject([{ id: call.id, delivered: false }])
+          expect(await handlers['agentCalls.index']({ id: parent.id }, phone)).toMatchObject([{ id: call.id, state: 'completed' }])
+          expect(await handlers['agentCalls.list']({ id: parent.id, ids: [call.id] }, phone)).toEqual([call])
           expect(() => handlers['agentCalls.list']({ id: parent.id, read: true }, phone)).toThrow(expect.objectContaining({ reason: 'mobile-not-allowed' }))
           expect(records.call(call.id).delivered).toBe(false)
         }
@@ -2431,7 +2448,7 @@ describe('ConversationService', () => {
     const manifest = { id: 'acme.board', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
     const open = (projectPaths: string[] = []) => pluginConversationMethods({
       chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-      settings: () => ({}), recentProjects: () => projectPaths, limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+      settings: () => ({}), recentProjects: () => projectPaths, pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
     })['conversations.create']!({ projects: projectPaths, agent: 'codex' }, { manifest, signal: AbortSignal.timeout(5000) })
     const refuseSignIn = async () => {
       await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ method: 'initialize' })))
@@ -6026,7 +6043,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'routine says ABC-1')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
       await host['conversations.send']!({ id: created.id, text: 'plugin says ABC-1' }, { manifest, signal: AbortSignal.timeout(5000) })
@@ -6044,7 +6061,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'long work')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, access: { antumi: [{ scope: 'conversations:read' as const }], network: [], files: [], processes: [] }, env: [] }
       const caller = { manifest, signal: AbortSignal.timeout(5000) }

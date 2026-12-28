@@ -6,13 +6,14 @@ import { HelperTurnCost } from './HelperTurnCost'
 import { TurnPerformance } from './TurnPerformance'
 import { addQuote, quoteReply } from '../chat-quotes'
 import { jumpToEntry } from '../chat-jump'
+import { keepList, keepMap, keepSet, useKept } from '../kept-value'
 import { replyExcerpt } from '../sent-messages'
 import { focusChatInput } from '../helper-conversations'
-import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { heldReplies, agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, proposalOf, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
+import { Fragment, createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { heldReplies, agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, proposalOf, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type ChatTodo, type Conversation, type ConversationStage } from '@antumi/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
-import { chatBlocks, chatPageCursor, olderChatParams, disclosuresOfTools, finalReplies, foldHolding, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
+import { chatBlocks, chatPageCursor, olderChatParams, disclosuresOfTools, finalReplies, foldHolding, itemKey, keepBlocks, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
 import { DelegationRequests } from './AgentRequests'
 import { TaskCallCard, TaskReviews } from './TaskCalls'
 import { useTaskCalls } from '../task-calls'
@@ -43,7 +44,7 @@ import { ChatMessageList } from './ChatMessageList'
 import { AgentDelegationQuestion, AgentDelegationResult } from './AgentDelegation'
 import { PullRequestEvent, PullRequestNews } from './PullRequestEvent'
 import { isAgentCallDelivery, isAgentCallQuestion, isAgentCallResult, isPullRequestNews, useAgentCalls, useAgentCallsSupported } from '../agent-calls'
-import { withDelegations, withTaskDelegations, withTeamDelegations } from '../delegation-timeline'
+import { visibleAgentCalls, withDelegations, withTaskDelegations, withTeamDelegations } from '../delegation-timeline'
 import { ChatDelegationGroup } from './ChatDelegationGroup'
 import { ProjectRunNotice } from './ProjectRunNotice'
 import { ChatImageStrip } from './ChatImages'
@@ -715,7 +716,7 @@ function foldText(steps: number, workMs: number | null): string {
 type FoldState = { reveal: (key: string | null, path: string) => void }
 const Folds = createContext<FoldState>({ reveal: () => {} })
 
-function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps, workMs }: { foldKey: string; conversationId: string; turn: TurnItem; blocks: readonly ChatBlock[]; task: boolean; replies: ReadonlyMap<string, number>; steps: number; workMs: number | null }) {
+const TurnFold = memo(function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps, workMs }: { foldKey: string; conversationId: string; turn: TurnItem; blocks: readonly ChatBlock[]; task: boolean; replies: ReadonlyMap<string, number>; steps: number; workMs: number | null }) {
   const compact = useContext(ChatVariant) === 'compact'
   const [open, setOpen] = useDisclosure(foldKey)
   // The header stays where the work is, so the fold opens under the line that opened it.
@@ -735,7 +736,7 @@ function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps,
       </div>
     </div>
   )
-}
+})
 
 // The files a finished turn changed, under its answer: three up front, then the rest on demand.
 // A file in the projects opens its current diff in the inspector, where changes are available; one
@@ -847,13 +848,13 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
   )
 }
 
-function ActivityBlock({ next, ...props }: Parameters<typeof Block>[0] & { next: ChatBlock | undefined }) {
+const ActivityBlock = memo(function ActivityBlock({ next, ...props }: Parameters<typeof Block>[0] & { next: ChatBlock | undefined }) {
   const activity = activityOf(props.block)
   return <ChatActivityStep activity={activity} connected={Boolean(activity && next && activityOf(next))}><Block {...props} /></ChatActivityStep>
-}
+})
 
 // `fresh` is a block that arrived while the chat was open: it enters with a motion.
-function Block({ conversationId, block, task, replies, fresh }: { conversationId: string; block: ChatBlock; task: boolean; replies: ReadonlyMap<string, number>; fresh?: boolean }) {
+const Block = memo(function Block({ conversationId, block, task, replies, fresh }: { conversationId: string; block: ChatBlock; task: boolean; replies: ReadonlyMap<string, number>; fresh?: boolean }) {
   const compact = useContext(ChatVariant) === 'compact'
   const entering = fresh || undefined
   if (block.kind === 'teamDelegation') return <div className="chat-entry" data-entry-key={block.key}>{block.calls.map((call) => <TeamCallCard key={call.id} call={call} />)}</div>
@@ -879,7 +880,7 @@ function Block({ conversationId, block, task, replies, fresh }: { conversationId
     </div>
     </ChatCopyRegion>
   )
-}
+})
 
 function ConversationExitNotice({ conversation }: { conversation: Conversation }) {
   const surface = useChatSurface()
@@ -1031,7 +1032,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   const watchFailed = useFailedChatWatches((ids) => ids.has(id))
   const deferred = page || !rpc || watchFailed ? undefined : deliveriesOnOpen
   const items = useMemo(() => withChatDeliveries(actualItems, deliveries, deferred), [actualItems, deliveries, deferred])
-  const retryNotices = useMemo(() => {
+  const retryNotices = useKept(useMemo<ReadonlyMap<string, NoticeItem>>(() => {
     const local = new Set(deliveries.map((delivery) => `u:${delivery.ref}`))
     const users = new Set(actualItems.filter((item) => item.kind === 'user' && !local.has(item.id) && !isAgentCallDelivery(item)).map(itemKey))
     const notices = new Map<string, NoticeItem>()
@@ -1041,14 +1042,14 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
       if (users.has(key)) notices.set(key, item)
     }
     return notices
-  }, [actualItems, deliveries])
+  }, [actualItems, deliveries]), keepMap)
   // A partial history must not label a later message as the original investigation prompt.
-  const firstPrompt = !page?.before ? items.find((item) => item.kind === 'user' && !isAgentCallDelivery(item)) : undefined
-  const investigation = conversation.source && !page?.before ? {
+  const firstPrompt = useMemo(() => (!page?.before ? items.find((item) => item.kind === 'user' && !isAgentCallDelivery(item)) : undefined), [page?.before, items])
+  const investigation = useMemo(() => (conversation.source && !page?.before ? {
     source: conversation.source,
     title: conversation.title,
     messageKey: firstPrompt ? itemKey(firstPrompt) : initialMessage ? itemKey({ stageId: 'pending', id: `u:${initialMessage.ref}` }) : ''
-  } : null
+  } : null), [conversation.source, conversation.title, page?.before, firstPrompt, initialMessage?.ref])
   const browserTabs = useWatchBrowserTabs(items.some((item) => item.kind === 'tool' && isBrowserTool(item.name)) ? id : null)
   useEffect(() => acknowledgeInitialMessage(id, items), [id, initialMessage?.phase, items])
   useEffect(() => acknowledgeChatDeliveries(id, actualItems), [id, actualItems, deliveries])
@@ -1076,15 +1077,18 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }, [stages, items, redoneAt, getLanguage()])
   const foldTurns = usePreferences((s) => s.foldTurns)
   const delegationSupported = useAgentCallsSupported(conversation)
-  const { calls } = useAgentCalls(delegationSupported ? id : null)
+  const { calls, index, request } = useAgentCalls(delegationSupported ? id : null)
+  useEffect(() => {
+    if (request && page && index) request(visibleAgentCalls(page.items, index, Boolean(page.before)))
+  }, [request, page, index])
   const { calls: teamCalls } = useTeamCalls(id)
   const { calls: taskCalls } = useTaskCalls(id)
-  const blocks = useMemo(() => {
+  const blocks = useKept(useMemo<readonly ChatBlock[]>(() => {
     const grouped = chatBlocks(entries, { foldTurns: variant === 'compact' || foldTurns })
     const agents = page && calls?.length ? withDelegations(grouped, calls, Boolean(page.before)) : grouped
     const teams = page && teamCalls?.length ? withTeamDelegations(agents, teamCalls, Boolean(page.before)) : agents
     return page && taskCalls?.length ? withTaskDelegations(teams, taskCalls, Boolean(page.before)) : teams
-  }, [entries, foldTurns, variant, calls, teamCalls, taskCalls, page?.before, Boolean(page), getLanguage()])
+  }, [entries, foldTurns, variant, calls, teamCalls, taskCalls, page?.before, Boolean(page), getLanguage()]), keepBlocks)
   shownBlocks.current = blocks
   for (const key of freshKeys(seen.current, blocks.map((block) => block.key), olderLoaded.current)) entered.current.add(key)
   useEffect(() => {
@@ -1094,8 +1098,8 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }, [page, blocks])
   // The input stays away from an archived chat, and a locked or delegated one has none.
   const quotable = !isLocked(conversation) && !conversation.parentConversationId && conversation.archivedAt == null
-  const foldedTurns = useMemo(() => new Set(blocks.flatMap((block) => block.kind === 'fold' ? [itemKey(block.turn)] : [])), [blocks, getLanguage()])
-  const { replies, carried } = useMemo(() => {
+  const foldedTurns = useKept(useMemo<ReadonlySet<string>>(() => new Set(blocks.flatMap((block) => block.kind === 'fold' ? [itemKey(block.turn)] : [])), [blocks, getLanguage()]), keepSet)
+  const finals = useMemo(() => {
     const found = finalReplies(entries)
     const carried = new Set<string>()
     // A turn with a change card moves these actions below that card.
@@ -1107,9 +1111,11 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     }
     return { replies: found, carried }
   }, [entries, blocks, variant, getLanguage()])
+  const replies = useKept<ReadonlyMap<string, number>>(finals.replies, keepMap)
+  const carried = useKept<ReadonlySet<string>>(finals.carried, keepSet)
   // A turn's own line, when it follows the reply it closes and that reply keeps its actions, joins
   // that line instead of standing under it.
-  const { endings, mergedTurns } = useMemo(() => {
+  const closings = useMemo(() => {
     const endings = new Map<string, TurnItem>()
     const mergedTurns = new Set<string>()
     blocks.forEach((block, index) => {
@@ -1122,6 +1128,8 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     })
     return { endings, mergedTurns }
   }, [blocks, replies, getLanguage()])
+  const endings = useKept<ReadonlyMap<string, TurnItem>>(closings.endings, keepMap)
+  const mergedTurns = useKept<ReadonlySet<string>>(closings.mergedTurns, keepSet)
   const folds = useMemo<FoldState>(() => ({
     // Opens the turn's work and the cards that edited the file, then brings its diff into view.
     reveal: (key, path) => {
@@ -1143,8 +1151,8 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   useEffect(() => {
     if (reveal) folds.reveal(reveal.fold, reveal.path)
   }, [reveal?.seq])
-  const thoughts = useMemo(() => thoughtDurations(items), [items, getLanguage()])
-  const todoHistory = useMemo(() => previousTodos(items), [items, getLanguage()])
+  const thoughts = useKept<ReadonlyMap<string, number>>(useMemo(() => thoughtDurations(items), [items, getLanguage()]), keepMap)
+  const todoHistory = useKept<ReadonlyMap<string, ChatTodo[] | null>>(useMemo(() => previousTodos(items), [items, getLanguage()]), keepMap)
   // What the user sent, in order, for the list of them along the chat's edge.
   const sent = useMemo(() => blocks.flatMap((block) => {
     if (block.kind !== 'entry' || !isUserEntry(block.entry)) return []
@@ -1157,10 +1165,10 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   const shownSent = useRef(sent)
   shownSent.current = sent
   const replyTo = useCallback((key: string) => replyExcerpt(shownBlocks.current, key, shownSent.current), [])
-  const tools = useMemo(
+  const tools = useKept<ReadonlyMap<string, ToolItem>>(useMemo(
     () => new Map(items.flatMap((item) => (item.kind === 'tool' ? [[item.id, item] as const] : []))),
     [items, getLanguage()]
-  )
+  ), keepMap)
   const pending = useMemo(
     () => items.filter((item): item is RequestItem => (item.kind === 'approval' || item.kind === 'question') && item.resolution === null),
     [items, getLanguage()]
@@ -1227,7 +1235,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }, [find.open])
 
   // Scrolls to the nearest of the user's messages above what is in view.
-  const previous = () => {
+  const previous = useCallback(() => {
     const element = list.current
     if (!element) return
     const top = element.scrollTop
@@ -1236,7 +1244,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     if (!target) return
     pinned.current = false
     element.scrollTo({ top: target.offsetTop - IN_VIEW_SLACK, behavior: 'smooth' })
-  }
+  }, [])
 
   // Brings a call into view from the working line's list of background work: opens the fold that
   // holds it and the call itself, then marks it for a moment so the eye finds it.
@@ -1375,11 +1383,12 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   const modelId = state?.model ?? conversation.chatOptions?.model ?? null
   // The effort the same way; left out where the agent runs its default without saying which.
   const effort = state?.effort ?? conversation.chatOptions?.effort ?? null
+  const states = useKept(useMemo<readonly ChatItem[]>(() => items.filter((item) => item.kind === 'state'), [items]), keepList)
   const agentInfo = useMemo(() => ({
     current: { agent: conversation.agent, model: modelId ? (state?.models.find((each) => each.id === modelId)?.label ?? modelId) : null, effort, provider: conversation.route?.reason === 'served' ? conversation.route.name : null, account: stages.at(-1)?.agent === conversation.agent ? stages.at(-1)?.account ?? null : null, profile: conversation.profile ?? null },
-    byStage: stageAgents(stages, items),
+    byStage: stageAgents(stages, states),
     latest: stages.at(-1)?.id ?? null
-  }), [conversation.agent, conversation.route, modelId, state?.models, effort, stages, items, getLanguage()])
+  }), [conversation.agent, conversation.route, modelId, state?.models, effort, stages, states, getLanguage()])
   const turnStartedAt = conversation.chat?.turnStartedAt
   const since = turnStartedAt === undefined ? items.findLast((item) => item.kind === 'user')?.at ?? null : turnStartedAt
   // How much the running turn has written, thinking included, counted from the text on screen, which the
@@ -1409,6 +1418,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }, [codingRulesEnabled, ruleSnapshots, stages, redoneAt, shown.inspector])
   const contextMenu = useChatContextMenu(list, fileScope)
   const stopBackground = useCallback(async (tool: { id: string }) => (await perform((rpc) => rpc.call('conversations.stopBackground', { id, itemId: tool.id }))) !== null, [id, perform])
+  const dockWaiting = useMemo(() => <><TaskReviews conversation={conversation} /><DelegationRequests conversation={conversation} /></>, [conversation, getLanguage()])
   return (
     <ChatVariant.Provider value={variant}>
     <InvestigationPrompt.Provider value={investigation}>
@@ -1512,7 +1522,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
       </div>
       <ProjectRunNotice conversationId={conversation.id} />
       {variant !== 'compact' && <ConversationExitNotice conversation={conversation} />}
-      <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} onSendNow={followSentMessage} repairPermission={repair?.permission} waiting={<><TaskReviews conversation={conversation} /><DelegationRequests conversation={conversation} /></>} />
+      <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} onSendNow={followSentMessage} repairPermission={repair?.permission} waiting={dockWaiting} />
       {variant !== 'compact' && !isLocked(conversation) && <SelectionComment
         conversationId={id}
         container={list}

@@ -401,6 +401,23 @@ describe('TaskStore migrations', () => {
     checked.close()
   })
 
+  it('finds stages by session, conversations by parent or routine, and free turns by time without reading every row, on an upgraded database too', () => {
+    const raw = new DatabaseSync(file)
+    applyLegacyMigrations(raw, MIGRATIONS.slice(0, MIGRATIONS.findIndex((sql) => sql.includes('conversation_stages_provider_session'))))
+    const id = openLegacyConversation(raw)
+    raw.close()
+    new TaskStore(file).close()
+
+    const checked = new DatabaseSync(file)
+    const plan = (sql: string) => checked.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('x').map((row) => String(row.detail)).join('\n')
+    expect(plan('SELECT * FROM conversation_stages WHERE provider_session_id = ? ORDER BY started_at, rowid')).toContain('conversation_stages_provider_session')
+    expect(plan('SELECT * FROM conversations WHERE parent_conversation_id = ?')).toContain('conversations_parent')
+    expect(plan('SELECT id FROM conversations WHERE routine_id = ?')).toContain('conversations_routine')
+    expect(plan('SELECT * FROM chat_turns WHERE task_id IS NULL AND ended_at >= ?')).toContain('chat_turns_ended')
+    expect(checked.prepare('SELECT title FROM conversations WHERE id = ?').get(id)?.title).toBe('Conversation')
+    checked.close()
+  })
+
   it('adds an empty run record to a database from before runs were kept, leaving its tasks as they were', () => {
     const raw = new DatabaseSync(file)
     const upgrade = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE agent_runs'))

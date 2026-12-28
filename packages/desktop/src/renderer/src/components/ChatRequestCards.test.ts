@@ -40,6 +40,13 @@ describe('approval card', () => {
       expect(html).not.toContain('antumi-antumi_agent_dispatch')
     }
   })
+  it('says what an agent would do with an app in an emulator, and on which, in one line', () => {
+    const item: ApprovalItem = { ...approval, requestId: 'antumi:device-app:1', tool: 'antumi.device_app', title: 'install · /tmp/Demo.app · iPhone 16', detail: 'iPhone 16', toolItemId: null }
+    const html = renderToStaticMarkup(createElement(ChatApprovalCard, { conversationId: 'conversation', item, tool: undefined }))
+    expect(html).toContain('模拟器应用')
+    expect(html).toContain('install · /tmp/Demo.app · iPhone 16')
+    expect(html).not.toContain('chat-request-detail')
+  })
   it('names the saved agent a delegation asks to go to, not its id', () => {
     const id = 'fb17b355-1111-4111-8111-111111111111'
     saved.agentProfiles = { [id]: { id, name: '审阅员' } }

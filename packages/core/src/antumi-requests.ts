@@ -1,4 +1,4 @@
-import { ALLOW_SITE_ALWAYS, BROWSER_HOST_TOOL, PULL_REQUEST_TOOLS, TERMINAL_RUN_TOOL, type ApprovalChoice } from '@antumi/protocol'
+import { ALLOW_SITE_ALWAYS, BROWSER_HOST_TOOL, PULL_REQUEST_TOOLS, RESERVED_MCP_SERVER_NAME, TERMINAL_RUN_TOOL, deviceToolName, type ApprovalChoice } from '@antumi/protocol'
 import type { ChatRecord } from './chat-driver'
 import type { ChatItems } from './chat-items'
 
@@ -6,7 +6,7 @@ export type AntumiAsk = Extract<ChatRecord, { dir: 'ask' }>['ask']
 export type AntumiResolution = Extract<ChatRecord, { dir: 'answer' }>['resolution']
 
 // Questions Antumi itself puts to the user mid-chat (the site its browser may open, a command an
-// agent wants run in a terminal of its own), shown as
+// agent wants run in a terminal of its own, an app it wants in an emulator), shown as
 // approvals beside the agent's own. Both drivers hold one, fed from the stage's records, so a
 // replayed stage shows them answered as they were.
 export class AntumiRequests {
@@ -27,9 +27,7 @@ export class AntumiRequests {
         id,
         kind: 'approval',
         requestId: record.requestId,
-        tool: ask.kind === 'terminal-run' ? TERMINAL_RUN_TOOL : ask.kind === 'pull-request' ? PULL_REQUEST_TOOLS.create : BROWSER_HOST_TOOL,
-        title: ask.kind === 'terminal-run' ? ask.command : ask.kind === 'pull-request' ? ask.title : ask.host,
-        detail: ask.kind === 'terminal-run' ? ask.cwd : ask.kind === 'pull-request' ? ask.detail : ask.url,
+        ...shown(ask),
         toolItemId: null,
         decisions: ['allow', 'allowForSession', 'deny'],
         ...(ask.kind === 'browser-host' ? { choices: siteChoices(ask.host) } : {}),
@@ -46,6 +44,16 @@ export class AntumiRequests {
   // The agent is gone: nothing is left for an answer to reach.
   cancelAll(at: number): void {
     for (const requestId of [...this.open]) this.apply({ dir: 'answer', at, requestId, resolution: 'cancelled' })
+  }
+}
+
+function shown(ask: AntumiAsk): { tool: string; title: string; detail: string } {
+  switch (ask.kind) {
+    case 'browser-host': return { tool: BROWSER_HOST_TOOL, title: ask.host, detail: ask.url }
+    case 'terminal-run': return { tool: TERMINAL_RUN_TOOL, title: ask.command, detail: ask.cwd }
+    case 'pull-request': return { tool: PULL_REQUEST_TOOLS.create, title: ask.title, detail: ask.detail }
+    // By the name clients know its calls by.
+    case 'device-app': return { tool: `${RESERVED_MCP_SERVER_NAME}.${deviceToolName('app')}`, title: ask.title, detail: ask.detail }
   }
 }
 

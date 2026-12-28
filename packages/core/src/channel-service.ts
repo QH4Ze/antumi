@@ -56,6 +56,7 @@ import { projectsOf } from './channel-tools/project'
 import type { ConversationService, OwnerRequest } from './conversation-service'
 import type { CredentialStore } from './credential-store'
 import { withAsked, type InstructionMemory } from './message-additions'
+import { manageGatewayChild } from './gateway-child'
 import { Rejection } from './rejection'
 import { isSqliteBusy } from './sqlite-busy'
 
@@ -123,7 +124,7 @@ const SAY = {
   redactedNote: '（回答里有疑似密钥的内容，已隐藏）'
 }
 
-export type ChannelGatewayLink = { send(message: CoreToChannelGateway): void; stop(): void }
+export type ChannelGatewayLink = { send(message: CoreToChannelGateway): void; stop(): Promise<void> | void }
 export type ChannelGatewayLauncher = (onMessage: (message: ChannelGatewayToCore) => void, onExit: () => void) => ChannelGatewayLink
 
 // From source through the workspace's tsx, packaged as the channel-gateway.mjs bundled beside
@@ -137,17 +138,7 @@ export const forkChannelGateway: ChannelGatewayLauncher = (onMessage, onExit) =>
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     env: { ...process.env, ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }
   })
-  child.on('message', (raw) => {
-    const message = ChannelGatewayToCore.safeParse(raw)
-    if (message.success) onMessage(message.data)
-  })
-  child.on('exit', onExit)
-  return {
-    send: (message) => {
-      if (child.connected) child.send(message)
-    },
-    stop: () => child.kill('SIGTERM')
-  }
+  return manageGatewayChild(child, 'channel gateway', (raw) => ChannelGatewayToCore.safeParse(raw), onMessage, onExit)
 }
 
 export type ChannelServiceOptions = {

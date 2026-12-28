@@ -15,11 +15,11 @@ const stage: ConversationStage = { id: '00000000-0000-4000-8000-000000000001', c
   receivedSequence: 0, startedAt: now - 2000, endedAt: null, exitCode: null, account: 'work' }
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanups.splice(0)) await close() })
-async function setup(stages: ConversationStage[] = []) {
+async function setup(stages: ConversationStage[] = [], asked: (session?: string) => void = () => {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'antumi-usage-ledger-')), file = path.join(root, 'antumi.db')
   const tasks = new TaskStore(file)
   const ledger = new UsageAnalytics(file, { roots: () => [{ agent: 'claude', home: root }], opencode: () => [], accounts: () => accounts,
-    stages: () => stages, changed: () => {} }, () => now)
+    stages: (session) => { asked(session); return stages }, changed: () => {} }, () => now)
   cleanups.push(async () => { await ledger.close(); tasks.close(); await rm(root, { recursive: true, force: true }) })
   // As history() has it, without starting a worker for each question.
   const history = (filter: UsageFilter, routed?: Set<string>) => {
@@ -41,6 +41,16 @@ describe('usage ledger', () => {
     expect(history(filter).totals).toMatchObject({ requests: 2, input: 20, output: 4, costUsd: null, priced: 0 })
     expect(history(filter).accounts.map((row) => row.account).sort()).toEqual(['personal', 'work'])
     expect(history({ ...filter, source: 'external' }).totals.requests).toBe(0)
+  })
+  it('looks up a session\'s stages once for each write, and again for the next', async () => {
+    const stages = [stage], asked: Array<string | undefined> = []
+    const { ledger, history } = await setup(stages, (session) => asked.push(session))
+    ledger.put('one', [event('first'), event('second'), { ...event('other'), session: 'elsewhere' }])
+    expect(asked).toEqual(['session', 'elsewhere'])
+    stages[0] = { ...stage, account: 'personal' }
+    ledger.put('two', [event('third')])
+    expect(asked).toEqual(['session', 'elsewhere', 'session'])
+    expect(history({ ...filter, source: 'antumi' }).accounts.map((row) => [row.account, row.input]).sort()).toEqual([['personal', 10], ['work', 20]])
   })
   it('does not change old external usage when the session is later imported or resumed', async () => {
     const { ledger, history } = await setup([stage])

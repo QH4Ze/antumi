@@ -13,13 +13,14 @@ export function SidebarTasks() {
   const shortcut = useShortcutLabel('new-task')
   const open = useTaskBoardOpen()
   const waiting = tasksWaitingOnUser(useActionableItems())
+  const label = t('SidebarTasks.tasks', { value1: waiting ? t('SidebarTasks.needYourResponse', { waiting }) : '' })
   return (
     <nav className="sidebar-tasks" aria-label={t('sidebar.tasks')}>
       <div className="sidebar-tasks-entry">
-        <button type="button" className="inbox-entry" aria-current={open} aria-label={t('SidebarTasks.tasks', { value1: waiting ? t('SidebarTasks.needYourResponse', { waiting: waiting }) : '' })} onClick={() => selectTask(null)}>
+        <button type="button" className="inbox-entry" aria-current={open} aria-label={label} title={label} onClick={() => selectTask(null)}>
           <BoardIcon />
           <span className="sidebar-navigation-label">{t('sidebar.tasks')}</span>
-          <CountBadge count={waiting} data-waiting title={t('SidebarTasks.tasksNeedYourResponse', { waiting: waiting })} />
+          <CountBadge count={waiting} data-waiting aria-hidden="true" />
         </button>
         <button
           type="button"

@@ -1338,6 +1338,20 @@ describe('squad execution', () => {
     expect(chats.messages(leaderId()).filter((message) => message.role === 'user' && message.text.includes('成员工作结果'))).toHaveLength(1)
   })
 
+  it('tells the leader when a member result was cut and which tool returns the whole one', async () => {
+    await start()
+    const work = await dispatch(id(2))
+    await releaseLeader()
+    const running = current().works.find((each) => each.id === work.id)!
+    const full = `start ${'x'.repeat(20_000)} TAIL`
+    complete(workSession(running), full)
+    await waitFor(() => current().works.find((each) => each.id === work.id)?.delivered === true)
+    const message = chats.messages(leaderId()).find((entry) => entry.role === 'user' && entry.text.includes('已截断'))!
+    expect(message.text).toContain('完整结果用 antumi_squad_roster 查看')
+    expect(message.text).not.toContain('TAIL')
+    expect(squads.roster(leaderId())?.works.find((each) => each.id === work.id)?.result).toBe(full)
+  })
+
   const isolated = (scope?: string[]) => squads.dispatch(leaderId(), id(2), 'Build on your branch', 'develop', undefined, scope, 'worktree')
   function initProject() {
     const repo = service.get(taskId).repos[0]!.path
@@ -1946,6 +1960,122 @@ describe('squad execution', () => {
     expect(deliveries).toEqual([{ id: expect.any(String), taskId }])
     await squads.reconcile()
     expect(deliveries).toHaveLength(1)
+  })
+
+  it('runs the project check before a team task goes to review', async () => {
+    await start()
+    const check = vi.fn(async () => [] as string[])
+    service.setWorktreeSetup({ requireTrusted: async () => [], setUp: async () => [], check })
+    await squads.finish(leaderId(), 'Implemented; tests passed')
+    complete(chats.get(leaderId()).sessionId!, 'submitted')
+    await waitFor(() => service.get(taskId).status === 'review')
+    expect(check).toHaveBeenCalledOnce()
+    expect(current()).toMatchObject({ state: 'review', summary: 'Implemented; tests passed' })
+    expect(deliveries).toEqual([{ id: expect.any(String), taskId }])
+  })
+
+  it('sends a failed team check back to the leader instead of submitting', async () => {
+    await start()
+    let failures = ['test failed: login.spec']
+    const check = vi.fn(async () => failures)
+    service.setWorktreeSetup({ requireTrusted: async () => [], setUp: async () => [], check })
+    await squads.finish(leaderId(), 'Implemented')
+    complete(chats.get(leaderId()).sessionId!, 'submitted')
+    await waitFor(() => check.mock.calls.length === 1)
+    await waitFor(() => current().state === 'running' && chats.messages(leaderId()).some((message) => message.text.includes('test failed: login.spec')))
+    expect(service.get(taskId).status).toBe('running')
+    expect(current().summary).toBeNull()
+    expect(deliveries).toEqual([])
+    expect(chats.messages(leaderId()).findLast((message) => message.text.includes('test failed: login.spec'))?.text).toContain('请安排修复后再调用 antumi_squad_finish 提交')
+
+    // With the check fixed, the leader can submit the same run again.
+    complete(chats.get(leaderId()).sessionId!, 'fixed the failing check')
+    await waitFor(() => chats.get(leaderId()).chat?.turn === 'idle')
+    failures = []
+    await squads.finish(leaderId(), 'Fixed and verified')
+    await waitFor(() => service.get(taskId).status === 'review')
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(current()).toMatchObject({ state: 'review', summary: 'Fixed and verified' })
+    expect(deliveries).toEqual([{ id: expect.any(String), taskId }])
+  })
+
+  // A check that ends only when the test says so.
+  function heldCheck() {
+    const ends: ((failures: string[]) => void)[] = []
+    const check = vi.fn(() => new Promise<string[]>((resolve) => { ends.push(resolve) }))
+    service.setWorktreeSetup({ requireTrusted: async () => [], setUp: async () => [], check })
+    return { check, end: (failures: string[] = []) => ends.at(-1)?.(failures) }
+  }
+  async function handIn(summary: string) {
+    await squads.finish(leaderId(), summary)
+    complete(chats.get(leaderId()).sessionId!, 'submitted')
+  }
+
+  it('is under review only once the check passed, and can be stopped while it runs', async () => {
+    await start()
+    const { check, end } = heldCheck()
+    await handIn('Implemented')
+    await waitFor(() => check.mock.calls.length === 1)
+    expect(current()).toMatchObject({ state: 'running', summary: 'Implemented' })
+    expect(changed.some((run) => run.state === 'review')).toBe(false)
+    expect(squads.awaiting(taskId)).toBe(false)
+
+    await expect(squads.control(current().id, 'stop')).resolves.toMatchObject({ state: 'paused', summary: null })
+    end()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(current().state).toBe('paused')
+    expect(service.get(taskId).status).toBe('running')
+    expect(deliveries).toEqual([])
+  })
+
+  it('does not hold up closing on a check, and runs it again after a restart', async () => {
+    await start()
+    const first = heldCheck()
+    await handIn('Implemented')
+    await waitFor(() => first.check.mock.calls.length === 1)
+    const second = heldCheck()
+    await restartSquads()
+    first.end(['from before the restart'])
+    await squads.reconcile()
+    await waitFor(() => second.check.mock.calls.length === 1)
+    second.end()
+    await waitFor(() => service.get(taskId).status === 'review')
+    expect(current()).toMatchObject({ state: 'review', summary: 'Implemented' })
+  })
+
+  it('waits for the user once the check failed three times in a row', async () => {
+    await start()
+    const check = vi.fn(async () => ['test failed'])
+    service.setWorktreeSetup({ requireTrusted: async () => [], setUp: async () => [], check })
+    for (const round of [1, 2, 3]) {
+      await waitFor(() => chats.get(leaderId()).chat?.turn === 'running')
+      await handIn(`Attempt ${round}`)
+      await waitFor(() => current().check?.failures === round)
+    }
+    expect(current()).toMatchObject({ state: 'paused', summary: null, check: { failures: 3, blocked: 'failed' }, delivery: { workIds: [] } })
+    const told = () => chats.messages(leaderId()).filter((message) => message.text.includes('test failed')).length
+    expect(told()).toBe(2)
+
+    await squads.control(current().id, 'resume')
+    await waitFor(() => told() === 3 && current().delivery === null)
+    expect(current()).toMatchObject({ state: 'running', check: null })
+  })
+
+  it('pauses when the check cannot run, and runs it once the user trusts the project', async () => {
+    await start()
+    let trusted = false
+    const requireTrusted = async () => { if (!trusted) throw new Rejection('project-config-untrusted', '/app'); return [] }
+    const check = vi.fn(async () => { await requireTrusted(); return [] as string[] })
+    service.setWorktreeSetup({ requireTrusted, setUp: async () => [], check })
+    await handIn('Implemented')
+    await waitFor(() => current().state === 'paused')
+    expect(current()).toMatchObject({ summary: 'Implemented', check: { failures: 0, blocked: 'unavailable' } })
+    await expect(squads.control(current().id, 'resume')).rejects.toMatchObject({ reason: 'project-config-untrusted' })
+    expect(current().state).toBe('paused')
+    trusted = true
+    await squads.control(current().id, 'resume')
+    await waitFor(() => service.get(taskId).status === 'review')
+    expect(current()).toMatchObject({ state: 'review', summary: 'Implemented', check: null })
   })
 
   it('pauses rather than submitting when the leader fails after asking to finish', async () => {

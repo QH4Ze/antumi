@@ -803,7 +803,7 @@ export class ConversationService {
     const mark = adapterOf(agent).launch?.markStale
     if (!mark || !stage) return
     try {
-      await mark(this.agentStage(conversationId, stage))
+      await mark(this.agentStage(this.get(conversationId), stage))
     } catch (error) {
       console.error(`[antumi-core] marking what ${agent} started for this conversation stale failed:`, error instanceof Error ? error.message : error)
     }
@@ -2873,7 +2873,7 @@ export class ConversationService {
     const { options } = this.chatStage(current, stage, forkAt, knowledgeBase, userMcp, skills, effectiveDefault)
     const { launch, skipsProjectConfig } = adapterOf(agent)
     const recovery = locked ? undefined : launch?.recovery
-    const agentStage = this.agentStage(id, stage)
+    const agentStage = this.agentStage(current, stage)
     const pastedText = this.attachments.pastedTextDir(id)
     const referencePaths = [...current.referencePaths ?? [], ...(current.discussionId ? [pastedText] : [])]
     const nativeMemory = this.withoutNativeMemory(current) ? { nativeMemory: 'off' as const } : {}
@@ -3357,7 +3357,7 @@ export class ConversationService {
         // Replaying a finished stage never sends startup instructions.
         instructions: stage.endedAt != null ? undefined : locked ? channelPrompt(conversation.profile, this.channelTools?.instructions?.(conversation.id), channelPlatform(locked.platform).features.tasks !== false) : this.roleInstructions(conversation, stage.agent, undefined, stage.id),
         cwd: stage.workspacePath ?? conversation.workspacePath,
-        ...(mcp ? { mcp: launch ? launch.mcp(mcp, this.agentStage(conversation.id, stage)) : mcp } : {}),
+        ...(mcp ? { mcp: launch ? launch.mcp(mcp, this.agentStage(conversation, stage)) : mcp } : {}),
         extraDirs: [
           ...(stage.workspacePath && stage.workspacePath !== conversation.workspacePath ? [] : conversation.projectPaths.slice(1)),
           ...(!locked && this.mcp ? [this.previewRoot(conversation.id).path] : [])
@@ -3399,8 +3399,8 @@ export class ConversationService {
     return { preferred: effort, dropped: preferred.model, instead: fallback ? fallback.label : null }
   }
 
-  private agentStage(conversationId: string, stage: ConversationStage): AgentStage {
-    return { sessionsRoot: this.sessionsRoot, conversationId, stageId: stage.id, planOnly: Boolean(stage.planOnly || workspaceReadOnlyFor(this.get(conversationId))) }
+  private agentStage(conversation: Conversation, stage: ConversationStage): AgentStage {
+    return { sessionsRoot: this.sessionsRoot, conversationId: conversation.id, stageId: stage.id, planOnly: Boolean(stage.planOnly || workspaceReadOnlyFor(conversation)) }
   }
 
   // Remembered for the conversation's next start once the stage took it: a model or effort here,
@@ -4477,6 +4477,12 @@ export class ConversationService {
   // (its title, and branch → base); the same card and answers again.
   askPullRequest(id: string, title: string, detail: string): Promise<ChatDecision> {
     return this.askInChat(id, { kind: 'pull-request', title, detail }).then((answer) => answer.decision)
+  }
+
+  // Asks the user, in the running chat, whether the agent may do that with an app in an emulator
+  // (what, and on which); the same card and answers again.
+  askDeviceApp(id: string, title: string, detail: string): Promise<ChatDecision> {
+    return this.askInChat(id, { kind: 'device-app', title, detail }).then((answer) => answer.decision)
   }
 
   private askInChat(id: string, ask: AntumiAsk): Promise<ChatAnswer> {
