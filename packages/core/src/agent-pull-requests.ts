@@ -43,8 +43,9 @@ export class AgentPullRequests {
     if (eligibility.blocker && eligibility.blocker !== 'base-missing') throw new Rejection(`pull-request-${eligibility.blocker}`, BLOCKED[eligibility.blocker])
     const base = fields.base ?? (eligibility.blocker === 'base-missing' ? eligibility.baseFallback : eligibility.base) ?? ''
     const headBranch = eligibility.headBranch ?? ''
-    // The same request again, after the user said yes, is the one they said yes to.
-    const key = `${eligibility.repoPath}\0${base}\0${fields.title}`
+    // The same request again, after the user said yes, is the one they said yes to: not one from
+    // another branch the worktree has moved to, nor one that says something else.
+    const key = JSON.stringify([eligibility.repoPath, headBranch, base, fields.title, fields.body, fields.draft])
     if (adapterOf(owner.agent).mcpApproval === 'antumi' && !this.takeOnce(conversationId, key)) {
       // An answer that comes after the wait still counts, for the agent's next try.
       const asked = Promise.resolve().then(() => this.ask(conversationId, fields.title, `${headBranch} → ${base}`)).then(

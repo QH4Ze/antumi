@@ -17,11 +17,12 @@ export type UsageLimitHit = Pick<Extract<ChatItem, { kind: 'usageLimit' }>, 'mes
 const MAX_TEXT = 20_000
 
 // Keeps a tool's output or input readable in the list without holding a whole log in memory.
-export function clip(text: string, max = MAX_TEXT): string {
+// more says where the rest of the text is, for a caller that can go and read it.
+export function clip(text: string, max = MAX_TEXT, more = ''): string {
   if (text.length <= max) return text
   // A V8 slice can pin the entire string. Copy just the preview and leave room for the
   // suffix so replaying an already clipped frame does not clip it a second time.
-  const suffix = `\n…（已截断，共 ${text.length} 字）`
+  const suffix = `\n…（已截断，共 ${text.length} 字${more ? `，${more}` : ''}）`
   const end = Math.max(0, max - suffix.length)
   const last = text.charCodeAt(end - 1)
   const prefix = text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end)

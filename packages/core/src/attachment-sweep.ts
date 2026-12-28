@@ -20,6 +20,8 @@ const MENTION = new RegExp(STORE_IDS.map((pattern) => pattern.source.slice(1, -1
 const EXTENSIONS = ['.png', '.jpg', '.gif', '.webp', '.discussion-text']
 // A conversation's folder also holds a workspace Antumi made and MCP configs: only its logs are read.
 const LOG_FOLDERS = ['stages', 'wire', 'handoffs']
+// Token counts: they name no attachment, and can be most of the database, read on core's main thread.
+const USAGE_TABLE = 'usage_records'
 
 export type AttachmentUsage = { files: number; bytes: number; unusedFiles: number; unusedBytes: number }
 export type SweepResult = { files: number; bytes: number }
@@ -52,7 +54,7 @@ async function files(dir: string): Promise<string[]> {
 async function mentionsIn(file: string, into: Set<string>): Promise<void> {
   const lines = readline.createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Number.POSITIVE_INFINITY })
   for await (const line of lines) {
-    if (line.includes('.png') || line.includes('.jpg') || line.includes('.gif') || line.includes('.webp')) mentions(line, into)
+    if (EXTENSIONS.some((ext) => line.includes(ext))) mentions(line, into)
   }
 }
 
@@ -140,16 +142,23 @@ export class AttachmentSweeper {
     const found = new Set<string>()
     const db = new DatabaseSync(this.options.database, { readOnly: true })
     try {
-      const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all()
+      const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?`).all(USAGE_TABLE)
       for (const table of tables) {
         const name = String(table.name)
         const quoted = `"${name.replace(/"/g, '""')}"`
-        const columns = db.prepare(`PRAGMA table_info(${quoted})`).all().map((column) => String(column.name))
-        for (const column of columns) {
-          const field = `"${column.replace(/"/g, '""')}"`
-          const where = EXTENSIONS.map(() => `instr(CAST(${field} AS TEXT), ?) > 0`).join(' OR ')
-          for (const row of db.prepare(`SELECT CAST(${field} AS TEXT) AS value FROM ${quoted} WHERE ${where}`).iterate(...EXTENSIONS)) {
-            if (typeof row.value === 'string') mentions(row.value, found)
+        // One pass over each table for all its columns, but those that only hold numbers.
+        const columns = db.prepare(`PRAGMA table_info(${quoted})`).all()
+          .filter((column) => !/^(?:INT|INTEGER|REAL|DOUBLE|FLOAT|NUMERIC|BOOLEAN)\b/i.test(String(column.type ?? '').trim()))
+          .map((column) => String(column.name))
+        if (columns.length === 0) continue
+        const fields = columns.map((column) => `"${column.replace(/"/g, '""')}"`)
+        const select = fields.map((field, index) => `CAST(${field} AS TEXT) AS c${index}`).join(', ')
+        const where = fields.map((field) => EXTENSIONS.map(() => `instr(CAST(${field} AS TEXT), ?) > 0`).join(' OR ')).join(' OR ')
+        const params = fields.flatMap(() => EXTENSIONS)
+        for (const row of db.prepare(`SELECT ${select} FROM ${quoted} WHERE ${where}`).iterate(...params)) {
+          for (let index = 0; index < fields.length; index++) {
+            const value = row[`c${index}`]
+            if (typeof value === 'string') mentions(value, found)
           }
         }
       }

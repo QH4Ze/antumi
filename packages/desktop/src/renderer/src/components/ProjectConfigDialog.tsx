@@ -1,8 +1,8 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import { tidyProjectConfig, type ProjectConfig, type ProjectConfigInfo } from '@antumi/protocol'
+import { tidyProjectConfig, type ProjectConfig } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
-import { useCodingRulesSupported, useCore, usePerform, useHostKey } from '../core-store'
+import { useCodingRulesSupported, useCore, usePerform, useHostKey, type Perform } from '../core-store'
 import { openHostSettings } from '../front-host'
 import { CloseIcon, SparkIcon } from './icons'
 import { NamedTitle } from './HostPicker'
@@ -45,32 +45,14 @@ export function fillFromSuggestion(draft: Draft, suggestion: { config: ProjectCo
   return { draft: next, note }
 }
 
-export function configOf(draft: Draft): ProjectConfig {
-  return tidyProjectConfig({ copy: draft.copy.split('\n'), setup: draft.setup, check: draft.check })
+export function configOf(draft: Draft, base?: ProjectConfig): ProjectConfig {
+  return tidyProjectConfig({ ...base, copy: draft.copy.split('\n'), setup: draft.setup, check: draft.check })
 }
 
-export type ProjectConfigSaveResult =
-  | { status: 'saved'; config: ProjectConfig }
-  | { status: 'deleted' }
-  | { status: 'failed' }
-
-type WriteConfigRunner = <T>(
-  action: (connection: {
-    call(method: 'projects.writeConfig', params: { path: string; config: ProjectConfig }): Promise<ProjectConfigInfo | null>
-  }) => Promise<T>
-) => Promise<T | null>
-
-// Wraps the RPC result so a successful deletion (`null` info) is distinct from a failed `perform`.
-export async function saveProjectConfig(
-  perform: WriteConfigRunner,
-  projectPath: string,
-  config: ProjectConfig
-): Promise<ProjectConfigSaveResult> {
-  const result = await perform(async (connection) => ({
-    info: await connection.call('projects.writeConfig', { path: projectPath, config })
-  }))
-  if (!result) return { status: 'failed' }
-  return result.info ? { status: 'saved', config: result.info.config } : { status: 'deleted' }
+// Saves the config: what the file now holds, null once nothing was left and it went. Wrapped, since
+// a failed perform answers null too.
+export function saveProjectConfig(perform: Perform, path: string, config: ProjectConfig, onError: (message: string) => void): Promise<{ config: ProjectConfig | null } | null> {
+  return perform(async (connection) => ({ config: (await connection.call('projects.writeConfig', { path, config }))?.config ?? null }), onError)
 }
 
 // A project's .antumi/project.json as a form: what a new worktree copies from the project, the
@@ -86,6 +68,8 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [draft, setDraft] = useState<Draft>({ copy: '', setup: '', check: '' })
   const [saving, setSaving] = useState(false)
+  // Shown in the dialog: a toast would be under it.
+  const [error, setError] = useState<string | null>(null)
   const [suggesting, setSuggesting] = useState(false)
   const [note, setNote] = useState<string | null>(null)
 
@@ -109,16 +93,13 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const save = async () => {
     if (saving) return
     setSaving(true)
+    setError(null)
     try {
-      const config = configOf(draft)
-      const outcome = await saveProjectConfig(perform, projectPath, config)
-      if (outcome.status === 'saved') {
-        onSaved?.(outcome.config)
-        onClose()
-      } else if (outcome.status === 'deleted') {
-        onSaved?.(null)
-        onClose()
-      }
+      const config = configOf(draft, loaded.state === 'ready' ? loaded.config : undefined)
+      const saved = await saveProjectConfig(perform, projectPath, config, setError)
+      if (!saved) return
+      onSaved?.(saved.config)
+      onClose()
     } finally {
       setSaving(false)
     }
@@ -170,6 +151,7 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
           {t('CodingRules.title')}
         </button>
       )}
+      {error && <p className="modal-error" role="alert">{error}</p>}
       <footer className="modal-footer"><button type="button" className="button ghost" onClick={onClose}>{t('ChatCommandSettings.cancel')}</button><button type="submit" className="button primary" disabled={loaded.state === 'loading' || saving}>{saving ? t('McpSettingsSection.saving') : t('FileEditor.save')}</button></footer>
     </form>
   </dialog>

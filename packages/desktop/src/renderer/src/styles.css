@@ -12898,8 +12898,9 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 .plugin-setting-error { color: var(--danger); }
 .plugin-setting-toggle { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
 .plugin-setting-toggle-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.plugin-secret { display: flex; align-items: center; gap: 8px; }
-.plugin-secret-input { flex: 1; min-width: 0; }
+.plugin-secret, .plugin-setting-folder { display: flex; align-items: center; gap: 8px; }
+.plugin-secret-input, .plugin-setting-folder .input { flex: 1; min-width: 0; }
+.plugin-setting-folder .button { flex: none; }
 .plugin-secret-state { flex: 1; min-width: 0; color: var(--text-muted); }
 .plugin-secret-state[data-cleared], .plugin-secret-rebound { color: var(--warning-text); }
 .plugin-tag-button { border: 0; font-family: inherit; cursor: pointer; }

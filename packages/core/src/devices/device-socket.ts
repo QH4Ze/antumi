@@ -58,6 +58,9 @@ export class DeviceSocket {
       server.on('upgrade', (request, socket, head) => {
         const door = this.doorFor(request)
         if (!door) {
+          // Nobody else listens on a socket taken for an upgrade: a caller that hangs up on the answer
+          // would end this process, and every device's screen with it.
+          socket.on('error', () => socket.destroy())
           socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
           return
         }

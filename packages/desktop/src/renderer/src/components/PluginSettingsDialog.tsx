@@ -76,8 +76,10 @@ export function PluginSettingsDialog({ plugin, parts, onClose }: { plugin: Plugi
     } finally { setSaving(false) }
   }
 
+  // Said where the folder is picked, as picking it is what allows it.
+  const sendsAgents = plugin.access?.antumi.some(({ scope }) => scope === 'conversations:send' || scope === 'tasks:write')
   const control = (field: PluginSettingField) => {
-    if (field.type !== 'secret') return <PluginFieldRow key={field.key} field={field} required={required?.has(field.key)} value={form?.values[field.key]} error={errors[field.key]} disabled={saving} idPrefix={ids} onChange={(value) => setValue(field.key, value)} />
+    if (field.type !== 'secret') return <PluginFieldRow key={field.key} field={field} required={required?.has(field.key)} value={form?.values[field.key]} error={errors[field.key]} note={field.folder && sendsAgents ? t('PluginSettingsForm.folderAllows', { name: pluginName(plugin) }) : undefined} disabled={saving} idPrefix={ids} onChange={(value) => setValue(field.key, value)} />
     const own = localizedField(field, getLanguage())
     const id = `${ids}-${field.key}`
     const error = errors[field.key]

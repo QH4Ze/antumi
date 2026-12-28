@@ -77,6 +77,7 @@ import { taskUserActs } from './task-user-acts'
 import type { TodoStore } from './todo-store'
 import type { DiscussionService } from './discussion-service'
 import type { DiscussionPresetService } from './discussion-preset-service'
+import { AgentDeviceApps } from './agent-device-apps'
 import { AgentTerminals } from './agent-terminals'
 import { AgentCliInstaller } from './agent-cli-installation'
 import { dashboardSince, summarizeDashboard } from './dashboard-stats'
@@ -344,6 +345,7 @@ export function createRpcHandlers(
       turnOver: (id) => conversations.turnOver(id),
       resumeChat: (taskId) => service.resumeChat(taskId).then(() => {}),
       ready: (id) => conversations.continue(id).then(() => {}),
+      outside: (id) => memories?.readOutside(id),
       send: (id, text, ref) => ref ? sendSourceRunMessage(conversations, id, text, ref) : conversations.send(id, text),
       putText: (id, text) => attachments.store.putText(id, Buffer.from(text, 'utf8'))
     },
@@ -358,7 +360,7 @@ export function createRpcHandlers(
     same: (link) => pullRequests.same(link),
     changed: (owner) => pullRequests.watchChanged(owner),
     push: (target, branch) => git.execute(target, { kind: 'push', remote: 'origin', name: branch, from: branch }).then(() => {})
-  }, pullRequestChat({ conversations, tasks: service, attachments: attachments.store, followed: pullRequestStore.followed ?? (() => false) })) : undefined
+  }, pullRequestChat({ conversations, tasks: service, attachments: attachments.store, followed: pullRequestStore.followed ?? (() => false), outside: (id) => memories?.readOutside(id) })) : undefined
   if (pullRequests && pullRequestWatcher) {
     pullRequests.onSeen((link) => pullRequestWatcher.seen(link))
     pullRequestStore?.ready?.(pullRequests, pullRequestWatcher)
@@ -464,7 +466,17 @@ export function createRpcHandlers(
       return { agent: conversation.agent, cwd: conversation.workspacePath }
     },
     (id, cwd, command) => terminals.run(id, cwd, command),
-    (id, command, cwd) => conversations.askTerminal(id, command, cwd)
+    (id, command, cwd) => conversations.askTerminal(id, command, cwd),
+    (cwd) => terminals.requireFolder(cwd)
+  )
+  const agentDeviceApps = new AgentDeviceApps(
+    (id) => conversations.get(id).agent,
+    (id, device) => deviceService().checkFree(id, device),
+    (id, device, action) => deviceService().act(id, device, action),
+    (id, device, what) => {
+      const name = deviceService().status().devices.find((each) => each.id === device)?.name ?? device
+      return conversations.askDeviceApp(id, `${what} · ${name}`, name)
+    }
   )
   // A page of chat items as clients see them: a usage limit with what core means to do about it.
   const page = (id: string, before: string | undefined, limit: number | undefined, connection: Connection, beforeItem?: string) => {
@@ -1033,7 +1045,7 @@ export function createRpcHandlers(
     'devices.shutdown': ({ id }) => deviceService().shutdown(id),
     'devices.act': ({ conversationId, id, action }) => {
       if (conversations.get(conversationId).archivedAt != null) throw new Rejection('conversation-archived', '对话已归档')
-      return deviceService().act(conversationId, id, action)
+      return agentDeviceApps.run(conversationId, id, action)
     },
     'mobile.status': () => mobileService().status(),
     'mobile.setEnabled': ({ enabled }) => mobileService().setEnabled(enabled),
