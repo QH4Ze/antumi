@@ -30,7 +30,6 @@ function refusedAgent(message: string): boolean {
 }
 
 const RECONNECT_DELAY_MS = 1000
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 
 // Keeps reconnecting forever: the daemon outlives core, so core may start first.
 export class DaemonClient implements SessionHost {
@@ -99,22 +98,14 @@ export class DaemonClient implements SessionHost {
     }
   }
 
-  private async requestRaw(method: DaemonMethod, params: unknown, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<unknown> {
+  private async requestRaw(method: DaemonMethod, params: unknown): Promise<unknown> {
     const socket = this.socket
     if (!socket) {
       throw new Rejection('daemon-unavailable', 'PTY daemon is not running (pnpm dev:daemon)')
     }
     const id = this.nextId++
     return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (!this.pending.delete(id)) return
-        reject(new Rejection('daemon-timeout', `daemon request ${method} timed out`))
-      }, timeoutMs)
-      timer.unref?.()
-      this.pending.set(id, {
-        resolve: (value) => { clearTimeout(timer); resolve(value) },
-        reject: (error) => { clearTimeout(timer); reject(error) }
-      })
+      this.pending.set(id, { resolve, reject })
       socket.write(`${JSON.stringify({ id, method, params })}\n`)
     })
   }
@@ -123,6 +114,11 @@ export class DaemonClient implements SessionHost {
     if (this.stopped) return
     const socket = net.connect(this.socketPath)
     socket.on('connect', () => {
+      // Stopped while this was still connecting, when stop() had no socket to close.
+      if (this.stopped) {
+        socket.destroy()
+        return
+      }
       this.socket = socket
       this.warned = false
       console.log(`[antumi-core] ${this.everConnected ? 're' : ''}connected to daemon`)

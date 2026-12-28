@@ -153,7 +153,6 @@ export class Gateway {
 
   answerPairing(pairingId: string, answer: PairingAnswer): void {
     this.waiting.get(pairingId)?.(answer)
-    this.waiting.delete(pairingId)
   }
 
   setHosts(hosts: readonly string[]): void {
@@ -359,7 +358,7 @@ export class Gateway {
       link.send(JSON.stringify({ mobile: { type: 'pairing', state: 'confirming', code } }))
       const answer = await new Promise<PairingAnswer>((resolve) => {
         const settle = (value: PairingAnswer) => {
-          this.waiting.delete(pairing.id)
+          if (this.waiting.get(pairing.id) === settle) this.waiting.delete(pairing.id)
           resolve(value)
         }
         this.waiting.set(pairing.id, settle)
@@ -430,12 +429,6 @@ export class Gateway {
     }))
 
     let backpressureWait: ReturnType<typeof setInterval> | null = null
-    session.socket.once('close', () => {
-      if (backpressureWait) {
-        clearInterval(backpressureWait)
-        backpressureWait = null
-      }
-    })
     const toPhone = (text: string) => {
       try {
         const frame = JSON.parse(text)
@@ -452,7 +445,8 @@ export class Gateway {
       }
       // The phone has its last answer; now the closing frame may follow.
       if (session.closing && session.pending.size === 0) session.close(session.closing)
-      // A phone that reads slowly holds core back rather than the gateway's memory.
+      // A phone that reads slowly holds core back rather than the gateway's memory. One that goes
+      // meanwhile must let core read again too: paused, it would not see its own connection close.
       if (session.socket.bufferedAmount > SEND_HIGH_WATER && !backpressureWait) {
         core.pause()
         backpressureWait = setInterval(() => {

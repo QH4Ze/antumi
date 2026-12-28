@@ -98,3 +98,56 @@ describe('daemon method discovery', () => {
     await expect(client.supports('spawnPipeClean')).rejects.toMatchObject({ reason: 'daemon-unavailable' })
   })
 })
+
+describe('stopping the daemon client', () => {
+  async function daemon() {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'antumi-stop-'))
+    const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\antumi-stop-${randomUUID()}` : path.join(root, 'd.sock')
+    const sockets = new Set<net.Socket>()
+    const server = net.createServer((socket) => {
+      sockets.add(socket)
+      socket.on('error', () => {})
+      socket.on('close', () => sockets.delete(socket))
+    })
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+    const client = new DaemonClient(socketPath)
+    const connected = vi.fn()
+    client.onConnect(connected)
+    const close = async () => {
+      client.stop()
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      rmSync(root, { recursive: true, force: true })
+    }
+    return { client, connected, sockets, close }
+  }
+
+  it('does not connect again after a drop once stopped', async () => {
+    const { client, connected, sockets, close } = await daemon()
+    try {
+      client.start()
+      await vi.waitFor(() => expect([connected.mock.calls.length, sockets.size]).toEqual([1, 1]))
+      for (const socket of sockets) socket.destroy()
+      await vi.waitFor(() => expect(() => client.assertConnected()).toThrow())
+      client.stop()
+      // Past the second it waits before connecting again.
+      await new Promise((resolve) => setTimeout(resolve, 1_200))
+      expect(connected).toHaveBeenCalledTimes(1)
+    } finally {
+      await close()
+    }
+  })
+
+  it('drops a connection still being made when stopped', async () => {
+    const { client, connected, sockets, close } = await daemon()
+    try {
+      client.start()
+      client.stop()
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(connected).not.toHaveBeenCalled()
+      expect(sockets.size).toBe(0)
+    } finally {
+      await close()
+    }
+  })
+})
