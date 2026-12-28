@@ -5,6 +5,9 @@ import { appendSourceFolder } from './ProjectEditDialog'
 describe('appendSourceFolder', () => {
   it('adds a folder once, up to the repo limit', () => {
     expect(appendSourceFolder(['/code/app'], '/code/app/')).toEqual(['/code/app'])
+    expect(appendSourceFolder(['/code/app'], '/code/./app')).toEqual(['/code/app'])
+    expect(appendSourceFolder(['/code/app'], '/code/other/../app/')).toEqual(['/code/app'])
+    expect(appendSourceFolder(['C:\\Code\\App'], 'c:/code/./app\\')).toEqual(['C:\\Code\\App'])
     expect(appendSourceFolder(['/code/app'], '  /code/web  ')).toEqual(['/code/app', '/code/web'])
     expect(appendSourceFolder(['/code/app'], '   ')).toEqual(['/code/app'])
 

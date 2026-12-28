@@ -6,17 +6,16 @@ import { canPickFolder, pickFolder } from '../desktop-bridge'
 import { MAX_PROJECT_NAME } from '../host-preferences'
 import { t } from '../i18n'
 import type { ProjectPlace } from '../merged-projects'
-import { projectColorKey } from '../project-colors'
 import { placesName, projectFolderName, renameProject } from '../project-names'
-import { projectAdditionalFolders, setProjectAdditionalFolders } from '../project-settings'
+import { canonicalFolderKey, projectAdditionalFolders, setProjectAdditionalFolders } from '../project-settings'
 import { parentDir, useProjectLocation } from './ProjectPicker'
 import { CloseIcon, FolderIcon, FolderPlusIcon } from './icons'
 
 export function appendSourceFolder(folders: readonly string[], candidate: string): string[] {
   const trimmed = candidate.trim()
-  const key = projectColorKey(trimmed)
+  const key = canonicalFolderKey(trimmed)
   if (!trimmed || !key || folders.length >= MAX_TASK_REPOS) return [...folders]
-  if (folders.some((folder) => projectColorKey(folder) === key)) return [...folders]
+  if (folders.some((folder) => canonicalFolderKey(folder) === key)) return [...folders]
   return [...folders, trimmed]
 }
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Conversation, MAX_TASK_REPOS } from '@antumi/protocol'
 import { conversationItem } from './conversation-list-items'
 import { DEFAULT_HOST_PREFERENCES, useHostPreferences } from './host-preferences'
-import { isProjectPinned, pinProject, projectAdditionalFolders, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
+import { canonicalFolderKey, isProjectPinned, pinProject, projectAdditionalFolders, projectUnseenIds, setProjectAdditionalFolders } from './project-settings'
 import { TEST_HOST, testCore } from './test-host'
 
 const chat = (n: number, patch: Partial<Conversation> = {}) => conversationItem(Conversation.parse({
@@ -39,8 +39,9 @@ describe('project settings', () => {
   })
 
   it('stores deduplicated additional source folders excluding the primary and enforces the repo cap', () => {
-    setProjectAdditionalFolders(TEST_HOST, '/code/app/', ['/code/app', '/code/shared/', '/code/shared', '/code/docs'])
+    setProjectAdditionalFolders(TEST_HOST, '/code/app/', ['/code/app', '/code/./app', '/code/shared/', '/code/x/../shared', '/code/docs'])
     expect(projectAdditionalFolders(TEST_HOST, '/code/app')).toEqual(['/code/shared/', '/code/docs'])
+    expect(canonicalFolderKey('C:\\Code\\.\\App\\')).toBe(canonicalFolderKey('c:/code/sub/../app'))
 
     const tooMany = Array.from({ length: MAX_TASK_REPOS + 4 }, (_, index) => `/code/extra-${index}`)
     setProjectAdditionalFolders(TEST_HOST, '/code/app', tooMany)
