@@ -143,6 +143,8 @@ type Live = ChatStage & {
   requestExpiry?: { at: number; timer: ReturnType<typeof setTimeout> }
   watch: TurnWatch | null
   silentSince: number | null
+  pendingOffset?: number
+  offsetTimer?: ReturnType<typeof setTimeout>
   silence: { ref: string; timer: ReturnType<typeof setTimeout>; noticed: boolean; since: number } | null
   stuckSince: number | null
   stuck: StuckWatch | null
@@ -231,6 +233,10 @@ function requestsChanged(before: readonly ChatModelRequest[], after: readonly Ch
 
 // Drives the chat-mode agents core has running: feeds each one's output to its driver, sends what
 // the driver or the user asks for, and keeps the stage's log.
+// Bounds how often streaming stdout chunks persist chat_offset to SQLite; turn completion and
+// stage exit still flush immediately so reconnects never lose progress.
+export const OFFSET_FLUSH_MS = 250
+
 export class ChatHost {
   private readonly lives = new Map<string, Live>()
   // An ended stage's replay, and the one up to its edit (cutAt) when it has one.
@@ -1210,7 +1216,32 @@ export class ChatHost {
     // What the driver drops of an idle agent (ZCode's minutely resource samples) is no activity,
     // or it would never count as idle; a turn's dropped frames are.
     if (records.length || (lines.length && (busy || live.driver.activity() !== 'idle'))) live.lastActive = this.now()
-    if (end !== null) this.sink.offset(live.stageId, end)
+    if (end !== null) this.recordOffset(live, end)
+  }
+
+  private recordOffset(live: Live, end: number): void {
+    live.pendingOffset = Math.max(live.pendingOffset ?? 0, end)
+    if (live.driver.activity() === 'idle') {
+      this.flushOffset(live)
+      return
+    }
+    if (live.offsetTimer) return
+    live.offsetTimer = setTimeout(() => {
+      live.offsetTimer = undefined
+      this.flushOffset(live)
+    }, OFFSET_FLUSH_MS)
+    live.offsetTimer.unref?.()
+  }
+
+  private flushOffset(live: Live): void {
+    if (live.offsetTimer) {
+      clearTimeout(live.offsetTimer)
+      live.offsetTimer = undefined
+    }
+    if (live.pendingOffset === undefined) return
+    const end = live.pendingOffset
+    live.pendingOffset = undefined
+    this.sink.offset(live.stageId, end)
   }
 
   // Sends what the driver says is owed (the handshake, say), and a queued message the agent can
@@ -1474,6 +1505,7 @@ export class ChatHost {
     this.clearWatchTimer(live)
     const last = live.framer.flush()
     if (last) this.read(live, [last], false)
+    this.flushOffset(live)
     const at = this.now()
     this.watchEnded(live, at)
     const exitRecord: LoggedRecord = { dir: 'exit', at, code, stderr: live.stderr.slice(-2000) }
