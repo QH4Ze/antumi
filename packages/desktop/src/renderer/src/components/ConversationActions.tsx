@@ -1,6 +1,6 @@
 import { editAgentProfile, openAgentProfile } from './AgentProfiles'
 import { t } from '../i18n'
-import { agentDescriptor, canReuseConversation, ChatPermissionMode, conversationCrashed, conversationLink, holdsPullRequests, isHelper, isLocked, shortTaskId, withoutAddedContext, type AgentKind, type ChatReference, type ChatImage, type ChatItem, type Conversation, type RpcConnection, type RpcResult, type Terminal } from '@antumi/protocol'
+import { agentDescriptor, canReuseConversation, ChatPermissionMode, conversationCrashed, conversationLink, holdsPullRequests, isHelper, isLocked, MAX_TASK_REPOS, shortTaskId, withoutAddedContext, type AgentKind, type ChatReference, type ChatImage, type ChatItem, type Conversation, type RpcConnection, type RpcResult, type Terminal } from '@antumi/protocol'
 import { loadAgentProfiles, openBeside, openConversationDraft, perform, readsByInstruction, reusableAgentAccount, reusableAgentProfile, selectConversation, selectTask, showView, stopTerminals, useConversationArchiveSupported, useConversationPinSupported, useCore, useHostKey } from '../core-store'
 import { showError, useWindow } from '../window-store'
 import { performStart } from '../start-report'
@@ -25,6 +25,8 @@ import { pinAgent } from '../pinned-agents'
 import { useConversationPullRequestsSupported } from '../pull-requests'
 import { openAddPullRequest } from './AddPullRequestDialog'
 import { sourceProject } from '../project-choices'
+import { projectColorKey } from '../project-colors'
+import { projectAdditionalFolders } from '../project-settings'
 import { coreOf, hostOf } from '../hosts'
 import { onHost } from '../host-links'
 import { hostPlace } from '../host-place'
@@ -53,10 +55,19 @@ export function newConversation(host: HostKey, projects?: readonly string[]): vo
   openConversationDraft(host, projects)
 }
 
-// A project's group may lead with a chat in one of its worktrees; its ＋ starts in the project itself.
+// A project's group may lead with a chat in one of its worktrees; its ＋ starts in the project itself,
+// carrying any extra source folders saved for it.
 export async function newConversationInProject(host: HostKey, project: string): Promise<void> {
   const { rpc } = coreOf(host).getState()
-  newConversation(host, [rpc ? await sourceProject(rpc, project) : project])
+  const primary = rpc ? await sourceProject(rpc, project) : project
+  const seen = new Set([projectColorKey(primary)])
+  const extras = projectAdditionalFolders(host, project).filter((folder) => {
+    const key = projectColorKey(folder)
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  newConversation(host, [primary, ...extras].slice(0, MAX_TASK_REPOS))
 }
 
 export function useReuseConversationSupported(): boolean {

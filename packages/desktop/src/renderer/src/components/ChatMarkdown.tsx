@@ -1,5 +1,5 @@
 import { t, tr, useLocale } from '../i18n'
-import { createContext, memo, useContext, useState, type ReactNode } from 'react'
+import { createContext, memo, useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
@@ -204,8 +204,28 @@ function urlTransform(url: string, windowsPaths: boolean): string {
   return kind === 'app' ? url : defaultUrlTransform(url)
 }
 
-// A web link goes to the browser; a file's link and image are Antumi's to show. A code block
-// carries its language and a copy button above it.
+// A code block carries its language, and buttons to wrap its long lines and copy it, above it.
+function ChatCodeBlock({ language, source, pre }: { language: string | null; source: string; pre: ComponentProps<'pre'> }) {
+  const [wrapped, setWrapped] = useState(false)
+  const command = blockCommand(language, source)
+  return (
+    <div className="chat-code" data-wrap={wrapped}>
+      <div className="chat-code-header">
+        <span className="chat-code-language">{language ?? ''}</span>
+        <span className="chat-code-actions">
+          {command && <ChatCodeRun command={command} />}
+          <button type="button" className="chat-code-wrap" aria-pressed={wrapped} onClick={() => setWrapped((previous) => !previous)}>
+            {t('ChatMarkdown.wrapCode')}
+          </button>
+          <CopyButton text={source} label={t('ChatContextMenu.copyCode')} />
+        </span>
+      </div>
+      <pre className="code__pre" {...pre} />
+    </div>
+  )
+}
+
+// A web link goes to the browser; a file's link and image are Antumi's to show.
 const components: Components = {
   a: ({ node: _node, href, title, className, children }) => <ChatLink href={href} title={title} className={className}>{children}</ChatLink>,
   img: ({ node: _node, src, alt }) => <ReplyImage src={typeof src === 'string' ? src : undefined} alt={alt} />,
@@ -231,7 +251,6 @@ const components: Components = {
     const conversationId = useContext(ChatSkillConversation)
     const learned = useCore((state) => state.rpc?.features.includes('skills-learned') ?? false)
     const { language, source, diagram, boxDiagram } = codeBlockOf(node)
-    const command = blockCommand(language, source)
     // A block tagged skill is a SKILL.md waiting to be learned, and the card is the only way into the library.
     // Only once the reply is final, and only where a conversation is named to save it to: a block still
     // streaming would redraw at every delta, and one outside a conversation has nowhere to save it.
@@ -240,18 +259,7 @@ const components: Components = {
     }
     if (diagram) return <SettledDiagram source={source} code={<pre className="code__pre" {...props} />} />
     if (boxDiagram) return <SettledBoxDiagram language={language} source={source} code={<pre className="code__pre" {...props} />} />
-    return (
-      <div className="chat-code">
-        <div className="chat-code-header">
-          <span className="chat-code-language">{language ?? ''}</span>
-          <span className="chat-code-actions">
-            {command && <ChatCodeRun command={command} />}
-            <CopyButton text={source} label={t('ChatContextMenu.copyCode')} />
-          </span>
-        </div>
-        <pre className="code__pre" {...props} />
-      </div>
-    )
+    return <ChatCodeBlock language={language} source={source} pre={props} />
   }
 }
 

@@ -5,7 +5,7 @@ import { Conversation } from '../model/conversation';
 import { AgentProfile } from '../model/agents';
 import { conversationStatus, requestText } from '../model/conversation-rows';
 import { FINISHED_SHOWN, PENDING_SHOWN, TaskAction, TaskRoute, TaskSections, allAccepted, taskActions, taskByline, taskProfile, taskProjects,
-  taskSections, tasksToReview } from '../model/task-board';
+  taskSections } from '../model/task-board';
 import { say } from '../model/words';
 import { sessionFor } from '../common/SessionPage';
 import { PALETTE_KEY, Space, Type, currentColors } from '../common/Theme';
@@ -356,7 +356,7 @@ export struct TasksTab {
         Column({ space: Space.lg }) {
           TabTitle({
             title: say('tab_tasks'),
-            note: tasksToReview(this.live().tasks.values()) > 0 ? say('review_note', tasksToReview(this.live().tasks.values())) : ''
+            note: this.sections().review.length > 0 ? say('review_note', this.sections().review.length) : ''
           })
           LinkBanner({
             status: this.live().status,

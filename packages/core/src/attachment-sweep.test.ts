@@ -108,4 +108,35 @@ describe('sweeping the attachment store', () => {
     expect(await sweeper().sweep(7 * DAY)).toMatchObject({ files: 0 })
     expect(existsSync(path.join(attachments, id))).toBe(true)
   })
+
+  it('keeps .discussion-text attachments referenced only in session logs', async () => {
+    const textId = `${'a'.repeat(64)}.discussion-text`
+    const file = path.join(attachments, textId)
+    writeFileSync(file, 'discussion transcript')
+    const at = new Date(now - 30 * DAY)
+    utimesSync(file, at, at)
+    log(LIVE, 'stages', `{"attachment":"${textId}"}`)
+
+    const mentioned = await sweeper().mentionedBy(LIVE)
+    expect(mentioned.has(textId)).toBe(true)
+    expect(await sweeper().sweep(7 * DAY)).toMatchObject({ files: 0 })
+    expect(existsSync(file)).toBe(true)
+  })
+
+  it('finds what every text column of a row mentions, and reads no usage records', async () => {
+    const first = await image(1, 30 * DAY)
+    const second = await image(2, 30 * DAY)
+    const untyped = await image(3, 30 * DAY)
+    const counted = await image(4, 30 * DAY)
+    const db = new DatabaseSync(database)
+    db.exec('CREATE TABLE posts (at INTEGER, body TEXT, images TEXT, extra); CREATE TABLE counts (at INTEGER); CREATE TABLE usage_records (data TEXT)')
+    db.prepare('INSERT INTO posts VALUES (?, ?, ?, ?)').run(1, `see ${first}`, JSON.stringify([{ id: second }]), null)
+    db.prepare('INSERT INTO posts VALUES (?, ?, ?, ?)').run(2, '', '[]', untyped)
+    db.prepare('INSERT INTO usage_records VALUES (?)').run(counted)
+    db.close()
+
+    expect(await sweeper().sweep(7 * DAY)).toMatchObject({ files: 1 })
+    for (const id of [first, second, untyped]) expect(existsSync(path.join(attachments, id)), id).toBe(true)
+    expect(existsSync(path.join(attachments, counted))).toBe(false)
+  })
 })

@@ -29,10 +29,27 @@ import { opensAsWindow, popupTitle, popupWindowOptions, POPUPS_PER_TAB } from '.
 
 // Longer than the gate's wait, so a navigation held for the user is not a timeout.
 const NAVIGATION_TIMEOUT_MS = 35_000
+// Bounds teardown when a wedged page or peer ignores close, so app quit is never held up.
+const CLOSE_TIMEOUT_MS = 4_000
 const REFUSED_ADDRESS = '其他电脑上的插件不能打开这台电脑或本地网络的地址'
 // For the agent, in Chromium's place; the interface has its own words for the reason (labels.ts).
 const REFUSED_SCHEME = 'a tab of another computer opens only web pages (http, https), not files or pages of this computer'
 const READY: BrowserStatus = { state: 'ready', running: true }
+
+function finishWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  if (ms <= 0) {
+    void work.catch(() => {})
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    timer.unref?.()
+    work.then(
+      () => { clearTimeout(timer); resolve() },
+      () => { clearTimeout(timer); resolve() }
+    )
+  })
+}
 
 type Navigation = BrowserHostResult<'navigate'>
 
@@ -431,10 +448,28 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
       if (restoring) return restoring
       restoring = (async () => {
         if (!views.has(tab.id) || contents.isDestroyed()) return
-        proxy = await startTabProxy(contents, () => scaleState.applied)
-        browser = await chromium.connectOverCDP(proxy.endpoint)
-        const resumed = browser.contexts()[0]?.pages()[0]
-        if (!resumed) throw new HostError('browser-unavailable', '无法恢复浏览器连接，请重新打开开发者工具后关闭')
+        const nextProxy = await startTabProxy(contents, () => scaleState.applied)
+        if (!views.has(tab.id) || contents.isDestroyed()) {
+          nextProxy.close()
+          return
+        }
+        const nextBrowser = await chromium.connectOverCDP(nextProxy.endpoint).catch((error: unknown) => {
+          nextProxy.close()
+          throw error
+        })
+        const resumed = nextBrowser.contexts()[0]?.pages()[0]
+        if (!resumed) {
+          await finishWithin(nextBrowser.close(), CLOSE_TIMEOUT_MS)
+          nextProxy.close()
+          throw new HostError('browser-unavailable', '无法恢复浏览器连接，请重新打开开发者工具后关闭')
+        }
+        if (!views.has(tab.id) || contents.isDestroyed()) {
+          await finishWithin(nextBrowser.close(), CLOSE_TIMEOUT_MS)
+          nextProxy.close()
+          return
+        }
+        proxy = nextProxy
+        browser = nextBrowser
         registry.replacePage(tab, resumed)
         if (tab.viewport) {
           scaleState.seq += 1
@@ -460,16 +495,17 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
       // Electron DevTools takes the debugger transport. Keep the page, then reconnect on close.
       registry.setDebugging(tab, true)
       proxy.close()
-      await browser.close().catch(() => {})
+      await finishWithin(browser.close(), CLOSE_TIMEOUT_MS)
       contents.once('devtools-closed', () => { void restore().catch((error: unknown) => console.error('[browser] reconnect after DevTools:', error)) })
       try { contents.openDevTools({ mode: 'detach', activate: true }) }
       catch (error) { await restore(); throw error }
     }
     const close = async () => {
       if (!views.has(tab.id)) return
-      await capture.cancel()
+      const deadline = Date.now() + CLOSE_TIMEOUT_MS
+      await finishWithin(capture.cancel(), CLOSE_TIMEOUT_MS)
       forget(tab)
-      await browser.close().catch(() => {})
+      await finishWithin(browser.close(), deadline - Date.now())
       proxy.close()
       if (!contents.isDestroyed()) contents.close()
       release(machine)
@@ -706,8 +742,8 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
       if (machine.partition) session.fromPartition(machine.partition).removeListener('will-download', onDownload)
       machine.downloads.dispose()
     }
-    await Promise.all(allTabs().map((tab) => tab.attachment.close()))
-    await server?.close()
+    await finishWithin(Promise.all(allTabs().map((tab) => tab.attachment.close())), CLOSE_TIMEOUT_MS)
+    if (server) await finishWithin(server.close(), CLOSE_TIMEOUT_MS)
     if (machines.get('local')?.connected) await removeHostFile()
     await partitions.close()
   }

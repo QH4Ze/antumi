@@ -75,7 +75,7 @@ export function settingsErrors(state: PluginSettingsState, form: SettingsForm): 
   const errors: Record<string, string> = Object.fromEntries(missingSettings(state.fields, form.values, setSecrets(state, form)).map((key) => [key, t('PluginSettingsForm.required')]))
   for (const field of state.fields) {
     const value = field.type === 'secret' ? undefined : form.values[field.key]
-    if (value !== undefined && !acceptsValue(field, value)) errors[field.key] = field.type === 'url' ? t('PluginSettingsForm.invalidUrl') : t('PluginSettingsForm.invalidValue')
+    if (value !== undefined && !acceptsValue(field, value)) errors[field.key] = field.type === 'url' ? t('PluginSettingsForm.invalidUrl') : field.folder ? t('PluginSettingsForm.invalidFolder') : t('PluginSettingsForm.invalidValue')
   }
   return errors
 }

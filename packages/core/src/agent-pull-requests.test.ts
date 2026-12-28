@@ -46,6 +46,20 @@ describe('AgentPullRequests', () => {
     expect(h.ask).toHaveBeenCalledTimes(2)
   })
 
+  it('does not spend a late yes on another branch, or on a request that says something else', async () => {
+    const eligibility = { ...ready }
+    const h = harness('codex', eligibility)
+    await h.gate.run('c1', fields)
+    h.answer('allow')
+    await tick()
+    eligibility.headBranch = 'antumi/other'
+    expect(await h.gate.run('c1', fields)).toEqual({ outcome: 'awaiting' })
+    eligibility.headBranch = ready.headBranch
+    for (const other of [{ body: 'Something else.' }, { draft: true }, { base: 'release' }]) expect(await h.gate.run('c1', { ...fields, ...other })).toEqual({ outcome: 'awaiting' })
+    expect(h.create).not.toHaveBeenCalled()
+    expect(await h.gate.run('c1', fields)).toEqual({ outcome: 'created', link })
+  })
+
   it('reports a no, and a different request asks anew', async () => {
     const h = harness('codex')
     const run = h.gate.run('c1', fields)

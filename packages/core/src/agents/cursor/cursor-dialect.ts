@@ -49,7 +49,10 @@ export const cursorDialect: AcpDialect = {
     question: 'cursor/ask_question',
     // Accepting a plan creates an artifact and ends the planning turn: carrying it out takes a
     // prompt of its own, in Agent mode.
-    plan: { method: 'cursor/create_plan', runMode: 'ask', runModeLabel: 'Agent', prompt: '已确认上述计划，请在 Agent 模式按计划开始执行。先检查哪些步骤已经完成，避免重复操作。' },
+    plan: { method: 'cursor/create_plan', runMode: 'ask', runModeLabel: 'Agent', prompt: {
+      zh: '已确认上述计划，请在 Agent 模式按计划开始执行。先检查哪些步骤已经完成，避免重复操作。',
+      en: 'The plan above is confirmed. Carry it out in Agent mode. Check first which steps are already done, so none is repeated.'
+    } },
     acknowledged: ['cursor/task']
   },
   providerError: cursorProviderError

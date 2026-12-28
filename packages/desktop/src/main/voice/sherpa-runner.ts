@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
 import type { VoiceLanguage, VoiceTranscribeResult } from '../../shared/voice'
 import type { ResolvedLocalModel, ResolvedLocalRuntime } from './sherpa-runtime'
+import { voiceTempDir } from './voice-temp-dir'
 
 const SherpaJson = z.object({ text: z.string() })
 
@@ -112,12 +112,11 @@ export class SherpaRunner {
     overrideTimeoutMs?: number
   ): Promise<VoiceTranscribeResult> {
     const startedAt = Date.now()
-    const tempDir = this.options.tempDir ?? path.join(os.tmpdir(), 'antumi-voice')
-    await mkdir(tempDir, { recursive: true, mode: 0o700 })
-    const wavPath = path.join(tempDir, `${randomUUID()}.wav`)
-    await writeFile(wavPath, wavBytes, { mode: 0o600 })
+    const dir = await voiceTempDir(this.options.tempDir)
+    const wavPath = path.join(dir, 'speech.wav')
 
     try {
+      await writeFile(wavPath, wavBytes, { mode: 0o600 })
       const threads = this.options.threads ?? Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2) || 2))
       const args = sherpaOfflineArgs(model, wavPath, language, threads)
       const env = sherpaRuntimeEnv(runtime, this.options.platform)
@@ -141,7 +140,7 @@ export class SherpaRunner {
     } catch (error) {
       return { ok: false, code: 'process-failed', message: error instanceof Error ? error.message : String(error) }
     } finally {
-      await unlink(wavPath).catch(() => {})
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
     }
   }
 

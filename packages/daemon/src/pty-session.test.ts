@@ -144,3 +144,18 @@ describe.skipIf(process.platform === 'win32')('startPty UTF-8 locale integration
     }
   }, 12_000)
 })
+
+describe.skipIf(process.platform === 'win32')('a paused PTY', () => {
+  it('still gives the last it printed when its process ends before it is resumed', async () => {
+    let seen = ''
+    const exitCode = await new Promise<number>((resolve) => {
+      startPty({ command: '/bin/sh', args: ['-c', 'printf first; sleep 0.3; printf last; exit 3'], cwd: process.cwd(), env: {} }, 80, 24, {
+        output(data, source) { seen += data; source?.pause() },
+        errorOutput() {},
+        exit: resolve
+      })
+    })
+    expect(exitCode).toBe(3)
+    expect(seen).toBe('firstlast')
+  })
+})

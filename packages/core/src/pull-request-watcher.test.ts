@@ -13,7 +13,7 @@ import { TaskStore } from './task-store'
 
 const MIN = 60_000
 const check = (name: string, state: PullRequestCheck['state']): PullRequestCheck => ({ id: name, name, state, url: null, completedAt: null })
-const comment = (id: string, body = 'please rename it', author = 'ana'): PullRequestComment => ({ id, author, path: null, line: null, body, url: 'https://github.com/o/r/pull/7', resolved: null, createdAt: 1 })
+const comment = (id: string, body = 'please rename it', author = 'ana'): PullRequestComment => ({ id, author, path: null, line: null, body, url: 'https://github.com/o/r/pull/7', association: 'MEMBER', resolved: null, createdAt: 1 })
 const FAILED = [check('unit', 'failure'), check('lint', 'failure')]
 
 describe('watching a pull request', () => {
@@ -289,6 +289,19 @@ describe('watching a pull request', () => {
     await settle(2 * MIN)
     expect(sent).toHaveLength(1)
     expect(sent[0]?.text).not.toContain('expected 1')
+  })
+
+  it('does not repeat one they handed over before the host told who wrote it', async () => {
+    await start()
+    const { association: _unsaid, ...unknown } = comment('1')
+    await poll({ comments: [unknown] })
+    watcher.handedOver(chat.id, root, ['1'])
+    await poll({ comments: [comment('1')] })
+    await settle(2 * MIN)
+    expect(sent).toEqual([])
+    await poll({ comments: [comment('1'), comment('2')] })
+    await settle(2 * MIN)
+    expect(sent).toHaveLength(1)
   })
 
   it('wakes one of two chats on a pull request; the user\'s switch moves it, the agent\'s does not', async () => {
