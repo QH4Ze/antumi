@@ -29,7 +29,7 @@ import {
   imageLabel,
   handoffMessage,
   isStartRef,
-  MAX_CHAT_IMAGES,
+  DEFAULT_CHAT_IMAGES,
   MAX_TASK_IMAGES,
   reopenStatus,
   startKind,
@@ -1402,7 +1402,7 @@ export class TaskService {
 
   // The user's images still on this machine go with the first message; the prompt lists them too.
   private chatImageIds(task: Task, images: PromptImages): string[] {
-    return task.images.filter((_, index) => images.attached[index]?.path).slice(0, MAX_CHAT_IMAGES).map((image) => image.id)
+    return task.images.filter((_, index) => images.attached[index]?.path).slice(0, DEFAULT_CHAT_IMAGES).map((image) => image.id)
   }
 
   // Lets the images a deleted task showed go, unless something else still refers to them.

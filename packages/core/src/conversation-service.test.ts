@@ -6095,6 +6095,13 @@ describe('ConversationService', () => {
   it('sends only images the store holds, each once, and notes them in the message it keeps', async () => {
     const created = await service.create('claude', [])
     await expect(service.send(created.id, 'see', [`${'b'.repeat(64)}.png`])).rejects.toMatchObject({ reason: 'attachment-not-found' })
+    const many = Array.from({ length: 101 }, (_, index) => `${index.toString(16).padStart(64, '0')}.png`)
+    await expect(service.send(created.id, 'see', many)).rejects.toMatchObject({ reason: 'chat-too-many-images' })
+    // As many as it takes get as far as being looked up, the same one twice counted once.
+    await expect(service.send(created.id, 'see', [...many.slice(1), many[1] ?? ''])).rejects.toMatchObject({ reason: 'attachment-not-found' })
+    const sized = vi.spyOn(AttachmentStore.prototype, 'info').mockImplementation(async (id) => ({ id, mime: 'image/png', size: 9 * 1024 * 1024, width: 4, height: 3 }))
+    await expect(service.send(created.id, 'see', many.slice(0, 9))).rejects.toMatchObject({ reason: 'chat-images-too-large' })
+    sized.mockRestore()
     const stored = await attachmentsAt(root).put(pngBytes(4, 3))
     await service.send(created.id, 'see', [stored.id, stored.id])
     await settle()
@@ -7755,6 +7762,13 @@ describe('ConversationService', () => {
       // Without includeDelegates, includeWaitingMembers also includes only waiting delegated members.
       expect(ids(await rpc['conversations.list']({ includeTasks: true, includeWaitingMembers: true }, connection)))
         .toEqual([plain.id, openChannel.id, delegateWaiting.id, squadWaiting.id, discussionAsking.id].sort())
+
+      // membersOnly leaves out the rest; together the two lists are the whole one.
+      const whole = { includeTasks: true, includeDelegates: true, includeSquads: true }
+      const members = ids(await rpc['conversations.list']({ ...whole, membersOnly: true }, connection))
+      expect(members).toEqual([delegateWaiting.id, delegateIdle.id, squadWaiting.id, squadRunning.id, squadArchived.id].sort())
+      const first = ids(await rpc['conversations.list']({ includeTasks: true, includeWaitingMembers: true }, connection)).filter((id) => id !== discussionAsking.id)
+      expect([...new Set([...first, ...members])].sort()).toEqual(ids(await rpc['conversations.list'](whole, connection)))
 
       // Once the approval is answered, the squad member drops out of the snapshot again.
       await service.respond(squadWaiting.id, 'req-squad', { decision: 'allow' })

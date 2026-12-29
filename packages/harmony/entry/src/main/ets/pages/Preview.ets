@@ -2,6 +2,9 @@ import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
 import { PreviewPage, Session } from '../session/session';
 import { PreviewRoute, previewMayLoad } from '../model/preview';
+import { isMarkdownDocument, laidOutAsMarkdown, withoutBom } from '../model/document-layout';
+import { textPages } from '../model/text-pages';
+import { MarkdownView } from '../common/MarkdownView';
 import { sessionFor } from '../common/SessionPage';
 import { MARKDOWN_KEY, MarkdownLook, PALETTE_KEY, Space, Type, currentColors, currentMarkdown } from '../common/Theme';
 import { PaletteColors } from '../model/palettes';
@@ -21,7 +24,7 @@ export function PreviewBuilder(name: string, param: Object) {
   }
 }
 
-// A page or an SVG an agent showed, full screen. Reloading reads the file again, as the agent may
+// A page or an SVG an agent showed, or a Markdown document it wrote, full screen. Reloading reads the file again, as the agent may
 // have written it since.
 @Component
 struct PreviewDestination {
@@ -102,10 +105,15 @@ struct PreviewDestination {
               .width('100%')
               .padding({ left: Space.inset, right: Space.inset, top: Space.xs, bottom: Space.sm })
           }
-          PreviewWeb({ html: this.page.html, onStopped: () => {
-            this.page = { html: '', omitted: 0, failure: say('preview_stopped') };
-          } })
-            .layoutWeight(1)
+          if (isMarkdownDocument(this.route.path)) {
+            DocumentBody({ path: this.route.path, text: withoutBom(this.page.text) })
+              .layoutWeight(1)
+          } else {
+            PreviewWeb({ html: this.page.text, onStopped: () => {
+              this.page = { text: '', omitted: 0, failure: say('preview_stopped') };
+            } })
+              .layoutWeight(1)
+          }
         }
       }
       .width('100%')
@@ -114,6 +122,37 @@ struct PreviewDestination {
     .title(this.route.title, { barStyle: BarStyle.STANDARD })
     .menus(this.Actions())
     .backgroundColor(this.colors.bg)
+  }
+}
+
+// A Markdown document, laid out by the app: nothing in it runs or loads.
+@Component
+struct DocumentBody {
+  @StorageProp(PALETTE_KEY) colors: PaletteColors = currentColors();
+  path: string = '';
+  text: string = '';
+
+  build() {
+    Scroll() {
+      Column() {
+        if (laidOutAsMarkdown(this.path, this.text)) {
+          MarkdownView({ text: this.text })
+        } else {
+          ForEach(textPages(this.text), (page: string) => {
+            Text(page)
+              .fontSize(Type.rowSub.size + 1)
+              .lineHeight(Type.rowTitle.line)
+              .fontColor(this.colors.text)
+              .copyOption(CopyOptions.LocalDevice)
+              .width('100%')
+          }, (_: string, index: number) => `${index}`)
+        }
+      }
+      .width('100%')
+      .padding({ left: Space.inset, right: Space.inset, top: Space.sm, bottom: Space.xxl })
+    }
+    .width('100%')
+    .align(Alignment.Top)
   }
 }
 

@@ -1205,8 +1205,9 @@ export function createRpcHandlers(
     'mcpServers.signOut': async ({ name }) => { await mcpServerStore().signOut(name); return OK },
     'mcpServers.importable': () => mcpServerStore().importable(),
     'mcpServers.import': ({ items, agents }) => mcpServerStore().import(items, agents),
-    'sessionImports.list': async ({ discoverOnly }) => {
+    'sessionImports.list': async ({ discoverOnly, range, cursor }) => {
       if (discoverOnly && process.platform === 'darwin') return { sessions: [], sources: await imports().discover() }
+      if (range && !discoverOnly) return { ...await imports().listPage(range, cursor), warnings: imports().diagnostics() }
       return { sessions: await imports().list(), warnings: imports().diagnostics() }
     },
     'workbenchImports.detect': () => workbenchImports().detect(),
@@ -1334,8 +1335,8 @@ export function createRpcHandlers(
     'tasks.branches': ({ id }) => service.branches(id),
     'tasks.changes': ({ id }) => service.changes(id),
     'tasks.diff': ({ id, repo, file }) => service.diff(id, repo, file),
-    'conversations.list': ({ includeTasks, includeSquads, includeDelegates, includeWaitingMembers }, connection) =>
-      conversations.list(includeTasks, includeSquads, includeDelegates, includeWaitingMembers).filter((chat) => readsAgent(connection, chat.agent)),
+    'conversations.list': ({ includeTasks, includeSquads, includeDelegates, includeWaitingMembers, membersOnly }, connection) =>
+      conversations.list(includeTasks, includeSquads, includeDelegates, includeWaitingMembers, membersOnly).filter((chat) => readsAgent(connection, chat.agent)),
     'conversations.get': ({ id }) => conversations.get(id),
     'conversations.startReport': ({ id }) => conversations.startReport(id),
     'conversations.configuration': ({ id }) => conversations.configuration(id),

@@ -1,7 +1,7 @@
 import type { AgentProfile, AutoInvestigationInfo, WorkbuddyPlugin } from '@antumi/protocol'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLanguage, t } from './i18n'
-import { accountsSupported, activeAccount, agentDescriptor, forChannels, isHelper, sourceRunStop, usageAccount, type AccountCheckin, type AccountCheckinClaim, type AccountCredits, type AccountKey, type AgentAccount, type AgentAccounts } from '@antumi/protocol'
+import { chatImageLimit, accountsSupported, activeAccount, agentDescriptor, forChannels, isHelper, sourceRunStop, usageAccount, type AccountCheckin, type AccountCheckinClaim, type AccountCredits, type AccountKey, type AgentAccount, type AgentAccounts } from '@antumi/protocol'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { HostKey } from '../../shared/backend-location'
 import { shallow } from 'zustand/shallow'
@@ -104,7 +104,7 @@ import { receiveTodos } from './conversation-todos'
 import { asOffered, closePanelWindow, focusPanelWindow, sendPanelCommand } from './desktop-bridge'
 import { byUrgency, actionableItems, type ActionableItem } from './attention'
 import { mergeOverviews, overview, type HostRow, type Overview } from './overview'
-import { attentionSummaryMode, fetchAttentionSummaries, replaySummaryChanges } from './attention-summaries'
+import { attentionSummaryMode, fetchAttentionSummaries, fetchMemberSummaries, keepMembers, membersComeLater, replaceMembers, replaySummaryChanges } from './attention-summaries'
 import { lastTurnKey, workFailureRecovered } from './pet-dismissed-failures'
 import {
   closeSaveDiscussionPreset, hiddenUtilityPanel, leavePluginPage, openOverview, panelIsOut, selectDiscussion, showError, showTaskChanges,
@@ -506,6 +506,11 @@ export function useChatOptionsSupported(): boolean {
 // Whether a chat message can carry images.
 export function useChatImagesSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('chat-images') ?? false)
+}
+
+// How many images a message to the agent can carry.
+export function useChatImageLimit(agent: AgentKind | null): number {
+  return useCore((s) => chatImageLimit(agent, s.rpc?.features ?? []))
 }
 
 // Whether core can look a file up by name in the projects (projects.findFile).
@@ -1569,14 +1574,27 @@ export async function refreshAttentionSummaries(host: HostKey): Promise<void> {
     const conversations = await fetchAttentionSummaries(rpc)
     if (coreOf(host).getState().rpc !== rpc) return
     coreOf(host).setState((s) => ({
-      conversations: attentionSummaryMode(rpc) === 'complete' ? conversations : {
+      conversations: attentionSummaryMode(rpc) === 'complete' ? keepMembers(rpc, s.conversations, conversations) : {
         ...Object.fromEntries(Object.values(s.conversations).filter((c) => c.taskId).map((c) => [c.id, c])),
         ...conversations
       },
       attentionSummaryMode: attentionSummaryMode(rpc), attentionSummaryLoading: false, attentionSummaryError: null
     }))
+    void loadMemberSummaries(host, rpc)
   } catch (error) {
     if (coreOf(host).getState().rpc === rpc) coreOf(host).setState({ attentionSummaryLoading: false, attentionSummaryError: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+// Waited for by nothing: on a slow line it may take longer than the start is given.
+async function loadMemberSummaries(host: HostKey, rpc: RpcConnection): Promise<void> {
+  if (!membersComeLater(rpc)) return
+  try {
+    const members = await fetchMemberSummaries(rpc)
+    coreOf(host).setState((s) => (s.rpc === rpc ? { conversations: replaceMembers(s.conversations, members) } : s))
+  } catch (error) {
+    // A connection that went away reads it again with the next one.
+    if (error instanceof RpcError) coreOf(host).setState((s) => (s.rpc === rpc ? { attentionSummaryError: error.message } : s))
   }
 }
 
@@ -2247,7 +2265,7 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
           chatSettingsStatus: changedChatSettings ? 'ready' : supportsChatSettings ? 'loading' : 'unsupported',
           ...(full && !rpc.features.includes('model-providers') ? { modelProviders: [], providerQuotaAlerts: [] } : {}),
           tasks: replaySummaryChanges(tasks, taskChanges),
-          conversations: replaySummaryChanges(Object.values(conversations ?? s.conversations), conversationChanges),
+          conversations: replaySummaryChanges(Object.values(conversations ? keepMembers(rpc, s.conversations, conversations) : s.conversations), conversationChanges),
           ...(rpc.features.includes('squads') ? {} : { squads: {}, squadRuns: {} }),
           ...(full && rpc.features.includes('discussions') ? {} : { discussions: {} }),
           agentProfilesUnavailable: supportsProfiles,
@@ -2259,6 +2277,7 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
         if (supportsChatSettings && !changedChatSettings) void loadChatSettings(host, rpc)
         taskChanges.clear()
         conversationChanges.clear()
+        if (conversations) void loadMemberSummaries(host, rpc)
         retryMs = RETRY_MS
         if (rpc.features.includes('squads')) {
           const changes = runChanges = new Map()

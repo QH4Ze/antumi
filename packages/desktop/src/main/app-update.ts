@@ -26,8 +26,21 @@ const FIRST_CHECK = 10_000
 const RETRY_AFTER = 10 * 60_000
 const FEED_TAG = /<link\b[^>]*\bhref="[^"]*\/releases\/tag\/([^"]+)"/g
 const CHECKSUM_LINE = /^([0-9a-f]{64})\s+\*?(\S+)$/
+const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/
 // An installer this updater downloaded; nothing else in its folder is ever removed.
 const INSTALLER = /^Antumi-.+\.(dmg|exe|AppImage|deb)$/
+
+// What an installer is checked against. One without it is never run, only offered as a download.
+function digestOf(asset: ReleaseAsset | null): string | null {
+  return asset?.digest && SHA256_DIGEST.test(asset.digest) ? asset.digest : null
+}
+
+// Over TLS, or from the stand-in for GitHub's API itself. No list of hosts: the digest already says
+// which file is wanted, and a list built into installed versions would strand them if downloads moved.
+export function trustedDownloadUrl(url: string, api: string): boolean {
+  const { protocol, origin } = new URL(url)
+  return protocol === 'https:' || origin === new URL(api).origin
+}
 
 // The newest published release above the running version, a pre-release only when the user takes
 // them. A skipped version is still found, so the settings page can say it is there.
@@ -194,7 +207,7 @@ export class AppUpdater {
     const asset = release && installerFor(release, this.options.platform, this.options.arch, this.options.linuxPackage)
     return !this.stopped && this.state.automatic && this.state.canInstall
       && Boolean(release && versionOf(release) !== this.state.skipped && (!release.prerelease || this.state.prerelease))
-      && Boolean(asset?.digest?.match(/^sha256:[0-9a-f]{64}$/))
+      && digestOf(asset) !== null
   }
 
   private runAutomatic(): Promise<void> {
@@ -218,7 +231,7 @@ export class AppUpdater {
       this.set({ status: 'downloading', progress: 0, error: null, blockers: [] })
       await this.download(asset, file)
       // A complete, verified installer survives quitting; partial files are never marked pending.
-      if (asset.digest?.match(/^sha256:[0-9a-f]{64}$/)) {
+      if (digestOf(asset)) {
         const temporary = `${this.pendingFile}.tmp`
         await writeFile(temporary, JSON.stringify(release))
         await rename(temporary, this.pendingFile)
@@ -255,7 +268,7 @@ export class AppUpdater {
         return
       }
       const asset = installerFor(release, this.options.platform, this.options.arch, this.options.linuxPackage)
-      if (!asset?.digest?.match(/^sha256:[0-9a-f]{64}$/) || release.draft || (release.prerelease && !this.state.prerelease)) return
+      if (!asset || !digestOf(asset) || release.draft || (release.prerelease && !this.state.prerelease)) return
       this.offer(release, asset, await this.options.installBlocked() === null)
       const file = join(this.options.downloads, asset.name)
       const hash = createHash('sha256')
@@ -300,10 +313,13 @@ export class AppUpdater {
     try {
       const { releases, feed } = await this.releases()
       const newest = newestRelease(releases, this.options.current, this.state.prerelease)
-      const release = newest && feed ? await this.withChecksums(newest) : newest
+      const picked = newest && installerFor(newest, this.options.platform, this.options.arch, this.options.linuxPackage)
+      const release = newest && (feed || (picked && !digestOf(picked)))
+        ? await this.withChecksums(newest)
+        : newest
       if (release) {
         const asset = installerFor(release, this.options.platform, this.options.arch, this.options.linuxPackage)
-        this.offer(release, asset, asset !== null && await this.options.installBlocked() === null)
+        this.offer(release, asset, digestOf(asset) !== null && await this.options.installBlocked() === null)
         this.set({ checkedAt: Date.now() })
       } else {
         this.release = null
@@ -348,6 +364,7 @@ export class AppUpdater {
   // A release read from the feed gets the installers its SHA256SUMS lists, each with that digest,
   // so they are verified as the API's would be. Without the file (releases before it, or no way to
   // reach it) it has none: the user is sent to the release page rather than run an unchecked one.
+  // One the API listed without a digest for an installer only takes the missing digests from it.
   private async withChecksums(release: Release): Promise<Release> {
     const base = `${this.site}/${RELEASES_REPO}/releases/download/${encodeURIComponent(release.tag_name)}`
     try {
@@ -357,13 +374,18 @@ export class AppUpdater {
         const match = CHECKSUM_LINE.exec(line.trim())
         return match?.[1] && match[2] ? [{ name: match[2], browser_download_url: `${base}/${encodeURIComponent(match[2])}`, size: 0, digest: `sha256:${match[1]}` }] : []
       })
-      return { ...release, assets }
+      if (!release.assets.length) return { ...release, assets }
+      const digests = new Map(assets.map((entry) => [entry.name, entry.digest]))
+      return { ...release, assets: release.assets.map((entry) => digestOf(entry) ? entry : { ...entry, digest: digests.get(entry.name) }) }
     } catch {
       return release
     }
   }
 
   private async download(asset: ReleaseAsset, file: string): Promise<void> {
+    if (!trustedDownloadUrl(asset.browser_download_url, this.options.api)) throw new Error('untrusted-download-url')
+    const expected = digestOf(asset)
+    if (!expected) throw new Error('digest-missing')
     this.downloaded = null
     this.downloadedAsset = null
     await mkdir(dirname(file), { recursive: true })
@@ -395,8 +417,10 @@ export class AppUpdater {
       await new Promise<void>((resolve, reject) => out.end((error?: Error | null) => (error ? reject(error) : resolve())))
     }
     if (asset.size > 0 && received !== asset.size) throw new Error('incomplete')
-    const expected = asset.digest?.startsWith('sha256:') ? asset.digest.slice('sha256:'.length) : null
-    if (expected && hash.digest('hex') !== expected) throw new Error('digest-mismatch')
+    if (`sha256:${hash.digest('hex')}` !== expected) {
+      await rm(file, { force: true }).catch(() => {})
+      throw new Error('digest-mismatch')
+    }
   }
 
   private set(change: Partial<UpdateState>): void {

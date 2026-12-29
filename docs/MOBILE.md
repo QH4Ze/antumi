@@ -4,7 +4,7 @@
 
 手机端是 Antumi 的又一个客户端，用来离开电脑时跟进会话：看 Agent 在做什么、回答它的确认和提问、发一句话让它继续、必要时打断它。写代码、看 diff、管理 Git 和设置仍在电脑上做。
 
-目前有 Android 版和鸿蒙原生版，都不上应用商店，在 GitHub Releases 提供安装包：Android 版是 APK，鸿蒙版是未签名的 HAP，要用自己的华为账号签名后安装（见「鸿蒙原生版」）；iOS 见「分发」。
+目前有 Android 版、iOS 版和鸿蒙原生版，都不上应用商店。Android 版（APK）和鸿蒙版（未签名的 HAP，要用自己的华为账号签名后安装，见「鸿蒙原生版」）在 GitHub Releases 提供安装包；iOS 版通过 TestFlight 公测，见「分发」。
 
 不需要服务器：手机和电脑在同一个局域网，或者都连着用户自己的 Tailscale / ZeroTier 时可用；有自己的服务器时也可以经它转发（见「经自己服务器上的 Antumi 中转」和「经自己的服务器中转」）。Android 开着「后台连接」时，不装推送工具也能收到本地会话通知。App 关着时的提醒经手机上的 UnifiedPush 应用（如 ntfy）推给 App，或者发到一个 ntfy 这类推送地址（见「通知」）。不装这类工具、在外面直接连回电脑，不在范围内。
 
@@ -70,7 +70,7 @@ core 按[腾讯 iLink 协议](https://github.com/Tencent/openclaw-weixin/blob/ma
 |---|---|
 | 会话列表（等你、工作中、最近）、读聊天记录、加载更早的消息 | 终端、文件编辑、Git |
 | 回答请求（全部选项）、回答问答卡 | 内置浏览器 |
-| 发文字、图片和文件，打断本轮、继续已停的会话；把聊天里的图片存到相册；打开 Agent 展示的网页和 SVG | 设置、账号的添加、登录、删除和切换全局当前账号、模型服务商、MCP、插件、来源凭据 |
+| 发文字、图片和文件，打断本轮、继续已停的会话；把聊天里的图片存到相册；打开 Agent 展示的网页和 SVG、会话里写出的 Markdown 文档 | 设置、账号的添加、登录、删除和切换全局当前账号、模型服务商、MCP、插件、来源凭据 |
 | 改权限模式、模型、推理强度和会话用的账号；归档、删除独立会话；勾掉会话待办；单独停下一项后台工作 | 添加任意项目路径 |
 | 在最近项目或电脑共享的文件夹里新建会话（可选 worktree、权限模式、模型和推理强度） | 结束 Agent 进程 |
 | 群聊：看讨论、发言、@ 成员、处理成员的请求，停止、暂停、继续、总结 | 新建群聊、增减成员、改群聊项目、群聊配置 |
@@ -282,7 +282,7 @@ core 也按序列化后的 UTF-8 字节数限制手机收到的聊天页，给 R
 |---|---|---|---|
 | 读会话 | `conversations.list` `get` `watchChat` `unwatchChat` `chatItems` `messages` `search` `chatCatalog` `configuration` | ✓ | ✓ |
 | 读其他 | `attachments.stat` `read`、`tasks.list`、`usage.list`、`projects.recent`、`system.environment`、`todos.list`（会话的待办，core 说 `mobile-todos` 时才有） | ✓ | ✓ |
-| 打开 Agent 展示的网页 | `mobile.openPreview` `mobile.readPreview`（只限会话里 `show_preview` 展示过的文件），需 `mobile-previews` | ✓ | ✓ |
+| 打开 Agent 展示的网页和写出的文档 | `mobile.openPreview` `mobile.readPreview`（只限会话里 `show_preview` 展示过的网页，需 `mobile-previews`；会话里写出的 Markdown 文档，需 `mobile-documents`） | ✓ | ✓ |
 | 查看委派 | `agentCalls.list`（不传 `read`）、`agentCalls.changed`，需 `mobile-agent-calls`；支持 `agent-call-pages` 时先读 `agentCalls.index` 再按 ID 分批取详情。查看不消费待交回主会话的结果 | ✓ | ✓ |
 | 查看账号 | `mobile.accounts`、`mobile.accountsChanged`：每个 Agent 有哪些账号（名称，没起名的给邮箱）、登录没有、当前是哪个；不含积分、签到和凭据状态。需 `mobile-accounts` | ✓ | ✓ |
 | 查看智能体 | `agentProfiles.list` `work`、`agentProfiles.changed`；会话派出的任务 `taskCalls.list`（不传 `read`）、`taskCalls.changed`。需 `agent-mobile` | ✓ | ✓ |
@@ -387,6 +387,10 @@ core 也按序列化后的 UTF-8 字节数限制手机收到的聊天页，给 R
   - **读取**：`mobile.openPreview` 只认这个会话里某次 `show_preview` 展示过的文件，不是 `previews.read`（那个能读项目里的任何网页、脚本和 JSON，只给电脑用）；只读的手机也能看。项目外的文件要先在电脑的预览卡片上允许，手机上没有这个按钮。core 把页面和它引用的本地样式、脚本、图片、字体合成一个文档（`core/src/preview-bundle.ts`，引用换成 `data:` 地址），手机用 `mobile.readPreview` 分块读，最大 10 MiB；放不下时先保样式和脚本。每个连接同时只留一个打开的页面，读完或 60 秒没动静就丢掉。
   - **隔离**：和桌面端一样，页面装在 `sandbox="allow-scripts"` 的 iframe 里，外层文档带 CSP：能跑脚本，不能联网、跳转、弹窗或提交表单，由浏览器引擎执行。手机端的导航拦截只是第二层：react-native-webview 在 Android 上等 JS 应答超时会放行，白名单以外的地址还会交给系统打开。CSP 管不到的两样单独去掉：WebRTC 能连任何服务器，合成文档时在网页最前面删掉它的构造器；WebKit 会照 `<link rel="preconnect">` 提前连接，合成时清空它的地址。网页自己再嵌一层框架时，iOS 和鸿蒙由网页视图在每个框架里删，Android 的 react-native-webview 只能在最外层文档注入，那一层里的 WebRTC 还在。网页用脚本强行跳走时请求不会发出，但 Android 显示系统的错误页，鸿蒙显示空白，点刷新恢复。
   - **看不到的**：网络资源（CDN 上的脚本和字体）、脚本运行时才加载的本地文件、模块里再 import 的文件。页面写明却没装进来的个数显示在页面上方。
+- **文档预览**（core 声明 `mobile-documents`，只在手机上）：会话里写入或编辑过的 `.md`、`.markdown` 文件，在改它的那次调用下面显示一张卡片，不需要 Agent 另外展示。同一轮里改多次只在最后一次下面出一张；失败、删除的不算。规则在 `protocol/src/written-documents.ts`（鸿蒙是 `model/written-documents.ts`，测试逐个比对）。
+  - **读取**：同样走 `mobile.openPreview` `mobile.readPreview`。core 只认那次调用写过、且在会话自己目录里的文件（相对路径按工作目录算，软链接指到外面的不算），只读的手机也能看。文件读的是现在的内容，不是那次调用时的。
+  - **显示**：core 原样发文本，不合成页面，手机用聊天回复的那套原生渲染排版，不经过网页视图；超过 4 万字按纯文字分页显示。图片只显示替代文字，相对链接点不开。
+  - **看不到的**：用命令生成的文件没有改动记录，不出卡片。
 - 聊天页没发出的文字、已上传的图片、文件和引用按配对电脑和会话保存在 App 文档目录的草稿文件里（`src/chat-drafts.ts`、`src/storage.ts`），输入过程中自动保存，App 重启或切回同一台电脑时恢复；发送、主动清空、删除会话、撤销授权或取消配对时清掉。草稿按数量、单条长度、总大小上限与 14 天有效期自动裁剪，读取失败或损坏时安静退回空草稿，不影响聊天页；图片和文件在电脑上已经存好，草稿只记它们的 ID 或路径。
 - 外观是手机自己的一套，不跟 `DESIGN.md`：令牌（颜色、圆角、间距、字号、栏高，分浅色和深色）都在 `src/theme.ts`。配色和桌面端、鸿蒙端是同一套五种（赤陶、靛蓝、极夜、宣纸、猫爪，默认赤陶），每种有完整的浅色和深色：底色、边框、文字、强调色和状态色取自它们（鸿蒙的 `palettes.ts`），手机多出的令牌（输入框底、按下、toast 等）按赤陶里与相邻色的关系推出来。选中的标签、选中的筛选和分段、主按钮、勾、开关和发送、链接都用当前配色的强调色；状态色、项目色和 Agent 标志不随配色变，toast 用文字色。十套令牌在模块加载时一次建好，`useTheme()` 按（配色，深浅）返回同一个对象。用户在「我的 → 外观」选配色和主题（跟随系统、浅色、深色），存在手机的 `Settings` 里（`palette`、`appearance`，不认识的值当没设）；深浅用 `Appearance.setColorScheme` 全局生效，导航、弹层和状态栏都跟着变，启动时在第一屏画出来之前就设好。基础组件（`Screen`、`ListGroup`、`ListRow`、`SectionLabel`、`Button`、`IconButton`、`Chip`、`AgentAvatar`）在 `src/components/ui.tsx`，弹层在 `sheet.tsx`，标签页的页头在 `tab-screen.tsx`，底栏在 `tab-bar.tsx`，等你卡片和浮条在 `waiting.tsx`，电脑列表和弹层在 `computers.tsx`，新页面从这里取。
 - 图标用 `lucide-react-native`，Agent 的标志从桌面端的图标转成 `src/components/agent-mark.tsx`；Markdown 用 `marked` 分词后画成原生文字（`src/components/markdown.tsx`），不用 WebView。
@@ -459,7 +463,7 @@ core 也按序列化后的 UTF-8 字节数限制手机收到的聊天页，给 R
 - 它直接依赖 `@antumi/protocol`（主入口和 `/mobile` 子入口），不引用 `/node`。加一个手机要用的接口，在同一个提交里改 protocol、core 和手机端，并把方法加进 `MOBILE_METHODS`。
 - 用 Metro 打 JS 包（`expo export --platform android`）在 pnpm 的结构下能直接通过，不需要额外的 `metro.config.js`。
 - 打 APK 不进日常验证，见 `docs/RELEASING.md` 的「Android 手机端」。
-- 安装体积：React Native 和 Expo 让 `pnpm install` 多装几百 MB。如果拖慢了桌面端的开发，改成 orca 的做法（`packages/mobile` 自己的 workspace 和 lockfile），并在根目录的 `typecheck` 里显式加上手机端。
+- 安装体积：React Native 和 Expo 让 `pnpm install` 多装几百 MB。如果拖慢了桌面端的开发，让 `packages/mobile` 用自己的 workspace 和 lockfile，并在根目录的 `typecheck` 里显式加上手机端。
 
 ## 分发
 
@@ -473,14 +477,11 @@ core 也按序列化后的 UTF-8 字节数限制手机收到的聊天页，给 R
 - 安装说明要配图：允许「安装未知来源应用」，以及小米、华为、OPPO 等系统和 Play Protect 的风险提示怎么处理。
 - Google 宣布过要求商店外安装的应用也来自经过身份验证的开发者，分地区逐步执行。发布前要确认当时的政策，必要时注册开发者身份（不需要上架）。
 
-**iOS：只能从源码自己装**
+**iOS：TestFlight 公测**
 
-苹果不允许安装任意安装包，Releases 里没有 iOS 版。有 Mac 和 Xcode 的可以在 `packages/mobile` 里跑 `pnpm prebuild:ios` 生成原生工程（不进仓库），再用 `pnpm ios --device` 或 Xcode 装到自己的 iPhone，用免费的 Apple ID 签名也行（7 天后要重装）。Bundle ID 是 `app.antumi.mobile`。iOS 上没有「检查更新」，新版本要重新构建安装；推送、后台连接和本地通知都只有 Android 有。
+苹果不允许安装任意安装包，Releases 里没有 iOS 版。用户在 App Store 安装 TestFlight，再打开[公测链接](https://testflight.apple.com/join/dgFaHhws)加入并安装。推送、后台连接和本地通知 iOS 版还没有。
 
-不上架时唯一面向普通用户的办法是 TestFlight 公开链接，需要苹果开发者账号（每年 99 美元）和测试版审核，目前没有账号。以后两条路：
-
-- **网页版**：网关顺带提供一个网页客户端。局域网 IP 拿不到正式证书，非 HTTPS 页面不能调用摄像头扫码、不能收 Web 推送，所以配对改为粘贴配对链接；配合 Tailscale Serve 时有正式 HTTPS。网页版走同一个网关、同一套授权。**还没有做。**
-- **注册开发者账号后**：用同一份 React Native 代码打 iOS 包，走 TestFlight。
+有 Mac 和 Xcode 的也可以从源码装：在 `packages/mobile` 里跑 `pnpm prebuild:ios` 生成原生工程（不进仓库），再用 `pnpm ios --device` 或 Xcode 装到自己的 iPhone，用免费的 Apple ID 签名也行（7 天后要重装）。Bundle ID 是 `app.antumi.mobile`。iOS 上没有「检查更新」，从源码装的新版本要重新构建安装。
 
 ## 通知
 

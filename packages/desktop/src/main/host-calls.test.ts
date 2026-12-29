@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -221,6 +222,22 @@ it('asks nothing for a server\'s documents, an editor, or a file of this machine
   expect(await calls.openFile('local', own)).toBe('')
   expect(shell.openPath).toHaveBeenCalledTimes(4)
   expect(confirmOpen).not.toHaveBeenCalled()
+})
+
+it.runIf(process.platform === 'win32' || process.platform === 'darwin')('marks a server\'s file copied here as come from elsewhere, each time it opens', async () => {
+  const { calls, shell } = await setup()
+  const mark = async (file: string) => process.platform === 'win32'
+    ? readFile(`${file}:Zone.Identifier`, 'utf8')
+    : execFileSync('/usr/bin/xattr', ['-p', 'com.apple.quarantine', file], { encoding: 'utf8' })
+  for (let time = 0; time < 2; time++) {
+    expect(await calls.openFile(A, '/repo/notes.md')).toBe('')
+    const opened = shell.openPath.mock.calls.map((call: unknown[]) => String(call[0]))
+    expect(await mark(opened[time] ?? '')).toContain(process.platform === 'win32' ? 'ZoneId=3' : 'Antumi')
+  }
+  const own = join(folder, 'own.md')
+  await writeFile(own, '')
+  expect(await calls.openFile('local', own)).toBe('')
+  await expect((async () => mark(own))()).rejects.toThrow()
 })
 
 it('shows and opens a file of this machine only for a host whose files are here', async () => {

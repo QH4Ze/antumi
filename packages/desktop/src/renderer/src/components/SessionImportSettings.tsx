@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useState } from 'react'
-import { isAgentKind, type AgentKind, type Conversation, type ExternalSession } from '@antumi/protocol'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { isAgentKind, SessionImportRange, type SessionImportCursor, type AgentKind, type Conversation, type ExternalSession } from '@antumi/protocol'
 import { t } from '../i18n'
 import { perform, selectConversation, useCore, useHostKey, usePerform } from '../core-store'
 import { agentLabel } from '../labels'
@@ -47,11 +47,20 @@ export async function importSessions(host: HostKey, sessions: readonly ExternalS
 // Each source's history becomes a conversation in the folder it ran in.
 export function SessionImportSettings() {
   const host = useHostKey()
+  return <SessionImportList key={host} host={host} />
+}
+
+function SessionImportList({ host }: { host: HostKey }) {
   const perform = usePerform()
   const connected = useCore((s) => s.connection === 'connected')
+  const paged = useCore((s) => s.rpc?.features.includes('session-import-pages') ?? false)
+  const request = useRef(0)
+  const [range, setRange] = useState<SessionImportRange>('30d')
+  const [cursor, setCursor] = useState<SessionImportCursor>()
   const [sessions, setSessions] = useState<ExternalSession[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [warnings, setWarnings] = useState<Array<{ agent: AgentKind; message: string }>>([])
+  // Kept across ranges, rescans and reconnects: a tick counts whenever its session is listed.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [agent, setAgent] = useState<'all' | AgentKind>('all')
   const [query, setQuery] = useState('')
@@ -61,18 +70,37 @@ export function SessionImportSettings() {
   const [imported, setImported] = useState<Conversation[] | null>(null)
   const hideLabel = useId()
 
-  const load = async () => {
+  const load = async (next = range, after?: SessionImportCursor) => {
+    const id = ++request.current
+    if (next !== range) {
+      setRange(next)
+      setSessions(null)
+      setCursor(undefined)
+      setAgent('all')
+      setWarnings([])
+      setImported(null)
+    }
     setLoading(true)
-    const found = await perform((rpc) => rpc.call('sessionImports.list', {}))
+    const found = await perform((rpc) => rpc.call('sessionImports.list', paged ? { range: next, cursor: after } : {}))
+    if (id !== request.current) return
     setLoading(false)
-    if (found) {
+    if (!found) return
+    setCursor(found.nextCursor)
+    setWarnings(found.warnings ?? [])
+    if (after) {
+      const seen = new Set(sessions?.map(keyOf))
+      setSessions([...(sessions ?? []), ...found.sessions.filter((session) => !seen.has(keyOf(session)))])
+    } else {
       setSessions(found.sessions)
-      setWarnings(found.warnings ?? [])
-      // What the guide and the overview offer to go on with must not offer what came in here.
-      useExternalSessions.of(host).setState({ sessions: found.sessions, sources: undefined })
+      setAgent((current) => found.sessions.some((s) => s.agent === current) ? current : 'all')
+      // Only the recent first page belongs in the guide and overview.
+      if (next === '30d') useExternalSessions.of(host).setState({ sessions: found.sessions, sources: undefined })
     }
   }
-  useEffect(() => { if (connected) void load() }, [connected])
+  useEffect(() => {
+    if (connected) void load()
+    return () => { request.current++ }
+  }, [connected, paged])
 
   const agents = useMemo(() => [...new Set((sessions ?? []).map((session) => session.agent))], [sessions])
   const needle = query.trim().toLowerCase()
@@ -101,13 +129,25 @@ export function SessionImportSettings() {
   }
 
   const submit = async () => {
-    if (!picked.length || busy) return
+    if (!picked.length || busy || loading) return
     setBusy(true)
     const { completed, conversations } = await importSessions(host, picked)
     if (completed.size > 0) {
       setImported(conversations)
       setChosen((current) => new Set([...current].filter((key) => !completed.has(key))))
-      await load()
+      if (!paged) {
+        await load()
+        setBusy(false)
+        return
+      }
+      // Keep the loaded pages and any failed batches available for retry.
+      const ids = new Map(conversations.map((conversation, i) => [keyOf(picked[i]!), conversation.id]))
+      const mark = (session: ExternalSession): ExternalSession => {
+        const conversationId = ids.get(keyOf(session))
+        return conversationId ? { ...session, status: 'imported', conversationId } : session
+      }
+      setSessions((current) => current?.map(mark) ?? null)
+      useExternalSessions.of(host).setState(({ sessions }) => ({ sessions: sessions?.map(mark) ?? null }))
     }
     setBusy(false)
   }
@@ -115,9 +155,19 @@ export function SessionImportSettings() {
   if (!connected) return <p className="settings-empty">{t('ChatCommandSettings.connectToAntumiCoreToView')}</p>
   return (
     <>
-      <p className="settings-note">{t('SessionImportSettings.note')}</p>
+      <p className="settings-note">{!paged && t('SessionImportSettings.recent')}{t('SessionImportSettings.note')}</p>
       {warnings.map((warning, index) => <p key={`${warning.agent}:${index}`} className="settings-note" role="status">{labelValue(agentLabel(warning.agent), warning.message)}</p>)}
       <div className="session-import-toolbar">
+        {paged && <ChatPicker label={t('SessionImportSettings.range')} value={range} disabled={busy}
+          placeholder={t('SessionImportSettings.range')} size="large" placement="below"
+          onChange={(value) => { if (value !== range) void load(SessionImportRange.parse(value)) }}
+          options={[
+            { value: '30d', label: t('SessionImportSettings.days30') },
+            { value: '90d', label: t('SessionImportSettings.days90') },
+            { value: '180d', label: t('SessionImportSettings.halfYear') },
+            { value: '365d', label: t('SessionImportSettings.year') },
+            { value: 'all', label: t('SessionImportSettings.allHistory') }
+          ]} />}
         {agents.length > 1 && <ChatPicker label={t('SessionImportSettings.agentFilter')} value={agent}
           placeholder={t('SessionImportSettings.allAgents')} size="large" placement="below"
           onChange={(value) => { if (value === 'all' || isAgentKind(value)) setAgent(value) }}
@@ -128,7 +178,7 @@ export function SessionImportSettings() {
           {t('SessionImportSettings.hideImported')}
           <Toggle labelId={hideLabel} checked={hideImported} onChange={setHideImported} />
         </span>
-        <button type="button" className="icon-button" disabled={loading} onClick={() => void load()} title={t('SessionImportSettings.rescan')} aria-label={t('SessionImportSettings.rescan')}><RefreshIcon /></button>
+        <button type="button" className="icon-button" disabled={loading || busy} onClick={() => void load()} title={t('SessionImportSettings.rescan')} aria-label={t('SessionImportSettings.rescan')}><RefreshIcon /></button>
       </div>
       {groups.length > 0 && (
         <div className="session-import-list-actions">
@@ -137,12 +187,17 @@ export function SessionImportSettings() {
           <button type="button" className="button ghost" disabled={groups.every(([project]) => !isExpanded(project))} onClick={() => expandAll(false)}>{t('SessionImportSettings.collapseAll')}</button>
         </div>
       )}
-      {sessions === null ? <p className="settings-empty">{t('SessionImportSettings.scanning')}</p>
+      {sessions === null ? loading && <p className="settings-empty">{t('SessionImportSettings.scanning')}</p>
         : visible.length === 0 ? <p className="settings-empty">{sessions.length ? t('SessionImportSettings.noneMatch') : t('SessionImportSettings.none')}</p>
           : groups.map(([project, members]) => (
             <SessionImportGroup key={project} project={project} members={members} chosen={chosen} busy={busy} expanded={isExpanded(project)} toggle={toggle}
               onExpand={() => setExpanded((current) => new Map(current).set(project, !isExpanded(project)))} />
           ))}
+      {cursor && (
+        <button type="button" className="button" disabled={busy || loading} onClick={() => void load(range, cursor)}>
+          {loading && <Spinner />}{t('SessionImportSettings.loadEarlier')}
+        </button>
+      )}
       {/* The outcome where the import was asked for: the rows it took leave the list, so up there it went unseen. */}
       <div className="session-import-actions">
         <span className="session-import-summary" aria-live="polite">
@@ -156,7 +211,7 @@ export function SessionImportSettings() {
           <button type="button" className="button" onClick={() => selectConversation(imported[0]!.id)}>{t('SessionImportSettings.open')}</button>
         )}
         {picked.length > 0 && <button type="button" className="button ghost" disabled={busy} onClick={() => setChosen(new Set())}>{t('SessionImportSettings.clearSelection')}</button>}
-        <button type="button" className="button primary" disabled={!picked.length || busy} onClick={() => void submit()}>
+        <button type="button" className="button primary" disabled={!picked.length || busy || loading} onClick={() => void submit()}>
           {busy ? <><Spinner />{t('SessionImportSettings.importing')}</> : t('SessionImportSettings.importSelected', { count: picked.length })}
         </button>
       </div>

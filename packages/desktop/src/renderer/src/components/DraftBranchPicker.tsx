@@ -1,6 +1,7 @@
+import { shouldSubmitPickerSearch } from './ChatPicker'
 import type { HostKey } from '../../../shared/backend-location'
 import { t } from '../i18n'
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { ProjectBranches } from '@antumi/protocol'
 import { useCore, useHostKey } from '../core-store'
 import { shortRef } from '../task-starts'
@@ -10,18 +11,25 @@ import { Popover } from './Popover'
 import { projectName } from './ProjectPicker'
 
 // The primary project's branches, asked of core when it is picked and again each time the list opens.
-export function useProjectBranches(project: string | null): { options: ProjectBranches | null; refresh: () => void } {
+export function useProjectBranches(project: string | null): { options: ProjectBranches | null; loading: boolean; refresh: () => void } {
   const rpc = useCore((s) => s.rpc)
-  const [options, setOptions] = useState<ProjectBranches | null>(null)
+  // Undefined means the first lookup is still pending; null means it failed.
+  const [options, setOptions] = useState<ProjectBranches | null>()
+  const request = useRef(0)
   const refresh = useCallback(() => {
     if (!rpc || !project) return
-    void rpc.call('projects.branches', { path: project }).then((next) => setOptions(next.path === project ? next : null), () => setOptions(null))
+    const id = ++request.current
+    void rpc.call('projects.branches', { path: project }).then(
+      (next) => { if (request.current === id) setOptions(next.path === project ? next : null) },
+      () => { if (request.current === id) setOptions(null) }
+    )
   }, [rpc, project])
   useEffect(() => {
-    setOptions(null)
+    setOptions(undefined)
     refresh()
+    return () => { request.current++ }
   }, [refresh])
-  return { options, refresh }
+  return { options: options && options.path === project ? options : null, loading: Boolean(rpc && project && options === undefined), refresh }
 }
 
 // Which branch a new conversation starts on, beside its primary project. With a worktree, the
@@ -57,7 +65,7 @@ export function DraftBranchPicker({ options, picked, worktree, locked, onOpen, o
   }
   const onKey = (event: KeyboardEvent) => {
     const first = refs.find(pickable)
-    if (event.key === 'Enter' && first) {
+    if (first && shouldSubmitPickerSearch(event.nativeEvent)) {
       event.preventDefault()
       pick(first)
     }

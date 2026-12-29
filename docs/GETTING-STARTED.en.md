@@ -408,11 +408,11 @@ Available modes depend on the version, backend and model. Check **Settings → E
 ### A few rules
 
 - In a conversation you chat in yourself, “allow everything” is never selected by default; you must choose it.
-- Unattended runs (routines, scheduled sends, automatic execution once dependencies are done) always use allow-everything: they ask nothing and can finish in one go, so think through the limits of what you hand them. The built-in browser is the exception: they open only local addresses and the **Always allowed sites** in [Settings → Browser](antumi:settings/browser), and are refused any other.
+- Unattended runs (routines, scheduled sends, automatic execution once dependencies are done) use allow-everything by default: they ask nothing and can finish in one go, so think through the limits of what you hand them. The exception is an agent you have held to a permission mode that asks: it runs in that mode and waits for you. The built-in browser is the exception: they open only local addresses and the **Always allowed sites** in [Settings → Browser](antumi:settings/browser), and are refused any other.
 - Only you can answer what needs your confirmation: requests from delegated members, team members and background sub-agents all gather in the Overview under “Waiting on me”, and nobody clicks approve for you.
 - A chat platform connection is locked read-only by default: it reads only files of the projects you chose that `.gitignore` does not ignore, and touches nothing else on this computer; only when you set a connection to **Open** does it act with the agent's own permissions.
 - Working style **Coordinates only**: the agent hands out work and does none itself, held to it by its instructions.
-- Under [**Settings → Run & permissions → Permissions**](antumi:settings/permissions) you set the permission mode new conversations start in and the permission used for scheduled runs; whether agents may read your records in Antumi is the “Read Antumi records” switch on the [**Built-in tools**](antumi:settings/antumi-tools) tab.
+- Under [**Settings → Run & permissions → Permissions**](antumi:settings/permissions) you set the permission mode new conversations start in (scheduled runs are fixed to allow-everything and cannot be changed there); whether agents may read your records in Antumi is the “Read Antumi records” switch on the [**Built-in tools**](antumi:settings/antumi-tools) tab.
 
 ## Task sources
 
@@ -749,7 +749,7 @@ By default an agent writes the conversations Antumi starts into its own history 
 | Add accounts, switch automatically when quota runs out | [Settings → Accounts](antumi:settings/accounts) |
 | Use a third-party coding plan or relay API, import from CC Switch | [Settings → Model providers](antumi:settings/model-providers) |
 | Limit how many agents run at once; keep the computer awake while agents work | [Settings → Run & permissions → Run](antumi:settings/run) |
-| The permission mode new conversations start in; the permission scheduled and routine runs use | [Settings → Run & permissions → Permissions](antumi:settings/permissions) |
+| The permission mode new conversations start in | [Settings → Run & permissions → Permissions](antumi:settings/permissions) |
 | Choose which built-in Antumi tools agents can use: terminal, pull requests, the built-in browser, conversation links, to-dos, reading Antumi records, and managing agents, teams, schedules, skills and more | [Settings → Run & permissions → Built-in tools](antumi:settings/antumi-tools). A tool that is off no longer takes up agent context, from the agent's next start |
 
 ### Workspace
@@ -862,7 +862,7 @@ All shortcuts can be viewed and changed in [Settings → Keyboard shortcuts](ant
 
 ### Tasks and conversations
 
-**Why does a task not change code right away, and ask me to approve a plan first?** By design: after **Start execution** the agent first reads the code in plan mode, asks questions and produces a plan, and changes code only after you approve it. To save a confirmation, choose **accept edits automatically** when approving. Unattended runs (routines, scheduled sends, automatic execution) always use allow-everything.
+**Why does a task not change code right away, and ask me to approve a plan first?** By design: after **Start execution** the agent first reads the code in plan mode, asks questions and produces a plan, and changes code only after you approve it. To save a confirmation, choose **accept edits automatically** when approving. Unattended runs (routines, scheduled sends, automatic execution) use allow-everything by default.
 
 **The agent seems done, but the task is still Running?** An agent exiting does not move the task to Awaiting review; you (or it) must click **Submit for review**. An agent idle for 30 minutes is ended, and the next message continues the same conversation with its context intact.
 

@@ -12,8 +12,14 @@ export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 export const ATTACHMENT_CHUNK_BYTES = 512 * 1024
 const MAX_CHUNK_BASE64 = Math.ceil(ATTACHMENT_CHUNK_BYTES / 3) * 4
 export const MAX_TASK_IMAGES = 20
-// Per chat message; Codex takes no more than this in one turn.
-export const MAX_CHAT_IMAGES = 10
+// The most images any agent is sent in one chat message; what each takes is chatImageLimit's to say.
+export const MAX_CHAT_IMAGES = 100
+// For an agent whose own limit was neither measured nor published.
+export const UNMEASURED_CHAT_IMAGES = 20
+// For group chats, booked messages, phones and older cores, whoever the agent is.
+export const DEFAULT_CHAT_IMAGES = 10
+// All images of one chat message together: core reads them into memory to send them.
+export const MAX_CHAT_IMAGES_BYTES = 80 * 1024 * 1024
 export const MAX_CHAT_FILES = 10
 export const MAX_IMAGE_NAME_LENGTH = 120
 

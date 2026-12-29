@@ -1351,6 +1351,60 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 :is(.conversation-list[data-density='compact'], :is(.conversation-family-child, .pinned-agent-items > li) > .conversation-row) .conversation-trailing { grid-row: 1; flex-direction: row-reverse; align-items: center; justify-content: flex-start; gap: 8px; }
 :is(.conversation-list[data-density='compact'], :is(.conversation-family-child, .pinned-agent-items > li) > .conversation-row) .conversation-trailing .chat-context[data-level='normal'] { display: none; }
 
+/* Quick pin & archive buttons shown on hover beside the row without nesting buttons. They take
+   clicks only once shown: a tap hovers and clicks at once, and meant the row. */
+.conversation-list li:has(> .conversation-row-actions) { position: relative; }
+.conversation-row-actions {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.conversation-row-actions[data-with-fold] { right: 26px; }
+:is(.conversation-list[data-density='compact'] li, .conversation-family-child, .pinned-agent-items > li) > .conversation-row-actions {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.conversation-row-action {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  color: var(--text-3);
+}
+.conversation-row-action svg { width: 13px; height: 13px; }
+.conversation-row-action:hover:not(:disabled) { background: var(--fill-2); color: var(--text); }
+.conversation-row-action[data-active] { color: var(--accent); }
+.conversation-row-action[data-active]:hover:not(:disabled) { color: var(--accent); }
+.conversation-list li:has(> .conversation-row-actions):hover > .conversation-row:not([aria-current='true']) {
+  background: var(--surface-muted);
+}
+.conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.12s, pointer-events 0s 0.12s allow-discrete;
+}
+.conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-age,
+.conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-trailing > .conversation-trailing-top > :not(.conversation-family-fold) {
+  opacity: 0;
+  pointer-events: none;
+}
+:is(.conversation-list[data-density='compact'] li, .conversation-family-child, .pinned-agent-items > li):has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-trailing > .chat-context {
+  opacity: 0;
+  pointer-events: none;
+}
+.conversation-list li:has(> .conversation-row-actions[data-count='2']):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > :is(.conversation-row-title, .task-row-title) {
+  mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent calc(100% - 12px));
+}
+
 /* A conversation's details beside its row (ConversationPeek): read, never reached for. */
 .conversation-peek {
   position: fixed;
@@ -2727,7 +2781,9 @@ button.task-tag:hover {
   padding-right: 2px;
 }
 
-.chip-main:hover .chip-title {
+span.chip-main { cursor: default; }
+
+button.chip-main:hover .chip-title {
   text-decoration: underline;
 }
 
@@ -5760,7 +5816,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* Between the pane and the utility dock, the separator is the gap: as wide as the frame's margins,
    its line shown only to drag, and a wider grip than it looks. */
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace { --side-panel-separator-size: 8px; }
-:root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace > :has(+ .side-panel-separator) { margin-right: 0; }
+:root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace > :is(:has(+ .side-panel-separator), .settings:has(~ .side-panel-separator)) { margin-right: 0; }
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace > .side-panel-separator { margin-top: 8px; }
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) .workspace > .side-panel-separator::before { content: ''; position: absolute; inset: 0 -4px; }
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) .workspace > .side-panel-separator:not(:hover, :focus-visible, [data-dragging='true'])::after { background: transparent; }
@@ -11419,7 +11475,7 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .overview-disclosure[aria-expanded='true']::before { content: '▾ '; }
 .overview-timeline { position: relative; margin: 0 0 12px; padding: 0; list-style: none; }
 .overview-timeline::before { content: ''; position: absolute; top: 16px; bottom: 16px; left: 59.5px; width: 1px; background: var(--border); }
-.overview-timeline-item { display: grid; grid-template-columns: 44px 16px minmax(0, 1fr) auto; align-items: start; column-gap: 8px; padding: 8px 0; }
+.overview-timeline-item { position: relative; display: grid; grid-template-columns: 44px 16px minmax(0, 1fr); align-items: start; column-gap: 8px; padding: 8px 0; }
 .overview-timeline-item > time { padding-top: 1px; font-size: 12px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
 .overview-timeline-dot { position: relative; z-index: 1; justify-self: center; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--palette-surface); box-shadow: 0 0 0 1.5px var(--border-2); }
 /* The next thing due. */
@@ -11427,6 +11483,10 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .overview-kind { display: inline-flex; flex-shrink: 0; color: var(--text-3); }
 .overview-kind svg { width: 14px; height: 14px; }
 .overview-timeline .overview-meta { margin-top: 2px; }
+/* Over the line under the title while the pointer is on the row, so neither takes width from the title.
+   They take no press until they show: the tap that brings them up is not one on them. */
+.overview-timeline-item > .overview-actions { position: absolute; right: 0; bottom: 2px; padding-left: 8px; background: var(--surface); pointer-events: none; transition: opacity 0.12s, pointer-events 0s 0.12s allow-discrete; }
+.overview-timeline-item:hover > .overview-actions, .overview-timeline-item:focus-within > .overview-actions { pointer-events: auto; }
 .attention-notice { margin: 0 0 16px; font-size: 12px; }
 .attention-error { display: flex; align-items: center; gap: 12px; color: var(--danger); }
 .attention-error > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
