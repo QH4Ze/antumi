@@ -81,7 +81,7 @@ import { AgentProxySettings } from './AgentProxySettings'
 import { GitInstallHint } from './GitInstallHint'
 import { checkStatusText } from '../environment-text'
 import { settingsSectionOf, sourceSearchTerms, SOURCES_SECTION } from '../source-settings-route'
-import { matches, matchesOwnOnly, matchesTerms, matchesTitle, searchPanel, sectionPanels } from '../settings-search'
+import { foundSections, matches, matchesOwnOnly, matchesTerms, matchesTitle, searchPanel, sectionPanels } from '../settings-search'
 import { SourceSettingsList } from './SourceSettingsList'
 import { projectName } from './ProjectPicker'
 import { Segmented, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
@@ -110,7 +110,7 @@ import { UpdateSettings } from './UpdateNotice'
 import { SettingsUpdateCount } from './SettingsUpdateCount'
 import { PetSettings } from './PetSettings'
 import { AppearanceSettings } from './AppearanceSettings'
-import { KeyboardShortcutSettings } from './KeyboardShortcutSettings'
+import { KeyboardShortcutSettings, matchingShortcuts } from './KeyboardShortcutSettings'
 import './settings-page.css'
 import { coreOf } from '../hosts'
 import type { HostKey } from '../../../shared/backend-location'
@@ -1604,16 +1604,22 @@ export function SettingsPage() {
   const [query, setQuery] = useState('')
   useEffect(() => { setQuery('') }, [requestedId])
   const needle = query.trim().toLowerCase()
+  const shortcuts = usePreferences((state) => state.panelShortcuts)
+  const shortcutRpc = useCore((state) => state.rpc)
+  const shortcutRows = needle ? matchingShortcuts(shortcuts, shortcutRpc, needle) : null
+  const shortcutMatches = shortcutRows !== null && (shortcutRows.actions.length > 0 || shortcutRows.visibleReferences.length > 0)
   const danmakuMatches = needle !== '' && matchesTerms([...DANMAKU_SEARCH_TERMS, ...DANMAKU_OWN_TERMS], needle)
   const webhookMatches = webhooks && needle !== '' && matchesTerms(webhookSearchTerms(), needle)
-  const visible = needle ? sections.filter((section) => matches(section, needle)
-    || searchPanel(section, needle) || (section.id === 'notifications' && (danmakuMatches || webhookMatches))) : sections
+  const { visible, openable } = foundSections(sections,
+    (section) => !needle || matches(section, needle) || searchPanel(section, needle) !== undefined
+      || (section.id === 'notifications' && (danmakuMatches || webhookMatches)),
+    (section) => section.id === 'keyboard-shortcuts' && shortcutMatches)
   const exact = needle ? visible.find((section) => [section, ...sectionPanels(section)]
     .some((item) => matchesTitle(item.title, needle))) : undefined
-  const active = exact ?? visible.find((section) => section.id === activeId
+  const active = exact ?? openable.find((section) => section.id === activeId
     || sectionPanels(section).some((panel) => panel.id === activeId))
     // One this host has no such settings, where another did: its first, not this computer's.
-    ?? (several && !needle ? visible.find((section) => section.place !== 'computer') : undefined) ?? visible[0]
+    ?? (several && !needle ? visible.find((section) => section.place !== 'computer') : undefined) ?? openable[0]
   const panel = active && (searchPanel(active, needle)
     ?? sectionPanels(active).find((item) => item.id === activeId)
     ?? active.tabs?.[0]

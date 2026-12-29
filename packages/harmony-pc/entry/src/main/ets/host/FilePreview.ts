@@ -31,24 +31,25 @@ export function filePreviewPath(url: string): string | null {
   return path.startsWith('/') ? path : null;
 }
 
+// The bare type: ArkWeb takes one with a charset for a type it does not know, and shows a page as text.
 export function previewMimeType(path: string): string {
   const dot = path.lastIndexOf('.');
   const extension = dot === -1 ? '' : path.slice(dot + 1).toLowerCase();
   switch (extension) {
     case 'html':
     case 'htm':
-      return 'text/html; charset=utf-8';
+      return 'text/html';
     case 'svg':
       return 'image/svg+xml';
     case 'css':
-      return 'text/css; charset=utf-8';
+      return 'text/css';
     case 'js':
     case 'mjs':
-      return 'text/javascript; charset=utf-8';
+      return 'text/javascript';
     case 'json':
       return 'application/json';
     case 'txt':
-      return 'text/plain; charset=utf-8';
+      return 'text/plain';
     case 'png':
       return 'image/png';
     case 'jpg':
@@ -75,6 +76,11 @@ export function previewMimeType(path: string): string {
     default:
       return 'application/octet-stream';
   }
+}
+
+// '' leaves the encoding to the format, as SVG and JSON name their own.
+export function previewEncoding(mimeType: string): string {
+  return mimeType.startsWith('text/') ? 'utf-8' : '';
 }
 
 // The page may style itself and run its own scripts, but reach nothing else: no network, no other

@@ -1,3 +1,4 @@
+import { shouldSubmitPickerSearch } from './ChatPicker'
 import { useHostKey } from '../host-scope'
 import { getLanguage, t, tr } from '../i18n'
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -47,7 +48,7 @@ function StartMenu({ repo, option, branchTasks, reference, onPick, onClose }: {
   const fallback = fallbackText(option, titleIn(branchTasks))
   const onSearchKey = (event: KeyboardEvent) => {
     const first = refs[0]
-    if (event.key === 'Enter' && first) {
+    if (first && shouldSubmitPickerSearch(event.nativeEvent)) {
       event.preventDefault()
       onPick(first)
     }
