@@ -63,6 +63,9 @@ function inline(tokens: readonly Token[] | undefined, theme: Theme, keyPrefix: s
         return (token as Tokens.Escape).text
       case 'image':
         return `[${(token as Tokens.Image).text}]`
+      // A task item's marker already draws it.
+      case 'checkbox':
+        return null
       default:
         return 'raw' in token ? token.raw : ''
     }
@@ -165,6 +168,8 @@ function block(token: Token, theme: Theme, key: string): ReactNode {
         </View>
       )
     }
+    case 'checkbox':
+      return null
     case 'hr':
       return <View key={key} style={[styles.hr, { backgroundColor: theme.border }]} />
     case 'table': {

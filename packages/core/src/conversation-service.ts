@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { lstat, mkdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { pullRequestNoteText, type PullRequestNote, ASK_USER_TOOL, WAKE_NOTE, WAKE_TOOL, mayWake, leftOpen, type LeftOpen, type Wake, type WakeInput, type UserQuestionsInput, type Proposal, type EditedProposal, mayAskUser, isUserQuestion, splitUserQuestionNote, routineRunNoticeText, splitRoutineRunsNote, withoutRoutineRunsNote, withoutUserQuestionNote, type RoutineRunNote, accountsSupported, isAgentKind, isAuthoritativeCatalog, keptServiceTier, offersServiceTier, DEFAULT_AGENT_CONCURRENCY, hasReadOnlyFence, readOnlyManaged, workspaceReadOnlyFor, ownEntry, channelPlatform, coordinates, coordinating, agentMode, answersAttended, delegatesUnattended, heldMode, isHome, followedModel, agentMaybeLost, agentOutdated, agentTold, openedWith, tellsRole, agentUpdateMessage, hasAgentUpdateNote, withoutAgentUpdateNote, withoutMessageNotes, scheduledRunMessage, RENEWED_HOME_NOTE, renewedHomeMessage, hasRenewedHomeNote, hasWorkNote, withoutWorkNote, workNoteMessage, hasMemoryUpdateNote, withoutMemoryUpdateNote, memoryUpdateMessage, type KnownMemory, type MemoryChanges, branchSwitchMessage, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, checkMoveConversationProject, conversationProject, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, ChatPermissionMode, needsCatalogForMode, startModes, unattendedPermission, agentBypassMode, restorePermissionMode, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
+import { CORE_FEATURES, chatImageLimit, MAX_CHAT_IMAGES_BYTES, pullRequestNoteText, type PullRequestNote, ASK_USER_TOOL, WAKE_NOTE, WAKE_TOOL, mayWake, leftOpen, type LeftOpen, type Wake, type WakeInput, type UserQuestionsInput, type Proposal, type EditedProposal, mayAskUser, isUserQuestion, splitUserQuestionNote, routineRunNoticeText, splitRoutineRunsNote, withoutRoutineRunsNote, withoutUserQuestionNote, type RoutineRunNote, accountsSupported, isAgentKind, isAuthoritativeCatalog, keptServiceTier, offersServiceTier, DEFAULT_AGENT_CONCURRENCY, hasReadOnlyFence, readOnlyManaged, workspaceReadOnlyFor, ownEntry, channelPlatform, coordinates, coordinating, agentMode, answersAttended, delegatesUnattended, heldMode, isHome, followedModel, agentMaybeLost, agentOutdated, agentTold, openedWith, tellsRole, agentUpdateMessage, hasAgentUpdateNote, withoutAgentUpdateNote, withoutMessageNotes, scheduledRunMessage, RENEWED_HOME_NOTE, renewedHomeMessage, hasRenewedHomeNote, hasWorkNote, withoutWorkNote, workNoteMessage, hasMemoryUpdateNote, withoutMemoryUpdateNote, memoryUpdateMessage, type KnownMemory, type MemoryChanges, branchSwitchMessage, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, checkMoveConversationProject, conversationProject, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, ChatPermissionMode, needsCatalogForMode, startModes, unattendedPermission, agentBypassMode, restorePermissionMode, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
 import type { DaemonEvent, SessionInfo } from '@antumi/protocol/node'
 import { type AntumiToolGroup, AGENT_CALL_TOOLS, ALLOW_SITE_ALWAYS, BACKGROUND_ASSISTANT_PREFIX, CHANNEL_MCP_SERVER_NAME, MEMORY_NOTE_TOOL, SQUAD_CALL_TOOLS, canReuseConversation, conversationAsking, conversationWaiting, forChannels, isLocked, DEFAULT_ACCOUNT, plainTeamMentions, UNNAMED_CONVERSATION, type ConversationChannel, type ConversationConfiguration, type TaskLaunchOptions } from '@antumi/protocol'
 import { channelPrompt, openChannelNote } from './channel-prompt'
@@ -1568,7 +1568,7 @@ export class ConversationService {
     const extraDirs = await Promise.all(launch.extraDirs.map((dir) => realpath(dir)))
     const projectPaths = [cwd, ...extraDirs]
     const referencePaths = await Promise.all((launch.referenceDirs ?? []).map((dir) => realpath(dir)))
-    const images = await this.chatImages(launch.images ?? [])
+    const images = await this.chatImages(launch.images ?? [], task.agent)
     // A new one is listed with its repository from the start, as any conversation is, not only once
     // a restart places it.
     const group = this.store.byTask(task.id) ? null : await projectGroupPath(cwd) ?? null
@@ -1913,7 +1913,7 @@ export class ConversationService {
     if (this.launching.has(id)) throw new Rejection('conversation-running')
     if (current.sessionId && !stopRunning && !this.chats.idle(id)) throw new Rejection('conversation-running')
     if (!this.capacityAvailable(agent, id)) throw new Rejection('agent-capacity')
-    const images = await this.chatImages(choice.images ?? [])
+    const images = await this.chatImages(choice.images ?? [], agent)
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
     if (current.sessionId) await this.stop(id)
     this.pickModel(id, agent, choice)
@@ -2072,7 +2072,7 @@ export class ConversationService {
     const current = this.get(id)
     this.fetchingIssues.delete(id)
     try {
-      const images = await this.chatImages(imageIds)
+      const images = await this.chatImages(imageIds, current.agent)
       if (current.source) this.store.setSource(id, { ...current.source, title: issue.title })
       this.store.update(id, { title: issue.title, titleLocked: true })
       const directory = path.join(this.sessionsRoot, id, 'handoffs')
@@ -4155,7 +4155,7 @@ export class ConversationService {
       const written = how.writing?.length ? delegationWritingMessage(how.writing, updated) : updated
       const remembered = memory ? memoryUpdateMessage(memory.changes, written) : written
       const message = (dismissed?.note ?? again.note) + (runs?.note ?? saidRuns.note) + (work ? workNoteMessage(work.text, remembered) : remembered)
-      const images = await this.chatImages(imageIds)
+      const images = await this.chatImages(imageIds, this.get(id).agent)
       const placed = how.retry && message === given ? references : chatReferencesFor(given, message, references)
       // A message written to an agent being stopped would fail its turn when the process goes.
       const sessionId = this.store.get(id)?.sessionId
@@ -4400,12 +4400,19 @@ export class ConversationService {
     return model?.images !== false && this.chats.supportsImageInput(id)
   }
 
-  // Each image once, checked to be in the store before the agent is asked to look at it.
-  private async chatImages(ids: readonly string[]): Promise<ChatImage[]> {
+  // Each image once, no more than the agent takes and checked to be in the store before it is
+  // asked to look at it.
+  private async chatImages(ids: readonly string[], agent: AgentKind): Promise<ChatImage[]> {
     const images: ChatImage[] = []
-    for (const id of new Set(ids)) {
+    const unique = new Set(ids)
+    const limit = chatImageLimit(agent, CORE_FEATURES)
+    if (unique.size > limit) throw new Rejection('chat-too-many-images', `${agentDescriptor(agent).label} 一条消息最多带 ${limit} 张图片`)
+    let bytes = 0
+    for (const id of unique) {
       const info = await this.attachments.info(id)
       if (!info) throw new Rejection('attachment-not-found', `no image ${id}`)
+      bytes += info.size
+      if (bytes > MAX_CHAT_IMAGES_BYTES) throw new Rejection('chat-images-too-large', `一条消息的图片合计最多 ${MAX_CHAT_IMAGES_BYTES / 1024 / 1024} MB`)
       images.push({ id, width: info.width, height: info.height })
     }
     return images

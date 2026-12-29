@@ -139,7 +139,9 @@ export const AgentUsage = z.object({
   subscription: UsageSubscription.nullable().optional(),
   // For an agent the tracker follows (AgentDescriptor.resetTracker), while the user has it on
   // (ChatSettings.resetAnnouncements). Older cores leave it out.
-  globalResets: GlobalResets.nullable().optional()
+  globalResets: GlobalResets.nullable().optional(),
+  // Where the user has it read less often than usual (ChatSettings.quotaReads).
+  reads: z.enum(['hourly', 'manual']).optional().catch(undefined)
 })
 export type AgentUsage = z.infer<typeof AgentUsage>
 
@@ -176,6 +178,7 @@ export type QuotaReading = Pick<AgentUsage, 'status' | 'windows' | 'updatedAt'> 
   wallet?: UsageWallet | null
   subscription?: UsageSubscription | null
   staleAfterMs?: number
+  reads?: AgentUsage['reads']
 }
 
 export function usageReadable(kinds: ReadonlySet<string>, usage: AgentUsage): boolean {
@@ -225,6 +228,10 @@ export type QuotaVerdict = { state: QuotaState; window: UsageWindow | null; stal
 // Two missed polls: numbers older than this are shown with a caveat.
 export const QUOTA_STALE_MS = 30 * 60_000
 
+export function quotaStaleAfter(usage: Pick<QuotaReading, 'staleAfterMs' | 'reads'>): number {
+  return usage.staleAfterMs ?? (usage.reads === 'hourly' ? 2 * 60 * 60_000 : QUOTA_STALE_MS)
+}
+
 // `model` is any text naming the model to run (its id, label, description): a model-specific
 // cap counts when that text names it, as 'Opus' names "Opus 5.5". Without one, only the caps
 // every model shares count.
@@ -237,15 +244,18 @@ export function quotaVerdict(usage: QuotaReading | null | undefined, now: number
   if (!usage || usage.status === 'signed-out') {
     return { state: 'unknown', window: null, stale: false }
   }
-  const windows = usage.windows.filter(
-    (window) =>
-      capCounts(window.model, model) &&
-      // A window past its reset has started over; its percentage is from before.
-      (window.resetsAt === null || window.resetsAt > now)
+  const old = now - usage.updatedAt > quotaStaleAfter(usage)
+  const stale = usage.status === 'error' || old
+  // Used up with no word on when it lifts, and no read coming to tell: it may have lifted long ago.
+  const unsettled = (window: UsageWindow) => usage.reads === 'manual' && old && window.resetsAt === null && windowExhausted(window)
+  const counted = usage.windows.filter((window) => capCounts(window.model, model))
+  const windows = counted.filter(
+    // A window past its reset has started over; its percentage is from before.
+    (window) => (window.resetsAt === null || window.resetsAt > now) && !unsettled(window)
   )
-  const stale = usage.status === 'error' || now - usage.updatedAt > (usage.staleAfterMs ?? QUOTA_STALE_MS)
   const window = tightestWindow(windows)
   if (!window) {
+    if (counted.some(unsettled)) return { state: 'unknown', window: null, stale }
     // A cap on one provider's models ('opencode-go/') tells nothing of the agent's other providers.
     const told = usage.windows.some((each) => !each.model?.endsWith('/') || capCounts(each.model, model))
     return { state: told ? 'ok' : 'unknown', window: null, stale }

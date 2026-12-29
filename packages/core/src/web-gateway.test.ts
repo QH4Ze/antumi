@@ -64,9 +64,9 @@ describe('WebGateway', () => {
   })
   const signIn = async (code = service.beginSignIn().code) => WebSignedIn.parse(JSON.parse((await api('POST', '/api/sign-in', null, { code, name: 'Chrome' })).text))
 
-  const dial = (token: string | null, options: { host?: string; origin?: string | null; page?: string; path?: string } = {}): WebSocket => {
+  const dial = (token: string | null, options: { host?: string; origin?: string | null; page?: string; path?: string; compression?: boolean } = {}): WebSocket => {
     const { host = local(), origin = `http://${local()}`, page = randomUUID() } = options
-    const socket = new WebSocket(`ws://127.0.0.1:${port}${options.path ?? '/rpc'}`, ['antumi-web', ...(token ? [`antumi-token.${token}`] : []), `antumi-page.${page}`], { headers: { host, ...(origin ? { origin } : {}) } })
+    const socket = new WebSocket(`ws://127.0.0.1:${port}${options.path ?? '/rpc'}`, ['antumi-web', ...(token ? [`antumi-token.${token}`] : []), `antumi-page.${page}`], { perMessageDeflate: options.compression ?? true, headers: { host, ...(origin ? { origin } : {}) } })
     socket.on('error', () => {})
     open.push(socket)
     return socket
@@ -393,6 +393,18 @@ describe('WebGateway', () => {
       const { token } = await signIn()
       const one = await page(token)
       expect(one.socket.protocol).toBe('antumi-web')
+    })
+
+    it.each([true, false])('preserves large messages with compression offered: %s', async (compression) => {
+      const { token } = await signIn()
+      const one = await page(token, { compression })
+      expect(one.socket.extensions).toBe(compression ? 'permessage-deflate' : '')
+      for (const size of [1, 1024, 128 * 1024]) {
+        const data = '会话🙂'.repeat(size)
+        const answer = await one.call('sessions.write', { sessionId: 's', data })
+        expect(answer.result).toEqual({ ok: true })
+        expect(one.frames.some((frame) => JSON.parse(frame).params?.data === data)).toBe(true)
+      }
     })
 
     it('passes large frames both ways as they are, to a page that reads slowly too', async () => {

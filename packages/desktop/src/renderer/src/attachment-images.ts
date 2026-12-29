@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { useEffect, useState } from 'react'
-import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_NAME_LENGTH, type RpcConnection, type TaskImage } from '@antumi/protocol'
+import { MAX_CHAT_IMAGES_BYTES, type ChatImage, ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_NAME_LENGTH, type RpcConnection, type TaskImage } from '@antumi/protocol'
 import { base64ToBytes, bytesToBase64 } from './base64'
 import { perform, useCore, useHostKey } from './core-store'
 import { useWindow } from './window-store'
@@ -84,6 +84,30 @@ function nameOf(file: File): string {
   return base === 'image' ? '' : base.slice(0, MAX_IMAGE_NAME_LENGTH)
 }
 
+// The sizes of the images this window uploaded, which a message's own record of them leaves out.
+const uploadedBytes = new Map<string, number>()
+
+// The images a message can hold once these are added, in order, and what kept the rest out. One from
+// a draft of an earlier window counts as nothing here; core weighs every image as it is sent.
+export function roomForImages(current: readonly ChatImage[], added: readonly ChatImage[], limit: number, bytesOf = (id: string) => uploadedBytes.get(id) ?? 0): { images: ChatImage[]; full: 'count' | 'size' | null } {
+  const images = [...current]
+  const known = new Set(current.map((image) => image.id))
+  let bytes = current.reduce((sum, image) => sum + bytesOf(image.id), 0)
+  let full: 'count' | 'size' | null = null
+  for (const { id, width, height } of added) {
+    if (known.has(id)) continue
+    if (images.length >= limit) return { images, full: 'count' }
+    if (bytes + bytesOf(id) > MAX_CHAT_IMAGES_BYTES) {
+      full = 'size'
+      continue
+    }
+    known.add(id)
+    bytes += bytesOf(id)
+    images.push({ id, width, height })
+  }
+  return { images, full }
+}
+
 export async function uploadImageFiles(host: HostKey, files: readonly File[], onError?: (message: string) => void): Promise<TaskImage[]> {
   const uploaded: TaskImage[] = []
   for (const file of files) {
@@ -97,6 +121,7 @@ export async function uploadImageFiles(host: HostKey, files: readonly File[], on
       return rpc.call('attachments.commit', { uploadId })
     }, onError)
     if (info) {
+      uploadedBytes.set(info.id, info.size)
       uploaded.push({ id: info.id, name: nameOf(file), width: info.width, height: info.height })
     }
   }

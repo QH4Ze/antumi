@@ -1,6 +1,7 @@
 import type { UiLocale } from '../localization'
 import { AGENT_KINDS, type AgentKind } from '../agent'
 import { ChatPermissionMode } from '../chat'
+import { DEFAULT_CHAT_IMAGES, UNMEASURED_CHAT_IMAGES } from '../attachments'
 import type { AgentDescriptor, AgentModeText } from './agent-descriptor'
 import { claude } from './claude'
 import { codex } from './codex'
@@ -38,6 +39,13 @@ export const AGENT_READS = Object.values(AGENT_DESCRIPTORS).flatMap((agent) => a
 export function agentDescriptor(kind: AgentKind, locale: UiLocale = 'zh-CN'): AgentDescriptor {
   const descriptor = AGENT_DESCRIPTORS[kind]
   return locale === 'en' ? { ...descriptor, ...descriptor.translations?.en } : descriptor
+}
+
+// Images one message to the agent may carry. features: those of the core that takes it, as one
+// without chat-image-limits refuses more than the default whoever the agent is.
+export function chatImageLimit(kind: AgentKind | null, features: readonly string[]): number {
+  if (!kind || !features.includes('chat-image-limits')) return DEFAULT_CHAT_IMAGES
+  return agentDescriptor(kind).capabilities.chatImages ?? UNMEASURED_CHAT_IMAGES
 }
 
 export function agentCliOwner(kind: AgentKind): AgentKind {

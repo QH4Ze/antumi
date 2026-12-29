@@ -2,6 +2,7 @@ import { chatItemKey } from './chat'
 import type { ChatItem, ToolCall } from './chat'
 import { isSubagent } from './chat-text'
 import { previewPages } from './preview'
+import { documentCards } from './written-documents'
 import { heldReplies } from './quiet-turn'
 
 // The chat as rows to draw, as the Android chat screen's rowsOf: runs of tool calls become one,
@@ -12,6 +13,8 @@ export interface ChatRow {
   kind: string
   item: ChatItem | null
   tools: ToolCall[]
+  // The Markdown documents offered under a call that wrote them.
+  documents?: string[]
   // Changes whenever what the row shows does, so a list redraws it.
   version: string
 }
@@ -21,9 +24,11 @@ function solo(tool: ToolCall): boolean {
 }
 
 // previews: the computer lets a phone open what show_preview showed (mobile-previews), so such a call
-// is a row of its own rather than one of a run.
-export function chatRows(items: ChatItem[], working: boolean, docked: ChatItem | null, previews: boolean = false): ChatRow[] {
+// is a row of its own rather than one of a run. documents: it gives the Markdown calls wrote
+// (mobile-documents).
+export function chatRows(items: ChatItem[], working: boolean, docked: ChatItem | null, previews: boolean = false, documents: boolean = false): ChatRow[] {
   const rows: ChatRow[] = []
+  const cards = documents ? documentCards(items) : new Map<string, string[]>()
   let afterUser = true
   let lastSolo = true
   const held = heldReplies(items)
@@ -52,7 +57,10 @@ export function chatRows(items: ChatItem[], working: boolean, docked: ChatItem |
         last.tools.push(tool)
         last.version = `${last.version}|${item.revision}:${tool.status}`
       } else {
-        rows.push({ key: `tools:${chatItemKey(item)}`, kind: 'tools', item: item, tools: [tool], version: `${item.revision}:${tool.status}` })
+        const written = cards.get(chatItemKey(item))
+        // A later edit takes the card away from here, so the version says which it holds.
+        const version = written === undefined ? `${item.revision}:${tool.status}` : `${item.revision}:${tool.status}:${written.join('|')}`
+        rows.push({ key: `tools:${chatItemKey(item)}`, kind: 'tools', item: item, tools: [tool], documents: written, version: version })
         lastSolo = alone
       }
       continue

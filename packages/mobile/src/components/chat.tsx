@@ -7,7 +7,7 @@ import {
 } from 'lucide-react-native'
 import {
   agentDescriptor, agentResultCallIds, browserToolKind, commandExitCode, deliveredResults, diffCounts, formatTokens, isCommandTool, isPlanApproval, isPreviewTool, isSubagent,
-  isTerminalRunTool, parseHandoffMessage, parseQuotes, previewPages, proposalOf, shouldShowTurnPerformance, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutMessageNotes,
+  isMarkdownDocument, isTerminalRunTool, parseHandoffMessage, parseQuotes, previewPages, proposalOf, shouldShowTurnPerformance, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutMessageNotes,
   type RoutineRunNote, type AgentKind, type ChatDecision, type ChatTodo, type PreviewFile, type ChatDiff, type ChatImage, type ChatItem, type ChatPermissionMode, type ChatQuestion, type Conversation
 } from '@antumi/protocol'
 import { compactionLabel, questionLine, readableNotice, routineNoteText, runLabel, turnMetricValues, turnPerformanceText, turnRequestLines, turnText, usageLimitText, workedFor } from '../chat-text'
@@ -275,8 +275,8 @@ function ToolTrail({ tool }: { tool: Tool }) {
   )
 }
 
-// The pages a call showed, each opened on a screen of its own: one running here would take the
-// chat's scrolling, and every one of them its memory.
+// The pages a call showed and the documents it wrote, each opened on a screen of its own: one running here would
+// take the chat's scrolling, and every one of them its memory.
 function PreviewCards({ tool, pages }: { tool: Tool; pages: readonly PreviewFile[] }) {
   const theme = useTheme()
   const conversationId = useContext(ChatId)
@@ -289,7 +289,7 @@ function PreviewCards({ tool, pages }: { tool: Tool; pages: readonly PreviewFile
           <Pressable key={path} accessibilityRole="button" accessibilityLabel={t('viewPreviewOf', { title: name })}
             onPress={() => { tap(); push({ name: 'preview', id: conversationId, stageId: tool.stageId, itemId: tool.id, path, title: name }) }}
             style={({ pressed }) => [styles.preview, { backgroundColor: pressed ? theme.press : theme.surface, borderColor: theme.border }]}>
-            <View style={[styles.fileIcon, { backgroundColor: theme.raised }]}><Globe size={16} color={theme.textMuted} /></View>
+            <View style={[styles.fileIcon, { backgroundColor: theme.raised }]}>{isMarkdownDocument(path) ? <FileText size={16} color={theme.textMuted} /> : <Globe size={16} color={theme.textMuted} />}</View>
             <View style={styles.flex}>
               <Text style={[type.secondary, { color: theme.text }]} numberOfLines={1}>{name}</Text>
               {title ? <Text style={[type.caption, { color: theme.textMuted }]} numberOfLines={1}>{file}</Text> : null}
@@ -302,7 +302,7 @@ function PreviewCards({ tool, pages }: { tool: Tool; pages: readonly PreviewFile
   )
 }
 
-function ToolLine({ tool }: { tool: Tool }) {
+function ToolLine({ tool, documents }: { tool: Tool; documents?: readonly string[] }) {
   const theme = useTheme()
   const relative = useRelative()
   const agents = useSession((s) => s.agents)
@@ -338,7 +338,7 @@ function ToolLine({ tool }: { tool: Tool }) {
           {tool.output ? <CodeBox text={tool.output} /> : null}
         </View>
       )) : null}
-      {pages.length > 0 ? <PreviewCards tool={tool} pages={pages} /> : null}
+      {pages.length > 0 || documents ? <PreviewCards tool={tool} pages={[...pages, ...(documents ?? []).map((path) => ({ path, title: null }))]} /> : null}
       {tool.images?.length ? <View style={styles.toolImages}>{tool.images.map((image) => <ChatImageView key={image.id} image={image} />)}</View> : null}
     </View>
   )
@@ -346,10 +346,11 @@ function ToolLine({ tool }: { tool: Tool }) {
 
 // A run of tool calls: one line when it is one call, else folded behind what the run did ("读取 3 个
 // 文件，运行 2 个命令"), or what the running call says it does.
-export const ToolGroup = memo(function ToolGroup({ tools }: { tools: readonly Tool[] }) {
+export const ToolGroup = memo(function ToolGroup({ tools, documents }: { tools: readonly Tool[]; documents?: readonly string[] }) {
   const theme = useTheme()
   const [open, setOpen] = useState(false)
-  if (tools.length === 1) return <ToolLine tool={tools[0]!} />
+  // A call that wrote a document has changes, so it always stands alone.
+  if (tools.length === 1) return <ToolLine tool={tools[0]!} documents={documents} />
   const run = toolRunStatus(tools)
   const headline = tools.find((tool) => tool.status === 'running')?.description ?? runSummary(tools)
   const counters = [run.failed ? t('runFailed', { count: run.failed }) : null, run.denied ? t('runDenied', { count: run.denied }) : null, run.interrupted ? t('runInterrupted', { count: run.interrupted }) : null].filter(Boolean).join(' · ')

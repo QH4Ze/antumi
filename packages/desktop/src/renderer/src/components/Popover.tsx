@@ -1,5 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { shouldHandleMenuKey } from './ContextMenu'
+
+// Lifted panels and dropdowns opened from a panel still sit inside it in the DOM. The innermost one
+// takes the key, whichever listens first.
+export function takesEscape(
+  event: { key: string; defaultPrevented: boolean; isComposing?: boolean; keyCode?: number },
+  panel: { querySelector(selector: string): unknown } | null
+): boolean {
+  return event.key === 'Escape' && !event.defaultPrevented && shouldHandleMenuKey(event) &&
+    !panel?.querySelector('.menu[role="dialog"], .context-menu')
+}
 
 // A non-modal panel by its trigger. It must sit inside the same parent as the trigger (a
 // `.menu-anchor`), so a click on the trigger is not an outside click. It is laid out first where
@@ -87,7 +98,7 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (takesEscape(event, panel.current)) {
         // Inside a modal dialog, Escape should close only this panel.
         event.preventDefault()
         anchor?.querySelector<HTMLElement>('[aria-haspopup]')?.focus()

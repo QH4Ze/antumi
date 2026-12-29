@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { mayRunWhenOpened } from './runnable-files'
 
-it.each(['run.command', 'RUN.COMMAND', 'a.tool', 'a.sh', 'setup.py', 'Some.app', 'a.pkg', 'a.dmg', 'a.workflow', 'a.scpt', 'a.applescript', 'a.jar', 'a.exe', 'a.msi', 'a.bat', 'a.cmd', 'a.ps1', 'a.vbs', 'a.desktop', 'a.AppImage', 'report.pdf.command', 'a.bat. ', 'program', '.profile', 'program.'])('takes %s for one that may run', (name) => {
+it.each(['run.command', 'RUN.COMMAND', 'a.tool', 'a.sh', 'setup.py', 'Some.app', 'a.pkg', 'a.dmg', 'a.workflow', 'a.scpt', 'a.applescript', 'a.jar', 'a.exe', 'a.msi', 'a.bat', 'a.cmd', 'a.ps1', 'a.vbs', 'a.desktop', 'a.AppImage', 'report.pdf.command', 'a.bat. ', 'a.docm', 'a.xlsm', 'a.ppsm', 'a.vhdx', 'program', '.profile', 'program.'])('takes %s for one that may run', (name) => {
   for (const platform of ['darwin', 'win32', 'linux'] as const) expect(mayRunWhenOpened(name, platform)).toBe(true)
 })
 

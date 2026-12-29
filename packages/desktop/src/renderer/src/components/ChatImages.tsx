@@ -1,7 +1,7 @@
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { IMAGE_MIME_TYPES, MAX_CHAT_IMAGES, type ChatImage } from '@antumi/protocol'
-import { copyImageToClipboard, imageFilesOf, uploadImageFiles, useImageUrl } from '../attachment-images'
+import { IMAGE_MIME_TYPES, type ChatImage } from '@antumi/protocol'
+import { copyImageToClipboard, imageFilesOf, roomForImages, uploadImageFiles, useImageUrl } from '../attachment-images'
 import { useWindow } from '../window-store'
 import { fitChatImage } from '../image-fit'
 import { useNearView } from '../near-view'
@@ -13,36 +13,35 @@ import { useHostKey } from '../core-store'
 
 // Images the composer holds for its next message, uploaded as they come from a paste, a drop or
 // the picker, so that sending only names them. `initial`: those of a draft kept from before.
-export function useComposerImages(initial: readonly ChatImage[] = []) {
+export function useComposerImages(limit: number, initial: readonly ChatImage[] = []) {
   const [images, setImages] = useState<ChatImage[]>(() => [...initial])
-  return { ...useImageUploads(images, setImages), setImages }
+  return { ...useImageUploads(images, setImages, limit), setImages }
 }
 
-export function useImageUploads(images: ChatImage[], setImages: Dispatch<SetStateAction<ChatImage[]>>) {
+export function useImageUploads(images: ChatImage[], setImages: Dispatch<SetStateAction<ChatImage[]>>, limit: number) {
   const host = useHostKey()
   const [uploading, setUploading] = useState(0)
-  return { images, uploading, ...composerImageInput(host, images, setImages, uploading, setUploading) }
+  return { images, uploading, ...composerImageInput(host, images, setImages, uploading, setUploading, limit) }
 }
 
 export function composerImageInput(host: HostKey, 
   images: readonly ChatImage[],
   setImages: (update: (current: readonly ChatImage[]) => ChatImage[]) => void,
   uploading: number,
-  setUploading: (update: (current: number) => number) => void
+  setUploading: (update: (current: number) => number) => void,
+  limit: number
 ) {
   const add = async (files: File[]) => {
-    if (images.length + uploading >= MAX_CHAT_IMAGES) {
-      useWindow.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: MAX_CHAT_IMAGES }) })
+    if (images.length + uploading >= limit) {
+      useWindow.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: limit }) })
       return
     }
     setUploading((count) => count + files.length)
     try {
       const uploaded = await uploadImageFiles(host, await Promise.all(files.map(fitChatImage)))
       setImages((current) => {
-        const known = new Set(current.map((image) => image.id))
-        const fresh = uploaded.filter((image) => !known.has(image.id)).map(({ id, width, height }) => ({ id, width, height }))
-        const next = [...current, ...fresh].slice(0, MAX_CHAT_IMAGES)
-        if (next.length < current.length + fresh.length) useWindow.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: MAX_CHAT_IMAGES }) })
+        const { images: next, full } = roomForImages(current, uploaded, limit)
+        if (full) useWindow.setState({ error: full === 'count' ? t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: limit }) : t('ChatImages.totalTooLarge') })
         return next
       })
     } catch (error) {
