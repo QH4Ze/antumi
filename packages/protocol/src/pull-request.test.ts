@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PullRequestLink, checkAcceptOnMerge, mergeMethodsFor, pullRequestNoun, pullRequestPageHost, supportsDraftPullRequest } from './pull-request'
+import { PullRequestLink, PullRequestRepo, checkAcceptOnMerge, mergeMethodsFor, pullRequestNoun, pullRequestPageHost, supportsDraftPullRequest } from './pull-request'
 import type { Task, TaskStatus } from './task'
 
 const repo = (path: string, reference = false): Task['repos'][number] => ({ path, worktreePath: null, branch: null, startRef: null, start: null, ...(reference ? { reference } : {}) })
@@ -50,6 +50,19 @@ describe('pull requests on GitLab', () => {
     const repo = { host: 'gitlab', owner: 'team/sub/deeper', name: 'app', origin: 'https://git.example.com:8443/gitlab' }
     expect(PullRequestLink.parse({ ...stored, repo }).repo).toEqual(repo)
     expect(PullRequestLink.safeParse({ ...stored, repo: { host: 'bitbucket', owner: 'o', name: 'r' } }).success).toBe(false)
+  })
+
+  it('rejects path traversal and query/fragment characters in repository owner or name', () => {
+    for (const bad of [
+      { host: 'github', owner: '../other', name: 'repo' },
+      { host: 'github', owner: 'org/sub', name: 'repo' },
+      { host: 'github', owner: 'org', name: 'repo?foo=1' },
+      { host: 'github', owner: 'org', name: 'repo#frag' },
+      { host: 'gitlab', owner: 'team/../secret', name: 'app' },
+      { host: 'gitlab', owner: 'team', name: '..' }
+    ]) {
+      expect(PullRequestRepo.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+    }
   })
 
   it('merges by the ways each host has, and calls it by its name', () => {

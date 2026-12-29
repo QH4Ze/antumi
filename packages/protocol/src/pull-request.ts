@@ -12,11 +12,26 @@ import { checkMove, type Task } from './task'
 // owner: the GitHub account, or the GitLab/CNB namespace, which nests (group/sub). origin: where a GitLab
 // instance other than gitlab.com is (scheme, host, port and the path it is installed under), whose
 // API is `<origin>/api/v4`. CNB uses its plugin's API address. Absent for the public default sites.
+const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/
+const SAFE_NAMESPACE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/
+
+function validRepoSegment(value: string): boolean {
+  return SAFE_SEGMENT.test(value) && value !== '.' && value !== '..'
+}
+
+function validRepoNamespace(value: string): boolean {
+  return SAFE_NAMESPACE.test(value) && value.split('/').every((part) => part !== '.' && part !== '..')
+}
+
 export const PullRequestRepo = z.object({
   host: PullRequestHostKind,
   owner: z.string().min(1).max(500),
   name: z.string().min(1).max(255),
   origin: z.string().url().max(500).optional()
+}).superRefine((value, ctx) => {
+  const ownerOk = value.host === 'github' ? validRepoSegment(value.owner) : validRepoNamespace(value.owner)
+  if (!ownerOk) ctx.addIssue({ code: 'custom', path: ['owner'], message: 'invalid repository owner' })
+  if (!validRepoSegment(value.name)) ctx.addIssue({ code: 'custom', path: ['name'], message: 'invalid repository name' })
 })
 export type PullRequestRepo = z.infer<typeof PullRequestRepo>
 

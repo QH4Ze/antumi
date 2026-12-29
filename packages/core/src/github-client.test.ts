@@ -221,6 +221,17 @@ describe('GitHubClient', () => {
     await h.client.defaultBranch(repo)
     expect(h.calls).toHaveLength(2)
   })
+
+  it('percent-encodes owner, name, and sha segments in GitHub API paths', async () => {
+    const h = harness((call) => call.path === '/repos/org%2Fbad/repo%3Fx%3D1'
+      ? Response.json({ default_branch: 'main', permissions: { push: true } })
+      : call.path.includes('/check-runs')
+        ? Response.json({ check_runs: [] })
+        : Response.json({ statuses: [] }))
+    await h.client.checks({ host: 'github', owner: 'org/bad', name: 'repo?x=1' }, 'abc/../../def')
+    expect(h.calls[0]?.path).toBe('/repos/org%2Fbad/repo%3Fx%3D1')
+    expect(h.calls[1]?.path).toBe('/repos/org%2Fbad/repo%3Fx%3D1/commits/abc%2F..%2F..%2Fdef/check-runs?per_page=100')
+  })
 })
 
 describe('the gh credential probe', () => {
