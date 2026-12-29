@@ -1,7 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { promises as dns } from 'node:dns'
 import { createServer } from 'node:http'
+import { isIP } from 'node:net'
 import { z } from 'zod'
 import type { CredentialStore } from './credential-store'
+import { publicNetworkAddress } from './public-network-address'
 import { Rejection } from './rejection'
 
 // MCP's authorization for a remote server that answers 401 (RFC 9728, RFC 8414, RFC 7591, OAuth 2.1 with PKCE): the server's refusal
@@ -41,8 +44,38 @@ export class McpOAuthRefused extends Error {
 
 const JSON_HEADERS = { accept: 'application/json' }
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost')
+}
+
+export async function assertSafeOAuthUrl(raw: string, resource: URL, checkDns: boolean): Promise<URL> {
+  let url: URL
+  try { url = new URL(raw) } catch { throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务给出的地址无效') }
+  if (url.username || url.password) throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务给出的地址包含非法凭据')
+  const localResource = isLoopbackHost(resource.hostname)
+  if (localResource) {
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务给出的地址不是 http(s)')
+    return url
+  }
+  if (url.protocol !== 'https:') throw new Rejection('mcp-sign-in-unsupported', '远程登录服务必须使用 https 地址')
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (isLoopbackHost(hostname)) throw new Rejection('mcp-sign-in-unsupported', '远程登录服务不能指向本机地址')
+  if (isIP(hostname)) {
+    if (!publicNetworkAddress(hostname)) throw new Rejection('mcp-sign-in-unsupported', '远程登录服务不能指向内网地址')
+    return url
+  }
+  if (checkDns) {
+    const resolved = await dns.lookup(hostname, { all: true }).catch(() => null)
+    if (resolved && resolved.some((entry) => !publicNetworkAddress(entry.address))) {
+      throw new Rejection('mcp-sign-in-unsupported', '远程登录服务解析到了非公网地址')
+    }
+  }
+  return url
+}
+
 async function readJson(url: string, init: RequestInit, fetchImpl: typeof fetch): Promise<unknown> {
-  const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(FETCH_MS) })
+  const response = await fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) })
   if (!response.ok) throw new McpOAuthRefused(`HTTP ${response.status}`)
   return response.json()
 }
@@ -75,19 +108,20 @@ export type McpGrantServer = Omit<McpGrant, 'clientId' | 'clientSecret'> & { reg
 // a server that publishes none is taken to sit in front of its own authorization server, as the first MCP authorization did.
 export async function findGrantServer(resource: string, challenge: string | null, fetchImpl: typeof fetch = fetch): Promise<McpGrantServer> {
   const target = new URL(resource)
+  const checkDns = fetchImpl === fetch
   const named = refusalChallenge(challenge)
-  const tried = named.metadata ? [named.metadata] : wellKnown(target, 'oauth-protected-resource')
+  const tried = named.metadata
+    ? [(await assertSafeOAuthUrl(named.metadata, target, checkDns)).href]
+    : wellKnown(target, 'oauth-protected-resource')
   const metadata = await findDocument(tried, ResourceMetadata, fetchImpl)
   const servers = metadata?.authorization_servers ?? []
-  const issuer = new URL(servers[0] ?? target.origin)
-  if (issuer.protocol !== 'https:' && issuer.protocol !== 'http:') throw new Rejection('mcp-sign-in-unsupported', '这个服务器没有给出可用的登录方式')
+  const issuer = await assertSafeOAuthUrl(servers[0] ?? target.origin, target, checkDns)
   const server = await findDocument([...wellKnown(issuer, 'oauth-authorization-server'), `${issuer.origin}/.well-known/openid-configuration`], AuthorizationServer, fetchImpl)
   if (!server) throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务没有说明怎么登录')
   if (server.issuer && server.issuer.replace(/\/+$/, '') !== issuer.href.replace(/\/+$/, '')) throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务报的身份和它的地址不一致')
-  for (const endpoint of [server.authorization_endpoint, server.token_endpoint]) {
-    const url = new URL(endpoint)
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务给出的地址不是 http(s)')
-  }
+  await assertSafeOAuthUrl(server.authorization_endpoint, target, checkDns)
+  await assertSafeOAuthUrl(server.token_endpoint, target, checkDns)
+  if (server.registration_endpoint) await assertSafeOAuthUrl(server.registration_endpoint, target, checkDns)
   const methods = server.token_endpoint_auth_methods_supported
   const registration = server.registration_endpoint ?? null
   return { authorization: server.authorization_endpoint, token: server.token_endpoint, registration, secretKept: registration !== null && methods !== undefined && !methods.includes('none'), resource, scope: named.scope ?? metadata?.scopes_supported?.join(' ') ?? null }
@@ -118,7 +152,7 @@ export function authorizeUrl(grant: McpGrant, redirectUri: string, { state, veri
 
 async function askForTokens(grant: McpGrant, form: Record<string, string>, now: number, fetchImpl: typeof fetch): Promise<McpTokens> {
   const body = new URLSearchParams({ ...form, client_id: grant.clientId, ...(grant.clientSecret ? { client_secret: grant.clientSecret } : {}), resource: grant.resource })
-  const response = await fetchImpl(grant.token, { method: 'POST', headers: { ...JSON_HEADERS, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(FETCH_MS) })
+  const response = await fetchImpl(grant.token, { method: 'POST', redirect: 'error', headers: { ...JSON_HEADERS, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(FETCH_MS) })
   let reply: unknown = null
   try { reply = await response.json() } catch { /* said by the status */ }
   const parsed = TokenReply.safeParse(reply)
@@ -244,7 +278,7 @@ export class McpSignIns {
     this.closers.set(name, listener.close)
     try {
       // Asked without a token, the server says in its refusal where it is signed in at.
-      const refused = await this.fetchImpl(server.transport.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }), signal: AbortSignal.timeout(FETCH_MS) })
+      const refused = await this.fetchImpl(server.transport.url, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }), signal: AbortSignal.timeout(FETCH_MS) })
       const found = await findGrantServer(server.transport.url, refused.status === 401 ? refused.headers.get('www-authenticate') : null, this.fetchImpl)
       const given = server.transport.clientId?.trim()
       const client = given
