@@ -4,7 +4,7 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { getLanguage, t, tr } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { accountsSupported, activeAccount, agentDescriptor, isAuthoritativeCatalog, permissionModesForClient, restorePermissionMode, agentMode, offersServiceTier, agentSupportsReadOnly, ChatPermissionMode, heldMode, needsCatalogForMode, quotaVerdict, resolveDefaultPermissionMode, RPC_ERROR, RpcError, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
-import { retryChatSettings, retryEnvironment, useCodingRulesEnabled, startupDeadline, useReadsByInstruction, reusableAgentAccount, reusableAgentProfile, selectConversation, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useProductHelpEnabled, useSourceInvestigateSupported, useStartBranchSupported, useHostKey, usePerform } from '../core-store'
+import { retryChatSettings, retryEnvironment, useCodingRulesEnabled, startupDeadline, useReadsByInstruction, reusableAgentAccount, reusableAgentProfile, selectConversation, useChatImageLimit, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useProductHelpEnabled, useSourceInvestigateSupported, useStartBranchSupported, useHostKey, usePerform } from '../core-store'
 import { type DraftCarry, closeConversationDraft, showError, switchDraftMode, useWindow } from '../window-store'
 import { openHostSettings } from '../front-host'
 import { ChatBackdrop } from './ChatBackdrop'
@@ -307,10 +307,11 @@ export function ConversationDraft() {
     if (wantedBranch && branches.options?.refs.includes(wantedBranch)) setBranch((current) => current ?? wantedBranch)
   }, [wantedBranch, branches.options])
   const startBranch = branches.options?.git ? branch : null
-  const attached = useComposerImages(draft.images)
+  const imageLimit = useChatImageLimit(agent)
+  const attached = useComposerImages(imageLimit, draft.images)
   useComposerInsertions(composerId, (insertion) => {
     setValue((current) => appendComposerInsertion(current, insertion))
-    attached.setImages((current) => mergeComposerImages(current, insertion.images))
+    attached.setImages((current) => mergeComposerImages(current, insertion.images, imageLimit))
   })
   useEffect(() => saveComposerDraft(composerId, { ...value, images: attached.images }), [composerId, value, attached.images])
   const width = usePreferences((s) => s.chatWidth)
@@ -576,6 +577,11 @@ export function ConversationDraft() {
       return
     }
     if (!canSend) return
+    // Attached for an agent that takes more than the one picked since.
+    if (imagesSupported && attached.images.length > imageLimit) {
+      useWindow.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: imageLimit }) })
+      return
+    }
     if (!issue && lostPastes(value)) {
       useWindow.setState({ error: t('composerFiles.pasteLost') })
       return

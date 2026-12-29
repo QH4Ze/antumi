@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { create } from 'zustand'
-import { ChatImage, DiscussionTextFile, MAX_CHAT_IMAGES, MAX_DISCUSSION_FILES } from '@antumi/protocol'
+import { ChatImage, DiscussionTextFile, DEFAULT_CHAT_IMAGES, MAX_DISCUSSION_FILES } from '@antumi/protocol'
 
 // Unsent group-chat input belongs to its discussion so changing conversations, opening settings,
 // or reloading the renderer does not discard typed text, topic mode, or uploaded attachments.
 const DiscussionComposerDraftSchema = z.object({
   text: z.string(),
   asTopic: z.boolean().default(false),
-  images: z.array(ChatImage).max(MAX_CHAT_IMAGES).default([]),
+  images: z.array(ChatImage).max(DEFAULT_CHAT_IMAGES).default([]),
   files: z.array(DiscussionTextFile).max(MAX_DISCUSSION_FILES).default([])
 })
 

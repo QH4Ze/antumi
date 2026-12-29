@@ -115,7 +115,7 @@
 | `POST /api/drops?name=<文件名>` | 正文是文件原始内容，最多 100MB，存到 `<home>/drops/<uuid>/<名字>`，200 `{ path }`；太大回 413 |
 | `GET /frame/<id>/<路径>` | 预览页的内容，不带凭证，靠 `id` 猜不到 |
 | `GET <WebSession.files>/<绝对路径>` | 后端磁盘上的图片，只给图片类型，最多 32MB |
-| `WS /rpc` | 子协议 `antumi-web`、`antumi-token.<token>`、`antumi-page.<页面 ID>`，只回 `antumi-web` |
+| `WS /rpc` | 子协议 `antumi-web`、`antumi-token.<token>`、`antumi-page.<页面 ID>`，只回 `antumi-web`。浏览器支持时用 permessage-deflate 压缩 1KB 以上的消息，每条单独压缩，不留上一条的内容；大小上限按解压后算 |
 
 页面 ID 是每次加载页面时生成的 UUID。预览页记在它名下，它的 WebSocket 都断开 5 分钟后清掉。每个页面登记的内容合计不超过 32MB、256 个，超过回 413。会话的预览文件由网关以这个浏览器的身份向 core 读（`previews.read`），能读哪些由 core 决定。
 
