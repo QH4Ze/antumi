@@ -19,6 +19,8 @@ describe('the read-only filter of a user\'s MCP server', () => {
     for (const name of ['write', 'unmarked']) {
       expect(filter.fromAgent(call(4, name))).toEqual({ reply: { jsonrpc: '2.0', id: 4, error: expect.objectContaining({ code: -32602 }) } })
     }
+    expect(filter.fromAgent({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'write' } })).toEqual({ drop: true })
+    expect(filter.fromAgent({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'read' } })).toEqual({ drop: true })
   })
 
   it('leaves alone a reply to anything but the agent\'s tool list', () => {
