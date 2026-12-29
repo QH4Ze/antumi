@@ -1,11 +1,9 @@
 import { t } from '../i18n'
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useCore } from '../core-store'
 import { useLocale } from '../i18n'
 import { findPanelEntry } from '../plugin-view-surfaces'
 import { isPluginPanel, utilityPanelName, visibleUtilityPanelOrder, type UtilityPanelKind, type UtilityPanelsOpen } from '../utility-panel-order'
-import { PluginViewPanel } from './PluginViewPanel'
-import { BrowserSidePanel } from './BrowserSidePanel'
 import { PanelSeparator } from './PanelSeparator'
 import {
   DEFAULT_UTILITY_PANEL_RATIO,
@@ -15,12 +13,15 @@ import {
   clampStackedPanelRatio,
   stackedPanelRatioAtPointer
 } from './side-panel-size'
-import { TerminalPanel } from './TerminalPanel'
-import { PortsPanel } from './PortsPanel'
-import { FilesPanel } from './FilesPanel'
-import { GitPanel } from './GitPanel'
-import { DevicePanel } from './DevicePanel'
 import { OnThisComputer } from './ThisComputersRows'
+
+const PluginViewPanel = lazy(() => import('./PluginViewPanel').then((m) => ({ default: m.PluginViewPanel })))
+const BrowserSidePanel = lazy(() => import('./BrowserSidePanel').then((m) => ({ default: m.BrowserSidePanel })))
+const TerminalPanel = lazy(() => import('./TerminalPanel').then((m) => ({ default: m.TerminalPanel })))
+const PortsPanel = lazy(() => import('./PortsPanel').then((m) => ({ default: m.PortsPanel })))
+const FilesPanel = lazy(() => import('./FilesPanel').then((m) => ({ default: m.FilesPanel })))
+const GitPanel = lazy(() => import('./GitPanel').then((m) => ({ default: m.GitPanel })))
+const DevicePanel = lazy(() => import('./DevicePanel').then((m) => ({ default: m.DevicePanel })))
 
 // A panel's name for a label: a plugin's is its view's title.
 function usePanelName(): (panel: UtilityPanelKind) => string {
@@ -140,7 +141,9 @@ export function UtilityPanelDock({ open, maximized, order }: {
                 onRatioChange={setUpperRatio}
               />
             )}
-            {isPluginPanel(panel) ? <PluginViewPanel kind={panel} /> : panel === 'browser' ? <BrowserSidePanel /> : panel === 'terminal' ? <TerminalPanel /> : panel === 'files' ? <FilesPanel /> : panel === 'git' ? <GitPanel /> : panel === 'devices' ? <OnThisComputer><DevicePanel /></OnThisComputer> : <PortsPanel />}
+            <Suspense fallback={null}>
+              {isPluginPanel(panel) ? <PluginViewPanel kind={panel} /> : panel === 'browser' ? <BrowserSidePanel /> : panel === 'terminal' ? <TerminalPanel /> : panel === 'files' ? <FilesPanel /> : panel === 'git' ? <GitPanel /> : panel === 'devices' ? <OnThisComputer><DevicePanel /></OnThisComputer> : <PortsPanel />}
+            </Suspense>
           </Fragment>
         ))}
       </section>

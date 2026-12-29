@@ -1,58 +1,38 @@
-import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
-import { Activity, useEffect, useState, type ReactNode } from 'react'
+import { Activity, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { selectTask, useCore, useSplitPanes } from './core-store'
 import { BesideScope, ConfigurationScope, EachHost, FrontScope, ItemScope, OpenedScope } from './components/HostScopes'
 import { useEachHost } from './host-scope'
 import { conversationDraftKey, maximizedUtilityPanel, setSettingsOpen, useWindow, type DraftCarry } from './window-store'
-import { NewTaskDialog } from './components/NewTaskDialog'
-import { SettingsPage } from './components/SettingsPage'
-import { SourceInboxView } from './components/SourceInboxView'
 import { InboxEntry } from './components/InboxEntry'
-import { SourceLoginDialog } from './components/SourceLoginDialog'
 import { ProjectTrustDialog } from './components/ProjectTrustDialog'
-import { TaskDetail } from './components/TaskDetail'
-import { TaskBoard } from './components/TaskBoard'
 import { SquadsEntry } from './components/Squads'
 import { SidebarTasks } from './components/SidebarTasks'
-import { TaskChat } from './components/TaskChat'
 import { ConversationList } from './components/ConversationList'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import { canShowPet, compactTitleBar } from './desktop-bridge'
 import { COLLAPSED_NAVIGATION_WIDTH, NAMED_NAVIGATION_WIDTH } from './sidebar-width'
 import { ConversationView } from './components/ConversationView'
-import { ConversationSplit } from './components/ConversationSplit'
 import { ConversationDraft } from './components/ConversationDraft'
 import { EnvironmentNotice } from './components/EnvironmentNotice'
 import { StaleDaemonNotice } from './components/StaleDaemonNotice'
 import { BackendLocationOverlay } from './components/BackendLocationOverlay'
 import { StatusBar } from './components/StatusBar'
-import { UtilityPanelDock } from './components/UtilityPanelDock'
 import { isPluginPanel } from './utility-panel-order'
-import { SearchPalette } from './components/SearchPalette'
-import { WorktreeManager } from './components/WorktreeManager'
-import { RoutinesView } from './components/RoutinesView'
 import { RoutinesEntry } from './components/RoutinesEntry'
 import { PluginPageEntries } from './components/PluginPageEntries'
 import { PluginPageStack } from './components/PluginPageStack'
 import { MarketEntry } from './components/MarketEntry'
-import { PluginMarketPage } from './components/PluginMarketPage'
 import { useMenuCollapsed } from './components/SidebarNavigation'
-import { DiscussionView } from './components/DiscussionView'
-import { DiscussionDraft } from './components/DiscussionDraft'
-import { SaveDiscussionPresetDialog } from './components/SaveDiscussionPresetDialog'
 import { BackendLocationMenu } from './components/BackendLocationMenu'
 import { OverviewEntry } from './components/OverviewEntry'
-import { OverviewView } from './components/OverviewView'
-import { GuideView } from './components/GuideView'
-import { SetupGuide } from './components/SetupGuide'
 import { useFirstRunSetup } from './setup-controller'
+import { useFeatureTour } from './feature-tour-controller'
+import { usePreferences } from './preferences'
 import { WindowBrand } from './components/WindowBrand'
 import { ErrorToast } from './components/ErrorToast'
-import { FeatureTour } from './components/FeatureTour'
 import { PluginCommandNotice } from './components/PluginCommandNotice'
-import { TaskLaunchDialog } from './components/TaskLaunchDialog'
 import { useHostPreferences, type HostPreferences } from './host-preferences'
 import { usePortPolling } from './port-state'
 import { useUpdateFeed } from './update-state'
@@ -60,9 +40,32 @@ import { useMaintenancePolling } from './maintenance-updates'
 import { ReleaseNotesDialog } from './components/ReleaseNotesDialog'
 import { useBackendLocationFeed } from './backend-location-state'
 import { useStaleDaemonFeed } from './stale-daemon-state'
-import { AppPet } from './components/AppPet'
 import { AppDanmaku } from './components/AppDanmaku'
 import { closesSettings, escapesMarket, modalOverlayOpen, recordingPanelShortcut, usePanelShortcuts } from './panel-shortcuts'
+
+const AgentsView = lazy(() => import('./components/AgentProfiles').then((m) => ({ default: m.AgentsView })))
+const NewTaskDialog = lazy(() => import('./components/NewTaskDialog').then((m) => ({ default: m.NewTaskDialog })))
+const SettingsPage = lazy(() => import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const SourceInboxView = lazy(() => import('./components/SourceInboxView').then((m) => ({ default: m.SourceInboxView })))
+const SourceLoginDialog = lazy(() => import('./components/SourceLoginDialog').then((m) => ({ default: m.SourceLoginDialog })))
+const TaskDetail = lazy(() => import('./components/TaskDetail').then((m) => ({ default: m.TaskDetail })))
+const TaskBoard = lazy(() => import('./components/TaskBoard').then((m) => ({ default: m.TaskBoard })))
+const TaskChat = lazy(() => import('./components/TaskChat').then((m) => ({ default: m.TaskChat })))
+const ConversationSplit = lazy(() => import('./components/ConversationSplit').then((m) => ({ default: m.ConversationSplit })))
+const UtilityPanelDock = lazy(() => import('./components/UtilityPanelDock').then((m) => ({ default: m.UtilityPanelDock })))
+const SearchPalette = lazy(() => import('./components/SearchPalette').then((m) => ({ default: m.SearchPalette })))
+const WorktreeManager = lazy(() => import('./components/WorktreeManager').then((m) => ({ default: m.WorktreeManager })))
+const RoutinesView = lazy(() => import('./components/RoutinesView').then((m) => ({ default: m.RoutinesView })))
+const PluginMarketPage = lazy(() => import('./components/PluginMarketPage').then((m) => ({ default: m.PluginMarketPage })))
+const DiscussionView = lazy(() => import('./components/DiscussionView').then((m) => ({ default: m.DiscussionView })))
+const DiscussionDraft = lazy(() => import('./components/DiscussionDraft').then((m) => ({ default: m.DiscussionDraft })))
+const SaveDiscussionPresetDialog = lazy(() => import('./components/SaveDiscussionPresetDialog').then((m) => ({ default: m.SaveDiscussionPresetDialog })))
+const OverviewView = lazy(() => import('./components/OverviewView').then((m) => ({ default: m.OverviewView })))
+const GuideView = lazy(() => import('./components/GuideView').then((m) => ({ default: m.GuideView })))
+const SetupGuide = lazy(() => import('./components/SetupGuide').then((m) => ({ default: m.SetupGuide })))
+const FeatureTour = lazy(() => import('./components/FeatureTour').then((m) => ({ default: m.FeatureTour })))
+const TaskLaunchDialog = lazy(() => import('./components/TaskLaunchDialog').then((m) => ({ default: m.TaskLaunchDialog })))
+const AppPet = lazy(() => import('./components/AppPet').then((m) => ({ default: m.AppPet })))
 
 // Esc goes from a task's details back to the board (its chat stays, as any chat does), unless it is
 // meant for what has the focus: typing, a terminal, or a menu or dialog, which close first.
@@ -104,7 +107,19 @@ function FrontUpkeep() {
 }
 
 function SignIn() {
-  return useCore((s) => s.login !== null) ? <SourceLoginDialog /> : null
+  return useCore((s) => s.login !== null) ? <Suspense fallback={null}><SourceLoginDialog /></Suspense> : null
+}
+
+function ActiveSetupGuide() {
+  return usePreferences((s) => s.setup.status === 'active') ? <Suspense fallback={null}><SetupGuide /></Suspense> : null
+}
+
+function ActiveFeatureTour() {
+  return useFeatureTour((s) => s.step !== null) ? <Suspense fallback={null}><FeatureTour /></Suspense> : null
+}
+
+function ActiveAppPet() {
+  return usePreferences((s) => s.petMode === 'in-app' && s.petLevel !== 'off') ? <Suspense fallback={null}><AppPet /></Suspense> : null
 }
 
 export function App() {
@@ -199,7 +214,7 @@ export function App() {
   return (
     <div className="app" data-framed={framed || undefined} data-focused={focused || undefined} style={{ '--sidebar-navigation-width': `${!menuCollapsed ? 0 : marketOpen && marketMenuWide ? NAMED_NAVIGATION_WIDTH : COLLAPSED_NAVIGATION_WIDTH}px` }}>
       <main className="workspace" data-utility-maximized={maximizedUtility}>
-        {settingsOpen && <ConfigurationScope><SettingsPage /></ConfigurationScope>}
+        {settingsOpen && <ConfigurationScope><Suspense fallback={null}><SettingsPage /></Suspense></ConfigurationScope>}
         {!settingsOpen && (
             <Sidebar>
               {!menuCollapsed && <>
@@ -218,6 +233,7 @@ export function App() {
             </Sidebar>
         )}
         <WorkspacePage settingsOpen={settingsOpen} draft={editingDraft} carry={draftCarry}>
+          <Suspense fallback={null}>
             {marketOpen ? (
               <ConfigurationScope><PluginMarketPage /></ConfigurationScope>
             ) : overviewOpen ? (
@@ -256,34 +272,35 @@ export function App() {
             ) : (
               <TaskBoard />
             )}
+          </Suspense>
         </WorkspacePage>
         <PluginPageStack open={!settingsOpen && !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && section === 'plugin' ? pluginPage : null} />
         {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen || devicesPanelOpen || utilityPanelOrder.some(isPluginPanel)) && (
-          <FrontScope><UtilityPanelDock
+          <FrontScope><Suspense fallback={null}><UtilityPanelDock
             open={{ browser: browserPanelOpen, terminal: terminalPanelOpen, ports: portsPanelOpen, files: filesPanelOpen, git: gitPanelOpen, devices: devicesPanelOpen }}
             maximized={maximizedUtility}
             order={utilityPanelOrder}
-          /></FrontScope>
+          /></Suspense></FrontScope>
         )}
       </main>
       <EachHost><HostUpkeep /></EachHost>
-      <FrontScope><FrontUpkeep /><SetupGuide /></FrontScope>
+      <FrontScope><FrontUpkeep /><ActiveSetupGuide /></FrontScope>
       <FrontScope><ReleaseNotesDialog /></FrontScope>
       {/* After the workspace: where drag regions overlap, the later one wins, and the sidebar and
           pane headers under it are drag regions. */}
       {framed && <FrontScope><TitleBar /></FrontScope>}
       {!settingsOpen && !focused && !maximizedUtility && <WindowBrand />}
       {!focused && <FrontScope><StatusBar panelsInTitleBar={framed} /></FrontScope>}
-      {search && <FrontScope><SearchPalette initial={search} /></FrontScope>}
-      {newTaskOpen && <OpenedScope host={newTaskHost}><NewTaskDialog /></OpenedScope>}
-      {taskLaunchId && <ItemScope id={taskLaunchId}><TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} /></ItemScope>}
-      {saveDiscussionPresetTarget && <ItemScope id={saveDiscussionPresetTarget.id}><SaveDiscussionPresetDialog key={saveDiscussionPresetTarget.id} discussion={saveDiscussionPresetTarget} /></ItemScope>}
+      {search && <FrontScope><Suspense fallback={null}><SearchPalette initial={search} /></Suspense></FrontScope>}
+      {newTaskOpen && <OpenedScope host={newTaskHost}><Suspense fallback={null}><NewTaskDialog /></Suspense></OpenedScope>}
+      {taskLaunchId && <ItemScope id={taskLaunchId}><Suspense fallback={null}><TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} /></Suspense></ItemScope>}
+      {saveDiscussionPresetTarget && <ItemScope id={saveDiscussionPresetTarget.id}><Suspense fallback={null}><SaveDiscussionPresetDialog key={saveDiscussionPresetTarget.id} discussion={saveDiscussionPresetTarget} /></Suspense></ItemScope>}
       <EachHost><SignIn /><ProjectTrustDialog /></EachHost>
       {error && !newTaskOpen && !taskLaunchId && !saveDiscussionPresetTarget && <ErrorToast message={error} />}
       <PluginCommandNotice />
       <BackendLocationOverlay />
-      <FrontScope><FeatureTour /></FrontScope>
-      {canShowPet() && <AppPet />}
+      <FrontScope><ActiveFeatureTour /></FrontScope>
+      {canShowPet() && <ActiveAppPet />}
       <AppDanmaku />
     </div>
   )

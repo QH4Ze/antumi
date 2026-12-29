@@ -1,4 +1,4 @@
-import { editAgentProfile, openAgentProfile } from './AgentProfiles'
+import { editAgentProfile, openAgentProfile } from '../agent-profile-editor-state'
 import type { MouseEvent } from 'react'
 import { t } from '../i18n'
 import { agentDescriptor, canReuseConversation, ChatPermissionMode, conversationCrashed, conversationLink, holdsPullRequests, isHelper, isLocked, MAX_TASK_REPOS, shortTaskId, withoutAddedContext, type AgentKind, type ChatReference, type ChatImage, type ChatItem, type Conversation, type RpcConnection, type RpcResult, type Terminal } from '@antumi/protocol'

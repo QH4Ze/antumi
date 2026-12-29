@@ -1,16 +1,13 @@
-import { StrictMode } from 'react'
+import { StrictMode, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/geist-mono/wght.css'
-import '@xterm/xterm/css/xterm.css'
 import './styles.css'
-import { App } from './App'
-import { PetPlayground } from './components/PetPlayground'
 import { startAppearance } from './appearance'
 import { startBackgroundRest } from './background-rest'
 import { startCodeFont } from './code-font'
 import { startCloseBehavior } from './close-behavior'
-import { followDesktopPet, DesktopPetWindow } from './components/DesktopPetWindow'
-import { followRequestPopup, RequestPopup } from './components/RequestPopup'
+import { followDesktopPet } from './desktop-pet-window-state'
+import { followRequestPopup } from './request-popup-window-state'
 import { startHostConnection } from './core-store'
 import { useWindow } from './window-store'
 import { startDesktopPetHost } from './desktop-pet-host'
@@ -18,14 +15,12 @@ import { startPanelWindowHost } from './panel-window-host'
 import { startPluginPanels } from './plugin-panel-arrivals'
 import { thisPanelKind } from './panel-window-kind'
 import { startPanelWindowPage } from './panel-window-page'
-import { PanelWindow } from './components/PanelWindow'
 import { CloseConfirmDialog } from './components/CloseConfirmDialog'
 import { AddPullRequestDialog } from './components/AddPullRequestDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ContactAuthorDialog } from './components/ContactAuthor'
 import { WindowErrorBoundary } from './components/WindowErrorBoundary'
 import { ServerFolderDialog } from './components/ServerFolderDialog'
-import { SettingsPage } from './components/SettingsPage'
 import { applyTitleBar, onConversationLinked } from './desktop-bridge'
 import { openLinkedConversation } from './linked-conversation'
 import { startInboxSeen } from './inbox-news'
@@ -128,20 +123,38 @@ if (playground) {
   })
 }
 
+// Load only the window mode requested by location.hash so secondary windows and the main window
+// never parse each other's bundles.
+async function loadWindowView(): Promise<ComponentType> {
+  if (desktopPet) return (await import('./components/DesktopPetWindow')).DesktopPetWindow
+  if (settingsPreview) {
+    const { SettingsPage } = await import('./components/SettingsPage')
+    return () => <div className="app"><SettingsPage /></div>
+  }
+  if (playground) return (await import('./components/PetPlayground')).PetPlayground
+  if (popup) return (await import('./components/RequestPopup')).RequestPopup
+  if (panelKind) {
+    const { PanelWindow } = await import('./components/PanelWindow')
+    return () => <PanelWindow kind={panelKind} />
+  }
+  return (await import('./App')).App
+}
+
 const root = document.getElementById('root')
 if (!root) {
   throw new Error('missing #root')
 }
+const windowViewReady = loadWindowView()
 // A language that is not bundled arrives as its own chunk: render once it is in, never in another.
-void languageReady().then(() => createRoot(root).render(
+void Promise.all([languageReady(), windowViewReady]).then(([, View]) => createRoot(root).render(
   <StrictMode>
     <WindowErrorBoundary>
       <HostsKnown>
         {desktopPet
-          ? <DesktopPetWindow />
+          ? <View />
           : (
             <>
-              {settingsPreview ? <div className="app"><SettingsPage /></div> : playground ? <PetPlayground /> : popup ? <RequestPopup /> : panelKind ? <PanelWindow kind={panelKind} /> : <App />}
+              <View />
               <AddPullRequestDialog />
               <ConfirmDialog />
               <CloseConfirmDialog />

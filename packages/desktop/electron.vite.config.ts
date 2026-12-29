@@ -51,10 +51,10 @@ export function productionCsp(): Plugin {
 }
 
 export default defineConfig({
-  main: { build: { rollupOptions: { external: ['playwright-core', 'bufferutil', 'utf-8-validate'] } } },
-  preload: {},
+  main: { build: { minify: 'esbuild', rollupOptions: { external: ['playwright-core', 'bufferutil', 'utf-8-validate'] } } },
+  preload: { build: { minify: 'esbuild' } },
   renderer: {
     plugins: [react(), productionCsp(), webBuild(), communityThemePackages()],
-    build: { rollupOptions: { input: { index: page('index.html'), web: page(WEB_PAGE) } } }
+    build: { minify: 'esbuild', cssMinify: true, rollupOptions: { input: { index: page('index.html'), web: page(WEB_PAGE) } } }
   }
 })

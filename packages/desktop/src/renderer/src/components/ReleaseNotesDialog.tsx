@@ -5,7 +5,7 @@ import { useOccludesBrowser } from '../browser-occlusion'
 import { useHostKey } from '../core-store'
 import { contentText, t } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
-import { loadCurrentRelease, openReleaseNotes, useReleaseNotes } from '../release-notes-state'
+import { loadCurrentRelease, loadReleaseNotes, openReleaseNotes, useReleaseNotes } from '../release-notes-state'
 import { ChatMarkdown } from './ChatMarkdown'
 import { CloseIcon } from './icons'
 import { coreOf } from '../hosts'
@@ -14,6 +14,7 @@ export function ReleaseNotesDialog() {
   const host = useHostKey()
   const open = useReleaseNotes((s) => s.open)
   const ready = useReleaseNotes((s) => s.ready)
+  const notesLoaded = useReleaseNotes((s) => s.notesLoaded)
   const currentRelease = useReleaseNotes((s) => s.release)
   // Older installations have no version marker yet; don't mistake a fresh setup for an upgrade.
   const existingInstallation = useRef(usePreferences.getState().guideSeen)
@@ -22,11 +23,19 @@ export function ReleaseNotesDialog() {
     if (!ready || import.meta.env.DEV || !window.antumi) return
     const previous = usePreferences.getState().releaseNotesVersion
     const announce = shouldAnnounceRelease(previous, currentRelease.version, existingInstallation.current)
-    if ((previous === null && !announce) || (announce && !contentText(currentRelease.notes))) {
+    if (previous === null && !announce) {
       setPreference('releaseNotesVersion', currentRelease.version)
       return
     }
     if (!announce) return
+    if (!notesLoaded) {
+      void loadReleaseNotes()
+      return
+    }
+    if (!contentText(currentRelease.notes)) {
+      setPreference('releaseNotesVersion', currentRelease.version)
+      return
+    }
     let lastInput = Date.now()
     const input = () => { lastInput = Date.now() }
     const timer = setInterval(() => {
@@ -48,7 +57,7 @@ export function ReleaseNotesDialog() {
       document.removeEventListener('input', input)
       document.removeEventListener('keydown', input)
     }
-  }, [ready, currentRelease, host])
+  }, [ready, notesLoaded, currentRelease, host])
   return open ? <ReleaseDialog /> : null
 }
 

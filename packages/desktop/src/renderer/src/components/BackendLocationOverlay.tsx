@@ -1,13 +1,14 @@
-import type { ReactElement } from 'react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import type { ConnectedHost, HostKey } from '../../../shared/backend-location'
 import { hostLabel, hostLevel, hostStatus } from '../backend-location-labels'
 import { switchHost, useBackendLocation } from '../backend-location-state'
 import { useReducedMotion } from '../reduced-motion'
 import { t } from '../i18n'
 import { setSettingsOpen, useWindow } from '../window-store'
-import { PetSprite } from './PetSprite'
 import { StatusDot } from './RowStatus'
 import './backend-location-overlay.css'
+
+const PetSprite = lazy(() => import('./PetSprite').then((m) => ({ default: m.PetSprite })))
 
 // The hosts the window is waiting for, while there is none to show anything of: each on its way or
 // failed. One out of reach was there before, and what it said is still worth reading. This machine
@@ -56,7 +57,7 @@ export function BackendLocationOverlay(): ReactElement | null {
             <span className="backend-location-overlay-rope backend-location-overlay-rope-left" />
             <span className="backend-location-overlay-rope backend-location-overlay-rope-right" />
             <span className="backend-location-overlay-seat" />
-            <PetSprite pose="sit" walking={false} lookX={0} lookY={0} reduced={reduced} size={72} />
+            <Suspense fallback={null}><PetSprite pose="sit" walking={false} lookX={0} lookY={0} reduced={reduced} size={72} /></Suspense>
           </span>
         </div>
         <div className="backend-location-overlay-title">{title}</div>

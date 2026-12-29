@@ -51,7 +51,6 @@ import { openAddPullRequest } from './AddPullRequestDialog'
 import { pinConversation } from './ConversationActions'
 import { taskArchived } from '../conversation-list-items'
 import { Popover } from './Popover'
-import { cleanWithConfirm } from './WorktreeManager'
 import { TaskExecutorPicker, useTaskProfile } from './TaskExecutorPicker'
 import { SchedulePicker } from './SchedulePicker'
 import { StatusIcon } from './StatusIcon'
@@ -560,7 +559,7 @@ function useWorktreeCleaning(task: Task): (() => void) | null {
   const supported = useWorktreesSupported()
   const paths = task.repos.flatMap((repo) => (repo.worktreePath ? [repo.worktreePath] : []))
   if (!supported || paths.length === 0 || (task.status !== 'done' && task.status !== 'abandoned')) return null
-  return () => void cleanWithConfirm(host, paths, paths.length > 1 ? t('TaskActions.thisTaskSWorktrees', { value1: paths.length }) : t('TaskActions.thisTaskSWorktree'))
+  return () => void import('./WorktreeManager').then(({ cleanWithConfirm }) => cleanWithConfirm(host, paths, paths.length > 1 ? t('TaskActions.thisTaskSWorktrees', { value1: paths.length }) : t('TaskActions.thisTaskSWorktree')))
 }
 
 type TaskChatExport = Pick<Conversation, 'id' | 'title'>

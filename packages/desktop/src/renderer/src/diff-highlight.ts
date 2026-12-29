@@ -1,26 +1,43 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LanguageDescription } from '@codemirror/language'
-import { languages } from '@codemirror/language-data'
-import { highlightTree, tagHighlighter, tags } from '@lezer/highlight'
 import { diffRows, type DiffRow } from './unified-diff'
 
 export type DiffToken = { text: string; className?: string }
 export type HighlightedDiffRow = DiffRow & { tokens?: DiffToken[] }
 
-// Reuse the reply's token classes and the editor's language registry; grammars load on demand.
-const highlighter = tagHighlighter([
-  { tag: tags.keyword, class: 'hljs-keyword' },
-  { tag: [tags.string, tags.regexp], class: 'hljs-string' },
-  { tag: [tags.number, tags.bool, tags.null], class: 'hljs-number' },
-  { tag: tags.comment, class: 'hljs-comment' },
-  { tag: [tags.function(tags.variableName), tags.heading], class: 'hljs-title' },
-  { tag: [tags.typeName, tags.className], class: 'hljs-type' },
-  { tag: [tags.variableName, tags.propertyName, tags.attributeName], class: 'hljs-variable' }
-])
+type HighlightRuntime = {
+  LanguageDescription: typeof import('@codemirror/language').LanguageDescription
+  languages: typeof import('@codemirror/language-data').languages
+  highlightTree: typeof import('@lezer/highlight').highlightTree
+  highlighter: ReturnType<typeof import('@lezer/highlight').tagHighlighter>
+}
+
+// Reuse the reply's token classes and the editor's language registry; grammars and runtime load on demand.
+let highlightRuntime: Promise<HighlightRuntime> | null = null
+function loadHighlightRuntime(): Promise<HighlightRuntime> {
+  return highlightRuntime ??= Promise.all([
+    import('@codemirror/language'),
+    import('@codemirror/language-data'),
+    import('@lezer/highlight')
+  ]).then(([{ LanguageDescription }, { languages }, { highlightTree, tagHighlighter, tags }]) => ({
+    LanguageDescription,
+    languages,
+    highlightTree,
+    highlighter: tagHighlighter([
+      { tag: tags.keyword, class: 'hljs-keyword' },
+      { tag: [tags.string, tags.regexp], class: 'hljs-string' },
+      { tag: [tags.number, tags.bool, tags.null], class: 'hljs-number' },
+      { tag: tags.comment, class: 'hljs-comment' },
+      { tag: [tags.function(tags.variableName), tags.heading], class: 'hljs-title' },
+      { tag: [tags.typeName, tags.className], class: 'hljs-type' },
+      { tag: [tags.variableName, tags.propertyName, tags.attributeName], class: 'hljs-variable' }
+    ])
+  }))
+}
 
 export async function highlightDiff(rows: readonly DiffRow[], path: string): Promise<readonly HighlightedDiffRow[]> {
   // Minified files and very large patches stay readable without blocking on their grammar.
   if (rows.reduce((size, row) => size + row.text.length + 1, 0) > 256 * 1024 || rows.some((row) => row.text.length > 16 * 1024)) return rows
+  const { LanguageDescription, languages, highlightTree, highlighter } = await loadHighlightRuntime()
   const name = path.split(/[\\/]/).at(-1) ?? path
   const description = LanguageDescription.matchFilename(languages, name) ?? LanguageDescription.matchFilename(languages, name.toLowerCase())
   if (!description) return rows

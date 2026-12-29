@@ -4,8 +4,7 @@ import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { t } from '../i18n'
 import { HelperPanel } from './HelperPanel'
 import { useHelper, useHelperSupported, withHelperTab } from '../helper-conversations'
-import { GitInspector } from './GitInspector'
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { openTodoCount, type Conversation, type FolderChanges } from '@antumi/protocol'
 import { pathShortener, usePlans } from '../chat-state'
 import { refreshConversationRuleSnapshots, useCodingRulesEnabled, useConversationRuleSnapshots, useCore } from '../core-store'
@@ -26,6 +25,8 @@ import { DiffCommentConversation } from './DiffComments'
 import { useSourceUpdateSummary } from '../source-updates'
 import { SourceUpdatesPanel } from './SourceUpdatesPanel'
 import { SourceWritebackPanel, useSourceWriteback } from './SourceWritebackPanel'
+
+const GitInspector = lazy(() => import('./GitInspector').then((m) => ({ default: m.GitInspector })))
 
 // Read again whenever the conversation changes (every agent turn and exit), the window regains
 // focus, or the user refreshes. An older core without the method has nothing to show; nor does
@@ -163,7 +164,9 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
         ) : tab === 'plan' ? (
           <ChatPlanView conversationId={conversation.id} plans={plans} selected={selectedPlan} onSelect={showConversationPlan} />
         ) : tab === 'branch' ? (
-          <GitInspector target={{ kind: 'conversation', id: conversation.id }} heads={heads} updatedAt={conversation.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
+          <Suspense fallback={null}>
+            <GitInspector target={{ kind: 'conversation', id: conversation.id }} heads={heads} updatedAt={conversation.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
+          </Suspense>
         ) : selected && rpc ? (
           <FileDiffView
             file={pathShortener([selected.project])(selected.file)}

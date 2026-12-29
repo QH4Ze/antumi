@@ -11,7 +11,7 @@ import { useCore, useFindFileSupported, useHostKey, usePerform } from '../core-s
 import { showError } from '../window-store'
 import { openHostSettings } from '../front-host'
 import { canRevealFile, canShowFileImages, revealFile } from '../desktop-bridge'
-import { chatSettingsSection } from '../guide-page'
+import { chatSettingsSection } from '../guide-settings-links'
 import { openWebPage } from '../browser-state'
 import { fileCandidates, fileReference, isAbsolutePath, isImagePath, linkTarget, previewUrl, type FileReference, type LinkTarget } from '../file-links'
 import { WebDownloadButton } from './FileMenu'

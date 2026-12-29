@@ -4,7 +4,7 @@ import { callMemories, callMemoriesText, callNotePlace, memoryCount, memoryProje
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useCore, useHostKey } from '../core-store'
 import { t } from '../i18n'
-import { openAgentProfile } from './AgentProfiles'
+import { openAgentProfile } from '../agent-profile-editor-state'
 import { CloseIcon } from './icons'
 import { Segmented } from './SettingsControls'
 import { coreOf } from '../hosts'
