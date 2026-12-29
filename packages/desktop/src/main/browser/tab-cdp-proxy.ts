@@ -51,8 +51,7 @@ export async function startTabProxy(webContents: TabContents, inputScale: () => 
   const real = await debug.sendCommand('Target.getTargetInfo')
   const targetId: string = real.targetInfo.targetId
   const rootSession = `antumi-tab-${webContents.id}`
-  const token = randomBytes(32).toString('hex')
-  const expectedPath = `/devtools/browser/${token}`
+  const expectedPath = `/devtools/browser/${randomBytes(32).toString('hex')}`
   const expectedPathBytes = Buffer.from(expectedPath, 'utf8')
   let client: WebSocket | null = null
   const send = (frame: unknown) => {
@@ -108,12 +107,11 @@ export async function startTabProxy(webContents: TabContents, inputScale: () => 
   })
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (request, socket, head) => {
-    const active = client !== null && client.readyState !== WebSocket.CLOSED
     const pathBytes = Buffer.from(request.url ?? '', 'utf8')
     const pathMatch = pathBytes.length === expectedPathBytes.length && timingSafeEqual(pathBytes, expectedPathBytes)
     // Playwright sends no Origin; a page always does, and names its own site as the Host.
-    // Never displace an already-connected Playwright client.
-    if (active || !pathMatch || request.headers.origin !== undefined || request.headers.host !== `127.0.0.1:${addressOf(server).port}`) {
+    // It connects once per proxy, so a second client is never ours: refuse it, keep the first.
+    if (client || !pathMatch || request.headers.origin !== undefined || request.headers.host !== `127.0.0.1:${addressOf(server).port}`) {
       socket.destroy()
       return
     }
@@ -149,7 +147,7 @@ export async function startTabProxy(webContents: TabContents, inputScale: () => 
   })
   let closed = false
   return {
-    endpoint: `ws://127.0.0.1:${addressOf(server).port}/devtools/browser/${token}`,
+    endpoint: `ws://127.0.0.1:${addressOf(server).port}${expectedPath}`,
     close: () => {
       if (closed) return
       closed = true
