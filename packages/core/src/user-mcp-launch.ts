@@ -97,7 +97,7 @@ function relay(input: Writable, output: Readable, filter: ReadOnlyToolFilter): v
       if (!message) continue
       const passed = filter.fromAgent(message)
       if ('reply' in passed) writeLine(passed.reply)
-      else input.write(`${JSON.stringify(passed.forward)}\n`)
+      else if ('forward' in passed) input.write(`${JSON.stringify(passed.forward)}\n`)
     }
     input.end()
   })()
@@ -146,6 +146,7 @@ async function bridge(server: ResolvedMcpServer, loadCredentials: () => Promise<
       writeLine(passed.reply)
       continue
     }
+    if (!('forward' in passed)) continue
     const sent = session.send(passed.forward, write).catch((error: unknown) => {
       console.error(`antumi mcp: ${error instanceof Error ? error.message : String(error)}`)
     })
