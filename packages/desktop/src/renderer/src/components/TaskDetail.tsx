@@ -2,7 +2,7 @@ import { PluginOriginPill } from './PluginOriginPill'
 import { SourceUpdatesPanel } from './SourceUpdatesPanel'
 import { SourceWritebackPanel } from './SourceWritebackPanel'
 import { localized, t, tr } from '../i18n'
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { checkChangePrimary, checkEditProjects, shortTaskId, type Task } from '@antumi/protocol'
 import { selectConversation, selectTask, updateTask, useCore, useTaskCancelSupported, useHostKey } from '../core-store'
 import { dayAndTime } from '../labels'
@@ -26,18 +26,35 @@ import { TaskStarts } from './TaskStarts'
 import { TaskAutoRun } from './TaskAutoRun'
 import { PluginBadges } from './PluginBadges'
 
-// Drafts are local and saved on blur so a remote update never clobbers typing.
-function useDraft(value: string, save: (next: string) => void) {
-  const [draft, setDraft] = useState(value)
-  return {
-    value: draft,
-    onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
-    onBlur: () => {
-      if (draft !== value) {
-        save(draft)
-      }
-    }
+export function TaskTitle({ value, save }: { value: string; save: (next: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  // A shortcut can unmount the field without blurring it. Only flush user edits, and only once.
+  const pending = useRef<(() => void) | null>(null)
+  const flush = () => {
+    const commit = pending.current
+    pending.current = null
+    commit?.()
   }
+  useLayoutEffect(() => flush, [])
+
+  return (
+    <input
+      className="input title-input"
+      value={draft ?? value}
+      maxLength={200}
+      aria-label={t('ConversationList.title')}
+      onChange={(event) => {
+        const text = event.target.value
+        const next = text.trim()
+        setDraft(text)
+        pending.current = next && next !== value ? () => save(next) : null
+      }}
+      onBlur={() => {
+        flush()
+        setDraft(draft?.trim() || null)
+      }}
+    />
+  )
 }
 
 const SAVE_TEXT: Record<SaveState, string> = localized(() => ({
@@ -104,11 +121,7 @@ function TaskDetailBody({ task }: { task: Task }) {
   const host = useHostKey()
   const tasks = useCore((s) => s.tasks)
   // Text core has not confirmed yet wins over core's copy, so a failed save stays on screen.
-  const title = useDraft(unsavedTaskText(task.id, 'title') ?? task.title, (next) => {
-    if (next.trim()) {
-      saveTaskText(host, task.id, 'title', next.trim())
-    }
-  })
+  const title = unsavedTaskText(task.id, 'title') ?? task.title
   const dependents = Object.values(tasks).filter((other) => other.dependsOn.includes(task.id))
   const images = useImageAdder(task.id)
 
@@ -129,7 +142,7 @@ function TaskDetailBody({ task }: { task: Task }) {
 
       <div className="task-detail-layout" inert={outOfReach || undefined}>
         <div className="task-detail-heading">
-          <input className="input title-input" {...title} maxLength={200} aria-label={t('ConversationList.title')} />
+          <TaskTitle value={title} save={(next) => saveTaskText(host, task.id, 'title', next)} />
           <Lineage task={task} tasks={tasks} />
           <div className="task-detail-actions">
             <TaskSteps task={task} labelled />
