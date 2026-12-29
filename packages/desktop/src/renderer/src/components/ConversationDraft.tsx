@@ -225,7 +225,7 @@ export function ConversationDraft() {
   const investigateSupported = useSourceInvestigateSupported()
   const draftIssue = useWindow((s) => s.conversationDraftIssue)
   const issue = investigateSupported ? draftIssue : null
-  const [worktree, setWorktree] = useState(moved?.worktree ?? false)
+  const [worktree, setWorktree] = useState(moved?.worktree ?? carry?.checkout?.worktree ?? false)
   const [codingRulesSelection, setCodingRulesSelection] = useState<DraftCodingRulesSelection>(() => ({
     disabled: Boolean(initial?.codingRulesDisabled) || moved?.rules === 'off',
     ruleIds: initial?.codingRuleIds ? [...initial.codingRuleIds] : null
@@ -302,11 +302,11 @@ export function ConversationDraft() {
   const [branch, setBranch] = useState<string | null>(null)
   useEffect(() => setBranch(null), [primary])
   // The branch picked on the host left, where the project here has it too.
-  const wantedBranch = told.branch && told.projects ? moved?.branch ?? null : null
-  useEffect(() => {
-    if (wantedBranch && branches.options?.refs.includes(wantedBranch)) setBranch((current) => current ?? wantedBranch)
-  }, [wantedBranch, branches.options])
-  const startBranch = branches.options?.git ? branch : null
+  // Apply the same check when coming back from group mode.
+  const wantedBranch = told.branch && told.projects && primary === carry?.projects[0]
+    ? moved?.branch ?? carry?.checkout?.branch ?? null : null
+  const restored = wantedBranch && branches.options?.refs.includes(wantedBranch) ? wantedBranch : null
+  const startBranch = branches.options?.git ? branch ?? restored : null
   const attached = useComposerImages(draft.images)
   useComposerInsertions(composerId, (insertion) => {
     setValue((current) => appendComposerInsertion(current, insertion))
@@ -472,7 +472,7 @@ export function ConversationDraft() {
   const writtenMessage = agent ? writeMentionedText(value, agent) : { text, references: [] }
   const written = writtenMessage.text
 
-  const canSend = (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
+  const canSend = !(wantedBranch && branches.loading) && (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
   // The model a start would run, as quota windows name models; unknown until its catalog is in.
   const modelFor = (kind: AgentKind) => {
     const found = kind === agent ? catalog : catalogs[catalogKey(kind, providerOf(kind), accounts && accountsSupported(kind) ? activeAccount(accounts, kind) : null)]
@@ -503,6 +503,7 @@ export function ConversationDraft() {
   const discussionProvidersSupported = useDiscussionModelProvidersSupported()
   const toGroup = () => ({
     text, projects: projectPaths, agent,
+    checkout: { worktree, branch: branch ?? wantedBranch },
     ...(providerId && discussionProvidersSupported ? { modelProvider: providerId } : {}),
     model: provider && !discussionProvidersSupported ? null : selectedModel
   })
@@ -812,14 +813,14 @@ export function ConversationDraft() {
               {branches.options?.git && (
                 <DraftBranchPicker
                   options={branches.options}
-                  picked={branch}
+                  picked={startBranch}
                   worktree={inWorktree}
                   locked={busy}
                   onOpen={branches.refresh}
                   onPick={(ref) => { touch('branch'); setBranch(ref) }}
                 />
               )}
-              {moved?.branch && told.branch && branches.options?.git && !branches.options.refs.includes(moved.branch) && <ChangedHint now={t('HostChoice.currentBranch')} was={moved.branch.replace('refs/heads/', '')} />}
+              {wantedBranch && !branches.loading && !restored && <ChangedHint now={t('HostChoice.currentBranch')} was={wantedBranch.replace('refs/heads/', '')} />}
               {worktreeShown && (
                 <label
                   className="chat-draft-worktree"

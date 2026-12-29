@@ -695,11 +695,18 @@ export type DraftIssue = { provider: string; instance: string; key: string; titl
 
 export type DraftMode = 'single' | 'group'
 // format: the group chat format the page is to start set to, where one is asked for.
-export type DraftCarry = { text: string; projects: readonly string[]; agent: AgentKind | null; modelProvider?: string | null; model: string | null; format?: DiscussionFormat; productHelp?: true; moved?: MovedPicks; movedGroup?: MovedDiscussion }
+export type DraftCarry = { text: string; projects: readonly string[]; agent: AgentKind | null; modelProvider?: string | null; model: string | null; format?: DiscussionFormat; productHelp?: true; checkout?: { branch: string | null; worktree: boolean }; moved?: MovedPicks; movedGroup?: MovedDiscussion }
 
 // The new page switching between one agent and a group chat, taking along what was written.
 export function switchDraftMode(mode: DraftMode, carry: DraftCarry): void {
-  useWindow.setState({ conversationDraftMode: mode, conversationDraftCarry: { ...carry, projects: [...carry.projects] }, discussionDraftFrom: null, discussionDraftPreset: null })
+  const previous = useWindow.getState().conversationDraftCarry
+  const checkout = mode === 'group' ? carry.checkout
+    : previous?.projects[0] && previous.projects[0] === carry.projects[0] ? previous.checkout : undefined
+  useWindow.setState({
+    conversationDraftMode: mode,
+    conversationDraftCarry: { ...carry, projects: [...carry.projects], ...(checkout ? { checkout } : {}) },
+    conversationDraftProjects: null, discussionDraftFrom: null, discussionDraftPreset: null
+  })
 }
 
 export function conversationDraftKey(draftProfileId: string | null, from: WindowState['conversationDraftFrom']): string {

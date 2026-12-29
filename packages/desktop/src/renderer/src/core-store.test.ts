@@ -298,6 +298,18 @@ describe('overview navigation', () => {
     expect(useWindow.getState()).toMatchObject({ overviewOpen: true, section: 'tasks', selectedConversationId: null })
   })
 
+  it('only brings checkout options back for the same primary project', () => {
+    openConversationDraft(TEST_HOST)
+    const draft = { text: 'Topic', projects: ['/p'], agent: null, model: null }
+    const checkout = { branch: 'refs/heads/work', worktree: true }
+    switchDraftMode('group', { ...draft, checkout })
+    switchDraftMode('single', { ...draft, text: 'Updated' })
+    expect(useWindow.getState().conversationDraftCarry).toMatchObject({ text: 'Updated', checkout })
+    switchDraftMode('group', { ...draft, checkout })
+    switchDraftMode('single', { ...draft, projects: ['/other'] })
+    expect(useWindow.getState().conversationDraftCarry?.checkout).toBeUndefined()
+  })
+
   it('opens one new page for a conversation or a group chat, switching between them with what was written', () => {
     openDiscussionDraft(TEST_HOST)
     expect(useWindow.getState()).toMatchObject({ section: 'conversations', conversationDraft: true, conversationDraftMode: 'group', discussionDraftFrom: null })
