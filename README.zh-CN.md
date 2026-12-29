@@ -21,10 +21,10 @@ Antumi 是开源的多智能体工作台，让 Claude Code、Codex 等 [24 种 A
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/desktop-dark-zh.webp" />
-  <img src="docs/assets/readme/desktop-zh.webp" width="100%" alt="Antumi 桌面分屏，左侧会话把审查、测试和排查委派给三个智能体，右侧会话把订单导出交给功能开发团队" />
+  <img src="docs/assets/readme/desktop-zh.webp" width="100%" alt="Antumi 桌面分屏，左侧会话把审查、测试和排查委派给三个智能体，右侧会话在内置浏览器里验证改动，左下角显示各账号的额度" />
 </picture>
 
-<sub>桌面分屏 · 左边把审查、测试和排查分给三个智能体，右边把功能交给团队并行开发。本文截图均使用示例数据。</sub>
+<sub>桌面分屏 · 左边把审查、测试和排查分给三个智能体，右边改完自己在浏览器里走一遍，底部是各家的额度。本文截图均使用示例数据。</sub>
 
 </div>
 

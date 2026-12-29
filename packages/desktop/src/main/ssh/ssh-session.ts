@@ -6,7 +6,7 @@ import type { LinuxBackendArchive } from '../linux-backend/linux-backend'
 import type { FetchNode } from '../linux-backend/managed-node'
 import { BackendSession, type BackendSessionParts } from '../linux-backend/backend-session'
 import { connectionProblem, ensureSshBackend, replaceOldSshDaemon, sshCoreEndpoint, sshTarget, type SshBackendPlace } from './ssh-backend'
-import type { SshHost } from './ssh-command'
+import { withoutClosingNoise, type SshHost } from './ssh-command'
 import { sshFiles } from './ssh-files'
 
 // The app's side of a backend on an SSH host. Its paths are the server's, which nothing on this
@@ -30,10 +30,20 @@ export type SshSessionOptions = {
 
 export type SshSessionParts = BackendSessionParts<SshSessionOptions, SshBackendPlace, SshBackendProblem>
 
-// Why the tunnel did not come up: ssh's own word where it was ssh that failed (exit 255).
+// Longer than the tunnel's own default: where connections are not shared (Windows) the helper logs in
+// anew, which some servers take over 15 seconds for. One that cannot be reached at all fails sooner,
+// by ssh's ConnectTimeout.
+const TUNNEL_ANSWER_MS = 45_000
+
+// Why the tunnel did not come up: ssh's own word where it was ssh that failed (exit 255), else what
+// was said there and what this side saw, as a warning of ssh's alone would not explain it.
 export function tunnelProblem({ code, stderr, error }: { code: number | null; stderr: string; error: string }): SshBackendProblem {
   if (error.includes('ssh-not-found')) return { kind: 'ssh-unavailable' }
-  return code === 255 ? connectionProblem({ code, stdout: '', stderr, timedOut: false }) : { kind: 'ssh-unreachable', detail: stderr.trim() || error }
+  const words = withoutClosingNoise(stderr)
+  if (code === 255 && words.trim()) return connectionProblem({ code, stdout: '', stderr: words, timedOut: false })
+  const waited = /no first line within (\d+) ms/.exec(error)?.[1]
+  const seen = waited ? `timed out: the server did not answer within ${Math.round(Number(waited) / 1000)} seconds` : error
+  return { kind: 'ssh-unreachable', detail: [words.trim(), seen].filter(Boolean).join('\n') }
 }
 
 function realParts({ host, reportProblem, reportTunnelError, reportLink, reportLost }: SshSessionOptions): SshSessionParts {
@@ -52,7 +62,7 @@ function realParts({ host, reportProblem, reportTunnelError, reportLink, reportL
     },
     coreEndpoint: (place) => sshCoreEndpoint(host, place),
     replaceDaemon: (place, version) => replaceOldSshDaemon(host, place, version),
-    link: (place, log) => new BackendLink(sshTarget(host, place.destination), place, { label: 'ssh', connects: true, onRefused, ...(log ? { log } : {}), ...(reportTunnelError ? { onError: reportTunnelError } : {}), ...(reportLink ? { onLink: reportLink } : {}) }),
+    link: (place, log) => new BackendLink(sshTarget(host, place.destination), place, { label: 'ssh', connects: true, answerMs: TUNNEL_ANSWER_MS, onRefused, ...(log ? { log } : {}), ...(reportTunnelError ? { onError: reportTunnelError } : {}), ...(reportLink ? { onLink: reportLink } : {}) }),
     ...(reportLost ? { lost: reportLost } : {}),
     now: () => Date.now()
   }

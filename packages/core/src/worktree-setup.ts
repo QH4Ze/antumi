@@ -12,6 +12,15 @@ function inside(root: string, target: string): boolean {
   return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
 }
 
+// Whether a path not yet there would be made inside `root`, both real: a link in the worktree can
+// lead a folder on the way out of it, and a link to nowhere has no real path to judge by.
+async function landsInside(root: string, target: string): Promise<boolean> {
+  let folder = path.dirname(target)
+  while (inside(root, folder) && !(await lstat(folder).catch(() => null))) folder = path.dirname(folder)
+  const real = await realpath(folder).catch(() => null)
+  return real !== null && (real === root || inside(root, real))
+}
+
 // Copies one file or folder. Where the worktrees are kept in the project, a folder holding their
 // root is copied without it: cp refuses to copy a folder into itself, and the others' worktrees
 // are no part of the project.
@@ -29,21 +38,23 @@ async function copyWithout(root: string | null, from: string, to: string): Promi
 
 // Copies the paths the project lists from its checkout into a new worktree. A path missing from
 // the checkout is skipped and one already in the worktree is left alone, so a tracked file never
-// changes; one outside the project, through `..` or a link, is skipped too. Returns what was copied.
+// changes; one outside the project, or that would land outside the worktree, through `..` or a
+// link, is skipped too. Returns what was copied.
 export async function copyListed(topLevel: string, worktree: string, paths: ProjectConfig['copy']): Promise<string[]> {
   const copied: string[] = []
   const root = await realpath(topLevel)
+  const madeRoot = await realpath(worktree)
   // Laid out as <worktrees root>/<id>/<project>; the root matters only when the project holds it.
-  const laidOut = path.dirname(path.dirname(await realpath(worktree)))
+  const laidOut = path.dirname(path.dirname(madeRoot))
   const worktrees = inside(root, laidOut) ? laidOut : null
   for (const listed of paths ?? []) {
     if (path.isAbsolute(listed)) continue
     const from = path.resolve(topLevel, listed)
-    const to = path.resolve(worktree, listed)
-    if (!inside(topLevel, from) || !inside(worktree, to)) continue
+    const to = path.resolve(madeRoot, listed)
+    if (!inside(topLevel, from) || !inside(madeRoot, to)) continue
     const real = await realpath(from).catch(() => null)
     if (!real || !inside(root, real) || (worktrees && (real === worktrees || inside(worktrees, real)))) continue
-    if (await lstat(to).catch(() => null)) continue
+    if ((await lstat(to).catch(() => null)) || !(await landsInside(madeRoot, to))) continue
     await copyWithout(worktrees, real, to)
     copied.push(listed)
   }

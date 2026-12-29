@@ -104,12 +104,14 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 </span>
 <span class="conversation-row-title">
 <span class="task-row-title">Root</span>
+<span class="conversation-family-counts">
 <span class="conversation-family-chip" title="1 delegated · 1 fork">1 delegated · 1 fork</span>
+</span>
 </span>
 <span class="conversation-trailing">
 <span class="conversation-trailing-top">
 <span class="conversation-age" title="12/23/2026, 3:59:00 AM">1m</span>
-<span class="conversation-family-fold" data-expanded="true" title="Collapse">
+<span class="conversation-family-fold" data-expanded="true" title="Collapse · 1 delegated · 1 fork">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 </span>
 </span>
@@ -128,7 +130,6 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 </span>
 <span class="conversation-row-title">
 <span class="task-row-title">Delegated</span>
-<span class="conversation-relation">Delegated here</span>
 </span>
 <span class="conversation-trailing">
 <span class="conversation-trailing-top">
@@ -778,12 +779,14 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 </span>
 <span class="conversation-row-title">
 <span class="task-row-title">Root</span>
+<span class="conversation-family-counts">
 <span class="conversation-family-chip" title="1 delegated · 1 fork">1 delegated · 1 fork</span>
+</span>
 </span>
 <span class="conversation-trailing">
 <span class="conversation-trailing-top">
 <span class="conversation-age" title="12/23/2026, 3:59:00 AM">1m</span>
-<span class="conversation-family-fold" data-expanded="true" title="Collapse">
+<span class="conversation-family-fold" data-expanded="true" title="Collapse · 1 delegated · 1 fork">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 </span>
 </span>
@@ -802,7 +805,6 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 </span>
 <span class="conversation-row-title">
 <span class="task-row-title">Delegated</span>
-<span class="conversation-relation">Delegated here</span>
 </span>
 <span class="conversation-trailing">
 <span class="conversation-trailing-top">
@@ -1293,12 +1295,14 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 </span>
 <span class="conversation-row-title">
 <span class="task-row-title">Root</span>
+<span class="conversation-family-counts">
 <span class="conversation-family-chip" title="1 delegated · 1 fork">1 delegated · 1 fork</span>
+</span>
 </span>
 <span class="conversation-trailing">
 <span class="conversation-trailing-top">
 <span class="conversation-age" title="12/23/2026, 3:59:00 AM">1m</span>
-<span class="conversation-family-fold" data-expanded="true" title="Collapse">
+<span class="conversation-family-fold" data-expanded="true" title="Collapse · 1 delegated · 1 fork">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 </span>
 </span>
@@ -1317,7 +1321,6 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 </span>
 <span class="conversation-row-title">
 <span class="task-row-title">Delegated</span>
-<span class="conversation-relation">Delegated here</span>
 </span>
 <span class="conversation-trailing">
 <span class="conversation-trailing-top">

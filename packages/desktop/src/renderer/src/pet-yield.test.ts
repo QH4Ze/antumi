@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avoidRects, hideReason, type YieldDocument } from './pet-yield'
+import { avoidRects, hideReason, restRects, type YieldDocument } from './pet-yield'
 
 type Fake = { selector: string; rect: { left: number; top: number; right: number; bottom: number } }
 
@@ -50,5 +50,31 @@ describe('avoidRects', () => {
   it('ignores a focused button but not a selection', () => {
     expect(avoidRects(doc({ active: { selector: 'button', rect: { left: 0, top: 0, right: 50, bottom: 20 } } }))).toEqual([])
     expect(avoidRects(doc({ selection: { selector: 'p', rect: { left: 10, top: 20, right: 300, bottom: 40 } } }))).toEqual([{ left: 10, top: 20, right: 300, bottom: 40 }])
+  })
+})
+
+describe('restRects', () => {
+  const LIST = '.conversation-list > .sidebar-section-content'
+  const box = (top: number, bottom: number) => element({ selector: 'section', rect: { left: 0, top, right: 320, bottom } })
+  const list = (view: Fake['rect'], first: Element | null, last: Element | null) => ({
+    querySelectorAll: (selectors: string) => selectors === LIST ? [Object.assign(element({ selector: LIST, rect: view }), { firstElementChild: first, lastElementChild: last })] : []
+  })
+  const view = { left: 0, top: 240, right: 320, bottom: 870 }
+
+  it('leaves the empty space under a short list free', () => {
+    expect(restRects(list(view, box(240, 400), box(420, 600)))).toEqual([{ left: 0, top: 240, right: 320, bottom: 600 }])
+  })
+
+  it('takes only the rows in view of a scrolled list', () => {
+    expect(restRects(list(view, box(-900, -700), box(1200, 1400)))).toEqual([view])
+  })
+
+  it('has nothing to keep off with no rows', () => {
+    expect(restRects(list(view, null, null))).toEqual([])
+  })
+
+  it('keeps off the composer', () => {
+    const composer = { selector: '.chat-input-card', rect: { left: 480, top: 780, right: 1280, bottom: 850 } }
+    expect(restRects(doc({ elements: [composer] }))).toEqual([composer.rect])
   })
 })
