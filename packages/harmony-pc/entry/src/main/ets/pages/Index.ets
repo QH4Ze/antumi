@@ -11,7 +11,7 @@ import { LAUNCHER_NAME } from '../host/Paths';
 import { HostFile, reachable, readHostFile, waitForHost } from '../host/HostClient';
 import { startExpired } from '../host/StartWatch';
 import { PreviewScheme, registerPreviewScheme } from '../host/PreviewScheme';
-import { externalUrlAllowed } from '../host/ExternalLink';
+import { externalUrlAllowed, nativeProxyPermission, shellWebLoadAllowed } from '../host/ExternalLink';
 import { ShellBridge } from '../shell/ShellBridge';
 import { userHome } from '../shell/Home';
 import { BrowserHost, BrowserOverlay } from '../browser/BrowserHost';
@@ -568,13 +568,17 @@ struct Index {
           console.error(`[antumi] no app took ${event.targetUrl}`);
         });
       })
+      .onLoadIntercept((event) => {
+        return !shellWebLoadAllowed(event.data.getRequestUrl(), this.webOrigin, event.data.isMainFrame());
+      })
       // Registered as an attribute, not in onControllerAttached: only this path hands an async
       // method's promise back to the page, and it is in place before the document's scripts run.
       .javaScriptProxy({
         object: this.bridge,
         name: 'native',
         methodList: ['getCoreEndpoint', 'appVersion', 'setTheme', 'setLanguage', 'pickFolder', 'disableAutostart', 'browserShow', 'browserBounds', 'browserOccluded'],
-        controller: this.controller
+        controller: this.controller,
+        permission: nativeProxyPermission(this.loadedWebPort)
       })
       .width('100%')
       .height('100%')
