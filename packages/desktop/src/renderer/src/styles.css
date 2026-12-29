@@ -2727,7 +2727,9 @@ button.task-tag:hover {
   padding-right: 2px;
 }
 
-.chip-main:hover .chip-title {
+span.chip-main { cursor: default; }
+
+button.chip-main:hover .chip-title {
   text-decoration: underline;
 }
 
