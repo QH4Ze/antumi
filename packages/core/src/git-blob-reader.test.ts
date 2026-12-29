@@ -20,8 +20,8 @@ describe('GitBlobReader', () => {
     execFileSync('git', ['init', '-q', dir])
     reader = new GitBlobReader(dir)
   })
-  afterEach(() => {
-    reader.close()
+  afterEach(async () => {
+    await reader.close()
     rmSync(dir, { recursive: true, force: true })
   })
 
@@ -48,7 +48,7 @@ describe('GitBlobReader', () => {
 
   it('refuses reads once closed, and anything that is not an object id', async () => {
     await expect(reader.read('HEAD', 1)).rejects.toThrow('not an object id')
-    reader.close()
+    await reader.close()
     await expect(reader.read('a'.repeat(40), 1)).rejects.toThrow('closed')
   })
 })
