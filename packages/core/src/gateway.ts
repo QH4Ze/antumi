@@ -25,6 +25,7 @@ import { bridgePhoneUrl, bridgesForPhones } from './bridge-protocol'
 export const MAX_ONLINE_DEVICES = 8
 export const MAX_DEVICE_CONNECTIONS = 2
 export const MAX_PENDING_REQUESTS = 16
+const MAX_PRE_AUTH_SESSIONS = 32
 const HANDSHAKE_TIMEOUT_MS = 10_000
 const FAILURES_PER_MINUTE = 10
 const SEND_HIGH_WATER = 4 * 1024 * 1024
@@ -231,7 +232,8 @@ export class Gateway {
 
   private accept(socket: WebSocket, request: IncomingMessage): void {
     const address = request.socket.remoteAddress ?? ''
-    if (!isPrivateAddress(address)) {
+    // Native phone clients do not send an Origin header; reject browser cross-site attempts.
+    if (request.headers.origin !== undefined || !isPrivateAddress(address)) {
       socket.terminate()
       return
     }
@@ -241,6 +243,11 @@ export class Gateway {
   // A phone's socket, from the port or the bridge; `address` keys its failure limits.
   private admit(socket: WebSocket, address: string): void {
     if (this.blocked(address)) {
+      socket.terminate()
+      return
+    }
+    const handshaking = [...this.sessions].filter((each) => each.deviceId === null).length
+    if (handshaking >= MAX_PRE_AUTH_SESSIONS) {
       socket.terminate()
       return
     }

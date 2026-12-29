@@ -27,6 +27,8 @@ import { WebInterfaceFiles } from './web-interface-files'
 export const MAX_WEB_SOCKETS = 64
 const MAX_CONNECTIONS = 512
 const MAX_SIGN_INS = 16
+const SCAN_RATE_WINDOW_MS = 60_000
+const MAX_SCANS_PER_ADDRESS = 10
 const HEARTBEAT_MS = 30_000
 const HELLO_TIMEOUT_MS = 10_000
 const SEND_HIGH_WATER = 4 * 1024 * 1024
@@ -87,6 +89,7 @@ export class WebGateway {
   private byToken = new Map<string, WebGatewayDevice>()
   private byFilesKey = new Map<string, WebGatewayDevice>()
   private origins: ReadonlySet<string> = new Set()
+  private readonly scanRate = new Map<string, number[]>()
   private signingIn = 0
   private timer: NodeJS.Timeout | null = null
   private readonly now: () => number
@@ -154,6 +157,12 @@ export class WebGateway {
   // Lets go of what pages left, and of pages that stopped answering.
   heartbeat(): void {
     this.frames.sweep()
+    const cutoff = this.now() - SCAN_RATE_WINDOW_MS
+    for (const [address, times] of this.scanRate) {
+      const kept = times.filter((at) => at > cutoff)
+      if (kept.length) this.scanRate.set(address, kept)
+      else this.scanRate.delete(address)
+    }
     for (const session of this.sessions) {
       // No answer can be told from a slow line while the page is held back (carryFrames) or still
       // has something on its way; one that is really gone, TCP gives up on.
@@ -303,7 +312,20 @@ export class WebGateway {
     json(response, answer satisfies WebSignedIn)
   }
 
+  private allowScan(address: string): boolean {
+    const now = this.now()
+    const recent = (this.scanRate.get(address) ?? []).filter((at) => now - at < SCAN_RATE_WINDOW_MS)
+    if (recent.length >= MAX_SCANS_PER_ADDRESS) {
+      this.scanRate.set(address, recent)
+      return false
+    }
+    recent.push(now)
+    this.scanRate.set(address, recent)
+    return true
+  }
+
   private async openScan(request: IncomingMessage, response: ServerResponse, origin: string): Promise<void> {
+    if (!this.allowScan(request.socket.remoteAddress ?? '')) return plain(response, 429, 'Too many requests')
     const asked = await this.signInBody(request, response, WebScanOpenRequest)
     if (!asked) return
     const opened = await this.options.asks.openScan(asked.name, origin)

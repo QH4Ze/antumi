@@ -280,6 +280,15 @@ describe('WebGateway', () => {
       await until(() => service.status().state === 'running' || undefined)
       expect(() => service.scanRequest(code)).toThrow('no browser is waiting')
     })
+
+    it('rate-limits repeated /api/scan requests per address', async () => {
+      for (let i = 0; i < 10; i++) {
+        expect((await api('POST', '/api/scan', null, { name: `Chrome ${i}` })).status).toBe(200)
+      }
+      expect((await api('POST', '/api/scan', null, { name: 'Chrome 10' })).status).toBe(429)
+      now += 61_000
+      expect((await api('POST', '/api/scan', null, { name: 'Chrome 11' })).status).toBe(200)
+    })
   })
 
   describe('signing in', () => {

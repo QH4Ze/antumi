@@ -3,6 +3,7 @@ import { connect, createServer, type Socket } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { WebSocket as WsClient } from 'ws'
 import { AGENT_READS, AgentCall, ATTACHMENT_CHUNK_BYTES, PROTOCOL_VERSION, RpcError, base64Url, coreUrl, decodePairingCode, rpcSchemas, type MobilePairingCode, type MobileStatus, type RpcMethod } from '@antumi/protocol'
 import { connectMobile, generateKeyPair, keyPairFromPrivate, MAX_FRAME_BYTES, MobileConnectError, type MobileConnection, type NoiseKeyPair } from '@antumi/protocol/mobile'
 import { AttachmentStore } from './attachment-store'
@@ -650,6 +651,16 @@ describe('the phone link', () => {
     release()
     await expect(waiting).resolves.toEqual({ defaultPermissionMode: null })
     expect(await connection.closed).toBe('revoked')
+  })
+
+  it('rejects browser WebSocket connections carrying an Origin header', async () => {
+    const [target] = url()
+    const closed = await new Promise<number>((resolve) => {
+      const ws = new WsClient(target!, { headers: { origin: 'https://evil.example' } })
+      ws.on('close', (code) => resolve(code))
+      ws.on('error', () => {})
+    })
+    expect(closed).toBe(1006)
   })
 })
 
