@@ -8,7 +8,7 @@ import type { HostKey } from '../../../shared/backend-location'
 import { SupportActions } from './ContactAuthor'
 import { getLanguage, localized, t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { agentDescriptor, agentMode, AgentKind, checkRoutineProfile, HOURLY_EVERY, MAX_CRON_LENGTH, MAX_PRECHECK_TIMEOUT_SECONDS, nextOccurrence, precheckFolder, PRECHECK_TIMEOUT_SECONDS, RoutinePrecheck, routineProfileRun, routineReads, RoutineAgent, type CronPreview, type Routine, type RoutineConversationMode, type RoutineFields, type RoutineHandoff, type RoutineSchedule } from '@antumi/protocol'
+import { agentDescriptor, agentMode, AgentKind, checkRoutineProfile, DEFAULT_CHAT_IMAGES, HOURLY_EVERY, MAX_CRON_LENGTH, MAX_PRECHECK_TIMEOUT_SECONDS, nextOccurrence, precheckFolder, PRECHECK_TIMEOUT_SECONDS, RoutinePrecheck, routineProfileRun, routineReads, RoutineAgent, type CronPreview, type Routine, type RoutineConversationMode, type RoutineFields, type RoutineHandoff, type RoutineSchedule } from '@antumi/protocol'
 import type { RoutineTemplate } from '../routine-templates'
 import { useChatOptionsSupported, useCore, useHostKey } from '../core-store'
 import { useHostsToChoose } from '../host-choice'
@@ -143,7 +143,7 @@ export function RoutineEditor({ routine, seed = null, template = null, moved = n
   const [precheckTimeout, setPrecheckTimeout] = useState(start.precheckTimeout)
   const [busy, setBusy] = useState(false)
   const at = useHostPlace()
-  const attached = useComposerImages(start.images)
+  const attached = useComposerImages(DEFAULT_CHAT_IMAGES, start.images)
   const submitting = useRef(false)
   const shown = useRef(false)
   useEffect(() => { shown.current = true; return () => { shown.current = false } }, [])

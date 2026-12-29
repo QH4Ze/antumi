@@ -1301,6 +1301,7 @@ export interface MessageValues {
   "ChatComposer.toReferenceFiles": NoValues
   "ChatComposer.useSuggestion": { value1: unknown }
   "ChatComposer.imagesAreStillUploading": NoValues
+  "ChatComposer.scheduleImagesLimit": { count: number | string }
   "ChatComposer.thisCoreCannotScheduleMessagesWithImagesYet": NoValues
   "ChatComposer.handOff": NoValues
   "ChatComposer.handOffTo": { value1: unknown }
@@ -3897,6 +3898,8 @@ export interface MessageValues {
   "ChatHandoff.memberDone": NoValues
   "ChatHandoff.keepsProvider": { value1: unknown }
   "ChatHandoff.ownAccountInstead": { value1: unknown }
+  "ChatImages.tooManyForAgent": NoValues
+  "ChatImages.totalTooLarge": NoValues
   "ChatImages.upToImagesPerMessage": { MAX_CHAT_IMAGES: number | string }
   "ChatImages.addContent": NoValues
   "ChatImages.addImages": NoValues
@@ -6763,6 +6766,14 @@ export interface MessageValues {
   "ConfigTransfer.importSummary": { imported: unknown; skipped: unknown; failed: unknown }
   "ConfigTransfer.cancel": NoValues
   "ConfigTransfer.close": NoValues
+  "SessionImportSettings.recent": NoValues
+  "SessionImportSettings.range": NoValues
+  "SessionImportSettings.days30": NoValues
+  "SessionImportSettings.days90": NoValues
+  "SessionImportSettings.halfYear": NoValues
+  "SessionImportSettings.year": NoValues
+  "SessionImportSettings.allHistory": NoValues
+  "SessionImportSettings.loadEarlier": NoValues
   "SessionImportSettings.note": NoValues
   "SessionImportSettings.desktop": NoValues
   "SessionImportSettings.cli": NoValues

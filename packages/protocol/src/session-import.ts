@@ -6,6 +6,13 @@ import { AgentKind } from './agent'
 export const ExternalSessionStatus = z.enum(['new', 'imported', 'updated'])
 export type ExternalSessionStatus = z.infer<typeof ExternalSessionStatus>
 
+export const SessionImportRange = z.enum(['30d', '90d', '180d', '365d', 'all'])
+export type SessionImportRange = z.infer<typeof SessionImportRange>
+
+// Keep the window fixed while paging, including sessions tied on the last activity time.
+export const SessionImportCursor = z.object({ asOf: z.number(), modifiedAt: z.number(), key: z.string() })
+export type SessionImportCursor = z.infer<typeof SessionImportCursor>
+
 // A session an agent ran outside Antumi, as its own transcript tells it.
 export const ExternalSession = z.object({
   agent: AgentKind,

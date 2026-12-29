@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 import { create } from 'zustand'
 import { RpcError, type Conversation } from '@antumi/protocol'
 import { composerDraft, EMPTY_DRAFT, saveComposerDraft, useComposerDraft } from '../composer-drafts'
-import { useCore, useHostKey } from '../core-store'
+import { useChatImageLimit, useCore, useHostKey } from '../core-store'
 import { t } from '../i18n'
 import { currentShortcutLabel } from '../keyboard-shortcuts'
 import { reasonText } from '../labels'
@@ -66,7 +66,7 @@ export function ManagedComposer({ conversation, way, state = null }: { conversat
   const attached = composerImageInput(host, images, (update) => {
     const draft = composerDraft(draftKey)
     saveComposerDraft(draftKey, { ...draft, images: update(draft.images) })
-  }, uploading, (update) => updateInput(id, (current) => ({ uploading: update(current.uploading) })))
+  }, uploading, (update) => updateInput(id, (current) => ({ uploading: update(current.uploading) })), useChatImageLimit(conversation.agent))
   const voice = useVoiceInput({ textarea: inputRef, setText: updateText, disabled: busy, resetKey: id })
   useShareDictation(id, voice)
   const sendKey = currentShortcutLabel('send-message', usePreferences((state) => state.panelShortcuts))

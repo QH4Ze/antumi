@@ -1353,6 +1353,7 @@
     "toReferenceFiles": "，@ 引用文件",
     "useSuggestion": "{value1} 填入建议",
     "imagesAreStillUploading": "图片还在上传",
+    "scheduleImagesLimit": "定时消息最多带 {count} 张图片",
     "thisCoreCannotScheduleMessagesWithImagesYet": "这个 core 还不能预约带图片的消息",
     "handOff": "移交",
     "handOffTo": "移交给 {value1}",
@@ -4153,6 +4154,8 @@
     "ownAccountInstead": "用自己的账号：「{value1}」不服务它"
   },
   "ChatImages": {
+    "tooManyForAgent": "图片超过了这个智能体一条消息能带的张数，请减少几张再发",
+    "totalTooLarge": "一条消息的图片合计最多 80 MB，请减少几张或换小一点的图",
     "upToImagesPerMessage": "一条消息最多带 {MAX_CHAT_IMAGES} 张图片",
     "addContent": "添加内容",
     "addImages": "添加图片",
@@ -7379,7 +7382,15 @@
     "close": "关闭"
   },
   "SessionImportSettings": {
-    "note": "列出近 30 天活跃的会话。导入后保留历史，发消息时尽量恢复原会话；标「历史移交」的交给新会话。外部有更新可再次导入。",
+    "recent": "列出近 30 天活跃的会话。",
+    "range": "最后活动时间",
+    "days30": "近 30 天",
+    "days90": "近 90 天",
+    "halfYear": "近半年",
+    "year": "近一年",
+    "allHistory": "全部历史",
+    "loadEarlier": "加载更早的会话",
+    "note": "导入后保留历史，发消息时尽量恢复原会话；标「历史移交」的交给新会话。外部有更新可再次导入。",
     "desktop": "桌面",
     "cli": "CLI",
     "handoff": "历史移交",

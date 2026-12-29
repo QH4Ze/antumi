@@ -1,4 +1,5 @@
-import { MAX_CHAT_IMAGES, type BrowserPageContext, type BrowserTab, type ChatImage } from '@antumi/protocol'
+import { roomForImages } from './attachment-images'
+import { chatImageLimit, MAX_CHAT_IMAGES, type BrowserPageContext, type BrowserTab, type ChatImage } from '@antumi/protocol'
 import { t } from './i18n'
 import { insertIntoComposer } from './composer-insertions'
 import { openConversationDraft, selectConversation, selectTask, type CoreState } from './core-store'
@@ -49,8 +50,10 @@ export function browserContextText(context: BrowserPageContext, tabId: string, o
   ].filter(Boolean).join('\n\n')
 }
 
-export function mergeComposerImages(current: readonly ChatImage[], incoming: readonly ChatImage[]): ChatImage[] {
-  return [...current, ...incoming.filter((image) => !current.some((known) => known.id === image.id))].slice(0, MAX_CHAT_IMAGES)
+export function mergeComposerImages(current: readonly ChatImage[], incoming: readonly ChatImage[], limit: number): ChatImage[] {
+  const { images, full } = roomForImages(current, incoming, limit)
+  if (full) useWindow.setState({ error: full === 'count' ? t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: limit }) : t('ChatImages.totalTooLarge') })
+  return images
 }
 
 export async function sendBrowserContextToComposer(host: HostKey, tab: BrowserTab, text: string, images: readonly ChatImage[] = []): Promise<boolean> {
@@ -72,8 +75,10 @@ export function insertBrowserContext(host: HostKey, tab: BrowserTab, text: strin
   if (!target && !w.conversationDraft) openConversationDraft(host)
   const key = target ?? (w.conversationDraft ? w.conversationDraftFrom?.key ?? null : null)
   const draft = composerDraft(key)
-  if (draft.images.length + images.filter((image) => !draft.images.some((known) => known.id === image.id)).length > MAX_CHAT_IMAGES) {
-    useWindow.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES }) })
+  // Only its page knows a draft's agent; it checks again as it takes them (mergeComposerImages).
+  const limit = target ? chatImageLimit(state.conversations[target]?.agent ?? null, state.rpc?.features ?? []) : MAX_CHAT_IMAGES
+  if (draft.images.length + images.filter((image) => !draft.images.some((known) => known.id === image.id)).length > limit) {
+    useWindow.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: limit }) })
     return false
   }
   insertIntoComposer(key, { text, images })

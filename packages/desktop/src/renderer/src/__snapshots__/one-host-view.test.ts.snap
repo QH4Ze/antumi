@@ -79,6 +79,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -120,6 +125,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1" data-with-fold="true">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 <button type="button" class="conversation-family-toggle" aria-expanded="true" aria-label="What came from “Root”">
 </button>
 </li>
@@ -161,6 +171,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000008-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -185,6 +200,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000020-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -203,6 +223,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000021-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -221,6 +246,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000022-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -239,6 +269,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000023-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -257,6 +292,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li class="conversation-group-more-row">
 <button type="button" class="conversation-group-more">Show 5 more<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -298,6 +338,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-projects">+app</span> · <span class="conversation-live" data-state="awaiting">Awaiting approval</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Wait until the Agent finishes this turn" disabled="">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -330,6 +375,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-discussion-id="00000060-0000-4000-8000-000000000000" aria-current="false" draggable="false">
@@ -344,6 +394,11 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 <span class="conversation-live">Your turn</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="pin" aria-label="Pin" title="Pin">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -406,6 +461,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -428,6 +488,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000003-0000-4000-8000-000000000000" aria-current="true" draggable="true">
@@ -449,6 +514,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000004-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -470,6 +540,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="red" data-wide="true" aria-hidden="true">OT</span>other, app</span> · <span class="conversation-live" data-state="awaiting">Awaiting approval</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Wait until the Agent finishes this turn" disabled="">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000007-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -488,6 +563,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="conversation-projects">No project</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000008-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -513,6 +593,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000020-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -532,6 +617,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000021-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -551,6 +641,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000022-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -570,6 +665,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000023-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -589,6 +689,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000024-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -608,6 +713,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000025-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -627,6 +737,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000026-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -646,6 +761,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000027-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -665,6 +785,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000028-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -684,6 +809,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-discussion-id="00000060-0000-4000-8000-000000000000" aria-current="false" draggable="false">
@@ -697,6 +827,11 @@ exports[`a window on one host > lists conversations by none as before 1`] = `
 </span>No project · <span class="conversation-live">Your turn</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="pin" aria-label="Pin" title="Pin">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </div>
@@ -754,6 +889,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -795,6 +935,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1" data-with-fold="true">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 <button type="button" class="conversation-family-toggle" aria-expanded="true" aria-label="What came from “Root”">
 </button>
 </li>
@@ -836,6 +981,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000008-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -860,6 +1010,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000020-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -878,6 +1033,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000021-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -896,6 +1056,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000022-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -914,6 +1079,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000023-0000-4000-8000-000000000000" aria-current="false" draggable="true">
@@ -932,6 +1102,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li class="conversation-group-more-row">
 <button type="button" class="conversation-group-more">Show 5 more<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -973,6 +1148,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-projects">+app</span> · <span class="conversation-live" data-state="awaiting">Awaiting approval</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Wait until the Agent finishes this turn" disabled="">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -1005,6 +1185,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-discussion-id="00000060-0000-4000-8000-000000000000" aria-current="false" draggable="false">
@@ -1019,6 +1204,11 @@ exports[`a window on one host > lists conversations by project as before 1`] = `
 <span class="conversation-live">Your turn</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="pin" aria-label="Pin" title="Pin">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -1106,6 +1296,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </li>
@@ -1141,6 +1336,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -1197,6 +1397,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000021-0000-4000-8000-000000000000" aria-current="false" draggable="true" data-sidebar-order-id="00000021-0000-4000-8000-000000000000" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -1215,6 +1420,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000022-0000-4000-8000-000000000000" aria-current="false" draggable="true" data-sidebar-order-id="00000022-0000-4000-8000-000000000000" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -1233,6 +1443,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000023-0000-4000-8000-000000000000" aria-current="false" draggable="true" data-sidebar-order-id="00000023-0000-4000-8000-000000000000" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -1251,6 +1466,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000024-0000-4000-8000-000000000000" aria-current="false" draggable="true" data-sidebar-order-id="00000024-0000-4000-8000-000000000000" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -1269,6 +1489,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-conversation-id="00000026-0000-4000-8000-000000000000" aria-current="false" draggable="true" data-sidebar-order-id="00000026-0000-4000-8000-000000000000" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -1287,6 +1512,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li class="conversation-family">
 <button type="button" class="task-row conversation-row" data-conversation-id="00000001-0000-4000-8000-000000000000" aria-current="false" draggable="true" data-sidebar-order-id="00000001-0000-4000-8000-000000000000" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -1311,6 +1541,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1" data-with-fold="true">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 <button type="button" class="conversation-family-toggle" aria-expanded="true" aria-label="What came from “Root”">
 </button>
 </li>
@@ -1352,6 +1587,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li class="conversation-group-more-row">
 <button type="button" class="conversation-group-more">Show 3 more<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1388,6 +1628,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Archive" title="Archive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 <li>
 <button type="button" class="task-row conversation-row" data-discussion-id="00000060-0000-4000-8000-000000000000" aria-current="false" draggable="true" data-sidebar-order-id="00000060-0000-4000-8000-000000000000" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -1402,6 +1647,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="conversation-live">Your turn</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="pin" aria-label="Pin" title="Pin">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>
@@ -1433,6 +1683,11 @@ exports[`a window on one host > lists them in the order set by hand, with archiv
 <span class="project-icon" data-project-color="pink" data-wide="true" aria-hidden="true">AP</span>app</span> · <span class="conversation-live">Idle</span>
 </span>
 </button>
+<span class="conversation-row-actions" data-count="1">
+<button type="button" class="icon-button conversation-row-action" data-kind="archive" aria-label="Unarchive" title="Unarchive">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
+</span>
 </li>
 </ul>
 </section>

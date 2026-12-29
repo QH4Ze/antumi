@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, View, type NativeScrollE
 import { useIsFocused } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Users } from 'lucide-react-native'
-import { MAX_CHAT_IMAGES, MAX_DISCUSSION_TEXT, type AgentKind, type Discussion, type DiscussionPost } from '@antumi/protocol'
+import { DEFAULT_CHAT_IMAGES, MAX_DISCUSSION_TEXT, type AgentKind, type Discussion, type DiscussionPost } from '@antumi/protocol'
 import { ChatBar } from '../components/chat-bar'
 import { DiscussionComposer, type DiscussionComposerHandle } from '../components/discussion-composer'
 import { MembersSheet, MemberStrip, StepLine } from '../components/discussion-members'
@@ -136,7 +136,7 @@ function DiscussionPage({ discussion }: { discussion: Discussion }) {
     const held = useSession.getState().drafts[id]?.images ?? []
     if (!delivery) return
     const images = [...new Map([...held, ...delivery.images].map((image) => [image.id, image])).values()]
-    if (images.length > MAX_CHAT_IMAGES) {
+    if (images.length > DEFAULT_CHAT_IMAGES) {
       useSession.setState({ notice: t('restoreImagesFull') })
       return
     }

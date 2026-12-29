@@ -526,7 +526,7 @@ exports[`a window on one host > draws the new group chat page as before 1`] = `
 `;
 
 exports[`a window on one host > draws the new task dialog as before 1`] = `
-"<dialog class="modal new-task-dialog" aria-labelledby="id0-heading">
+"<dialog class="modal new-task-dialog" aria-labelledby="id0-heading" closedby="none">
 <div class="modal-body new-task-body">
 <header class="new-task-header">
 <div class="new-task-breadcrumb">

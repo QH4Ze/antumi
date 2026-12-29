@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useIsFocused } from '@react-navigation/native'
 import { File as ExpoFile } from 'expo-file-system'
 import { ArrowUp, Clock, MessageSquare, Plus, SlidersHorizontal, Square, Users, X } from 'lucide-react-native'
-import { MAX_CHAT_FILES, MAX_CHAT_IMAGES, agentQuestionCallIds, chatItemKey, formatTokens, heldReplies, isSubagent, previewPages, taskCallsToReview, type ChatContextUse, type ChatItem, type ChatOption, type Conversation } from '@antumi/protocol'
+import { MAX_CHAT_FILES, DEFAULT_CHAT_IMAGES, agentQuestionCallIds, chatItemKey, formatTokens, heldReplies, isSubagent, previewPages, taskCallsToReview, type ChatContextUse, type ChatItem, type ChatOption, type Conversation } from '@antumi/protocol'
 import {
   ApprovalDock, AssistantText, approvalTool, ChatFileCard, ChatId, ChatImageView, ChatNotice, NothingToSay, NoticeLine, ProjectRoots, QuestionDock, ReasoningLine, RequestLine, StagePill, StepsCard, ToolGroup, TurnEnd, UsageLimitLine, UserMessage,
   type Tool
@@ -285,8 +285,8 @@ function Composer({ conversation, state, canInsert, onOptions, tucked }: { conve
   const [focused, setFocused] = useState(false)
   const picker = useAttachmentPicker({
     images: {
-      count: () => useSession.getState().drafts[conversation.id]?.images.length ?? 0, max: MAX_CHAT_IMAGES,
-      add: ({ id, width, height }) => setDraft(conversation.id, (draft) => draft.images.length >= MAX_CHAT_IMAGES || draft.images.some((image) => image.id === id)
+      count: () => useSession.getState().drafts[conversation.id]?.images.length ?? 0, max: DEFAULT_CHAT_IMAGES,
+      add: ({ id, width, height }) => setDraft(conversation.id, (draft) => draft.images.length >= DEFAULT_CHAT_IMAGES || draft.images.some((image) => image.id === id)
         ? draft : { ...draft, images: [...draft.images, { id, width, height }] })
     },
     ...(supportsFiles ? {
