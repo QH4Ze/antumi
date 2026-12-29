@@ -2315,6 +2315,15 @@ export interface MessageValues {
   "SettingsPage.raccoonLoginPointsHint": NoValues
   "SettingsPage.quotaAgentsHint": NoValues
   "SettingsPage.quotaBarHidden": NoValues
+  "SettingsPage.quotaReads": { agent: unknown }
+  "SettingsPage.quotaReadsOption.auto": NoValues
+  "SettingsPage.quotaReadsOption.hourly": NoValues
+  "SettingsPage.quotaReadsOption.manual": NoValues
+  "SettingsPage.quotaReadsHint.auto": NoValues
+  "SettingsPage.quotaReadsHint.hourly": NoValues
+  "SettingsPage.quotaReadsHint.manual": NoValues
+  "SettingsPage.quotaNotRead": NoValues
+  "SettingsPage.quotaReadsNote": NoValues
   "SettingsPage.quotaEmptyHint": NoValues
   "SettingsPage.manageNamedAccount": { name: unknown }
   "SettingsPage.accountsLoading": NoValues
@@ -3427,6 +3436,7 @@ export interface MessageValues {
   "Pet.ariaName": NoValues
   "Pet.dismiss": NoValues
   "UsageAnalytics.identityPaused": NoValues
+  "UsageAnalytics.manualPaused": { agent: unknown }
   "UsageAnalytics.retryReset": NoValues
   "UsageAnalytics.unallocated": { count: unknown; tokens: unknown }
   "UsageAnalytics.all": NoValues
