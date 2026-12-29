@@ -221,6 +221,16 @@ describe('GitHubClient', () => {
     await h.client.defaultBranch(repo)
     expect(h.calls).toHaveLength(2)
   })
+
+  it('percent-encodes repository owner and name segments in GitHub API paths', async () => {
+    const weird: PullRequestRepo = { host: 'github', owner: 'org/../../x', name: 'repo#frag' }
+    const encoded = '/repos/org%2F..%2F..%2Fx/repo%23frag'
+    const h = harness((call) => call.path === encoded
+      ? Response.json({ default_branch: 'main', permissions: { push: true, pull: true } })
+      : Response.json(pull()))
+    await h.client.pull(weird, 7)
+    expect(h.calls.map((call) => call.path)).toEqual([encoded, `${encoded}/pulls/7`])
+  })
 })
 
 describe('the gh credential probe', () => {
