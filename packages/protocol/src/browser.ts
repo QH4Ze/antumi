@@ -148,6 +148,31 @@ export function normalizeBrowserUrl(input: string): string {
   return /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:|\/|$)/i.test(text) ? `http://${text}` : `https://${text}`
 }
 
+// Whether an agent navigation target uses an allowed web scheme (http, https, or about:blank).
+export function isAllowedBrowserUrl(input: string): boolean {
+  const text = input.trim()
+  if (!text) return false
+  if (text.toLowerCase() === 'about:blank') return true
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d+(?:\/|$|\?|#))/.test(text) && !/^https?:/i.test(text)) return false
+  try {
+    const parsed = new URL(normalizeBrowserUrl(text))
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+// Whether an already-resolved Chromium navigation URL uses an allowed scheme.
+export function isAllowedNavigationUrl(rawUrl: string): boolean {
+  if (rawUrl.toLowerCase() === 'about:blank') return true
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 // The web host a URL goes to, or null for anything that is not a web page (about:blank, data:).
 export function browserHostOf(url: string): string | null {
   try {

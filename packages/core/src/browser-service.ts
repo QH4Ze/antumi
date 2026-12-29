@@ -3,6 +3,7 @@ import {
   ALLOW_SITE_ALWAYS,
   BROWSER_HOST_DECISION_WAIT_MS,
   browserHostOf,
+  isAllowedBrowserUrl,
   isLocalHost,
   type AttachmentInfo,
   type BrowserAction,
@@ -526,6 +527,9 @@ export class BrowserService {
     const link = await this.agentTab(conversationId, tabId)
     return this.whileActing(conversationId, tabId, async () => {
       const target = 'url' in to ? to.url : null
+      if (target !== null && !isAllowedBrowserUrl(target)) {
+        throw new Rejection('browser-url-disallowed', '内置浏览器只允许访问 http、https 或 about:blank 页面')
+      }
       const hostName = target === null ? null : browserHostOf(target)
       if (hostName && target !== null) {
         const outcome = await this.permit(conversationId, tabId, hostName, target)

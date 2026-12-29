@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browserHostOf, describeBrowserPage, describeClosedTab, isLocalHost, normalizeBrowserUrl, parseBrowserPage, parseClosedTab } from './browser'
+import { browserHostOf, describeBrowserPage, describeClosedTab, isAllowedBrowserUrl, isAllowedNavigationUrl, isLocalHost, normalizeBrowserUrl, parseBrowserPage, parseClosedTab } from './browser'
 import { browserToolKind, imageMarker, isAntumiRequest, isBrowserTool, isPreviewImage, isPreviewTool, antumiToolName, takeImageMarkers, toolImagePath } from './chat'
 import { McpServerName } from './mcp'
 import { isTerminalRunTool } from './terminal'
@@ -98,6 +98,20 @@ describe('normalizeBrowserUrl', () => {
     expect(browserHostOf('example.com/x')).toBe('example.com')
     expect(browserHostOf('about:blank')).toBeNull()
     expect(browserHostOf('data:text/html,hi')).toBeNull()
+  })
+
+  it('allows only http, https, and about:blank navigation URLs', () => {
+    for (const ok of ['https://example.com', 'http://localhost:5173', 'example.com/a', 'localhost:3000', 'about:blank']) {
+      expect(isAllowedBrowserUrl(ok), ok).toBe(true)
+    }
+    for (const bad of ['file:///etc/passwd', 'data:text/html,<script>1</script>', 'blob:https://a/1', 'javascript:alert(1)', 'chrome://settings', 'about:srcdoc', 'view-source:file:///etc/passwd', 'ftp://example.com/a']) {
+      expect(isAllowedBrowserUrl(bad), bad).toBe(false)
+    }
+    expect(isAllowedNavigationUrl('https://example.com/')).toBe(true)
+    expect(isAllowedNavigationUrl('http://127.0.0.1:8080/')).toBe(true)
+    expect(isAllowedNavigationUrl('about:blank')).toBe(true)
+    expect(isAllowedNavigationUrl('file:///etc/passwd')).toBe(false)
+    expect(isAllowedNavigationUrl('data:text/html,hi')).toBe(false)
   })
 })
 

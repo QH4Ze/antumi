@@ -128,4 +128,18 @@ describe('HostGate', () => {
     expect(await fake.navigate('http://localhost:3000/')).toEqual({})
     expect(ask).not.toHaveBeenCalled()
   })
+
+  it('refuses file://, data:, and other non-web schemes on local conversation tabs', async () => {
+    const ask = vi.fn()
+    const gate = new HostGate((id) => (id === 7 ? { id: 't1', host: 'local', conversationId: 'conv' } : null), ask)
+    const fake = fakeSession()
+    gate.install(fake.session, 'here')
+    for (const url of ['file:///etc/passwd', 'data:text/html,hi', 'blob:https://example.com/1', 'chrome://settings']) {
+      expect(await fake.navigate(url), url).toEqual({ cancel: true })
+      expect(gate.takeOutcome('t1')).toBe('refused')
+    }
+    expect(await fake.navigate('about:blank')).toEqual({})
+    expect(await fake.navigate('http://localhost:3000/')).toEqual({})
+    expect(ask).not.toHaveBeenCalled()
+  })
 })

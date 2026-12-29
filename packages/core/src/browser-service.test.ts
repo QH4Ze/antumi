@@ -331,6 +331,15 @@ describe('BrowserService', () => {
     await expect(service.upload(CONV_B, opened.tab.id, 'e1', [first])).rejects.toMatchObject({ reason: 'browser-tab-not-found' })
   })
 
+  it('rejects non-web navigation schemes such as file:// and data: before reaching the host', async () => {
+    const opened = await service.open(CONV_A)
+    for (const url of ['file:///etc/passwd', 'data:text/html,<h1>hi</h1>', 'javascript:alert(1)', 'blob:https://example.com/1']) {
+      await expect(service.navigate(CONV_A, opened.tab.id, { url }), url).rejects.toMatchObject({ reason: 'browser-url-disallowed' })
+    }
+    expect(host.calls.filter((call) => call.method === 'navigate')).toEqual([])
+    await expect(service.navigate(CONV_A, opened.tab.id, { url: 'about:blank' })).resolves.toMatchObject({ outcome: 'done' })
+  })
+
   it('lists a conversation\'s downloads to it alone, and every download only to the browser panel', async () => {
     const download = (conversationId: string | null, tabId: string) => ({ id: randomUUID(), tabId, conversationId, url: 'https://example.com/f', filename: 'f.csv', path: '/d/f.csv', receivedBytes: 1, totalBytes: 1, state: 'completed' as const, paused: false, startedAt: 1, finishedAt: 2 })
     const a = await service.open(CONV_A, 'http://localhost:5173/')

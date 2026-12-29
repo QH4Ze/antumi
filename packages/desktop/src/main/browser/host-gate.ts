@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { CallbackResponse, WebRequestFilter } from 'electron'
-import { BROWSER_HOST_DECISION_WAIT_MS, isLocalHost, type BrowserNavigationOutcome } from '@antumi/protocol'
+import { BROWSER_HOST_DECISION_WAIT_MS, isAllowedNavigationUrl, isLocalHost, type BrowserNavigationOutcome } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
 import { isPageAddress, NearNames, refusedFromElsewhere, type NameResolver } from './own-network'
 import type { Tab } from './tabs'
@@ -63,14 +63,19 @@ export class HostGate {
   install(session: GatedSession, reach: TabReach = 'here'): void {
     if (this.sessions.get(session) === reach) return
     this.sessions.set(session, reach)
-    session.webRequest.onBeforeRequest(reach === 'here' ? { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] } : { urls: ['<all_urls>'], types: ['mainFrame', 'subFrame'] }, (request, callback) => {
+    session.webRequest.onBeforeRequest(reach === 'here' ? { urls: ['<all_urls>'], types: ['mainFrame'] } : { urls: ['<all_urls>'], types: ['mainFrame', 'subFrame'] }, (request, callback) => {
       const refuse = (tab: GatedTab | null) => {
         if (tab && !tab.popup && request.resourceType === 'mainFrame') this.blocked.set(tab.id, 'refused')
         callback({ cancel: true })
       }
       const tabNow = () => request.webContentsId === undefined ? null : this.tabOf(request.webContentsId)
+      const tab = tabNow()
+      // Conversation (agent) tabs may only navigate top-level frames to http, https, or about:blank.
+      if (tab && request.resourceType === 'mainFrame' && (tab.conversationId !== null ? !isAllowedNavigationUrl(request.url) : !isPageAddress(request.url))) {
+        refuse(tab)
+        return
+      }
       if (refused(reach, request.url)) {
-        const tab = tabNow()
         // The developer tools of a tab are a page of its session, and no tab.
         if (!tab && request.url.startsWith('devtools://')) {
           callback({})

@@ -33,7 +33,7 @@ export function fakeBrowserHost() {
   const gate = (tabId: string, url: string): Promise<BrowserNavigationOutcome> => {
     const host = new URL(url).hostname
     const current = tab(tabId)
-    if (isLocalHost(host) || current.conversationId === null) return Promise.resolve('done')
+    if (!host || isLocalHost(host) || current.conversationId === null) return Promise.resolve('done')
     return new Promise((resolve) => {
       const checkId = randomUUID()
       checks.push({ checkId, tabId, resolve: (allow) => resolve(allow ? 'done' : 'denied') })

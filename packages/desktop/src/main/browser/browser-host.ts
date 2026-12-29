@@ -3,7 +3,7 @@ import path from 'node:path'
 import { app, BrowserWindow, clipboard, Menu, net, screen, session, shell, WebContentsView, type BrowserWindowConstructorOptions, type DownloadItem, type Event, type HandlerDetails, type Session, type WebContents, type WindowOpenHandlerResponse } from 'electron'
 import { chromium } from 'playwright-core'
 import { BROWSER_HOST_PROTOCOL_VERSION, writePrivateJson, type BrowserHostEvent, type BrowserHostResult } from '@antumi/protocol/node'
-import { BROWSER_VIEWPORT, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport } from '@antumi/protocol'
+import { BROWSER_VIEWPORT, isAllowedBrowserUrl, isAllowedNavigationUrl, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
 import * as actions from './actions'
 import { withinDeadline } from './action-deadline'
@@ -141,6 +141,15 @@ type MachineTabs = {
   ready: Promise<string> | null
   // What is being done in its partition that no tab shows yet.
   busy: number
+}
+
+function guardNavigationProtocol(contents: WebContents): void {
+  contents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigationUrl(url)) event.preventDefault()
+  })
+  contents.on('will-redirect', (details) => {
+    if (details.isMainFrame && !isAllowedNavigationUrl(details.url)) details.preventDefault()
+  })
 }
 
 // The browser host, in the app: tabs are WebContentsViews, driven for the agent through Playwright
@@ -357,6 +366,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
       ...(parent && !parent.isDestroyed() ? { parent } : {})
     })
     const contents = popup.webContents
+    guardNavigationProtocol(contents)
     contents.setUserAgent(opener.getUserAgent())
     followSiteUserAgent(contents, () => deviceOf(tab.viewport) !== 'desktop', true)
     contents.setWindowOpenHandler((details) => opensFromPage(tab, contents, details))
@@ -417,6 +427,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
     const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, ...pageDialogs() } })
     view.setBounds({ x: 0, y: 0, ...BROWSER_VIEWPORT })
     const contents = view.webContents
+    guardNavigationProtocol(contents)
     gate.install(contents.session, reachOf(machine.at.host, partition))
     followSiteUserAgent(contents, () => deviceOf(tabOf(contents.id)?.viewport ?? null) !== 'desktop')
     await contents.loadURL('about:blank')
@@ -590,11 +601,16 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
     const registry = registryOf(tab)
     const reach = reachOf(tab.host, partitionOfTab.get(tab.id))
     const refusal = () => reach === 'plugin-elsewhere' ? new HostError('plugin-site-denied', REFUSED_ADDRESS) : new HostError('browser-web-pages-only', REFUSED_SCHEME)
-    if ('url' in to && reach !== 'here') {
-      const url = normalizeBrowserUrl(to.url)
-      // Taken for a bare host, though it names a scheme: chrome://version.
-      const otherScheme = url !== to.url.trim() && /^[a-z][a-z0-9+.-]*:\/\//i.test(to.url.trim())
-      if (otherScheme || !isPageAddress(url) || (reach === 'plugin-elsewhere' && refusedFromElsewhere(url))) throw refusal()
+    if ('url' in to) {
+      if (tab.conversationId !== null && !isAllowedBrowserUrl(to.url)) {
+        throw new HostError('browser-url-disallowed', '内置浏览器只允许访问 http、https 或 about:blank 页面')
+      }
+      if (reach !== 'here') {
+        const url = normalizeBrowserUrl(to.url)
+        // Taken for a bare host, though it names a scheme: chrome://version.
+        const otherScheme = url !== to.url.trim() && /^[a-z][a-z0-9+.-]*:\/\//i.test(to.url.trim())
+        if (otherScheme || !isPageAddress(url) || (reach === 'plugin-elsewhere' && refusedFromElsewhere(url))) throw refusal()
+      }
     }
     try {
       if ('url' in to) await page.goto(normalizeBrowserUrl(to.url), { waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS })
