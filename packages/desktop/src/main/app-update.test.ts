@@ -244,7 +244,8 @@ describe('AppUpdater', () => {
   })
 
   it('names the sessions that kept an install from running, and forgets them on the retry', async () => {
-    const { instance } = updater([release('v0.19.5')], new Uint8Array(4), { refuse: 1, busy: [{ sessionId: 'shell' }, { sessionId: 'chat', agent: 'codex' }] })
+    const emptyDigest = `sha256:${createHash('sha256').update(new Uint8Array(4)).digest('hex')}`
+    const { instance } = updater([release('v0.19.5', { assets: [{ name: 'Antumi-0.19.5-macos-arm64.dmg', browser_download_url: 'https://example.com/v0.19.5.dmg', size: 4, digest: emptyDigest }] })], new Uint8Array(4), { refuse: 1, busy: [{ sessionId: 'shell' }, { sessionId: 'chat', agent: 'codex' }] })
     await instance.check()
     await instance.install()
     expect(instance.current()).toMatchObject({ status: 'error', error: 'agents-running', blockers: [{ sessionId: 'shell' }, { sessionId: 'chat', agent: 'codex' }] })
@@ -253,7 +254,8 @@ describe('AppUpdater', () => {
   })
 
   it('retries an install that was refused without downloading again', async () => {
-    const { instance, installed, downloads } = updater([release('v0.19.5')], new Uint8Array(4), { refuse: 1 })
+    const emptyDigest = `sha256:${createHash('sha256').update(new Uint8Array(4)).digest('hex')}`
+    const { instance, installed, downloads } = updater([release('v0.19.5', { assets: [{ name: 'Antumi-0.19.5-macos-arm64.dmg', browser_download_url: 'https://example.com/v0.19.5.dmg', size: 4, digest: emptyDigest }] })], new Uint8Array(4), { refuse: 1 })
     await instance.check()
     await instance.install()
     expect(instance.current()).toMatchObject({ status: 'error', error: 'agents-running' })
@@ -454,7 +456,14 @@ describe('AppUpdater', () => {
   })
 
   it.each(['win32', 'darwin'] as const)('only passes the last confirmed %s blockers and reuses the downloaded installer', async (platform) => {
-    const { restart, downloads } = updater([release('v0.19.5')], bytes)
+    const d = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+    const rel = release('v0.19.5', {
+      assets: [
+        { name: 'Antumi-0.19.5-macos-arm64.dmg', browser_download_url: 'https://example.com/v0.19.5.dmg', size: bytes.length, digest: d },
+        { name: 'Antumi-0.19.5-windows-x64.exe', browser_download_url: 'https://example.com/v0.19.5.exe', size: bytes.length, digest: d }
+      ]
+    })
+    const { restart, downloads } = updater([rel], bytes)
     const blockers = [{ sessionId: 'one' }, { sessionId: 'two' }]
     const install = vi.fn<UpdaterOptions['install']>()
       .mockRejectedValueOnce(new InstallBlocked(blockers))
@@ -480,6 +489,23 @@ describe('AppUpdater', () => {
     await Promise.all([instance.install(), instance.install()])
     expect(installed).toHaveLength(1)
     expect(downloads()).toBe(1)
+  })
+
+  it('refuses manual installation without a sha256 digest or from an untrusted download url', async () => {
+    const noDigest = updater([release('v0.19.5')], bytes)
+    await noDigest.instance.check()
+    await noDigest.instance.install()
+    expect(noDigest.installed).toHaveLength(0)
+    expect(noDigest.instance.current()).toMatchObject({ status: 'error', error: 'digest-missing' })
+
+    const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+    const badHost = updater([release('v0.19.5', {
+      assets: [{ name: 'Antumi-0.19.5-macos-arm64.dmg', browser_download_url: 'http://evil.invalid/a.dmg', size: bytes.length, digest }]
+    })], bytes)
+    await badHost.instance.check()
+    await badHost.instance.install()
+    expect(badHost.installed).toHaveLength(0)
+    expect(badHost.instance.current()).toMatchObject({ status: 'error', error: 'untrusted-download-url' })
   })
 
 })

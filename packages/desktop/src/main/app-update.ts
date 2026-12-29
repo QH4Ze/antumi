@@ -26,8 +26,41 @@ const FIRST_CHECK = 10_000
 const RETRY_AFTER = 10 * 60_000
 const FEED_TAG = /<link\b[^>]*\bhref="[^"]*\/releases\/tag\/([^"]+)"/g
 const CHECKSUM_LINE = /^([0-9a-f]{64})\s+\*?(\S+)$/
+const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/
 // An installer this updater downloaded; nothing else in its folder is ever removed.
 const INSTALLER = /^Antumi-.+\.(dmg|exe|AppImage|deb)$/
+
+function isLoopbackHost(hostname: string): boolean {
+  const name = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  return name === '127.0.0.1' || name === 'localhost' || name === '::1'
+}
+
+export function trustedDownloadUrl(rawUrl: string, api: string, site: string): boolean {
+  let target: URL
+  let apiUrl: URL
+  let siteUrl: URL
+  try {
+    target = new URL(rawUrl)
+    apiUrl = new URL(api)
+    siteUrl = new URL(site)
+  } catch {
+    return false
+  }
+  const allowLocalHttp = (apiUrl.protocol === 'http:' && isLoopbackHost(apiUrl.hostname))
+    || (siteUrl.protocol === 'http:' && isLoopbackHost(siteUrl.hostname))
+  if (target.protocol !== 'https:' && !(allowLocalHttp && target.protocol === 'http:' && isLoopbackHost(target.hostname))) {
+    return false
+  }
+  const host = target.hostname.toLowerCase()
+  const siteHost = siteUrl.hostname.toLowerCase()
+  const apiHost = apiUrl.hostname.toLowerCase()
+  if (host === 'github.com' || host.endsWith('.github.com') || host.endsWith('.githubusercontent.com')) return true
+  if (siteHost !== 'github.com') {
+    const baseDomain = (h: string) => h.split('.').slice(-2).join('.')
+    return host === siteHost || host === apiHost || host === baseDomain(siteHost) || host.endsWith(`.${baseDomain(siteHost)}`)
+  }
+  return false
+}
 
 // The newest published release above the running version, a pre-release only when the user takes
 // them. A skipped version is still found, so the settings page can say it is there.
@@ -300,10 +333,14 @@ export class AppUpdater {
     try {
       const { releases, feed } = await this.releases()
       const newest = newestRelease(releases, this.options.current, this.state.prerelease)
-      const release = newest && feed ? await this.withChecksums(newest) : newest
+      const picked = newest && installerFor(newest, this.options.platform, this.options.arch, this.options.linuxPackage)
+      const release = newest && (feed || (picked && !picked.digest?.match(SHA256_DIGEST)))
+        ? await this.withChecksums(newest)
+        : newest
       if (release) {
         const asset = installerFor(release, this.options.platform, this.options.arch, this.options.linuxPackage)
-        this.offer(release, asset, asset !== null && await this.options.installBlocked() === null)
+        const verifiable = Boolean(asset?.digest?.match(SHA256_DIGEST))
+        this.offer(release, asset, asset !== null && (verifiable || !feed) && await this.options.installBlocked() === null)
         this.set({ checkedAt: Date.now() })
       } else {
         this.release = null
@@ -357,13 +394,18 @@ export class AppUpdater {
         const match = CHECKSUM_LINE.exec(line.trim())
         return match?.[1] && match[2] ? [{ name: match[2], browser_download_url: `${base}/${encodeURIComponent(match[2])}`, size: 0, digest: `sha256:${match[1]}` }] : []
       })
-      return { ...release, assets }
+      if (!release.assets.length) return { ...release, assets }
+      const digests = new Map(assets.map((entry) => [entry.name, entry.digest]))
+      return { ...release, assets: release.assets.map((entry) => entry.digest ? entry : { ...entry, digest: digests.get(entry.name) ?? entry.digest }) }
     } catch {
       return release
     }
   }
 
   private async download(asset: ReleaseAsset, file: string): Promise<void> {
+    if (!trustedDownloadUrl(asset.browser_download_url, this.options.api, this.site)) throw new Error('untrusted-download-url')
+    const expected = asset.digest?.match(SHA256_DIGEST) ? asset.digest.slice('sha256:'.length) : null
+    if (!expected) throw new Error('digest-missing')
     this.downloaded = null
     this.downloadedAsset = null
     await mkdir(dirname(file), { recursive: true })
@@ -395,8 +437,10 @@ export class AppUpdater {
       await new Promise<void>((resolve, reject) => out.end((error?: Error | null) => (error ? reject(error) : resolve())))
     }
     if (asset.size > 0 && received !== asset.size) throw new Error('incomplete')
-    const expected = asset.digest?.startsWith('sha256:') ? asset.digest.slice('sha256:'.length) : null
-    if (expected && hash.digest('hex') !== expected) throw new Error('digest-mismatch')
+    if (hash.digest('hex') !== expected) {
+      await rm(file, { force: true }).catch(() => {})
+      throw new Error('digest-mismatch')
+    }
   }
 
   private set(change: Partial<UpdateState>): void {
