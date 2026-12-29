@@ -13,6 +13,7 @@ import { HostScope } from '../host-scope'
 import { hostOf } from '../hosts'
 import { menuPoint, type MenuPoint } from './ContextMenu'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
+import { ItemQuickActions } from './ConversationListRow'
 import { DiscussionAvatar } from './DiscussionAvatar'
 import { DiscussionContextMenu, discussionTone } from './DiscussionActions'
 import { TitleEditor } from './TitleEditor'
@@ -108,5 +109,6 @@ function PinnedDiscussionRow({ discussion, now, active, mark, interrupted, renam
       </span>
       {meta}
     </button>
+    {!interrupted && <ItemQuickActions item={discussionItem(discussion)} onMenu={(event) => onMenu(discussion, event)} />}
   </li>
 }

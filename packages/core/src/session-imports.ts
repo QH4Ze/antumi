@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { AGENT_KINDS, type AgentKind, type Conversation, type ExternalSession, type ExternalSessionRef } from '@antumi/protocol'
+import { AGENT_KINDS, type AgentKind, type Conversation, type ExternalSession, type ExternalSessionRef, type SessionImportCursor, type SessionImportRange } from '@antumi/protocol'
 import type { Transcript, TranscriptSource, TranscriptSummary } from './agent-transcripts'
 import type { AttachmentStore } from './attachment-store'
 import { adapterOf } from './agents'
@@ -13,10 +13,12 @@ import { Rejection } from './rejection'
 
 const MAX_LISTED = 500
 const MAX_WITHIN = 2000
-const RECENT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
+const DAY = 24 * 60 * 60 * 1000
+const DAYS = { '30d': 30, '90d': 90, '180d': 180, '365d': 365 }
 const SETTLE_MS = 2_000
 export type TranscriptOrigin = { agent: AgentKind; transcripts: TranscriptSource }
 type Found = TranscriptSummary & { agent: AgentKind }
+const sessionKey = (summary: Found) => `${summary.agent}:${summary.sessionId}`
 const nativeId = (summary: TranscriptSummary) => summary.nativeSessionId === undefined ? summary.sessionId : summary.nativeSessionId
 const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const messageKey = (message: Pick<Transcript['messages'][number], 'ref' | 'role'>) => `message:${message.ref}:${message.role}`
@@ -67,7 +69,7 @@ export class SessionImports {
   diagnostics(): Array<{ agent: AgentKind; message: string }> { return [...this.warnings] }
 
   private recent(scanned: Found[]): Found[] {
-    const since = this.now() - RECENT_WINDOW_MS
+    const since = this.now() - DAYS['30d'] * DAY
     return scanned.filter((summary) => summary.modifiedAt >= since).slice(0, MAX_LISTED)
   }
 
@@ -82,11 +84,39 @@ export class SessionImports {
 
   list(): Promise<ExternalSession[]> { return this.serialize(() => this.listNow()) }
 
+  listPage(range: SessionImportRange, cursor?: SessionImportCursor): Promise<{ sessions: ExternalSession[]; nextCursor?: SessionImportCursor }> {
+    return this.serialize(async () => {
+      const scanned = await this.scan(true)
+      const asOf = cursor?.asOf ?? this.now()
+      const since = range === 'all' ? -Infinity : asOf - DAYS[range] * DAY
+      const page: Found[] = []
+      let nextCursor: SessionImportCursor | undefined
+      for (const summary of scanned) {
+        if (summary.modifiedAt < since) break
+        if (cursor && summary.modifiedAt > cursor.modifiedAt) continue
+        if (cursor && summary.modifiedAt === cursor.modifiedAt && sessionKey(summary) <= cursor.key) continue
+        if (page.length === MAX_LISTED) {
+          const last = page[page.length - 1]!
+          nextCursor = { asOf, modifiedAt: last.modifiedAt, key: sessionKey(last) }
+          break
+        }
+        page.push(summary)
+      }
+      return { sessions: await this.describe(scanned, page), nextCursor }
+    })
+  }
+
   // Every session run in these folders, however long ago; roots maps each to the project it is listed under.
   listWithin(roots: ReadonlyMap<string, string>): Promise<ExternalSession[]> { return this.serialize(() => this.listNow(roots)) }
 
   private async listNow(roots?: ReadonlyMap<string, string>): Promise<ExternalSession[]> {
     const scanned = await this.scan()
+    const recent = roots ? scanned.filter((summary) => rootProject(roots, summary.cwd)).slice(0, MAX_WITHIN)
+      : this.recent(scanned)
+    return this.describe(scanned, recent, roots)
+  }
+
+  private async describe(scanned: Found[], recent: Found[], roots?: ReadonlyMap<string, string>): Promise<ExternalSession[]> {
     const knownGroups = new Map<string, string>()
     for (const record of this.store.sessionImports()) {
       const current = this.conversations.get(record.conversationId)
@@ -96,8 +126,6 @@ export class SessionImports {
       }
     }
     const imports = this.imports()
-    const recent = roots ? scanned.filter((summary) => rootProject(roots, summary.cwd)).slice(0, MAX_WITHIN)
-      : this.recent(scanned)
     const listed = recent.map((summary) => {
       const record = imports.get(`${summary.agent}:${summary.sessionId}`)
       const knownProject = roots ? rootProject(roots, summary.cwd) : record && knownGroups.get(record.conversationId)
@@ -248,7 +276,7 @@ export class SessionImports {
   private imports(): Map<string, SessionImport> {
     return new Map(this.store.sessionImports().map((record) => [`${record.agent}:${record.sessionId}`, record]))
   }
-  private async scan(): Promise<Found[]> {
+  private async scan(paged = false): Promise<Found[]> {
     const warnings: typeof this.warnings = []
     const scanned = await Promise.all(this.origins.map(async ({ agent, transcripts }) => {
       try {
@@ -268,8 +296,13 @@ export class SessionImports {
       if (imported.has(`${summary.agent}:${summary.sessionId}`)) return true
       const provider = nativeId(summary)
       return !(provider !== null && owned.has(`${summary.agent}:${provider}`)) && !inside(this.antumiHome, summary.cwd) && !this.scratch.some((dir) => inside(dir, summary.cwd))
-    }).sort((a, b) => b.modifiedAt - a.modifiedAt).filter((summary) => {
-      const key = `${summary.agent}:${summary.sessionId}`
+    }).sort((a, b) => {
+      if (!paged || a.modifiedAt !== b.modifiedAt) return b.modifiedAt - a.modifiedAt
+      const left = sessionKey(a)
+      const right = sessionKey(b)
+      return left < right ? -1 : left > right ? 1 : 0
+    }).filter((summary) => {
+      const key = sessionKey(summary)
       if (seen.has(key)) return false
       seen.add(key)
       return true

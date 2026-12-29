@@ -762,6 +762,11 @@ export const BROWSER_HOST_TOOL = 'browser_host'
 export function isHostApproval(item: ChatItem): boolean {
   return item.kind === 'approval' && item.tool === BROWSER_HOST_TOOL
 }
+// Antumi's own request to give a page files: its title is the site, its detail one path a line.
+export const BROWSER_UPLOAD_TOOL = browserToolName('upload')
+export function isUploadApproval(item: ChatItem): boolean {
+  return item.kind === 'approval' && item.tool === BROWSER_UPLOAD_TOOL && isAntumiRequest(item.requestId)
+}
 // Request ids Antumi issues itself; an agent's never start this way, so an answer to one is
 // routed to Antumi rather than written to the agent.
 export const ANTUMI_REQUEST_PREFIX = 'antumi:'

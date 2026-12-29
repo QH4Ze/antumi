@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startTunnelHelper } from '../../../../core/src/backend-tunnel'
 import type { SshBackendProblem } from '../../shared/backend-location'
 import type { SshHost } from '../ssh/ssh-command'
-import { SshSession } from '../ssh/ssh-session'
+import { SshSession, tunnelProblem } from '../ssh/ssh-session'
 import { BackendLink, type BackendLinkOptions } from './backend-link'
 import type { LinuxTarget } from './linux-target'
 
@@ -18,10 +18,16 @@ class Child extends ChildProcess {
   override readonly stdout = new PassThrough()
   override readonly stderr = new PassThrough()
   override exitCode: number | null = null
-  constructor(refusal: { stderr: string; code: number } | null) {
+  constructor(refusal: { stderr: string; code: number } | null, loginMs = 0) {
     super()
+    if (!refusal && loginMs > 0) {
+      // Still logging in: nothing is said until it is through, unless it is killed first.
+      const timer = setTimeout(() => this.serve(), loginMs)
+      this.stdin.once('finish', () => { clearTimeout(timer); this.stdout.end() })
+      return
+    }
     if (!refusal) {
-      void startTunnelHelper({ stdin: this.stdin, stdout: this.stdout }).then((helper) => helper.stopped.then(() => this.stdout.end()), () => this.stdout.end())
+      this.serve()
       return
     }
     setImmediate(() => {
@@ -33,6 +39,9 @@ class Child extends ChildProcess {
         this.emit('close', refusal.code)
       })
     })
+  }
+  private serve(): void {
+    void startTunnelHelper({ stdin: this.stdin, stdout: this.stdout }).then((helper) => helper.stopped.then(() => this.stdout.end()), () => this.stdout.end())
   }
   override kill(): boolean {
     this.stdin.end()
@@ -55,14 +64,14 @@ async function port(): Promise<number> {
   return address && typeof address === 'object' ? address.port : 0
 }
 
-function link(refusals: ({ stderr: string; code: number } | null)[], options: BackendLinkOptions) {
+function link(refusals: ({ stderr: string; code: number } | null)[], options: BackendLinkOptions, loginMs = 0) {
   const children: Child[] = []
   const at: number[] = []
   const target: LinuxTarget = {
     run: async () => { throw new Error('not here') },
     launch: async () => {},
     spawn: () => {
-      const child = new Child(refusals[children.length] ?? null)
+      const child = new Child(refusals[children.length] ?? null, loginMs)
       children.push(child)
       at.push(Date.now())
       return child
@@ -103,6 +112,51 @@ describe('a tunnel that does not come up', () => {
       await vi.waitFor(() => expect(children).toHaveLength(gone + 1))
     }
     expect((at[4] ?? 0) - (at[3] ?? 0)).toBeGreaterThanOrEqual(150)
+  })
+})
+
+describe('a tunnel whose login is slow', () => {
+  it('is waited for, not begun again, by whoever asks meanwhile', async () => {
+    const { made, children } = link([], {}, 80)
+    const ends = { corePort: await port(), browserHost: null }
+    const first = made.connect(ends)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(await Promise.all([first, made.connect({ ...ends }), made.connect({ ...ends })])).toEqual([true, true, true])
+    expect(children).toHaveLength(1)
+    expect(made.corePort()).not.toBeNull()
+  })
+
+  it('is begun again for other ends', async () => {
+    const { made, children } = link([], {}, 60)
+    const first = made.connect({ corePort: await port(), browserHost: null })
+    const second = made.connect({ corePort: await port(), browserHost: null })
+    expect(await first).toBe(false)
+    expect(await second).toBe(true)
+    expect(children).toHaveLength(2)
+  })
+
+  it('is given up only after the time it was given, then tried again', async () => {
+    const refused = vi.fn()
+    const { made, children } = link([], { answerMs: 30, retryMs: 5, onRefused: refused }, 5_000)
+    expect(await made.connect({ corePort: await port(), browserHost: null })).toBe(false)
+    expect(refused).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.stringContaining('within 30 ms') }))
+    await vi.waitFor(() => expect(children).toHaveLength(2))
+  })
+})
+
+describe('why the tunnel to a server did not come up', () => {
+  const NOISE = 'close - IO is still pending on closed socket. read:1, write:0, io:000002885B3E13D0\r\n'
+  const error = 'Error: no first line within 45000 ms'
+  const timedOut = 'timed out: the server did not answer within 45 seconds'
+
+  it('is never what ssh prints on Windows as it closes', () => {
+    expect(tunnelProblem({ code: null, stderr: NOISE, error })).toEqual({ kind: 'ssh-unreachable', detail: timedOut })
+    expect(tunnelProblem({ code: 255, stderr: NOISE, error })).toEqual({ kind: 'ssh-unreachable', detail: timedOut })
+    expect(tunnelProblem({ code: 255, stderr: `Connection reset by 10.0.0.2 port 22\r\n${NOISE}`, error })).toEqual({ kind: 'ssh-unreachable', detail: 'Connection reset by 10.0.0.2 port 22' })
+  })
+
+  it('says the wait ran out beside a warning of ssh\'s', () => {
+    expect(tunnelProblem({ code: 0, stderr: 'Warning: something\n', error })).toEqual({ kind: 'ssh-unreachable', detail: `Warning: something\n${timedOut}` })
   })
 })
 

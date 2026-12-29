@@ -8,6 +8,7 @@ import { AttachmentStore } from './attachment-store'
 import { BrowserService, type BrowserEvent } from './browser-service'
 import { fakeBrowserHost } from './fake-browser-host'
 import { fakeConnection, until } from './fake-connection'
+import { resolveUploadFiles } from './browser-upload'
 import { Rejection } from './rejection'
 import { writePrivateJson } from '@antumi/protocol/node'
 
@@ -324,11 +325,17 @@ describe('BrowserService', () => {
     const second = path.join(root, 'b.png')
     writeFileSync(first, 'hello')
     writeFileSync(second, Buffer.from([1, 2, 3]))
-    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [first, second])).resolves.toMatchObject({ snapshot: 'uploaded a.txt,b.png into e1' })
+    const site = service.uploadSite(CONV_A, opened.tab.id)
+    const files = await resolveUploadFiles([first, second])
+    await expect(service.upload(CONV_A, opened.tab.id, 'e1', files, site)).resolves.toMatchObject({ snapshot: 'uploaded a.txt,b.png into e1' })
     const sent = host.calls.findLast((call) => call.method === 'upload')?.params
     expect(sent).toMatchObject({ ref: 'e1', files: [{ name: 'a.txt', mimeType: 'text/plain', data: Buffer.from('hello').toString('base64') }, { name: 'b.png', mimeType: 'image/png', data: 'AQID' }] })
     expect(JSON.stringify(sent)).not.toContain(root)
-    await expect(service.upload(CONV_B, opened.tab.id, 'e1', [first])).rejects.toMatchObject({ reason: 'browser-tab-not-found' })
+    expect(() => service.uploadSite(CONV_B, opened.tab.id)).toThrow('标签页不存在')
+    await expect(service.upload(CONV_B, opened.tab.id, 'e1', files, site)).rejects.toMatchObject({ reason: 'browser-tab-not-found' })
+    const uploads = host.calls.filter((call) => call.method === 'upload').length
+    await expect(service.upload(CONV_A, opened.tab.id, 'e1', files, 'elsewhere.example')).rejects.toMatchObject({ reason: 'browser-upload-moved' })
+    expect(host.calls.filter((call) => call.method === 'upload')).toHaveLength(uploads)
   })
 
   it('lists a conversation\'s downloads to it alone, and every download only to the browser panel', async () => {

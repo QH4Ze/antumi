@@ -79,6 +79,7 @@ import type { DiscussionService } from './discussion-service'
 import type { DiscussionPresetService } from './discussion-preset-service'
 import { AgentDeviceApps } from './agent-device-apps'
 import { AgentTerminals } from './agent-terminals'
+import { AgentUploads } from './agent-uploads'
 import { AgentCliInstaller } from './agent-cli-installation'
 import { dashboardSince, summarizeDashboard } from './dashboard-stats'
 import { PortService } from './port-service'
@@ -523,6 +524,7 @@ export function createRpcHandlers(
       return conversations.askDeviceApp(id, `${what} · ${name}`, name)
     }
   )
+  const agentUploads = new AgentUploads((id) => conversations.get(id).agent, browser, (id, site, files) => conversations.askUpload(id, site, files))
   // A page of chat items as clients see them: a usage limit with what core means to do about it.
   const page = (id: string, before: string | undefined, limit: number | undefined, connection: Connection, beforeItem?: string) => {
     const result = conversations.chatPage(id, before, limit, beforeItem)
@@ -1203,8 +1205,9 @@ export function createRpcHandlers(
     'mcpServers.signOut': async ({ name }) => { await mcpServerStore().signOut(name); return OK },
     'mcpServers.importable': () => mcpServerStore().importable(),
     'mcpServers.import': ({ items, agents }) => mcpServerStore().import(items, agents),
-    'sessionImports.list': async ({ discoverOnly }) => {
+    'sessionImports.list': async ({ discoverOnly, range, cursor }) => {
       if (discoverOnly && process.platform === 'darwin') return { sessions: [], sources: await imports().discover() }
+      if (range && !discoverOnly) return { ...await imports().listPage(range, cursor), warnings: imports().diagnostics() }
       return { sessions: await imports().list(), warnings: imports().diagnostics() }
     },
     'workbenchImports.detect': () => workbenchImports().detect(),
@@ -1608,7 +1611,7 @@ export function createRpcHandlers(
     'browser.select': ({ conversationId, tabId, ...params }) => browser.select(conversationId, tabId, params),
     'browser.wait': ({ conversationId, tabId, ...params }) => browser.wait(conversationId, tabId, params),
     'browser.console': ({ conversationId, tabId, sinceNavigation, requestId }) => browser.console(conversationId, tabId, sinceNavigation ?? false, requestId),
-    'browser.upload': ({ conversationId, tabId, ref, files }) => browser.upload(conversationId, tabId, ref, files),
+    'browser.upload': ({ conversationId, tabId, ref, files }) => agentUploads.run(conversationId, tabId, ref, files),
     'browser.downloads': ({ conversationId, tabId }, connection) => browser.downloads(connection, conversationId, tabId),
     'browser.downloadAction': async ({ id, action }, connection) => { await browser.downloadAction(connection, id, action); return OK },
     'browser.close': async ({ conversationId, tabId }) => {

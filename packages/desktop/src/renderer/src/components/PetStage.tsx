@@ -10,7 +10,7 @@ import { distance, overlaps, planPath, standingSpot, type Rect, type Spot } from
 import { isLedge, isWall, ledgeBelow, perchesOf, supportingWall, type Perch, type PerchSource } from '../pet-perches'
 import { planPeek, visiblePeekHead, type PeekPlan } from '../pet-peek'
 import { Interrupted, type Say, type StageApi, type Surface } from '../pet-stage-api'
-import { avoidRects, hideReason } from '../pet-yield'
+import { avoidRects, hideReason, restRects } from '../pet-yield'
 import { ONE_SHOT_POSES, type PetPose, type PetSkin } from './pet-skin'
 import './pet-stage.css'
 import { PetSpeech } from './PetSpeech'
@@ -169,6 +169,7 @@ export function PetStage({
       return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top }
     }
     const avoid = () => avoidRects(document).map(local)
+    const resting = () => restRects(document).map(local)
     const transform = (at = pos) => `translate(${at.x}px, ${at.y}px) rotate(${rotation(surface)}deg)`
     const apply = () => {
       walker.style.transform = transform()
@@ -184,9 +185,14 @@ export function PetStage({
       const visible = { left: Math.max(r.left, clip.left), right: Math.min(r.right, clip.right), top: Math.max(r.top, clip.top), bottom: Math.min(r.bottom, clip.bottom) }
       return visible.right > visible.left && visible.bottom > visible.top ? visible : null
     }
-    const free = (at: Spot) => {
+    const free = (at: Spot, rects = avoid()) => {
       const visible = occupied(at)
-      return !visible || !avoid().some((r) => overlaps(visible, r))
+      return !visible || !rects.some((r) => overlaps(visible, r))
+    }
+    // Only what is above its feet: seated on the composer's edge, its legs may hang over it.
+    const clear = (at: Spot, rects = resting()) => {
+      const r = { ...body(at), bottom: at.y }
+      return !rects.some((other) => overlaps(r, other))
     }
     const fit = (at: Spot): Spot => {
       const b = bounds()
@@ -206,17 +212,30 @@ export function PetStage({
       }
       return perchesOf(sources, bounds(), avoid())
     }
-    const safe = (preferred: Spot): Spot | null => {
+    // Somewhere to stand clear of the rows and the composer too, or null. Along the ledge it is on
+    // first, as the middle of a long one may be far away.
+    const restful = (preferred: Spot): Spot | null => {
+      const first = fit(preferred), rects = avoid(), rests = resting()
+      const good = (at: Spot) => free(at, rects) && clear(at, rests)
+      if (good(first)) return first
+      const all = perches(), own = ledgeBelow(all, first)
+      const spots = all.filter(isLedge).map((p) => fit({ x: (p.from.x + p.to.x) / 2, y: p.from.y }))
+      for (let x = own.from.x; x <= own.to.x; x += skin.width / 2) spots.push(fit({ x, y: own.from.y }))
+      return spots.filter(good).sort((a, b) => distance(first, a) - distance(first, b))[0] ?? null
+    }
+    const safe = (preferred: Spot, onto: Surface = { kind: 'floor' }): Spot | null => {
+      const rest = onto.kind === 'floor' ? restful(preferred) : null
+      if (rest) return rest
       const first = fit(preferred)
       if (free(first)) return first
       const candidates = perches().filter(isLedge).map((p) => fit({ x: (p.from.x + p.to.x) / 2, y: p.from.y }))
-      const supported = candidates.filter(free).sort((a, b) => distance(first, a) - distance(first, b))[0]
+      const supported = candidates.filter((at) => free(at)).sort((a, b) => distance(first, a) - distance(first, b))[0]
       if (supported) return supported
       const b = bounds()
       for (let y = b.bottom - 32; y >= skin.height; y -= skin.height / 2) {
         for (const x of [skin.width / 2 + 8, b.right - skin.width / 2 - 8]) candidates.push(fit({ x, y }))
       }
-      return candidates.filter(free).sort((a, b) => distance(first, a) - distance(first, b))[0] ?? null
+      return candidates.filter((at) => free(at)).sort((a, b) => distance(first, a) - distance(first, b))[0] ?? null
     }
     const homeSpot = () => {
       const footer = stage.parentElement?.querySelector('.statusbar, .pg-statusbar')
@@ -339,7 +358,7 @@ export function PetStage({
     }
     const hop = async (to: Spot, onto: Surface, expected: number) => {
       guard(expected)
-      const destination = safe(to)
+      const destination = safe(to, onto)
       if (!destination) return false
       if (reduced) { pos = destination; surface = onto; apply(); return true }
       if (distance(pos, destination) < 1) { await turnOnto(onto, expected); return true }
@@ -399,7 +418,7 @@ export function PetStage({
       }
     }
     const travel = async (to: Spot, sprint: boolean, onto: Surface, expected: number) => {
-      const destination = safe(to)
+      const destination = safe(to, onto)
       if (!destination) return
       const all = perches()
       const blocked = avoid().map((r) => ({ left: r.left - skin.width / 2, right: r.right + skin.width / 2, top: r.top, bottom: r.bottom + skin.height }))
@@ -555,8 +574,8 @@ export function PetStage({
       }
       const at = live.size ? actualPosition() : pos
       startGaze(at)
-      const blocked = !free(at)
-      setHidden(reason ?? (blocked && !safe(at) ? 'blocked' : null))
+      const covering = !free(at)
+      setHidden(reason ?? (covering && !safe(at) ? 'blocked' : null))
       if (still || draggingNow) return
       if (previousMood !== latest.current.mood) {
         const was = previousMood
@@ -565,6 +584,8 @@ export function PetStage({
         if (previousMood === 'waiting' || was === 'running') urge = 'greet'
       }
       if (previousMessage !== latest.current.message?.key) { previousMessage = latest.current.message?.key; interrupt() }
+      const standing = !peeking && journeys === 0 && live.size === 0 && surface.kind === 'floor'
+      const blocked = covering || (standing && !clear(at) && restful(at) !== null)
       if (blocked && urge !== 'yield') { interrupt(); urge = 'yield' }
       if (saying) {
         const anchor = saying.message.anchor()
@@ -583,7 +604,7 @@ export function PetStage({
     const layoutChanged = () => {
       if (draggingNow) return
       if (!saying) interrupt()
-      const destination = relocation?.to ?? safe(pos) ?? homeSpot()
+      const destination = relocation?.to ?? safe(pos, surface) ?? homeSpot()
       if (!peeking && distance(pos, destination) > 1 && !relocation) relocation = { to: destination, kind: 'hop' }
       tick()
     }

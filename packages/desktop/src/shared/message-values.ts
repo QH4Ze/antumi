@@ -4074,11 +4074,13 @@ export interface MessageValues {
   "ChatRequestCards.allowedSiteAlways": NoValues
   "ChatRequestCards.runOnce": NoValues
   "ChatRequestCards.allowTerminalCommandsForThisConversation": NoValues
+  "ChatRequestCards.allowUploadsToSiteForThisConversation": NoValues
   "ChatRequestCards.allowedDoNotAskAgainInThisConversation": NoValues
   "ChatRequestCards.cancelled": NoValues
   "ChatRequestCards.agentAsksAnswerBelow": { value1: unknown }
   "ChatRequestCards.approvalNeededRespondBelow": { what: unknown }
   "ChatRequestCards.agentWantsToOpen": { value1: unknown }
+  "ChatRequestCards.agentWantsToUpload": { value1: unknown }
   "ChatRequestCards.agentWantsToRunInTheTerminal": { value1: unknown }
   "ChatRequestCards.approvalNeeded": { value1: unknown }
   "ChatRequestCards.whyAgentIsAsking": { value1: unknown }
@@ -6761,6 +6763,14 @@ export interface MessageValues {
   "ConfigTransfer.importSummary": { imported: unknown; skipped: unknown; failed: unknown }
   "ConfigTransfer.cancel": NoValues
   "ConfigTransfer.close": NoValues
+  "SessionImportSettings.recent": NoValues
+  "SessionImportSettings.range": NoValues
+  "SessionImportSettings.days30": NoValues
+  "SessionImportSettings.days90": NoValues
+  "SessionImportSettings.halfYear": NoValues
+  "SessionImportSettings.year": NoValues
+  "SessionImportSettings.allHistory": NoValues
+  "SessionImportSettings.loadEarlier": NoValues
   "SessionImportSettings.note": NoValues
   "SessionImportSettings.desktop": NoValues
   "SessionImportSettings.cli": NoValues

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { Debugger, WebContents } from 'electron'
 import { WebSocketServer, WebSocket } from 'ws'
@@ -51,7 +51,8 @@ export async function startTabProxy(webContents: TabContents, inputScale: () => 
   const real = await debug.sendCommand('Target.getTargetInfo')
   const targetId: string = real.targetInfo.targetId
   const rootSession = `antumi-tab-${webContents.id}`
-  const token = randomBytes(16).toString('hex')
+  const expectedPath = `/devtools/browser/${randomBytes(32).toString('hex')}`
+  const expectedPathBytes = Buffer.from(expectedPath, 'utf8')
   let client: WebSocket | null = null
   const send = (frame: unknown) => {
     if (client?.readyState === WebSocket.OPEN) client.send(JSON.stringify(frame))
@@ -106,13 +107,15 @@ export async function startTabProxy(webContents: TabContents, inputScale: () => 
   })
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (request, socket, head) => {
+    const pathBytes = Buffer.from(request.url ?? '', 'utf8')
+    const pathMatch = pathBytes.length === expectedPathBytes.length && timingSafeEqual(pathBytes, expectedPathBytes)
     // Playwright sends no Origin; a page always does, and names its own site as the Host.
-    if (request.url !== `/devtools/browser/${token}` || request.headers.origin !== undefined || request.headers.host !== `127.0.0.1:${addressOf(server).port}`) {
+    // It connects once per proxy, so a second client is never ours: refuse it, keep the first.
+    if (client || !pathMatch || request.headers.origin !== undefined || request.headers.host !== `127.0.0.1:${addressOf(server).port}`) {
       socket.destroy()
       return
     }
     wss.handleUpgrade(request, socket, head, (ws) => {
-      client?.close()
       client = ws
       ws.on('message', (data) => {
         let frame: Frame
@@ -144,7 +147,7 @@ export async function startTabProxy(webContents: TabContents, inputScale: () => 
   })
   let closed = false
   return {
-    endpoint: `ws://127.0.0.1:${addressOf(server).port}/devtools/browser/${token}`,
+    endpoint: `ws://127.0.0.1:${addressOf(server).port}${expectedPath}`,
     close: () => {
       if (closed) return
       closed = true

@@ -4467,6 +4467,12 @@ export class ConversationService {
       .then((answer) => answer.choice === ALLOW_SITE_ALWAYS && answer.decision !== 'deny' ? ALLOW_SITE_ALWAYS : answer.decision)
   }
 
+  // Asks the user, in the running chat, whether the agent may give a page these files (where they
+  // really are); the same card and answers again.
+  askUpload(id: string, site: string, files: readonly string[]): Promise<ChatDecision> {
+    return this.askInChat(id, { kind: 'browser-upload', site, files: [...files] }).then((answer) => answer.decision)
+  }
+
   // Asks the user, in the running chat, whether a command the agent wants may run in a terminal
   // of its own; the same card, and the same answers, as a site the browser would open.
   askTerminal(id: string, command: string, cwd: string): Promise<ChatDecision> {
