@@ -12,6 +12,7 @@ import { HostFile, reachable, readHostFile, waitForHost } from '../host/HostClie
 import { startExpired } from '../host/StartWatch';
 import { PreviewScheme, registerPreviewScheme } from '../host/PreviewScheme';
 import { externalUrlAllowed } from '../host/ExternalLink';
+import { bridgePermission, pageMayLoad } from '../host/PageAccess';
 import { ShellBridge } from '../shell/ShellBridge';
 import { userHome } from '../shell/Home';
 import { BrowserHost, BrowserOverlay } from '../browser/BrowserHost';
@@ -568,14 +569,8 @@ struct Index {
           console.error(`[antumi] no app took ${event.targetUrl}`);
         });
       })
-      .onLoadIntercept((event) => {
-        const url = event.data.getRequestUrl();
-        const isMain = event.data.isMainFrame();
-        if (url === 'about:blank') return false;
-        if (this.webOrigin !== '' && (url === this.webOrigin || url.startsWith(`${this.webOrigin}/`))) return false;
-        if (!isMain && url.startsWith('antumi-preview://')) return false;
-        return true;
-      })
+      // A link or a script that would replace the page, or lead a preview's frame out, goes nowhere.
+      .onLoadIntercept((event) => !pageMayLoad(event.data.getRequestUrl(), event.data.isMainFrame(), this.webOrigin))
       // Registered as an attribute, not in onControllerAttached: only this path hands an async
       // method's promise back to the page, and it is in place before the document's scripts run.
       .javaScriptProxy({
@@ -583,11 +578,7 @@ struct Index {
         name: 'native',
         methodList: ['getCoreEndpoint', 'appVersion', 'setTheme', 'setLanguage', 'pickFolder', 'disableAutostart', 'browserShow', 'browserBounds', 'browserOccluded'],
         controller: this.controller,
-        permission: JSON.stringify({
-          javascriptProxyPermission: {
-            urlPermissionList: [{ scheme: 'http', host: '127.0.0.1', port: String(this.loadedWebPort), path: '' }]
-          }
-        })
+        permission: bridgePermission(this.loadedWebPort)
       })
       .width('100%')
       .height('100%')
