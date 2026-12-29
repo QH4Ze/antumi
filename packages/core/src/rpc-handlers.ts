@@ -1335,8 +1335,8 @@ export function createRpcHandlers(
     'tasks.branches': ({ id }) => service.branches(id),
     'tasks.changes': ({ id }) => service.changes(id),
     'tasks.diff': ({ id, repo, file }) => service.diff(id, repo, file),
-    'conversations.list': ({ includeTasks, includeSquads, includeDelegates, includeWaitingMembers }, connection) =>
-      conversations.list(includeTasks, includeSquads, includeDelegates, includeWaitingMembers).filter((chat) => readsAgent(connection, chat.agent)),
+    'conversations.list': ({ includeTasks, includeSquads, includeDelegates, includeWaitingMembers, membersOnly }, connection) =>
+      conversations.list(includeTasks, includeSquads, includeDelegates, includeWaitingMembers, membersOnly).filter((chat) => readsAgent(connection, chat.agent)),
     'conversations.get': ({ id }) => conversations.get(id),
     'conversations.startReport': ({ id }) => conversations.startReport(id),
     'conversations.configuration': ({ id }) => conversations.configuration(id),

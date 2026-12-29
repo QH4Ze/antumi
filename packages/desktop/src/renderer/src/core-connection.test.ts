@@ -123,6 +123,97 @@ describe('core connection startup', () => {
     }
   })
 
+  describe('members listed after the rest', () => {
+    const features = ['task-conversation-summaries', 'waiting-members', 'conversation-members', 'agent-profiles', 'squads']
+    const listed = (n: number, fields: Partial<Conversation> = {}): Conversation => ({
+      id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Chat ${n}`, titleLocked: false, agent: 'claude',
+      workspacePath: '/project', projectPaths: ['/project'], managedWorkspace: false, sessionId: null, createdAt: n, updatedAt: n, ...fields
+    })
+    const caller = listed(1)
+    const finished = listed(2, { parentConversationId: caller.id })
+    const other = listed(3, { parentConversationId: caller.id })
+    // Answers the first list at once and holds the members' until told.
+    function twoLists(members: Conversation[]) {
+      const held = { answer: () => {}, fail: () => {} }
+      let lists = 0
+      const rpc = core((method, reply, reject) => {
+        if (method !== 'conversations.list') return reply([])
+        if (lists++ % 2 === 0) return reply([caller])
+        held.answer = () => reply(members)
+        held.fail = () => reject()
+      }, features)
+      return { rpc, held }
+    }
+    const shown = () => Object.keys(testCore.getState().conversations).sort()
+
+    it('connects without them, however long they take, and has them all in the end', async () => {
+      const { rpc, held } = twoLists([finished, other])
+      vi.mocked(connectRpc).mockResolvedValue(rpc)
+      startHostConnection(TEST_HOST)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(testCore.getState()).toMatchObject({ rpc, connection: 'connected', attentionSummaryLoading: false, attentionSummaryError: null })
+      expect(rpc.close).not.toHaveBeenCalled()
+      expect(shown()).toEqual([caller.id])
+      // What is told of meanwhile is newer than the list.
+      notify(rpc, 'conversations.changed', { conversation: { ...finished, title: 'Renamed' } })
+      notify(rpc, 'conversations.changed', { conversation: { ...caller, title: 'Caller renamed' } })
+      notify(rpc, 'conversations.deleted', { id: other.id })
+      held.answer()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(shown()).toEqual([caller.id, finished.id])
+      expect(testCore.getState().conversations[finished.id]?.title).toBe('Renamed')
+      expect(testCore.getState().conversations[caller.id]?.title).toBe('Caller renamed')
+    })
+
+    it('keeps an open one through a reconnect, and lets go of what went meanwhile', async () => {
+      const first = twoLists([finished, other])
+      const second = twoLists([finished])
+      vi.mocked(connectRpc).mockResolvedValueOnce(first.rpc).mockResolvedValue(second.rpc)
+      startHostConnection(TEST_HOST)
+      await vi.advanceTimersByTimeAsync(0)
+      first.held.answer()
+      await vi.advanceTimersByTimeAsync(0)
+      useWindow.setState({ section: 'conversations', selectedConversationId: finished.id })
+      const missing = vi.fn()
+      const off = testCore.subscribe((s) => { if (!s.conversations[finished.id]) missing() })
+      first.rpc.close()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(testCore.getState().rpc).toBe(second.rpc)
+      expect(shown()).toEqual([caller.id, finished.id, other.id])
+      second.held.answer()
+      await vi.advanceTimersByTimeAsync(0)
+      off()
+      expect(shown()).toEqual([caller.id, finished.id])
+      expect(missing).not.toHaveBeenCalled()
+    })
+
+    it('says so when they cannot be read, and reads them again on retry', async () => {
+      const { rpc, held } = twoLists([finished])
+      vi.mocked(connectRpc).mockResolvedValue(rpc)
+      startHostConnection(TEST_HOST)
+      await vi.advanceTimersByTimeAsync(0)
+      held.fail()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(testCore.getState()).toMatchObject({ rpc, connection: 'connected', attentionSummaryError: 'temporarily unavailable' })
+      await refreshAttentionSummaries(TEST_HOST)
+      await vi.advanceTimersByTimeAsync(0)
+      held.answer()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(testCore.getState().attentionSummaryError).toBeNull()
+      expect(shown()).toEqual([caller.id, finished.id])
+    })
+
+    it('says nothing of a connection lost while they load', async () => {
+      const { rpc } = twoLists([finished])
+      vi.mocked(connectRpc).mockResolvedValueOnce(rpc).mockRejectedValue(new Error('offline'))
+      startHostConnection(TEST_HOST)
+      await vi.advanceTimersByTimeAsync(0)
+      rpc.close()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(testCore.getState()).toMatchObject({ rpc: null, attentionSummaryError: null })
+    })
+  })
+
   it('lets go of what was selected before core\'s data loses it', async () => {
     const task = Task.parse({ id: '00000000-0000-4000-8000-000000000001', title: 'Task', details: '', status: 'running', repos: [], dependsOn: [], agent: 'claude', createdAt: 0, updatedAt: 0 })
     const chat: Conversation = { id: '00000000-0000-4000-8000-000000000002', title: 'Chat', titleLocked: false, agent: 'claude', workspacePath: '/project', projectPaths: [], managedWorkspace: false, sessionId: null, createdAt: 0, updatedAt: 0 }

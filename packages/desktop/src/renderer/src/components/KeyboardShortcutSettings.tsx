@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react'
-import { ShortcutAction, SHORTCUTS, SHORTCUT_GROUPS, SHORTCUT_GROUP_LABELS, SHORTCUT_SCOPE_LABELS, shortcutBindings, shortcutConflict, reservedActionShortcut, shortcutBinding, shortcutLabel, formatShortcut, withShortcut, type ShortcutBinding } from '../../../shared/keyboard-shortcuts'
+import { ShortcutAction, SHORTCUTS, SHORTCUT_GROUPS, SHORTCUT_GROUP_LABELS, SHORTCUT_SCOPE_LABELS, shortcutBindings, shortcutConflict, reservedActionShortcut, shortcutBinding, shortcutLabel, formatShortcut, withShortcut, type ShortcutBinding, type ShortcutSettings } from '../../../shared/keyboard-shortcuts'
 import { useCore } from '../core-store'
 import { messageSearchText, t } from '../i18n'
 import { SHORTCUT_PLATFORM } from '../keyboard-shortcuts'
@@ -13,12 +13,31 @@ const GROUP_ICONS: Record<(typeof SHORTCUT_GROUPS)[number], () => ReactElement> 
   app: MonitorIcon, tasks: BoardIcon, conversations: GroupChatIcon, chat: ChatIcon, files: DocumentIcon, panels: FitPanelIcon, forms: SlidersIcon
 }
 
+const label = (action: ShortcutAction) => t(SHORTCUTS[action].label)
+
+export function matchingShortcuts(settings: ShortcutSettings, rpc: Parameters<typeof canUseShortcut>[1], needle: string) {
+  const usable = ShortcutAction.options.filter((action) => canUseShortcut(action, rpc))
+  const actions = usable.filter((action) => {
+    const bindings = shortcutBindings(settings, SHORTCUT_PLATFORM, action)
+    const keys = bindings.map((binding) => `${binding.key} ${binding.ctrl ? 'ctrl control' : ''} ${binding.meta ? 'cmd command' : ''} ${binding.alt ? 'alt option' : ''} ${binding.shift ? 'shift' : ''}`).join(' ')
+    return `${messageSearchText(label(action))} ${messageSearchText(t(SHORTCUT_GROUP_LABELS[SHORTCUTS[action].group]))} ${messageSearchText(t(SHORTCUT_SCOPE_LABELS[SHORTCUTS[action].scope]))} ${keys} ${shortcutLabel(settings, SHORTCUT_PLATFORM, action)}`.toLowerCase().includes(needle)
+  })
+  const primary = SHORTCUT_PLATFORM === 'darwin' ? '⌘' : 'Ctrl+'
+  const references = [
+    ['KeyboardShortcuts.copy', `${primary}C`], ['KeyboardShortcuts.cut', `${primary}X`], ['KeyboardShortcuts.paste', `${primary}V`],
+    ['KeyboardShortcuts.undo', `${primary}Z`], ['KeyboardShortcuts.redo', SHORTCUT_PLATFORM === 'darwin' ? '⇧⌘Z' : 'Ctrl+Y'],
+    ['KeyboardShortcuts.newline', 'Shift+Enter'], ['KeyboardShortcuts.dismiss', 'Esc'], ['KeyboardShortcuts.menuNavigation', '↑ / ↓ / Enter'],
+    ['KeyboardShortcuts.terminalInterrupt', 'Ctrl+C']
+  ] as const
+  const visibleReferences = references.filter(([key, keys]) => `${messageSearchText(t(key))} ${keys}`.toLowerCase().includes(needle))
+  return { actions, visibleReferences }
+}
+
 export function KeyboardShortcutSettings() {
   const settings = usePreferences((state) => state.panelShortcuts)
   const [query, setQuery] = useState('')
   const [recording, setRecording] = useState<ShortcutAction | null>(null)
   const [error, setError] = useState('')
-  const label = (action: ShortcutAction) => t(SHORTCUTS[action].label)
 
   const apply = (action: ShortcutAction, binding: ShortcutBinding | null | undefined) => {
     const current = usePreferences.getState().panelShortcuts
@@ -53,21 +72,8 @@ export function KeyboardShortcutSettings() {
 
   const needle = query.trim().toLowerCase()
   const rpc = useCore((s) => s.rpc)
-  const usable = ShortcutAction.options.filter((action) => canUseShortcut(action, rpc))
-  const actions = usable.filter((action) => {
-    const bindings = shortcutBindings(settings, SHORTCUT_PLATFORM, action)
-    const keys = bindings.map((binding) => `${binding.key} ${binding.ctrl ? 'ctrl control' : ''} ${binding.meta ? 'cmd command' : ''} ${binding.alt ? 'alt option' : ''} ${binding.shift ? 'shift' : ''}`).join(' ')
-    return `${messageSearchText(label(action))} ${messageSearchText(t(SHORTCUT_GROUP_LABELS[SHORTCUTS[action].group]))} ${messageSearchText(t(SHORTCUT_SCOPE_LABELS[SHORTCUTS[action].scope]))} ${keys} ${shortcutLabel(settings, SHORTCUT_PLATFORM, action)}`.toLowerCase().includes(needle)
-  })
+  const { actions, visibleReferences } = matchingShortcuts(settings, rpc, needle)
   const changed = ShortcutAction.options.some((action) => settings[SHORTCUT_PLATFORM]?.[action] !== undefined)
-  const primary = SHORTCUT_PLATFORM === 'darwin' ? '⌘' : 'Ctrl+'
-  const references = [
-    ['KeyboardShortcuts.copy', `${primary}C`], ['KeyboardShortcuts.cut', `${primary}X`], ['KeyboardShortcuts.paste', `${primary}V`],
-    ['KeyboardShortcuts.undo', `${primary}Z`], ['KeyboardShortcuts.redo', SHORTCUT_PLATFORM === 'darwin' ? '⇧⌘Z' : 'Ctrl+Y'],
-    ['KeyboardShortcuts.newline', 'Shift+Enter'], ['KeyboardShortcuts.dismiss', 'Esc'], ['KeyboardShortcuts.menuNavigation', '↑ / ↓ / Enter'],
-    ['KeyboardShortcuts.terminalInterrupt', 'Ctrl+C']
-  ] as const
-  const visibleReferences = references.filter(([key, keys]) => `${messageSearchText(t(key))} ${keys}`.toLowerCase().includes(needle))
 
   return <div className="keyboard-shortcut-settings" data-shortcut-recording={recording ? true : undefined}>
     <div className="keyboard-shortcut-toolbar">

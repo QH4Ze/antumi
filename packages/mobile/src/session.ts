@@ -2365,8 +2365,9 @@ export function imageUri(id: string): Promise<string | null> {
   return loading
 }
 
-// A page an agent showed, whole. It is read anew each time: the file may have changed since.
-export async function readPreview(ref: MobilePreviewRef, signal?: AbortSignal): Promise<{ html: string; omitted: number }> {
+// A page an agent showed or a Markdown document it wrote, whole. It is read anew each time: the file may have
+// changed since.
+export async function readPreview(ref: MobilePreviewRef, signal?: AbortSignal): Promise<{ text: string; omitted: number }> {
   const link = connection
   if (!link) throw new Error(t('offline'))
   const { id, size, omitted } = await link.call('mobile.openPreview', ref)
@@ -2379,7 +2380,7 @@ export async function readPreview(ref: MobilePreviewRef, signal?: AbortSignal): 
     if (part.length !== length) throw new Error(t('incompatibleResponse'))
     bytes.set(part, offset)
   }
-  return { html: new TextDecoder().decode(bytes), omitted }
+  return { text: new TextDecoder().decode(bytes), omitted }
 }
 
 export function discardImageUri(id: string, uri: string): void {

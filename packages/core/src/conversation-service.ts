@@ -1022,8 +1022,10 @@ export class ConversationService {
   // is: it is not the user's to speak in.
   // includeWaitingMembers additionally returns non-archived squad, group chat or delegated members
   // currently waiting on the user, matching waitingCount without querying SQLite for idle history.
-  list(includeTasks = false, includeSquads = false, includeDelegates = false, includeWaitingMembers = false): Conversation[] {
+  // membersOnly leaves out all but squad and delegated members, for a client that has the rest.
+  list(includeTasks = false, includeSquads = false, includeDelegates = false, includeWaitingMembers = false, membersOnly = false): Conversation[] {
     return this.store.list().flatMap((conversation) => {
+      if (membersOnly && !conversation.squadRunId && !conversation.parentConversationId) return []
       if (this.listed(conversation, includeTasks, includeSquads, includeDelegates)) return [this.withChat(conversation)]
       if (!includeWaitingMembers || !this.waitingMember(conversation, includeTasks)) return []
       const decorated = this.withChat(conversation)

@@ -19,12 +19,14 @@ function reader() {
 describe('pages phones open', () => {
   let item: ChatItem | null
   let read: ReturnType<typeof vi.fn<(id: string, entry: string, resource?: string, limit?: number) => Promise<Buffer | null>>>
+  let readDocument: ReturnType<typeof vi.fn<(id: string, file: string, limit: number) => Promise<Buffer | null>>>
   let previews: MobilePreviews
   beforeEach(() => {
     vi.useFakeTimers()
     item = shown()
     read = vi.fn(async (_id, _entry, resource) => resource === undefined ? Buffer.from('<img src="b.png"><p>页面</p>') : Buffer.from('B'))
-    previews = new MobilePreviews({ read }, () => item, 1000)
+    readDocument = vi.fn(async () => Buffer.from('# a'))
+    previews = new MobilePreviews({ read, readDocument }, () => item, 1000)
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -38,6 +40,31 @@ describe('pages phones open', () => {
     expect(text).toContain('<p>页面</p>')
     expect(text).toContain('data:image/png;base64,Qg==')
     expect(() => previews.read(phone, id, 0, 100)).toThrow(Rejection)
+  })
+
+  it('hands over a Markdown document a call wrote, as written, an empty one as a blank line', async () => {
+    const doc = path.resolve('/work/a.md')
+    item = shown({ name: 'Write', title: doc, input: null, diffs: [{ path: doc, change: 'add', patch: '' }] })
+    for (const [written, sent] of [['# 标题\n![图](b.png)\n', '# 标题\n![图](b.png)\n'], ['', '\n']] as const) {
+      readDocument.mockResolvedValue(Buffer.from(written))
+      const phone = reader()
+      const { id, size, omitted } = await previews.open(phone, { ...ref, path: doc })
+      expect(omitted).toBe(0)
+      expect(previews.read(phone, id, 0, size).toString()).toBe(sent)
+    }
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('refuses a document no finished call wrote', async () => {
+    const doc = path.resolve('/work/a.md')
+    const diff = { path: doc, change: 'add', patch: '' }
+    for (const other of [shown(), shown({ name: 'Write', status: 'running', diffs: [diff] }), shown({ name: 'Write', status: 'denied', diffs: [diff] }), shown({ name: 'Write', diffs: [{ ...diff, change: 'delete' }] })]) {
+      item = other
+      await expect(previews.open(reader(), { ...ref, path: doc })).rejects.toMatchObject({ reason: 'preview-not-shown' })
+    }
+    item = shown({ name: 'Write', diffs: [diff] })
+    await expect(previews.open(reader(), { ...ref, path: path.resolve('/work/secret.md') })).rejects.toMatchObject({ reason: 'preview-not-shown' })
+    expect(readDocument).not.toHaveBeenCalled()
   })
 
   it('refuses a file no call showed, whatever the project holds', async () => {

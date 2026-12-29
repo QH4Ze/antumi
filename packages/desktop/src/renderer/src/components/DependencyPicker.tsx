@@ -1,3 +1,4 @@
+import { shouldSubmitPickerSearch } from './ChatPicker'
 import { t, tr } from '../i18n'
 import { useCallback, useState, type KeyboardEvent } from 'react'
 import { createsCycle, shortTaskId, type Task } from '@antumi/protocol'
@@ -7,20 +8,25 @@ import { waitingOn } from '../task-waiting'
 import { Popover } from './Popover'
 import { StatusIcon } from './StatusIcon'
 
-function TaskChip({ task, onRemove }: { task: Task; onRemove?: () => void }) {
+function TaskChip({ task, onRemove, link = true }: { task: Task; onRemove?: () => void; link?: boolean }) {
   const waiting = useCore((s) => waitingOn(task, s.tasks))
   const status = waiting > 0 ? t('DependencyPicker.waitingForTasks', { value1: STATUS_LABEL[task.status], waiting: waiting }) : STATUS_LABEL[task.status]
+  const label = <>
+    <StatusIcon status={task.status} waiting={waiting} decorative />
+    <span className="chip-title">{task.title}</span>
+  </>
   return (
     <span className="chip">
-      <button
-        type="button"
-        className="chip-main"
-        title={t('DependencyPicker.clickToOpen', { status: status })}
-        onClick={() => selectTask(task.id)}
-      >
-        <StatusIcon status={task.status} waiting={waiting} decorative />
-        <span className="chip-title">{task.title}</span>
-      </button>
+      {link ? (
+        <button
+          type="button"
+          className="chip-main"
+          title={t('DependencyPicker.clickToOpen', { status })}
+          onClick={() => selectTask(task.id)}
+        >{label}</button>
+      ) : (
+        <span className="chip-main" title={task.title}>{label}</span>
+      )}
       {onRemove && (
         <button type="button" className="chip-remove" aria-label={t('DependencyPicker.removeDependency', { value1: task.title })} onClick={onRemove}>
           ×
@@ -52,7 +58,7 @@ function DependencyMenu({
   }
   const onSearchKey = (event: KeyboardEvent) => {
     const first = shown[0]
-    if (event.key === 'Enter' && first) {
+    if (first && shouldSubmitPickerSearch(event.nativeEvent)) {
       event.preventDefault()
       add(first.id)
     }
@@ -120,6 +126,7 @@ export function DependencyPicker({
         <TaskChip
           key={dependency.id}
           task={dependency}
+          link={taskId !== null}
           onRemove={() => onChange(dependsOn.filter((id) => id !== dependency.id))}
         />
       ))}

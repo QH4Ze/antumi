@@ -221,16 +221,24 @@ export function ConversationDraft() {
   // Asked for again while the page is open (another project's ＋), it takes the new ones.
   const requested = useWindow((s) => s.conversationDraftProjects)
   const [projectPaths, setProjectPaths] = useState<string[]>(() => [...(carry?.projects ?? requested?.paths ?? [])])
-  useEffect(() => { if (requested) setProjectPaths([...requested.paths]) }, [requested])
+  const lastRequest = useRef(requested)
+  useEffect(() => {
+    if (requested && requested !== lastRequest.current) setProjectPaths([...requested.paths])
+    lastRequest.current = requested
+  }, [requested])
   const investigateSupported = useSourceInvestigateSupported()
   const draftIssue = useWindow((s) => s.conversationDraftIssue)
   const issue = investigateSupported ? draftIssue : null
-  const [worktree, setWorktree] = useState(moved?.worktree ?? false)
+  const [worktree, setWorktree] = useState(moved?.worktree ?? carry?.checkout?.worktree ?? false)
   const [codingRulesSelection, setCodingRulesSelection] = useState<DraftCodingRulesSelection>(() => ({
     disabled: Boolean(initial?.codingRulesDisabled) || moved?.rules === 'off',
     ruleIds: initial?.codingRuleIds ? [...initial.codingRuleIds] : null
   }))
+  const rulesSource = useRef({ composerId, draftProfileId, initial })
   useEffect(() => {
+    const previous = rulesSource.current
+    if (previous.composerId === composerId && previous.draftProfileId === draftProfileId && previous.initial === initial) return
+    rulesSource.current = { composerId, draftProfileId, initial }
     setCodingRulesSelection({
       disabled: Boolean(initial?.codingRulesDisabled) || moved?.rules === 'off',
       ruleIds: initial?.codingRuleIds ? [...initial.codingRuleIds] : null
@@ -279,6 +287,8 @@ export function ConversationDraft() {
   const pickedAccount = agent ? reusableAgentAccount(accounts, agent, accountPicks[agent], providerId) : null
   // Each route keeps its last result.
   const [catalogs, setCatalogs] = useState<Record<string, DraftCatalog>>({})
+  // Asked for again on coming back from settings, where what an agent offers may have changed.
+  useEffect(() => () => setCatalogs({}), [])
   const rpc = useCore((s) => s.rpc)
   const [slowCatalog, setSlowCatalog] = useState<{ key: string; rpc: NonNullable<typeof rpc> } | null>(null)
   const deferStart = rpc?.features.includes('deferred-conversation-start') ?? false
@@ -300,13 +310,17 @@ export function ConversationDraft() {
   const primary = startBranchSupported ? (projectPaths[0] ?? null) : null
   const branches = useProjectBranches(primary)
   const [branch, setBranch] = useState<string | null>(null)
-  useEffect(() => setBranch(null), [primary])
-  // The branch picked on the host left, where the project here has it too.
-  const wantedBranch = told.branch && told.projects ? moved?.branch ?? null : null
+  const previousPrimary = useRef(primary)
   useEffect(() => {
-    if (wantedBranch && branches.options?.refs.includes(wantedBranch)) setBranch((current) => current ?? wantedBranch)
-  }, [wantedBranch, branches.options])
-  const startBranch = branches.options?.git ? branch : null
+    if (primary !== previousPrimary.current) setBranch(null)
+    previousPrimary.current = primary
+  }, [primary])
+  // The branch picked on the host left, where the project here has it too.
+  // Apply the same check when coming back from group mode.
+  const wantedBranch = told.branch && told.projects && primary === carry?.projects[0]
+    ? moved?.branch ?? carry?.checkout?.branch ?? null : null
+  const restored = wantedBranch && branches.options?.refs.includes(wantedBranch) ? wantedBranch : null
+  const startBranch = branches.options?.git ? branch ?? restored : null
   const imageLimit = useChatImageLimit(agent)
   const attached = useComposerImages(imageLimit, draft.images)
   useComposerInsertions(composerId, (insertion) => {
@@ -473,7 +487,8 @@ export function ConversationDraft() {
   const writtenMessage = agent ? writeMentionedText(value, agent) : { text, references: [] }
   const written = writtenMessage.text
 
-  const canSend = (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
+  // Until the branches are in, a start would leave out the one picked.
+  const canSend = !((branch ?? wantedBranch) && branches.loading) && (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
   // The model a start would run, as quota windows name models; unknown until its catalog is in.
   const modelFor = (kind: AgentKind) => {
     const found = kind === agent ? catalog : catalogs[catalogKey(kind, providerOf(kind), accounts && accountsSupported(kind) ? activeAccount(accounts, kind) : null)]
@@ -504,6 +519,7 @@ export function ConversationDraft() {
   const discussionProvidersSupported = useDiscussionModelProvidersSupported()
   const toGroup = () => ({
     text, projects: projectPaths, agent,
+    checkout: { worktree, branch: branch ?? wantedBranch },
     ...(providerId && discussionProvidersSupported ? { modelProvider: providerId } : {}),
     model: provider && !discussionProvidersSupported ? null : selectedModel
   })
@@ -699,7 +715,8 @@ export function ConversationDraft() {
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error))
     } finally {
-      if (shown.current) setMoving(false)
+      // Also with settings over the page, which it comes back from.
+      setMoving(false)
     }
   }
   const route = (
@@ -818,14 +835,14 @@ export function ConversationDraft() {
               {branches.options?.git && (
                 <DraftBranchPicker
                   options={branches.options}
-                  picked={branch}
+                  picked={startBranch}
                   worktree={inWorktree}
                   locked={busy}
                   onOpen={branches.refresh}
                   onPick={(ref) => { touch('branch'); setBranch(ref) }}
                 />
               )}
-              {moved?.branch && told.branch && branches.options?.git && !branches.options.refs.includes(moved.branch) && <ChangedHint now={t('HostChoice.currentBranch')} was={moved.branch.replace('refs/heads/', '')} />}
+              {wantedBranch && !branches.loading && !restored && <ChangedHint now={t('HostChoice.currentBranch')} was={wantedBranch.replace('refs/heads/', '')} />}
               {worktreeShown && (
                 <label
                   className="chat-draft-worktree"

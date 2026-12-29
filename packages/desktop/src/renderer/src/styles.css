@@ -2781,7 +2781,9 @@ button.task-tag:hover {
   padding-right: 2px;
 }
 
-.chip-main:hover .chip-title {
+span.chip-main { cursor: default; }
+
+button.chip-main:hover .chip-title {
   text-decoration: underline;
 }
 
@@ -5814,7 +5816,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* Between the pane and the utility dock, the separator is the gap: as wide as the frame's margins,
    its line shown only to drag, and a wider grip than it looks. */
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace { --side-panel-separator-size: 8px; }
-:root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace > :has(+ .side-panel-separator) { margin-right: 0; }
+:root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace > :is(:has(+ .side-panel-separator), .settings:has(~ .side-panel-separator)) { margin-right: 0; }
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) :where(.app:not([data-framed])) .workspace > .side-panel-separator { margin-top: 8px; }
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) .workspace > .side-panel-separator::before { content: ''; position: absolute; inset: 0 -4px; }
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) .workspace > .side-panel-separator:not(:hover, :focus-visible, [data-dragging='true'])::after { background: transparent; }

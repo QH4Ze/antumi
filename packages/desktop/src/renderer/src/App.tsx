@@ -1,10 +1,10 @@
 import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
-import { useEffect } from 'react'
+import { Activity, useEffect, useState, type ReactNode } from 'react'
 import { selectTask, useCore, useSplitPanes } from './core-store'
 import { BesideScope, ConfigurationScope, EachHost, FrontScope, ItemScope, OpenedScope } from './components/HostScopes'
 import { useEachHost } from './host-scope'
-import { conversationDraftKey, maximizedUtilityPanel, setSettingsOpen, useWindow } from './window-store'
+import { conversationDraftKey, maximizedUtilityPanel, setSettingsOpen, useWindow, type DraftCarry } from './window-store'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
 import { SourceInboxView } from './components/SourceInboxView'
@@ -75,6 +75,19 @@ function leavesTask(event: KeyboardEvent): boolean {
   return !typing && !modalOverlayOpen()
 }
 
+// A settings link is a round trip for a form, not a request to restart it.
+// Hidden activities disconnect effects (including modal dialogs and keyboard listeners).
+// carry: what a draft is opened with, read only as it mounts. One that changes while settings covers
+// the page asks for a new draft (the Git panel's, say), so the page is not the one to come back to.
+export function WorkspacePage({ settingsOpen, draft, carry = null, children }: { settingsOpen: boolean; draft: boolean; carry?: DraftCarry | null; children: ReactNode }) {
+  const [kept, setKept] = useState({ carry, covered: settingsOpen, visit: 0 })
+  if (kept.carry !== carry || kept.covered !== settingsOpen) {
+    setKept({ carry, covered: settingsOpen, visit: kept.covered && kept.carry !== carry ? kept.visit + 1 : kept.visit })
+  }
+  if (!draft) return settingsOpen ? null : children
+  return <Activity key={kept.visit} mode={settingsOpen ? 'hidden' : 'visible'}>{children}</Activity>
+}
+
 const projectNames = (state: HostPreferences) => state.projectNames
 
 // What is asked of every host for as long as it is here.
@@ -109,7 +122,8 @@ export function App() {
   const conversationDraft = useWindow((s) => s.conversationDraft)
   const conversationDraftFrom = useWindow((s) => s.conversationDraftFrom)
   const draftProfileId = useWindow((s) => s.draftProfileId)
-  const productHelpDraft = useWindow((s) => s.conversationDraftCarry?.productHelp === true)
+  const draftCarry = useWindow((s) => s.conversationDraftCarry)
+  const productHelpDraft = draftCarry?.productHelp === true
   const selectedDiscussionId = useWindow((s) => s.selectedDiscussionId)
   const pluginPage = useWindow((s) => s.pluginPage)
   const draftMode = useWindow((s) => s.conversationDraftMode)
@@ -142,6 +156,8 @@ export function App() {
   const focused = useWindow((s) => s.marketOpen && s.marketFocused && !s.settingsOpen)
   const menuCollapsed = useMenuCollapsed()
   const maximizedUtility = useWindow(maximizedUtilityPanel)
+  const editingDraft = !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen &&
+    (routinesOpen || (section === 'conversations' && !selectedConversationId && conversationDraft))
 
   // With the menu collapsed to icons, the title bar, the icons and the status bar frame the pages,
   // which sit on a card below the title bar.
@@ -152,6 +168,8 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || recordingPanelShortcut()) return
       if (event.key === 'Escape' && closesSettings(event)) {
+        // The page under it may bring back its dialog at once, which this key would then cancel.
+        event.preventDefault()
         setSettingsOpen(false)
       } else if (event.key === 'Escape' && escapesMarket(event)) {
         event.preventDefault()
@@ -181,10 +199,8 @@ export function App() {
   return (
     <div className="app" data-framed={framed || undefined} data-focused={focused || undefined} style={{ '--sidebar-navigation-width': `${!menuCollapsed ? 0 : marketOpen && marketMenuWide ? NAMED_NAVIGATION_WIDTH : COLLAPSED_NAVIGATION_WIDTH}px` }}>
       <main className="workspace" data-utility-maximized={maximizedUtility}>
-        {settingsOpen ? (
-          <ConfigurationScope><SettingsPage /></ConfigurationScope>
-        ) : (
-          <>
+        {settingsOpen && <ConfigurationScope><SettingsPage /></ConfigurationScope>}
+        {!settingsOpen && (
             <Sidebar>
               {!menuCollapsed && <>
                 <BackendLocationMenu />
@@ -200,6 +216,8 @@ export function App() {
               <ConversationList />
               {!menuCollapsed && <MarketEntry />}
             </Sidebar>
+        )}
+        <WorkspacePage settingsOpen={settingsOpen} draft={editingDraft} carry={draftCarry}>
             {marketOpen ? (
               <ConfigurationScope><PluginMarketPage /></ConfigurationScope>
             ) : overviewOpen ? (
@@ -238,8 +256,7 @@ export function App() {
             ) : (
               <TaskBoard />
             )}
-          </>
-        )}
+        </WorkspacePage>
         <PluginPageStack open={!settingsOpen && !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && section === 'plugin' ? pluginPage : null} />
         {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen || devicesPanelOpen || utilityPanelOrder.some(isPluginPanel)) && (
           <FrontScope><UtilityPanelDock

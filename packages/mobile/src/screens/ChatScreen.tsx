@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useIsFocused } from '@react-navigation/native'
 import { File as ExpoFile } from 'expo-file-system'
 import { ArrowUp, Clock, MessageSquare, Plus, SlidersHorizontal, Square, Users, X } from 'lucide-react-native'
-import { MAX_CHAT_FILES, DEFAULT_CHAT_IMAGES, agentQuestionCallIds, chatItemKey, formatTokens, heldReplies, isSubagent, previewPages, taskCallsToReview, type ChatContextUse, type ChatItem, type ChatOption, type Conversation } from '@antumi/protocol'
+import { MAX_CHAT_FILES, DEFAULT_CHAT_IMAGES, agentQuestionCallIds, chatItemKey, documentCards, formatTokens, heldReplies, isSubagent, previewPages, taskCallsToReview, type ChatContextUse, type ChatItem, type ChatOption, type Conversation } from '@antumi/protocol'
 import {
   ApprovalDock, AssistantText, approvalTool, ChatFileCard, ChatId, ChatImageView, ChatNotice, NothingToSay, NoticeLine, ProjectRoots, QuestionDock, ReasoningLine, RequestLine, StagePill, StepsCard, ToolGroup, TurnEnd, UsageLimitLine, UserMessage,
   type Tool
@@ -40,7 +40,8 @@ type StateItem = Extract<ChatItem, { kind: 'state' }>
 type Row =
   | { key: string; kind: 'item'; item: ChatItem }
   // solo: a call shown on its own, never joined by the next (one that changed files, a subagent).
-  | { key: string; kind: 'tools'; tools: Tool[]; solo: boolean }
+  // documents: the Markdown documents offered under a call that wrote them (mobile-documents).
+  | { key: string; kind: 'tools'; tools: Tool[]; solo: boolean; documents?: readonly string[] }
   | { key: string; kind: 'working' }
 
 // The stage's own state item says which modes, models and efforts it offers now.
@@ -75,9 +76,10 @@ const NO_FEATURES: readonly string[] = []
 
 // Chat items in reading order as rows: runs of tool calls become one, and the stage pill closes the
 // turn while the agent is at it.
-function rowsOf(items: readonly ChatItem[], working: boolean, docked: ChatItem | null): Row[] {
+function rowsOf(items: readonly ChatItem[], working: boolean, docked: ChatItem | null, documentsSupported: boolean): Row[] {
   const rows: Row[] = []
   const held = heldReplies(items)
+  const documents = documentsSupported ? documentCards(items) : null
   for (const item of items) {
     // The open request is answered in the dock; the stream keeps it once it is. A reply that may yet
     // be only the mark for nothing to say waits until it is known.
@@ -87,7 +89,7 @@ function rowsOf(items: readonly ChatItem[], working: boolean, docked: ChatItem |
       // A call with changes, a subagent, pictures or pages stands alone, where nothing folds it away.
       const solo = item.diffs.length > 0 || isSubagent(item.name) || Boolean(item.images?.length) || previewPages(item).length > 0
       if (last?.kind === 'tools' && !last.solo && !solo) last.tools.push(item)
-      else rows.push({ key: `tools:${chatItemKey(item)}`, kind: 'tools', tools: [item], solo })
+      else rows.push({ key: `tools:${chatItemKey(item)}`, kind: 'tools', tools: [item], solo, documents: documents?.get(chatItemKey(item)) })
       continue
     }
     rows.push({ key: chatItemKey(item), kind: 'item', item })
@@ -447,7 +449,8 @@ export function ChatScreen({ id }: { id: string }) {
   const requestTool = useMemo(() => request?.kind === 'approval' ? approvalTool(items, request) : undefined, [items, request])
   // A question asked in passing leaves the agent at work.
   const working = conversation ? turnRunning(conversation) && (!request || (request.kind === 'question' && request.async === true)) : false
-  const rows = useMemo(() => rowsOf(items, working, request).reverse(), [items, working, request])
+  const documentsSupported = useSession((s) => s.welcome?.features.includes('mobile-documents') ?? false)
+  const rows = useMemo(() => rowsOf(items, working, request, documentsSupported).reverse(), [items, working, request, documentsSupported])
   // A delegated member's chat hands nothing out of its own.
   const handedOut = useHandedOut(id, Boolean(conversation && !conversation.parentConversationId))
   const tasks = useSession((s) => s.tasks)
@@ -499,7 +502,7 @@ export function ChatScreen({ id }: { id: string }) {
             ListEmptyComponent={chat ? <View style={styles.flipped}><EmptyState icon={MessageSquare} title={t('noMessages')} /></View> : undefined}
             renderItem={({ item: row }) => (
               <View style={styles.rowGap}>
-                {row.kind === 'tools' ? <ToolGroup tools={row.tools} />
+                {row.kind === 'tools' ? <ToolGroup tools={row.tools} documents={row.documents} />
                   : row.kind === 'working' ? <StagePill doing={conversation.chat?.doing?.title ?? null} startedAt={conversation.chat?.turnStartedAt ?? null} />
                   : <ItemView item={row.item} conversation={conversation} />}
               </View>
