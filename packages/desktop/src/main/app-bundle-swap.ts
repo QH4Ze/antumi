@@ -44,6 +44,7 @@ async function plistValue(plist: string, key: string): Promise<string> {
   return stdout.trim()
 }
 
+// Null for an ad-hoc signature, which is what a build made without a certificate has.
 async function signingTeamId(bundle: string): Promise<string | null> {
   try {
     const { stderr } = await run('/usr/bin/codesign', ['-dv', '--verbose=4', bundle])
@@ -53,9 +54,16 @@ async function signingTeamId(bundle: string): Promise<string | null> {
   }
 }
 
+// What codesign must find in an update of an app signed by this team. The leading = is what makes it
+// a requirement rather than the path of a file holding one.
+export function teamRequirement(teamId: string): string {
+  return `=anchor apple generic and identifier "${BUNDLE_ID}" and certificate leaf[subject.OU] = "${teamId}"`
+}
+
 // Copies the app out of the downloaded dmg to the staging path, after checking it is Antumi at the
-// version expected and its signature holds. The copy is written by this process, so it carries no
-// quarantine and opens without Gatekeeper's prompt, as the running one did.
+// version expected, its signature holds, and it is from the running app's team when that has one.
+// The copy is written by this process, so it carries no quarantine and opens without Gatekeeper's
+// prompt, as the running one did.
 export async function stageFromDmg(dmg: string, bundle: string, version: string): Promise<string> {
   const mount = await mkdtemp(join(tmpdir(), 'antumi-update-'))
   await run('/usr/bin/hdiutil', ['attach', dmg, '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mount])
@@ -72,9 +80,8 @@ export async function stageFromDmg(dmg: string, bundle: string, version: string)
     // fs takes Contents/Resources/app.asar for a folder, leaves it, and fails with ENOTEMPTY.
     await run('/bin/rm', ['-rf', staged])
     await run('/usr/bin/ditto', [source, staged])
-    const verifyArgs = ['--verify', '--deep', '--strict', ...(teamId ? ['-R', `anchor apple generic and identifier "${BUNDLE_ID}" and certificate leaf[subject.OU] = "${teamId}"`] : []), staged]
     try {
-      await run('/usr/bin/codesign', verifyArgs)
+      await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', ...(teamId ? ['-R', teamRequirement(teamId)] : []), staged])
     } catch (error) {
       await run('/bin/rm', ['-rf', staged]).catch(() => {})
       throw error
