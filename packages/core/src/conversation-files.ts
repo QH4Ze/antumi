@@ -144,9 +144,17 @@ export class ConversationFiles {
   async list(scope: FileScope, dir: string): Promise<DirectoryListing> {
     const roots = this.roots(scope)
     if (!path.isAbsolute(dir) || projectLocation(path.normalize(dir), roots).root === null) throw new Rejection('file-path-invalid', '只能列出项目里的目录')
+    let realDir: string
+    try {
+      realDir = await realpath(dir)
+    } catch {
+      throw new Rejection('file-unreadable', `无法读取目录：${dir}`)
+    }
+    const realRoots = await Promise.all(roots.map((root) => realpath(root).catch(() => root)))
+    if (projectLocation(realDir, realRoots).root === null) throw new Rejection('file-outside-project', '只能列出项目里的目录')
     let found
     try {
-      found = await readdir(dir, { withFileTypes: true })
+      found = await readdir(realDir, { withFileTypes: true })
     } catch {
       throw new Rejection('file-unreadable', `无法读取目录：${dir}`)
     }

@@ -151,6 +151,10 @@ describe('conversation files', () => {
     await expect(files.list('chat', root)).rejects.toThrow('项目')
     await expect(files.list('chat', 'src')).rejects.toThrow('项目')
     await expect(files.list('chat', path.join(primary, 'missing'))).rejects.toThrow('无法读取目录')
+    const outside = path.join(root, 'outside-dir')
+    await mkdir(outside)
+    await symlink(outside, path.join(primary, 'escape-dir'), process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(files.list('chat', path.join(primary, 'escape-dir'))).rejects.toMatchObject({ reason: 'file-outside-project' })
   })
 
   it('saves a project file in place when it has not changed since it was read', async () => {
