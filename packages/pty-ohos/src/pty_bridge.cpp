@@ -29,7 +29,8 @@ namespace {
 struct Pty {
   int master_fd = -1;
   int stop_pipe[2] = {-1, -1};
-  pid_t child_pid = 0;
+  // 0 once reaped: the number may belong to another process by then.
+  std::atomic<pid_t> child_pid{0};
   napi_threadsafe_function data_tsfn = nullptr;
   napi_threadsafe_function exit_tsfn = nullptr;
   // The owner (map + close) and the reader thread each hold one reference.
@@ -165,7 +166,14 @@ void* ReadThread(void* arg) {
       if (errno == EINTR) continue;
       break;
     }
-    if (fds[1].revents & (POLLIN | POLLHUP | POLLERR)) break;
+    if (fds[1].revents & (POLLIN | POLLHUP | POLLERR)) {
+      // Hang up before waiting below: nothing drains the terminal any more, so a child that ignores
+      // SIGHUP or prints on its way out would block on it and never be reaped. Close() took this pty
+      // out of the map before waking us, so nobody else uses the descriptor.
+      close(pty->master_fd);
+      pty->master_fd = -1;
+      break;
+    }
     if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
       ssize_t n = read(pty->master_fd, buffer, sizeof(buffer));
       if (n > 0) {
@@ -185,12 +193,14 @@ void* ReadThread(void* arg) {
   // The reader sees EOF/EIO when the child's side is gone, so this is where the status is reaped.
   int status = 0;
   pid_t reaped = 0;
+  const pid_t child_pid = pty->child_pid;
   do {
-    reaped = waitpid(pty->child_pid, &status, 0);
+    reaped = waitpid(child_pid, &status, 0);
   } while (reaped < 0 && errno == EINTR);
+  pty->child_pid = 0;
 
   int exit_code = -1;
-  if (reaped == pty->child_pid) {
+  if (reaped == child_pid) {
     if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
     else if (WIFSIGNALED(status)) exit_code = 128 + WTERMSIG(status);
   }
@@ -243,15 +253,12 @@ napi_value Connect(napi_env env, napi_callback_info info) {
   int master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
   if (master < 0) master = open("/dev/ptmx", O_RDWR | O_NOCTTY | O_CLOEXEC);
   if (master < 0) return Throw(env, "EPTY", std::string("posix_openpt failed: ") + std::strerror(errno));
-  fcntl(master, F_SETFD, FD_CLOEXEC);
   int stop_pipe[2] = {-1, -1};
-  if (pipe(stop_pipe) != 0) {
+  if (pipe2(stop_pipe, O_CLOEXEC) != 0) {
     int error = errno;
     close(master);
     return Throw(env, "EPIPE", std::string("pipe failed: ") + std::strerror(error));
   }
-  fcntl(stop_pipe[0], F_SETFD, FD_CLOEXEC);
-  fcntl(stop_pipe[1], F_SETFD, FD_CLOEXEC);
   if (grantpt(master) != 0 || unlockpt(master) != 0) {
     int error = errno;
     close(stop_pipe[0]);
@@ -426,13 +433,14 @@ napi_value Close(napi_env env, napi_callback_info info) {
   }
   if (pty == nullptr) return nullptr;
 
-  // Wake the reader thread via stop_pipe; master_fd closes only after both sides release pty.
+  // The reader may be in poll() on master_fd, so it is the one to close it.
   const char signal_byte = 1;
   if (pty->stop_pipe[1] >= 0) {
     ssize_t ignored = write(pty->stop_pipe[1], &signal_byte, 1);
     (void)ignored;
   }
-  if (pty->child_pid > 0) kill(pty->child_pid, SIGHUP);
+  const pid_t child_pid = pty->child_pid;
+  if (child_pid > 0) kill(child_pid, SIGHUP);
   ReleasePty(pty);
   return nullptr;
 }

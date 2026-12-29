@@ -35,6 +35,14 @@ export function createPty(native: PtyBinding): { spawn: PtySpawn } {
       const dataListeners: Array<(data: string) => void> = []
       const exitListeners: Array<(event: { exitCode: number }) => void> = []
 
+      // The descriptor is the handle, and its number is reused once closed: a later call would reach another session.
+      let open = true
+      const close = () => {
+        if (!open) return
+        open = false
+        native.close(fd)
+      }
+
       const { fd, pid } = native.connect(
         file,
         args,
@@ -46,6 +54,8 @@ export function createPty(native: PtyBinding): { spawn: PtySpawn } {
           for (const listener of dataListeners) listener(data)
         },
         (exitCode) => {
+          // Nobody kills a session that ended by itself, so its descriptors are released here.
+          close()
           for (const listener of exitListeners) listener({ exitCode })
         },
       )
@@ -59,14 +69,14 @@ export function createPty(native: PtyBinding): { spawn: PtySpawn } {
           exitListeners.push(callback)
         },
         write(data) {
-          native.write(fd, data)
+          if (open) native.write(fd, data)
         },
         resize(cols, rows) {
-          native.resize(fd, cols, rows)
+          if (open) native.resize(fd, cols, rows)
         },
         // M0 only closes: node-pty's signal argument has nowhere to go.
         kill() {
-          native.close(fd)
+          close()
         },
       }
     },

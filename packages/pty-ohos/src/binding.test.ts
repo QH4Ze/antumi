@@ -29,10 +29,10 @@ describe('createPty', () => {
     pty.onData((s) => seen.push(s))
     pty.onExit(({ exitCode }) => codes.push(exitCode))
     data('hi')
-    exited(0)
     pty.write('x')
     pty.resize(100, 40)
     pty.kill()
+    exited(0)
 
     expect(pty.pid).toBe(42)
     expect(seen).toEqual(['hi'])
@@ -93,5 +93,43 @@ describe('createPty', () => {
       env: { SAFE: 'line1\nLD_PRELOAD=/tmp/evil.so', OK: '2', BAD: 'x\0y', 'EQ=KEY': '3' },
     })
     expect(serializedEnv.split('\0')).toEqual(['SAFE=line1\nLD_PRELOAD=/tmp/evil.so', 'OK=2'])
+  })
+
+  it('closes a descriptor once, and leaves its number alone afterwards', () => {
+    const native: PtyBinding = {
+      connect: () => ({ fd: 7, pid: 8 }),
+      write: vi.fn(),
+      resize: vi.fn(),
+      close: vi.fn(),
+    }
+    const pty = createPty(native).spawn('sh', [], { cwd: '/', cols: 80, rows: 24, env: {} })
+    pty.kill()
+    pty.kill('SIGKILL')
+    pty.write('x')
+    pty.resize(100, 30)
+    expect(native.close).toHaveBeenCalledTimes(1)
+    expect(native.write).not.toHaveBeenCalled()
+    expect(native.resize).not.toHaveBeenCalled()
+  })
+
+  it('releases the descriptor of a session that ends by itself', () => {
+    let exit = (_code: number): void => {}
+    const native: PtyBinding = {
+      connect: (_file, _args, _cwd, _cols, _rows, _env, _onData, onExit) => {
+        exit = onExit
+        return { fd: 7, pid: 8 }
+      },
+      write: vi.fn(),
+      resize: vi.fn(),
+      close: vi.fn(),
+    }
+    const pty = createPty(native).spawn('sh', [], { cwd: '/', cols: 80, rows: 24, env: {} })
+    const codes: number[] = []
+    pty.onExit(({ exitCode }) => codes.push(exitCode))
+    exit(0)
+    pty.kill()
+    expect(codes).toEqual([0])
+    expect(native.close).toHaveBeenCalledTimes(1)
+    expect(native.close).toHaveBeenCalledWith(7)
   })
 })
