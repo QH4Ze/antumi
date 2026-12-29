@@ -287,6 +287,8 @@ export function ConversationDraft() {
   const pickedAccount = agent ? reusableAgentAccount(accounts, agent, accountPicks[agent], providerId) : null
   // Each route keeps its last result.
   const [catalogs, setCatalogs] = useState<Record<string, DraftCatalog>>({})
+  // Asked for again on coming back from settings, where what an agent offers may have changed.
+  useEffect(() => () => setCatalogs({}), [])
   const rpc = useCore((s) => s.rpc)
   const [slowCatalog, setSlowCatalog] = useState<{ key: string; rpc: NonNullable<typeof rpc> } | null>(null)
   const deferStart = rpc?.features.includes('deferred-conversation-start') ?? false
@@ -485,7 +487,8 @@ export function ConversationDraft() {
   const writtenMessage = agent ? writeMentionedText(value, agent) : { text, references: [] }
   const written = writtenMessage.text
 
-  const canSend = !(wantedBranch && branches.loading) && (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
+  // Until the branches are in, a start would leave out the one picked.
+  const canSend = !((branch ?? wantedBranch) && branches.loading) && (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
   // The model a start would run, as quota windows name models; unknown until its catalog is in.
   const modelFor = (kind: AgentKind) => {
     const found = kind === agent ? catalog : catalogs[catalogKey(kind, providerOf(kind), accounts && accountsSupported(kind) ? activeAccount(accounts, kind) : null)]
@@ -712,7 +715,8 @@ export function ConversationDraft() {
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error))
     } finally {
-      if (shown.current) setMoving(false)
+      // Also with settings over the page, which it comes back from.
+      setMoving(false)
     }
   }
   const route = (

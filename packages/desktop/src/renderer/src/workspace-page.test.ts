@@ -35,3 +35,29 @@ it('suspends form effects while in settings, then resumes the same draft', async
     act(() => root.unmount())
   }
 })
+
+it('starts over when a draft is opened with something new while settings covers it', async () => {
+  const root = createRoot(container().element)
+  let mounts = 0
+  function Editor() {
+    useState(() => ++mounts)
+    return null
+  }
+  const carry = { text: 'fix the conflict', projects: ['/p'], agent: null, model: null }
+  const show = (settingsOpen: boolean, brought: typeof carry | null) => act(async () => {
+    root.render(createElement(WorkspacePage, { settingsOpen, draft: true, carry: brought, children: createElement(Editor) }))
+  })
+  try {
+    await show(false, null)
+    await show(true, null)
+    await show(false, carry)
+    expect(mounts).toBe(2)
+    await show(true, carry)
+    await show(false, carry)
+    // Changed on the page itself, which sees to that on its own.
+    await show(false, { ...carry })
+    expect(mounts).toBe(2)
+  } finally {
+    act(() => root.unmount())
+  }
+})
