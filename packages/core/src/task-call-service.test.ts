@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handedOutItems, TASK_CALL_GONE, type AgentKind, type TaskCall } from '@antumi/protocol'
 import { AgentProfileService } from './agent-profile-service'
 import { AgentProfileStore } from './agent-profile-store'
@@ -32,6 +32,7 @@ describe('a conversation handing a task out', () => {
   let store: TaskCallStore
   let calls: TaskCallService
   let delivery: DelegationDeliveryService
+  let workNotes: WorkNotes | undefined
   let parentId: string
   let elsewhere: number
   let ready: { agent: AgentKind; modelProvider: string | null }[]
@@ -96,6 +97,8 @@ describe('a conversation handing a task out', () => {
   })
   afterEach(async () => {
     await delivery.close(); await calls.close(); await profiles.close()
+    workNotes?.close()
+    workNotes = undefined
     projects.close(); conversationStore.close(); tasks.close(); rmSync(root, { recursive: true, force: true })
   })
   const dispatch = (over: Partial<Parameters<TaskCallService['dispatch']>[1]> = {}) =>
@@ -252,9 +255,8 @@ describe('a conversation handing a task out', () => {
   })
 
   it('tells its caller what the user wrote sending it back from its own chat, and that they accepted it', async () => {
-    const notes = new WorkNotes(path.join(root, 'antumi.db'), (id) => handedOutItems({ tasks: calls.list(id) }))
-    onTestFinished(() => notes.close())
-    chats.setWorkNotes(notes)
+    workNotes = new WorkNotes(path.join(root, 'antumi.db'), (id) => handedOutItems({ tasks: calls.list(id) }))
+    chats.setWorkNotes(workNotes)
     const call = await dispatch()
     const session = await started(call.id)
     complete(session, '第一版')

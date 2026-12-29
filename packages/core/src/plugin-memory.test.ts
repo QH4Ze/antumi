@@ -44,7 +44,10 @@ describe('the memory store through real plugin processes', () => {
     logged = []
     asked = []
   })
-  afterEach(async () => { await backend.close(); await rm(root, { recursive: true, force: true }) })
+  afterEach(async () => {
+    await backend.close()
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  })
 
   const install = async (id: string, options: { behavior?: Record<string, unknown>; remember?: boolean; scopes?: string[]; settings?: unknown[] } = {}) => {
     const from = path.join(root, `input-${id}`)

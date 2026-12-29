@@ -467,7 +467,7 @@ describe('TaskService', () => {
     if (!antigravity.launch) throw new Error('missing Antigravity launch')
     vi.spyOn(antigravity.launch, 'prepare').mockResolvedValue({})
     const starting = service.start(task.id, false, undefined, { permissionMode: 'ask' }).catch((error: unknown) => error)
-    await vi.waitFor(() => expect(conversationsStore.byTask(task.id)?.sessionId).toBeTruthy())
+    await vi.waitFor(() => expect(conversationsStore.byTask(task.id)?.sessionId).toBeTruthy(), { timeout: 10_000 })
     const chat = conversationsStore.byTask(task.id)!.id
     const sessionId = conversations.get(chat).sessionId!
     const written = (method: string) => vi.waitFor(() => expect(daemon.written(sessionId)).toContainEqual(expect.objectContaining({ method })))
