@@ -43,16 +43,18 @@ const NEVER_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
   brew: new Set(['uninstall', 'remove', 'rm', 'cleanup'])
 }
 // Interpreters, and the flags that hand them a script inline: node -e '…' remembered would let
-// any script through. Attached and bundled short forms (-e'…', -pe'…', -uc '…') match as well.
+// any script through. Where the interpreter takes them, the script attached (-c'…') and flags
+// without a value bundled in front (-uc '…') count too; a flag with a value does not, so
+// ruby -Itest and perl -MTime::HiRes still read as running a file.
 const INLINE_CODE: Record<string, RegExp> = {
-  node: /^(?:-[a-zA-Z]*[ep]|--(?:eval|print)(?:=|$))/,
-  python: /^(?:-[a-zA-Z]*c|--command(?:=|$))/,
-  python3: /^(?:-[a-zA-Z]*c|--command(?:=|$))/,
-  ruby: /^-[a-zA-Z]*e/,
-  perl: /^-[a-zA-Z]*[eE]/,
-  php: /^-[a-zA-Z]*r/,
-  deno: /^(?:eval|-e|--eval(?:=|$))/,
-  bun: /^(?:-[a-zA-Z]*[ep]|--(?:eval|print)(?:=|$))/
+  node: /^(?:-e|-p|-pe|--eval(?:=.*)?|--print(?:=.*)?)$/s,
+  python: /^-[bBdEiIOPqRsSuvx]*c/,
+  python3: /^-[bBdEiIOPqRsSuvx]*c/,
+  ruby: /^-[acdlnpsSUvwW0-9]*e/,
+  perl: /^-[acflnpsStTuUvwWX0-9]*[eE]/,
+  php: /^-[aCeHnq]*r/,
+  deno: /^eval$/,
+  bun: /^(?:-e|--eval(?:=.*)?)$/s
 }
 const OPERATORS = new Set(['&&', '||', ';', '|', '&', '\n'])
 
@@ -103,39 +105,14 @@ function tokens(command: string): Token[] | null {
       return null
     } else if (char === ' ' || char === '\t') {
       end()
-    } else if (char === '&' && next === '>') {
+    } else if (char === '>' || char === '<' || (char === '&' && next === '>')) {
+      // Attached or not, a redirection ends the word before it, unless that is its stream (2>).
+      const stream = char !== '&' && !quoted && /^\d+$/.test(word) ? word : ''
+      if (stream) inWord = false
       end()
-      if (command.charAt(at + 2) === '>') {
-        out.push({ word: '&>>', operator: false, redirect: true })
-        at += 2
-      } else {
-        out.push({ word: '&>', operator: false, redirect: true })
-        at++
-      }
-    } else if (char === '>' || char === '<') {
-      const fd = inWord && !quoted && /^\d+$/.test(word) ? word : ''
-      if (fd) {
-        word = ''
-        inWord = false
-        quoted = false
-      } else {
-        end()
-      }
-      let op: string
-      if (char === '>') {
-        if (next === '>' || next === '|' || next === '&') { op = char + next; at++ }
-        else op = '>'
-      } else if (next === '>' || next === '&') {
-        op = char + next
-        at++
-      } else if (next === '<') {
-        const third = command.charAt(at + 2)
-        if (third === '<' || third === '-') { op = char + next + third; at += 2 }
-        else { op = '<<'; at++ }
-      } else {
-        op = '<'
-      }
-      out.push({ word: fd + op, operator: false, redirect: true })
+      const operator = /^(?:&>>?|>[>|&]?|<<[<-]?|<[>&]?)/.exec(command.slice(at, at + 3))?.[0] ?? char
+      out.push({ word: stream + operator, operator: false, redirect: true })
+      at += operator.length - 1
     } else if ((char === '&' || char === '|') && next === char) {
       end()
       out.push({ word: char + char, operator: true })
@@ -152,33 +129,29 @@ function tokens(command: string): Token[] | null {
   return out
 }
 
-// Strips safe stream redirections (2>&1, >/dev/null, 2>/dev/null) and returns plain command words,
-// or null when any redirection writes to a file, duplicates to a non-fd, or redirects input.
-function stripSafeRedirects(part: readonly Token[]): string[] | null {
+// The command's words without its redirections, or null when one writes a file (to /dev/null or
+// another stream is no write) or hands it a script inline (a heredoc). Input read from a file is
+// kept: node < a.js is remembered as node a.js is.
+function withoutRedirects(part: readonly Token[]): string[] | null {
   const words: string[] = []
-  for (let i = 0; i < part.length; i++) {
-    const token = part[i]!
-    if (!token.redirect) {
-      words.push(token.word)
+  let open: string | null = null
+  for (const { word, redirect } of part) {
+    if (open === null) {
+      if (redirect) open = word.replace(/^\d+/, '')
+      else words.push(word)
       continue
     }
-    const target = part[i + 1]
-    if (!target || target.redirect) return null
-    if (/^\d*>&$/.test(token.word)) {
-      if (!/^\d+$/.test(target.word)) return null
-    } else if (/^(?:\d*>>?|&>>?)$/.test(token.word)) {
-      if (target.word !== '/dev/null') return null
-    } else {
-      return null
-    }
-    i++
+    if (redirect) return null
+    const harmless = open === '<' || (open === '>&' ? /^\d+$/.test(word) : /^&?>>?$/.test(open) && word === '/dev/null')
+    if (!harmless) return null
+    open = null
   }
-  return words
+  return open === null ? words : null
 }
 
 // One simple command's prefix: its words up to what it does, or null when it may not be kept.
 function prefixOf(part: readonly Token[]): string[] | null {
-  const words = stripSafeRedirects(part)
+  const words = withoutRedirects(part)
   if (!words) return null
   // FOO=bar before the command sets its environment; the command is what follows.
   const first = words.findIndex((word) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(word))
