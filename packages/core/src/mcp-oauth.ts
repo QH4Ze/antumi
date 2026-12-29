@@ -1,10 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { promises as dns } from 'node:dns'
 import { createServer } from 'node:http'
-import { isIP } from 'node:net'
 import { z } from 'zod'
 import type { CredentialStore } from './credential-store'
-import { publicNetworkAddress } from './public-network-address'
+import { signInAddress, signInFetch } from './mcp-oauth-address'
 import { Rejection } from './rejection'
 
 // MCP's authorization for a remote server that answers 401 (RFC 9728, RFC 8414, RFC 7591, OAuth 2.1 with PKCE): the server's refusal
@@ -44,38 +42,8 @@ export class McpOAuthRefused extends Error {
 
 const JSON_HEADERS = { accept: 'application/json' }
 
-function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost')
-}
-
-export async function assertSafeOAuthUrl(raw: string, resource: URL, checkDns: boolean): Promise<URL> {
-  let url: URL
-  try { url = new URL(raw) } catch { throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务给出的地址无效') }
-  if (url.username || url.password) throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务给出的地址包含非法凭据')
-  const localResource = isLoopbackHost(resource.hostname)
-  if (localResource) {
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务给出的地址不是 http(s)')
-    return url
-  }
-  if (url.protocol !== 'https:') throw new Rejection('mcp-sign-in-unsupported', '远程登录服务必须使用 https 地址')
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (isLoopbackHost(hostname)) throw new Rejection('mcp-sign-in-unsupported', '远程登录服务不能指向本机地址')
-  if (isIP(hostname)) {
-    if (!publicNetworkAddress(hostname)) throw new Rejection('mcp-sign-in-unsupported', '远程登录服务不能指向内网地址')
-    return url
-  }
-  if (checkDns) {
-    const resolved = await dns.lookup(hostname, { all: true }).catch(() => null)
-    if (resolved && resolved.some((entry) => !publicNetworkAddress(entry.address))) {
-      throw new Rejection('mcp-sign-in-unsupported', '远程登录服务解析到了非公网地址')
-    }
-  }
-  return url
-}
-
-async function readJson(url: string, init: RequestInit, fetchImpl: typeof fetch): Promise<unknown> {
-  const response = await fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) })
+async function readJson(url: string, init: RequestInit, resource: string, fetchImpl: typeof fetch): Promise<unknown> {
+  const response = await signInFetch(url, { ...init, signal: AbortSignal.timeout(FETCH_MS) }, resource, fetchImpl)
   if (!response.ok) throw new McpOAuthRefused(`HTTP ${response.status}`)
   return response.json()
 }
@@ -93,9 +61,9 @@ function wellKnown(base: URL, kind: string): string[] {
 }
 
 // The first document that is there, as the schema reads it; none is null.
-async function findDocument<T extends z.ZodType>(addresses: readonly string[], schema: T, fetchImpl: typeof fetch): Promise<z.infer<T> | null> {
+async function findDocument<T extends z.ZodType>(addresses: readonly string[], schema: T, resource: string, fetchImpl: typeof fetch): Promise<z.infer<T> | null> {
   for (const address of addresses) {
-    const parsed = schema.safeParse(await readJson(address, { headers: JSON_HEADERS }, fetchImpl).catch(() => null))
+    const parsed = schema.safeParse(await readJson(address, { headers: JSON_HEADERS }, resource, fetchImpl).catch(() => null))
     if (parsed.success) return parsed.data
   }
   return null
@@ -108,29 +76,25 @@ export type McpGrantServer = Omit<McpGrant, 'clientId' | 'clientSecret'> & { reg
 // a server that publishes none is taken to sit in front of its own authorization server, as the first MCP authorization did.
 export async function findGrantServer(resource: string, challenge: string | null, fetchImpl: typeof fetch = fetch): Promise<McpGrantServer> {
   const target = new URL(resource)
-  const checkDns = fetchImpl === fetch
   const named = refusalChallenge(challenge)
-  const tried = named.metadata
-    ? [(await assertSafeOAuthUrl(named.metadata, target, checkDns)).href]
-    : wellKnown(target, 'oauth-protected-resource')
-  const metadata = await findDocument(tried, ResourceMetadata, fetchImpl)
+  const tried = named.metadata ? [(await signInAddress(named.metadata, resource)).href] : wellKnown(target, 'oauth-protected-resource')
+  const metadata = await findDocument(tried, ResourceMetadata, resource, fetchImpl)
   const servers = metadata?.authorization_servers ?? []
-  const issuer = await assertSafeOAuthUrl(servers[0] ?? target.origin, target, checkDns)
-  const server = await findDocument([...wellKnown(issuer, 'oauth-authorization-server'), `${issuer.origin}/.well-known/openid-configuration`], AuthorizationServer, fetchImpl)
+  const issuer = await signInAddress(servers[0] ?? target.origin, resource)
+  const server = await findDocument([...wellKnown(issuer, 'oauth-authorization-server'), `${issuer.origin}/.well-known/openid-configuration`], AuthorizationServer, resource, fetchImpl)
   if (!server) throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务没有说明怎么登录')
   if (server.issuer && server.issuer.replace(/\/+$/, '') !== issuer.href.replace(/\/+$/, '')) throw new Rejection('mcp-sign-in-unsupported', '这个服务器的登录服务报的身份和它的地址不一致')
-  await assertSafeOAuthUrl(server.authorization_endpoint, target, checkDns)
-  await assertSafeOAuthUrl(server.token_endpoint, target, checkDns)
-  if (server.registration_endpoint) await assertSafeOAuthUrl(server.registration_endpoint, target, checkDns)
+  for (const endpoint of [server.authorization_endpoint, server.token_endpoint]) await signInAddress(endpoint, resource)
   const methods = server.token_endpoint_auth_methods_supported
   const registration = server.registration_endpoint ?? null
   return { authorization: server.authorization_endpoint, token: server.token_endpoint, registration, secretKept: registration !== null && methods !== undefined && !methods.includes('none'), resource, scope: named.scope ?? metadata?.scopes_supported?.join(' ') ?? null }
 }
 
 // Registers Antumi at the authorization server as a public client, which keeps no secret (RFC 7591).
-export async function registerClient(registration: string, redirectUri: string, secretKept: boolean, fetchImpl: typeof fetch = fetch): Promise<{ clientId: string; clientSecret: string | null }> {
+export async function registerClient(registration: string, redirectUri: string, secretKept: boolean, resource: string, fetchImpl: typeof fetch = fetch): Promise<{ clientId: string; clientSecret: string | null }> {
+  await signInAddress(registration, resource)
   const body = { client_name: 'Antumi', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: secretKept ? 'client_secret_post' : 'none' }
-  const reply = Client.safeParse(await readJson(registration, { method: 'POST', headers: { ...JSON_HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) }, fetchImpl).catch(() => null))
+  const reply = Client.safeParse(await readJson(registration, { method: 'POST', headers: { ...JSON_HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) }, resource, fetchImpl).catch(() => null))
   if (!reply.success) throw new McpOAuthRefused('登录服务没有登记这个客户端')
   // A public client has no secret to keep, whatever the server hands back with it.
   return { clientId: reply.data.client_id, clientSecret: secretKept ? reply.data.client_secret ?? null : null }
@@ -152,7 +116,7 @@ export function authorizeUrl(grant: McpGrant, redirectUri: string, { state, veri
 
 async function askForTokens(grant: McpGrant, form: Record<string, string>, now: number, fetchImpl: typeof fetch): Promise<McpTokens> {
   const body = new URLSearchParams({ ...form, client_id: grant.clientId, ...(grant.clientSecret ? { client_secret: grant.clientSecret } : {}), resource: grant.resource })
-  const response = await fetchImpl(grant.token, { method: 'POST', redirect: 'error', headers: { ...JSON_HEADERS, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(FETCH_MS) })
+  const response = await signInFetch(grant.token, { method: 'POST', headers: { ...JSON_HEADERS, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(FETCH_MS) }, grant.resource, fetchImpl)
   let reply: unknown = null
   try { reply = await response.json() } catch { /* said by the status */ }
   const parsed = TokenReply.safeParse(reply)
@@ -278,13 +242,13 @@ export class McpSignIns {
     this.closers.set(name, listener.close)
     try {
       // Asked without a token, the server says in its refusal where it is signed in at.
-      const refused = await this.fetchImpl(server.transport.url, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }), signal: AbortSignal.timeout(FETCH_MS) })
+      const refused = await signInFetch(server.transport.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }), signal: AbortSignal.timeout(FETCH_MS) }, server.transport.url, this.fetchImpl)
       const found = await findGrantServer(server.transport.url, refused.status === 401 ? refused.headers.get('www-authenticate') : null, this.fetchImpl)
       const given = server.transport.clientId?.trim()
       const client = given
         ? { clientId: given, clientSecret: null }
         : found.registration
-          ? await registerClient(found.registration, listener.redirectUri, found.secretKept, this.fetchImpl)
+          ? await registerClient(found.registration, listener.redirectUri, found.secretKept, server.transport.url, this.fetchImpl)
           : null
       if (!client) throw new Rejection('mcp-sign-in-client-id', '这个登录服务不接受自动登记：请在「编辑」里填写它给的客户端 ID，再登录')
       const grant: McpGrant = { authorization: found.authorization, token: found.token, resource: found.resource, scope: found.scope, ...client }

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { McpServerInput } from '@antumi/protocol'
 import { CredentialStore } from './credential-store'
 import { userMcpServer } from './antumi-mcp-server'
-import { McpSignIns, MCP_SIGN_IN, assertSafeOAuthUrl, listenForCode, readAuth, refusalChallenge, renewSignIn, signInPayload } from './mcp-oauth'
+import { McpSignIns, MCP_SIGN_IN, listenForCode, readAuth, refusalChallenge, renewSignIn, signInPayload } from './mcp-oauth'
 import { McpServerStore } from './mcp-servers'
 
 // A remote MCP server in front of an authorization server, as MCP's authorization has them: the server's refusal names its
@@ -266,13 +266,5 @@ describe('the parts of a sign-in', () => {
       return new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })
     }
     expect(await renewSignIn(async () => kept, 'devops', 'acc-1', 1, fetchImpl)).toMatchObject({ access: 'acc-7' })
-  })
-
-  it('rejects non-https and private/loopback oauth endpoints for remote MCP servers', async () => {
-    const remoteResource = new URL('https://mcp.example.com/mcp')
-    for (const bad of ['http://auth.example.com/token', 'https://127.0.0.1/token', 'https://169.254.169.254/latest', 'https://localhost/register', 'file:///etc/passwd']) {
-      await expect(assertSafeOAuthUrl(bad, remoteResource, false)).rejects.toThrow()
-    }
-    await expect(assertSafeOAuthUrl('https://auth.example.com/token', remoteResource, false)).resolves.toBeInstanceOf(URL)
   })
 })
