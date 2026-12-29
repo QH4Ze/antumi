@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createLineDecoder, DaemonRequest, daemonSchemas, writePrivateJson } from '@antumi/protocol/node'
+import { createLineDecoder, DaemonRequest, daemonSchemas } from '@antumi/protocol/node'
 import { DaemonClient } from './daemon-client'
 
 describe('daemon method discovery', () => {
@@ -96,51 +96,6 @@ describe('daemon method discovery', () => {
     client.stop()
     await disconnected
     await expect(client.supports('spawnPipeClean')).rejects.toMatchObject({ reason: 'daemon-unavailable' })
-  })
-
-  it('authenticates with the token and socket from daemon.json before sending requests', async () => {
-    const root = mkdtempSync(path.join(os.tmpdir(), 'antumi-auth-client-'))
-    const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\antumi-auth-client-${randomUUID()}` : path.join(root, 'd.sock')
-    const endpointFile = path.join(root, 'daemon.json')
-    await writePrivateJson(endpointFile, { token: 'top-secret', pid: process.pid, socket: socketPath, protocolVersion: 4 })
-    const seen: string[] = []
-    const sockets = new Set<net.Socket>()
-    const server = net.createServer((socket) => {
-      sockets.add(socket)
-      let authed = false
-      socket.on('close', () => sockets.delete(socket))
-      socket.on('data', createLineDecoder((line) => {
-        const request = DaemonRequest.parse(JSON.parse(line))
-        seen.push(request.method)
-        const reply = (body: object) => socket.write(`${JSON.stringify({ id: request.id, ...body })}\n`)
-        if (!authed) {
-          if (request.method === 'auth' && (request.params as { token?: string })?.token === 'top-secret') {
-            authed = true
-            reply({ result: { ok: true } })
-          } else {
-            reply({ error: 'unauthorized' })
-            socket.destroy()
-          }
-          return
-        }
-        if (request.method === 'info') reply({ result: { version: '1.0.0', pid: 42 } })
-        else reply({ error: 'unknown-method' })
-      }))
-    })
-    close.push(async () => {
-      for (const s of sockets) s.destroy()
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-      rmSync(root, { recursive: true, force: true })
-    })
-    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(socketPath, resolve) })
-
-    const client = new DaemonClient('unused-socket', endpointFile)
-    close.push(async () => client.stop())
-    const connected = new Promise<void>((resolve) => client.onConnect(resolve))
-    client.start()
-    await connected
-    expect(await client.request('info', {})).toEqual({ version: '1.0.0', pid: 42 })
-    expect(seen).toEqual(['auth', 'info'])
   })
 })
 

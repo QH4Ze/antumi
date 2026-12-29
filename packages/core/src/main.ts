@@ -187,7 +187,7 @@ const milestones = new MilestoneStore(paths.database, databaseBefore?.birthtimeM
 const projects = new ProjectRegistry(paths.database)
 const gitFavorites = new GitFavoriteStore(paths.database)
 const pullRequestStore = new PullRequestStore(paths.database)
-const daemon = new DaemonClient(paths.daemonSocket, paths.daemonEndpoint)
+const daemon = new DaemonClient(paths.daemonSocket)
 const conversationsStore = new ConversationStore(paths.database)
 const runs = new AgentRunStore(paths.database)
 // Reads its turns from the conversations, which are built below; nothing is read until they run.

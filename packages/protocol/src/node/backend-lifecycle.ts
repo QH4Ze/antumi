@@ -5,7 +5,6 @@ import { z } from 'zod'
 import type { AgentKind } from '../agent'
 import type { CoreEndpoint } from '../rpc'
 import { readCoreEndpoint } from './core-endpoint'
-import { readDaemonEndpoint } from './daemon-endpoint'
 import { createLineDecoder, daemonSchemas, type DaemonParams, type DaemonResult } from './daemon-protocol'
 import { antumiPaths } from './paths'
 import { detachedProcessBlockerId, macDetachedOwnerController, type DetachedOwnerController, type DetachedOwnerProcess } from './detached-owner-processes'
@@ -176,56 +175,31 @@ function parsedLine(line: string): unknown {
   }
 }
 
-async function resolveDaemonTarget(home?: string): Promise<{ socket: string; token: string | null }> {
-  const endpoint = await readDaemonEndpoint(home)
-  return {
-    socket: endpoint?.socket ?? antumiPaths(home).daemonSocket,
-    token: endpoint?.token ?? null
-  }
-}
-
-// One request to the daemon over its socket, as core speaks to it: authenticates first when
-// daemon.json carries a token, then sends a JSON line out and waits for the matching id back.
-async function daemonCall<M extends 'info' | 'list' | 'retire' | 'requestSessionExit' | 'kill'>(method: M, home: string | undefined, params: DaemonParams<M>): Promise<Record<string, unknown> | null> {
-  const { socket: socketPath, token } = await resolveDaemonTarget(home)
+// One request to the daemon over its socket, as core speaks to it: a JSON line out, the line
+// with the same id back. Null when no daemon answers, or this one does not know the method.
+function daemonCall<M extends 'info' | 'list' | 'retire' | 'requestSessionExit' | 'kill'>(method: M, home: string | undefined, params: DaemonParams<M>): Promise<Record<string, unknown> | null> {
   return new Promise((resolve) => {
-    const socket = net.connect(socketPath)
-    let settled = false
-    let authed = token === null
+    const socket = net.connect(antumiPaths(home).daemonSocket)
     const settle = (value: Record<string, unknown> | null) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timeout)
       socket.destroy()
       resolve(value)
     }
     // A busy session can keep broadcasting data without answering this request.
     const timeout = setTimeout(() => settle(null), 2000)
     socket.once('error', () => settle(null))
-    socket.once('close', () => settle(null))
-    socket.once('connect', () => {
-      if (token !== null) socket.write(`${JSON.stringify({ id: 0, method: 'auth', params: { token } })}\n`)
-      else socket.write(`${JSON.stringify({ id: 1, method, params })}\n`)
-    })
+    socket.once('close', () => { clearTimeout(timeout); resolve(null) })
+    socket.once('connect', () => socket.write(`${JSON.stringify({ id: 1, method, params })}\n`))
     socket.on('data', createLineDecoder((line) => {
       // Daemon events share the socket; only the reply to this request settles it.
       const reply = DaemonReply.safeParse(parsedLine(line))
-      if (!reply.success) return
-      if (!authed && reply.data.id === 0) {
-        if (reply.data.result?.ok !== true) { settle(null); return }
-        authed = true
-        socket.write(`${JSON.stringify({ id: 1, method, params })}\n`)
-        return
-      }
-      if (authed && reply.data.id === 1) settle(reply.data.result ?? null)
+      if (reply.success && reply.data.id === 1) settle(reply.data.result ?? null)
     }))
   })
 }
 
-async function daemonReachable(home?: string): Promise<boolean> {
-  const { socket: socketPath } = await resolveDaemonTarget(home)
+function daemonReachable(home?: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = net.connect(socketPath)
+    const socket = net.connect(antumiPaths(home).daemonSocket)
     socket.setTimeout(800, () => { socket.destroy(); resolve(false) })
     socket.once('connect', () => { socket.destroy(); resolve(true) })
     socket.once('error', () => resolve(false))
@@ -355,10 +329,9 @@ export async function backendToStart(version: string, home?: string, rule: Repla
 
 // Whether a daemon serves the socket. Only a refused connection or no socket at all proves none
 // does; a timeout or any other error proves nothing.
-export async function daemonPresence(home?: string): Promise<'there' | 'gone' | 'unknown'> {
-  const { socket: socketPath } = await resolveDaemonTarget(home)
+export function daemonPresence(home?: string): Promise<'there' | 'gone' | 'unknown'> {
   return new Promise((resolve) => {
-    const socket = net.connect(socketPath)
+    const socket = net.connect(antumiPaths(home).daemonSocket)
     const settle = (presence: 'there' | 'gone' | 'unknown') => {
       socket.destroy()
       resolve(presence)

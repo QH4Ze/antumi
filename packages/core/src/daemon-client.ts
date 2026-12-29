@@ -3,7 +3,6 @@ import {
   DaemonInbound,
   createLineDecoder,
   daemonSchemas,
-  readDaemonEndpointFile,
   type DaemonEvent,
   type DaemonMethod,
   type DaemonParams,
@@ -35,7 +34,6 @@ const RECONNECT_DELAY_MS = 1000
 // Keeps reconnecting forever: the daemon outlives core, so core may start first.
 export class DaemonClient implements SessionHost {
   private socket: net.Socket | null = null
-  private activeSocket: net.Socket | null = null
   private nextId = 1
   private readonly pending = new Map<number, Pending>()
   private readonly eventListeners = new Set<(event: DaemonEvent) => void>()
@@ -45,10 +43,10 @@ export class DaemonClient implements SessionHost {
   private everConnected = false
   private warned = false
 
-  constructor(private readonly socketPath: string, private readonly endpointFile?: string) {}
+  constructor(private readonly socketPath: string) {}
 
   start(): void {
-    void this.connect()
+    this.connect()
   }
 
   stop(): void {
@@ -57,7 +55,6 @@ export class DaemonClient implements SessionHost {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
     }
-    this.activeSocket?.destroy()
     this.socket?.destroy()
   }
 
@@ -113,41 +110,11 @@ export class DaemonClient implements SessionHost {
     })
   }
 
-  private scheduleReconnect(): void {
-    if (!this.stopped) {
-      this.reconnectTimer = setTimeout(() => {
-        this.reconnectTimer = null
-        void this.connect()
-      }, RECONNECT_DELAY_MS)
-      this.reconnectTimer.unref()
-    }
-  }
-
-  private async connect(): Promise<void> {
+  private connect(): void {
     if (this.stopped) return
-    let target = this.socketPath
-    let token: string | null = null
-    if (this.endpointFile) {
-      const endpoint = await readDaemonEndpointFile(this.endpointFile)
-      if (this.stopped) return
-      if (!endpoint) {
-        if (!this.warned) {
-          console.log(`[antumi-core] waiting for daemon endpoint at ${this.endpointFile}`)
-          this.warned = true
-        }
-        this.scheduleReconnect()
-        return
-      }
-      target = endpoint.socket ?? this.socketPath
-      token = endpoint.token
-    }
-
-    const socket = net.connect(target)
-    this.activeSocket = socket
-    let ready = token === null
-    let authId: number | null = null
-
-    const markConnected = () => {
+    const socket = net.connect(this.socketPath)
+    socket.on('connect', () => {
+      // Stopped while this was still connecting, when stop() had no socket to close.
       if (this.stopped) {
         socket.destroy()
         return
@@ -157,54 +124,27 @@ export class DaemonClient implements SessionHost {
       console.log(`[antumi-core] ${this.everConnected ? 're' : ''}connected to daemon`)
       this.everConnected = true
       this.connectListeners.forEach((listener) => listener())
-    }
-
-    socket.on('connect', () => {
-      // Stopped while this was still connecting, when stop() had no socket to close.
-      if (this.stopped) {
-        socket.destroy()
-        return
-      }
-      if (token !== null) {
-        authId = this.nextId++
-        socket.write(`${JSON.stringify({ id: authId, method: 'auth', params: { token } })}\n`)
-      } else {
-        markConnected()
-      }
     })
-    socket.on('data', createLineDecoder((line) => {
-      if (!ready && authId !== null) {
-        let parsed
-        try {
-          parsed = DaemonInbound.safeParse(JSON.parse(line))
-        } catch {
-          socket.destroy()
-          return
-        }
-        if (!parsed.success || 'event' in parsed.data || parsed.data.id !== authId || 'error' in parsed.data) {
-          socket.destroy()
-          return
-        }
-        ready = true
-        markConnected()
-        return
-      }
-      this.receive(line)
-    }))
+    socket.on('data', createLineDecoder((line) => this.receive(line)))
     socket.on('error', () => {
       if (!this.warned) {
-        console.log(`[antumi-core] waiting for daemon at ${target}`)
+        console.log(`[antumi-core] waiting for daemon at ${this.socketPath}`)
         this.warned = true
       }
     })
     socket.on('close', () => {
-      if (this.activeSocket === socket) this.activeSocket = null
       if (this.socket === socket) {
         this.socket = null
       }
       this.pending.forEach((p) => p.reject(new Rejection('daemon-unavailable', 'daemon disconnected')))
       this.pending.clear()
-      this.scheduleReconnect()
+      if (!this.stopped) {
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null
+          this.connect()
+        }, RECONNECT_DELAY_MS)
+        this.reconnectTimer.unref()
+      }
     })
   }
 

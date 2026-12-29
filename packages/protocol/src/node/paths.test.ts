@@ -5,16 +5,13 @@ import { antumiHome, antumiPaths, isOpenHarmony, sshControlDir } from './paths'
 
 describe.skipIf(process.platform === 'win32')('daemon socket path', () => {
   it('lives in the home when short enough', () => {
-    expect(antumiPaths('/home/me/.antumi').daemonSocket).toBe('/home/me/.antumi/daemon-v4.sock')
+    expect(antumiPaths('/home/me/.antumi').daemonSocket).toBe('/home/me/.antumi/daemon-v3.sock')
   })
 
-  it('falls back to a private per-home temp subdirectory when the home is too deep for sun_path', () => {
+  it('falls back to a hashed temp path when the home is too deep for sun_path', () => {
     const deep = `/${'nested/'.repeat(20)}antumi`
     const socket = antumiPaths(deep).daemonSocket
-    const dir = path.dirname(socket)
-    expect(path.dirname(dir)).toBe(os.tmpdir())
-    expect(path.basename(dir)).toMatch(/^antumi-[0-9a-f]{12}$/)
-    expect(path.basename(socket)).toBe('daemon-v4.sock')
+    expect(path.dirname(socket)).toBe(os.tmpdir())
     expect(socket).not.toBe(antumiPaths(`${deep}-other`).daemonSocket)
   })
 })
@@ -41,8 +38,7 @@ describe('home directory', () => {
     expect(antumiHome({}, '/home/me')).toBe(path.join('/home/me', '.antumi'))
   })
 
-  it('keeps installed skills and daemon endpoint under home', () => {
+  it('keeps installed skills under home', () => {
     expect(antumiPaths('/home/me/.antumi').skills).toBe(path.join('/home/me/.antumi', 'skills'))
-    expect(antumiPaths('/home/me/.antumi').daemonEndpoint).toBe(path.join('/home/me/.antumi', 'daemon.json'))
   })
 })

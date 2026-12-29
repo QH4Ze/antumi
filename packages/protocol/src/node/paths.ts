@@ -20,8 +20,6 @@ export type AntumiPaths = {
   // Every folder worktrees were laid out under, the user's picks among them, so none is lost track of.
   worktreeRoots: string
   daemonSocket: string
-  // Daemon IPC auth token and active endpoint; owner-only.
-  daemonEndpoint: string
   // Task source instances and their settings; no secrets.
   sourcesConfig: string
   // Credential records for task sources; owner-only.
@@ -65,7 +63,6 @@ export function antumiPaths(home: string = antumiHome()): AntumiPaths {
     worktrees: path.join(home, 'worktrees'),
     worktreeRoots: path.join(home, 'worktree-roots.json'),
     daemonSocket: daemonSocketPath(home),
-    daemonEndpoint: path.join(home, 'daemon.json'),
     sourcesConfig: path.join(home, 'sources.json'),
     credentials: path.join(home, 'credentials.json'),
     awakeConfig: path.join(home, 'awake.json'),
@@ -108,7 +105,7 @@ function daemonSocketPath(home: string): string {
   const inHome = path.join(home, `${name}.sock`)
   return Buffer.byteLength(inHome) <= MAX_SOCKET_PATH_BYTES
     ? inHome
-    : path.join(os.tmpdir(), `antumi-${suffix}`, `${name}.sock`)
+    : path.join(os.tmpdir(), `antumi-${name}-${suffix}.sock`)
 }
 
 // ssh's connection sharing publishes its socket with a hard link: hmdfs (the home) refuses socket
