@@ -81,7 +81,7 @@ describe('app bundle swap', () => {
     expect(readdir).not.toHaveBeenCalled()
   })
 
-  it.each(['/Applications', join(homedir(), 'Applications')])('keeps launch cleanup in %s', async (folder) => {
+  it.each([join('/Applications'), join(homedir(), 'Applications')])('keeps launch cleanup in %s', async (folder) => {
     const bundle = join(folder, 'Antumi.app')
     vi.mocked(readdir).mockClear().mockResolvedValueOnce([])
     await leftovers(bundle, 'install')
