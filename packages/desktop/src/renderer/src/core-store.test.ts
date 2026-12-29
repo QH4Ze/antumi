@@ -310,6 +310,13 @@ describe('overview navigation', () => {
     expect(useWindow.getState().conversationDraftCarry?.checkout).toBeUndefined()
   })
 
+  it('keeps the projects picked on the page over those it was opened with', () => {
+    openConversationDraft(TEST_HOST, ['/opened'])
+    switchDraftMode('group', { text: '', projects: ['/opened'], agent: null, model: null })
+    switchDraftMode('single', { text: '', projects: ['/picked'], agent: null, model: null })
+    expect(useWindow.getState()).toMatchObject({ conversationDraftProjects: null, conversationDraftCarry: { projects: ['/picked'] } })
+  })
+
   it('opens one new page for a conversation or a group chat, switching between them with what was written', () => {
     openDiscussionDraft(TEST_HOST)
     expect(useWindow.getState()).toMatchObject({ section: 'conversations', conversationDraft: true, conversationDraftMode: 'group', discussionDraftFrom: null })
