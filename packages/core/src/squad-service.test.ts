@@ -1499,7 +1499,7 @@ describe('squad execution', () => {
     expect(current().works[0]!.changedFiles).toEqual([path.join('api', 'new.ts')])
     expect(current().works[0]!.result).toContain('非 Git 项目')
     expect(current().works[0]!.result).toContain('scope 外')
-    expect(current().works[0]!.result).toContain(path.join('ui', 'other.ts'))
+    expect(current().works[0]!.result).toContain(JSON.stringify(path.join('ui', 'other.ts')))
   })
 
   it('marks out-of-scope edits in a completed scoped member result', async () => {
@@ -1518,7 +1518,7 @@ describe('squad execution', () => {
     const work = current().works[0]!
     expect(work.state).toBe('completed')
     expect(work.result).toContain('scope 外')
-    expect(work.result).toContain(path.join('ui', 'other.ts'))
+    expect(work.result).toContain(JSON.stringify(path.join('ui', 'other.ts')))
   })
 
   it('still ends a scoped work whose conversation is gone', async () => {
@@ -1542,9 +1542,12 @@ describe('squad execution', () => {
     expect(api.scope).toEqual([path.join(service.get(taskId).repos[0]!.path, 'src', 'api')])
     await releaseLeader()
     await waitFor(() => current().works.filter((work) => work.state === 'running').length === 2)
-    const brief = JSON.stringify(userFrames(workSession(current().works.find((work) => work.id === web.id)!)))
-    expect(brief).toContain('你只能修改这些目录里的文件：src/web')
-    expect(brief).toContain('正同时在这个工作区改文件的成员：Build（src/api）')
+    const frames = userFrames(workSession(current().works.find((work) => work.id === web.id)!))
+    const mentions = (text: string) => expect(frames).toContainEqual(expect.objectContaining({
+      message: expect.objectContaining({ content: expect.stringContaining(text) })
+    }))
+    mentions(`你只能修改这些目录里的文件：${path.join('src', 'web')}`)
+    mentions(`正同时在这个工作区改文件的成员：Build（${path.join('src', 'api')}）`)
   })
 
   it('lets the leader add members to this run for parallel work, without changing the saved team', async () => {

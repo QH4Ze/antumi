@@ -3877,8 +3877,9 @@ describe('ConversationService', () => {
     expect(refusals()).toHaveLength(1)
     expect(JSON.stringify(refusals())).toContain('没通过的是这一段：rm -rf build')
     // Claude Code gives a command no input; the folder it works in is one to go to, one in it is not.
-    ask('ask-root', `git -C "${service.get(id).workspacePath}" log -1 && rg foo`)
-    ask('ask-below', `git -C "${service.get(id).workspacePath}/evil" log -1`)
+    const workspace = service.get(id).workspacePath.split(path.sep).join('/')
+    ask('ask-root', `git -C "${workspace}" log -1 && rg foo`)
+    ask('ask-below', `git -C "${workspace}/evil" log -1`)
     await settle()
     expect(approval('ask-root')).toMatchObject({ resolution: 'allowed' })
     expect(approval('ask-below')).toMatchObject({ resolution: 'denied' })
