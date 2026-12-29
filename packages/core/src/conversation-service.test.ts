@@ -7762,6 +7762,13 @@ describe('ConversationService', () => {
       expect(ids(await rpc['conversations.list']({ includeTasks: true, includeWaitingMembers: true }, connection)))
         .toEqual([plain.id, openChannel.id, delegateWaiting.id, squadWaiting.id, discussionAsking.id].sort())
 
+      // membersOnly leaves out the rest; together the two lists are the whole one.
+      const whole = { includeTasks: true, includeDelegates: true, includeSquads: true }
+      const members = ids(await rpc['conversations.list']({ ...whole, membersOnly: true }, connection))
+      expect(members).toEqual([delegateWaiting.id, delegateIdle.id, squadWaiting.id, squadRunning.id, squadArchived.id].sort())
+      const first = ids(await rpc['conversations.list']({ includeTasks: true, includeWaitingMembers: true }, connection)).filter((id) => id !== discussionAsking.id)
+      expect([...new Set([...first, ...members])].sort()).toEqual(ids(await rpc['conversations.list'](whole, connection)))
+
       // Once the approval is answered, the squad member drops out of the snapshot again.
       await service.respond(squadWaiting.id, 'req-squad', { decision: 'allow' })
       expect(ids(await rpc['conversations.list']({ includeTasks: true, includeDelegates: true, includeWaitingMembers: true }, connection)))

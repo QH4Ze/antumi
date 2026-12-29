@@ -748,6 +748,8 @@ export function UsageBar() {
   const readings = usePluginQuotas((s) => s.quotas)
   const plugins = useCore((s) => s.plugins)
   const hiddenQuotas = useHostPreferences((s) => s.hiddenUsagePluginQuotas)
+  // With an agent read only by hand there may be nothing on its way.
+  const byHand = useCore((s) => Object.values(s.chatSettings?.quotaReads ?? {}).includes('manual'))
   const now = useNow(60_000)
 
   if (!visible) {
@@ -767,7 +769,7 @@ export function UsageBar() {
   // even with nothing read yet: its warning is what tells the user to sign in again.
   const shown = selected.filter((entry) => entry.status === 'error' || usagePresentable(entry))
   const signedOut = selected.filter((entry) => entry.status === 'signed-out')
-  const loading = usage !== null && known.length === 0 && plans.length === 0 && quotas.length === 0
+  const loading = usage !== null && !byHand && known.length === 0 && plans.length === 0 && quotas.length === 0
   // Its long text would push the quotas there are out of the bar.
   const signInHint = shown.length === 0 && plans.length === 0 && quotas.length === 0 && signedOut.length > 0
   if (!loading && !signInHint && shown.length === 0 && plans.length === 0 && quotas.length === 0) return null

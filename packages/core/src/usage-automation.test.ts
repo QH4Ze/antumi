@@ -49,6 +49,31 @@ describe('quota automation', () => {
     await ctx.automation.ensureQuota('codex')
     expect(vi.mocked(ctx.deps.consume).mock.calls[1]).toEqual(first)
   })
+  it('reads and spends nothing for an agent whose quota is read only by hand', async () => {
+    const ctx = setup(); ctx.automation.configure({ ...ctx.policy, expiringReset: true, afterReset: true, daily: ['09:00'] })
+    ctx.deps.reads = () => 'manual'
+    await ctx.automation.tick(); await ctx.automation.ensureQuota('codex')
+    expect(ctx.deps.refresh).not.toHaveBeenCalled()
+    expect(ctx.deps.consume).not.toHaveBeenCalled()
+    expect(ctx.deps.warmup).not.toHaveBeenCalled()
+  })
+  it('keeps to one read an hour on hourly, but for the time a daily warmup comes', async () => {
+    const ctx = setup(); ctx.automation.configure({ ...ctx.policy, weekReset: false, afterReset: true, daily: ['09:20'] })
+    ctx.deps.reads = () => 'hourly'
+    for (const minute of [0, 5, 10]) { now += minute ? 5 * 60_000 : 0; await ctx.automation.tick() }
+    expect(ctx.deps.refresh).toHaveBeenCalledTimes(1)
+    now += 6 * 60_000
+    await ctx.automation.tick(); await ctx.automation.tick()
+    expect(ctx.deps.refresh).toHaveBeenCalledTimes(2)
+  })
+  it('does not read again on every pass while a run waits on a spent week', async () => {
+    const ctx = setup(); ctx.automation.configure(ctx.policy)
+    ctx.setReading({ ...ctx.reading, resetCredits: null })
+    for (let minute = 0; minute < 5; minute++) { await ctx.automation.ensureQuota('codex'); now += 60_000 }
+    expect(ctx.deps.refresh).toHaveBeenCalledTimes(1)
+    await ctx.automation.ensureQuota('codex')
+    expect(ctx.deps.refresh).toHaveBeenCalledTimes(2)
+  })
   it('uses an expiring card only with eligible consumed quota and preserves explicit zero usage', async () => {
     const ctx = setup(); ctx.automation.configure({ ...ctx.policy, weekReset: false, expiringReset: true })
     ctx.setReading({ ...ctx.reading, windows: ctx.reading.windows.map((window) => ({ ...window, usedPercent: 0 })) })

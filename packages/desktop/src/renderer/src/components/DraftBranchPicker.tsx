@@ -1,3 +1,4 @@
+import { shouldSubmitPickerSearch } from './ChatPicker'
 import type { HostKey } from '../../../shared/backend-location'
 import { t } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -64,7 +65,7 @@ export function DraftBranchPicker({ options, picked, worktree, locked, onOpen, o
   }
   const onKey = (event: KeyboardEvent) => {
     const first = refs.find(pickable)
-    if (event.key === 'Enter' && first) {
+    if (first && shouldSubmitPickerSearch(event.nativeEvent)) {
       event.preventDefault()
       pick(first)
     }
