@@ -4467,9 +4467,9 @@ export class ConversationService {
       .then((answer) => answer.choice === ALLOW_SITE_ALWAYS && answer.decision !== 'deny' ? ALLOW_SITE_ALWAYS : answer.decision)
   }
 
-  // Asks the user before an agent uploads local files into a browser page; fail-closed if no chat runs.
+  // Asks the user, in the running chat, whether the agent may give a page these files (where they
+  // really are); the same card and answers again.
   askUpload(id: string, site: string, files: readonly string[]): Promise<ChatDecision> {
-    if (!this.store.get(id)?.sessionId && !this.launching.has(id)) return Promise.resolve('deny')
     return this.askInChat(id, { kind: 'browser-upload', site, files: [...files] }).then((answer) => answer.decision)
   }
 

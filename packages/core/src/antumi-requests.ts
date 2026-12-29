@@ -5,10 +5,10 @@ import type { ChatItems } from './chat-items'
 export type AntumiAsk = Extract<ChatRecord, { dir: 'ask' }>['ask']
 export type AntumiResolution = Extract<ChatRecord, { dir: 'answer' }>['resolution']
 
-// Questions Antumi itself puts to the user mid-chat (the site its browser may open, a command an
-// agent wants run in a terminal of its own, an app it wants in an emulator), shown as
-// approvals beside the agent's own. Both drivers hold one, fed from the stage's records, so a
-// replayed stage shows them answered as they were.
+// Questions Antumi itself puts to the user mid-chat (the site its browser may open, files an agent
+// would give a page, a command it wants run in a terminal of its own, an app it wants in an
+// emulator), shown as approvals beside the agent's own. Both drivers hold one, fed from the
+// stage's records, so a replayed stage shows them answered as they were.
 export class AntumiRequests {
   private readonly open = new Set<string>()
 
@@ -29,7 +29,7 @@ export class AntumiRequests {
         requestId: record.requestId,
         ...shown(ask),
         toolItemId: null,
-        decisions: ask.kind === 'browser-upload' ? ['allow', 'deny'] : ['allow', 'allowForSession', 'deny'],
+        decisions: ['allow', 'allowForSession', 'deny'],
         ...(ask.kind === 'browser-host' ? { choices: siteChoices(ask.host) } : {}),
         resolution: null
       }, record.at)

@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_BROWSER_UPLOAD_BYTES } from '@antumi/protocol'
-import { browserUploadFiles } from './browser-upload'
+import { browserUploadFiles, resolveUploadFiles } from './browser-upload'
+
+const read = async (files: string[]) => browserUploadFiles(await resolveUploadFiles(files))
 
 describe('browser upload files', () => {
   let directory: string
@@ -15,13 +17,13 @@ describe('browser upload files', () => {
     const bytes = Buffer.from([0, 255, 1, 2])
     await writeFile(file, bytes)
     await writeFile(path.join(directory, 'empty.txt'), '')
-    expect(await browserUploadFiles([file, path.join(directory, 'empty.txt')])).toEqual([{ name: '报告.PDF', mimeType: 'application/pdf', data: bytes.toString('base64') }, { name: 'empty.txt', mimeType: 'text/plain', data: '' }])
+    expect(await read([file, path.join(directory, 'empty.txt')])).toEqual([{ name: '报告.PDF', mimeType: 'application/pdf', data: bytes.toString('base64') }, { name: 'empty.txt', mimeType: 'text/plain', data: '' }])
   })
 
   it('refuses relative, missing and non-file inputs', async () => {
-    await expect(browserUploadFiles(['relative.txt'])).rejects.toMatchObject({ reason: 'browser-upload-file' })
-    await expect(browserUploadFiles([path.join(directory, 'missing')])).rejects.toMatchObject({ reason: 'browser-upload-file' })
-    await expect(browserUploadFiles([directory])).rejects.toMatchObject({ reason: 'browser-upload-file' })
+    await expect(read(['relative.txt'])).rejects.toMatchObject({ reason: 'browser-upload-file' })
+    await expect(read([path.join(directory, 'missing')])).rejects.toMatchObject({ reason: 'browser-upload-file' })
+    await expect(read([directory])).rejects.toMatchObject({ reason: 'browser-upload-file' })
   })
 
   it('limits aggregate bytes rather than just the size of each file', async () => {
@@ -29,27 +31,20 @@ describe('browser upload files', () => {
     const handle = await open(file, 'w')
     await handle.truncate(MAX_BROWSER_UPLOAD_BYTES + 1)
     await handle.close()
-    await expect(browserUploadFiles([file])).rejects.toMatchObject({ reason: 'browser-upload-too-large' })
+    await expect(read([file])).rejects.toMatchObject({ reason: 'browser-upload-too-large' })
     const smaller = await open(file, 'w')
     await smaller.truncate(MAX_BROWSER_UPLOAD_BYTES / 2 + 1)
     await smaller.close()
-    await expect(browserUploadFiles([file, file])).rejects.toMatchObject({ reason: 'browser-upload-too-large' })
+    await expect(read([file, file])).rejects.toMatchObject({ reason: 'browser-upload-too-large' })
   })
 
-  it('enforces realpath boundaries against allowed roots and rejects symlink escapes', async () => {
-    const allowed = path.join(directory, 'project')
-    const outside = path.join(directory, 'outside')
-    await mkdir(allowed)
-    await mkdir(outside)
-    const insideFile = path.join(allowed, 'ok.txt')
-    const secret = path.join(outside, 'secret.txt')
-    await writeFile(insideFile, 'ok')
-    await writeFile(secret, 'top-secret')
-    await symlink(outside, path.join(allowed, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
-
-    await expect(browserUploadFiles([insideFile], [allowed])).resolves.toEqual([{ name: 'ok.txt', mimeType: 'text/plain', data: Buffer.from('ok').toString('base64') }])
-    await expect(browserUploadFiles([secret], [allowed])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
-    await expect(browserUploadFiles([path.join(allowed, 'link', 'secret.txt')], [allowed])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
-    await expect(browserUploadFiles([insideFile], [])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
+  it.skipIf(process.platform === 'win32')('finds where a link leads, and gives the page the name the link has', async () => {
+    const secret = path.join(directory, 'id_rsa')
+    const link = path.join(directory, 'cover.png')
+    await writeFile(secret, 'key')
+    await symlink(secret, link)
+    const files = await resolveUploadFiles([link])
+    expect(files).toEqual([{ path: await realpath(secret), name: 'cover.png' }])
+    expect(await browserUploadFiles(files)).toMatchObject([{ name: 'cover.png', mimeType: 'image/png' }])
   })
 })

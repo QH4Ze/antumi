@@ -8,6 +8,7 @@ import { AttachmentStore } from './attachment-store'
 import { BrowserService, type BrowserEvent } from './browser-service'
 import { fakeBrowserHost } from './fake-browser-host'
 import { fakeConnection, until } from './fake-connection'
+import { resolveUploadFiles } from './browser-upload'
 import { Rejection } from './rejection'
 import { writePrivateJson } from '@antumi/protocol/node'
 
@@ -318,45 +319,23 @@ describe('BrowserService', () => {
     expect(moved.tab.viewport).toEqual({ width: 768, height: 1024 })
   })
 
-  it('uploads the files\' bytes, several at once, only into the conversation\'s own tab after approval within allowed roots', async () => {
+  it('uploads the files\' bytes, several at once, only into the conversation\'s own tab', async () => {
     const opened = await service.open(CONV_A, 'http://localhost:5173/')
-    const project = path.join(root, 'project')
-    const outside = path.join(root, 'outside')
-    mkdirSync(project)
-    mkdirSync(outside)
-    const first = path.join(project, 'a.txt')
-    const second = path.join(project, 'b.png')
-    const secret = path.join(outside, 'secret.txt')
+    const first = path.join(root, 'a.txt')
+    const second = path.join(root, 'b.png')
     writeFileSync(first, 'hello')
     writeFileSync(second, Buffer.from([1, 2, 3]))
-    writeFileSync(secret, 'nope')
-
-    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [first])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
-
-    const uploadAsks: Array<{ conversationId: string; site: string; files: readonly string[] }> = []
-    let nextDecision: ChatDecision = 'allow'
-    service.configureUpload(
-      async (conversationId, site, files) => {
-        uploadAsks.push({ conversationId, site, files })
-        return nextDecision
-      },
-      () => [project]
-    )
-
-    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [secret])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
-    expect(uploadAsks).toEqual([])
-
-    nextDecision = 'deny'
-    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [first])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
-    expect(uploadAsks).toHaveLength(1)
-    expect(host.calls.some((call) => call.method === 'upload')).toBe(false)
-
-    nextDecision = 'allow'
-    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [first, second])).resolves.toMatchObject({ snapshot: 'uploaded a.txt,b.png into e1' })
+    const site = service.uploadSite(CONV_A, opened.tab.id)
+    const files = await resolveUploadFiles([first, second])
+    await expect(service.upload(CONV_A, opened.tab.id, 'e1', files, site)).resolves.toMatchObject({ snapshot: 'uploaded a.txt,b.png into e1' })
     const sent = host.calls.findLast((call) => call.method === 'upload')?.params
     expect(sent).toMatchObject({ ref: 'e1', files: [{ name: 'a.txt', mimeType: 'text/plain', data: Buffer.from('hello').toString('base64') }, { name: 'b.png', mimeType: 'image/png', data: 'AQID' }] })
     expect(JSON.stringify(sent)).not.toContain(root)
-    await expect(service.upload(CONV_B, opened.tab.id, 'e1', [first])).rejects.toMatchObject({ reason: 'browser-tab-not-found' })
+    expect(() => service.uploadSite(CONV_B, opened.tab.id)).toThrow('标签页不存在')
+    await expect(service.upload(CONV_B, opened.tab.id, 'e1', files, site)).rejects.toMatchObject({ reason: 'browser-tab-not-found' })
+    const uploads = host.calls.filter((call) => call.method === 'upload').length
+    await expect(service.upload(CONV_A, opened.tab.id, 'e1', files, 'elsewhere.example')).rejects.toMatchObject({ reason: 'browser-upload-moved' })
+    expect(host.calls.filter((call) => call.method === 'upload')).toHaveLength(uploads)
   })
 
   it('lists a conversation\'s downloads to it alone, and every download only to the browser panel', async () => {

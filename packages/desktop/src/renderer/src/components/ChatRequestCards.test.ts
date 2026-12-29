@@ -98,6 +98,14 @@ describe('approval card', () => {
     expect(renderToStaticMarkup(createElement(ChatRequestLine, { item: { ...item, resolution: 'allowedForSession', chosen: 'allowAlways' }, tool: undefined }))).toContain('所有会话都不再询问这个网站')
     expect(renderToStaticMarkup(createElement(ChatRequestLine, { item: { ...item, resolution: 'allowedForSession', chosen: 'allowForSession' }, tool: undefined }))).toContain('本会话不再询问')
   })
+  it('names the site and every file of an upload Antumi asks about', () => {
+    const item: ApprovalItem = { ...approval, requestId: 'antumi:browser-upload:1', tool: 'browser_upload', title: 'www.zhihu.com', detail: '/tmp/a.png\n/Users/me/.ssh/id_rsa', toolItemId: null, decisions: ['allow', 'allowForSession', 'deny'] }
+    const card = renderToStaticMarkup(createElement(ChatApprovalCard, { conversationId: 'conversation', item, tool: undefined }))
+    expect(card.replace(/<[^>]+>/g, '')).toContain('Agent 想把这些文件上传到 www.zhihu.com')
+    expect(card).toContain('>/tmp/a.png<')
+    expect(card).toContain('>/Users/me/.ssh/id_rsa<')
+    expect(card).toContain('本会话都允许上传到这个网站')
+  })
   it('takes the command from the call when the chat has it', () => {
     const tool: ToolItem = { id: 'tool:inner', stageId: 'stage', revision: 1, at: 0, kind: 'tool', name: 'commandExecution', title: 'rg', input: 'rg -n session', status: 'running', output: null, diffs: [] }
     expect(render(tool)).toContain('<pre>rg -n session</pre>')
