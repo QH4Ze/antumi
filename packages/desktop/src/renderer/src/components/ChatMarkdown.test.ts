@@ -4,6 +4,7 @@ import { createRpcClient, Task, type RpcConnection } from '@antumi/protocol'
 import { ChatFilesContext } from './ChatContextMenu'
 import { ChatMarkdown, ChatRoots } from './ChatMarkdown'
 import { ChatRunScope } from './ChatCodeRun'
+import { ChatBoxDiagram } from './ChatBoxDiagram'
 import { parseSvgDimensions } from './ChatDiagram'
 import { TaskPlanCard } from './TaskPlanCard'
 import { FileMarkdown } from './FileMarkdown'
@@ -302,6 +303,13 @@ describe('chat link presentation', () => {
       expect(render(text)).not.toContain('chat-web-link')
       expect(render(text)).not.toContain('chat-link-standalone')
     }
+  })
+
+  it('keeps the plain code header when a box cannot be drawn', () => {
+    const html = renderToStaticMarkup(createElement(ChatBoxDiagram, { language: null, source: '', code: 'fallback' }))
+    expect(html).toContain('class="chat-code-language"></span>')
+    expect(html).toContain('fallback')
+    expect(html).not.toContain('chat-diagram')
   })
 
   it('renders settled box-drawing diagrams and case-insensitive mermaid fences while keeping streaming replies plain', () => {
