@@ -74,4 +74,24 @@ describe('createPty', () => {
     expect(firstExit).toEqual([3])
     expect(secondExit).toEqual([3])
   })
+
+  it('separates environment entries with NUL bytes so newlines in values cannot inject variables', () => {
+    let serializedEnv = ''
+    const native: PtyBinding = {
+      connect: (_file, _args, _cwd, _cols, _rows, env) => {
+        serializedEnv = env
+        return { fd: 1, pid: 2 }
+      },
+      write: vi.fn(),
+      resize: vi.fn(),
+      close: vi.fn(),
+    }
+    createPty(native).spawn('sh', [], {
+      cwd: '/',
+      cols: 80,
+      rows: 24,
+      env: { SAFE: 'line1\nLD_PRELOAD=/tmp/evil.so', OK: '2', BAD: 'x\0y', 'EQ=KEY': '3' },
+    })
+    expect(serializedEnv.split('\0')).toEqual(['SAFE=line1\nLD_PRELOAD=/tmp/evil.so', 'OK=2'])
+  })
 })
