@@ -1351,7 +1351,8 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 :is(.conversation-list[data-density='compact'], :is(.conversation-family-child, .pinned-agent-items > li) > .conversation-row) .conversation-trailing { grid-row: 1; flex-direction: row-reverse; align-items: center; justify-content: flex-start; gap: 8px; }
 :is(.conversation-list[data-density='compact'], :is(.conversation-family-child, .pinned-agent-items > li) > .conversation-row) .conversation-trailing .chat-context[data-level='normal'] { display: none; }
 
-/* Quick pin & archive buttons shown on hover beside the row without nesting buttons. */
+/* Quick pin & archive buttons shown on hover beside the row without nesting buttons. They take
+   clicks only once shown: a tap hovers and clicks at once, and meant the row. */
 .conversation-list li:has(> .conversation-row-actions) { position: relative; }
 .conversation-row-actions {
   position: absolute;
@@ -1389,6 +1390,7 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 .conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row-actions {
   opacity: 1;
   pointer-events: auto;
+  transition: opacity 0.12s, pointer-events 0s 0.12s allow-discrete;
 }
 .conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-age,
 .conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-trailing > .conversation-trailing-top > :not(.conversation-family-fold) {

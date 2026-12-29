@@ -290,4 +290,14 @@ describe('itemQuickActions & RowQuickActions', () => {
     expect(stopPropagation).toHaveBeenCalledOnce()
     expect(onPin).toHaveBeenCalledOnce()
   })
+
+  it('acts once on a double click, and opens the row\'s menu on a right click', () => {
+    const onArchive = vi.fn()
+    const onContextMenu = vi.fn()
+    const tree = RowQuickActions({ onContextMenu, actions: [{ kind: 'archive', label: '归档', onClick: onArchive }] })
+    const button = collect(tree).find((node): node is ReactElement<{ onClick: (event: { stopPropagation: () => void; detail: number }) => void }> => node.type === 'button')
+    for (const detail of [1, 2]) button?.props.onClick({ stopPropagation: vi.fn(), detail })
+    expect(onArchive).toHaveBeenCalledOnce()
+    expect(tree?.props.onContextMenu).toBe(onContextMenu)
+  })
 })

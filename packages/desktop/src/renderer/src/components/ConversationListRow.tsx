@@ -1,6 +1,6 @@
 import { memo, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
-import { checkArchiveDiscussion, checkMoveConversationProject, isLocked, sourceLabel, type Conversation, type ConversationSearchHit, type Discussion, type LineageNode, type OriginKind, type Task } from '@antumi/protocol'
+import { checkArchiveDiscussion, checkMoveConversationProject, sourceLabel, type Conversation, type ConversationSearchHit, type Discussion, type LineageNode, type OriginKind, type Task } from '@antumi/protocol'
 import type { HostKey } from '../../../shared/backend-location'
 import { requestChatFind } from '../chat-find-requests'
 import { sameItem, taskArchived, type ListItem } from '../conversation-list-items'
@@ -23,7 +23,7 @@ import { conversationActivity, type TeamStatus } from '../work-activity'
 import { ProfileAvatar } from './AgentAvatar'
 import { ChannelOrigin } from './ChannelOrigin'
 import { ContextUsage } from './ContextUsage'
-import { archiveConversation, pinConversation, renameConversation, RowQuickActions, type RowQuickAction } from './ConversationActions'
+import { archiveConversation, conversationPlacing, pinConversation, renameConversation, RowQuickActions, type RowQuickAction } from './ConversationActions'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
 import type { useConversationPeek } from './ConversationPeek'
 import { ConversationMark } from './ConversationStatus'
@@ -250,6 +250,7 @@ function DiscussionMeta({ discussion, heading = 'none' }: { discussion: Discussi
   )
 }
 
+// What a row offers under the pointer: its menu's pin and archive, on the same terms.
 export function itemQuickActions(
   item: ListItem,
   support: { pin: boolean; archive: boolean; discussionArchive: boolean; taskRows: boolean }
@@ -257,10 +258,9 @@ export function itemQuickActions(
   const actions: RowQuickAction[] = []
   if (item.kind === 'conversation') {
     const { conversation } = item
-    const archived = conversation.archivedAt != null
-    const locked = isLocked(conversation)
+    const { archived, busy, ...may } = conversationPlacing(conversation)
     const pinned = conversation.pinnedAt != null
-    if (support.pin && !conversation.taskId && !locked && !archived) {
+    if (support.pin && may.pin) {
       actions.push({
         kind: 'pin',
         label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
@@ -268,9 +268,7 @@ export function itemQuickActions(
         onClick: () => void pinConversation(conversation.id, !pinned),
       })
     }
-    const member = Boolean(conversation.parentConversationId)
-    if (support.archive && !conversation.taskId && !conversation.discussionId && !member) {
-      const busy = conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting'
+    if (support.archive && may.archive) {
       actions.push({
         kind: 'archive',
         label: archived ? t('ArchivedBar.unarchive') : t('ConversationActions.archive'),
@@ -317,12 +315,12 @@ export function itemQuickActions(
   return actions
 }
 
-function ConversationRowQuickActions({ item, withFold }: { item: ListItem; withFold: boolean }) {
+export function ItemQuickActions({ item, withFold, onMenu }: { item: ListItem; withFold?: boolean; onMenu: (event: MouseEvent<HTMLElement>) => void }) {
   const pin = useConversationPinSupported()
   const archive = useConversationArchiveSupported()
   const discussionArchive = useDiscussionArchiveSupported()
   const taskRows = useTaskRowsSupported()
-  return <RowQuickActions actions={itemQuickActions(item, { pin, archive, discussionArchive, taskRows })} withFold={withFold} />
+  return <RowQuickActions actions={itemQuickActions(item, { pin, archive, discussionArchive, taskRows })} withFold={withFold} onContextMenu={onMenu} />
 }
 
 // A row stands for itself: it is drawn again only as something it shows changes, however many there
@@ -333,7 +331,7 @@ export const ConversationListRow = memo(function ConversationListRow(props: RowP
     {item.kind === 'conversation' ? <ConversationRow {...props} conversation={item.conversation} pull={item.pull} />
       : item.kind === 'discussion' ? <DiscussionRow {...props} discussion={item.discussion} />
       : <TaskRow {...props} task={item.task} conversation={item.conversation} team={item.team} pull={item.pull} />}
-    {!props.renaming && !props.interrupted && <ConversationRowQuickActions item={item} withFold={Boolean(props.family)} />}
+    {!props.renaming && !props.interrupted && <ItemQuickActions item={item} withFold={Boolean(props.family)} onMenu={(event) => props.actions.menu(item.id, event)} />}
   </HostScope>
 }, (a, b) => {
   const { item, family, ...rest } = a

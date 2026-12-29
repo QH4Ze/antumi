@@ -1,11 +1,10 @@
 import { useState, type MouseEvent } from 'react'
-import { checkArchiveDiscussion, type Discussion } from '@antumi/protocol'
-import { useDiscussionArchiveSupported } from '../core-store'
+import type { Discussion } from '@antumi/protocol'
 import { openDiscussionDraft, selectDiscussion } from '../window-store'
 import { getLanguage, t } from '../i18n'
 import { shortTimeAgo } from '../conversation-state'
 import { discussionItem } from '../conversation-list-items'
-import { archiveDiscussion, discussionProgress, renameDiscussion, setDiscussionPinned } from '../discussions'
+import { discussionProgress, renameDiscussion } from '../discussions'
 import type { HostKey } from '../../../shared/backend-location'
 import { foldGroup, useGroupFolds } from '../conversation-group-folds'
 import { hostForNew, useFrontHost } from '../front-host'
@@ -13,8 +12,8 @@ import type { RowMark } from '../host-marks'
 import { HostScope } from '../host-scope'
 import { hostOf } from '../hosts'
 import { menuPoint, type MenuPoint } from './ContextMenu'
-import { RowQuickActions, type RowQuickAction } from './ConversationActions'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
+import { ItemQuickActions } from './ConversationListRow'
 import { DiscussionAvatar } from './DiscussionAvatar'
 import { DiscussionContextMenu, discussionTone } from './DiscussionActions'
 import { TitleEditor } from './TitleEditor'
@@ -82,31 +81,9 @@ function PinnedDiscussionRow({ discussion, now, active, mark, interrupted, renam
   discussion: Discussion; now: number; active: boolean; mark: RowMark; interrupted: boolean; renaming: boolean; onRenamed: () => void; menuOpen: boolean
   onMenu: (discussion: Discussion, event: MouseEvent<HTMLElement>) => void
 }) {
-  const archiveSupported = useDiscussionArchiveSupported()
   const { tone, label } = discussionTone(discussion)
   // Who is speaking is said by the dot; the line keeps to which round it is.
   const state = tone === 'working' ? discussionProgress(discussion) : label
-  const archived = discussion.archivedAt !== null
-  const pinned = discussion.pinnedAt !== null
-  const quickActions: RowQuickAction[] = []
-  if (!interrupted && !archived) {
-    quickActions.push({
-      kind: 'pin',
-      label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
-      active: pinned,
-      onClick: () => void setDiscussionPinned(discussion.id, !pinned),
-    })
-  }
-  if (!interrupted && archiveSupported) {
-    const blocked = !archived && checkArchiveDiscussion(discussion) !== null
-    quickActions.push({
-      kind: 'archive',
-      label: archived ? t('ArchivedBar.unarchive') : t('ConversationActions.archive'),
-      disabled: blocked,
-      title: blocked ? t('SidebarDiscussions.waitUntilMembersFinishOrPauseFirst') : undefined,
-      onClick: () => void archiveDiscussion(discussion.id, !archived),
-    })
-  }
   const face = <span className="agent-status-mark pinned-discussion-mark" data-glyph={GLYPH[tone]}>
     <DiscussionAvatar discussion={discussion} />
     {tone !== 'idle' && <span className="pinned-discussion-status" data-tone={tone} role="img" aria-label={label} title={label} />}
@@ -132,6 +109,6 @@ function PinnedDiscussionRow({ discussion, now, active, mark, interrupted, renam
       </span>
       {meta}
     </button>
-    <RowQuickActions actions={quickActions} />
+    {!interrupted && <ItemQuickActions item={discussionItem(discussion)} onMenu={(event) => onMenu(discussion, event)} />}
   </li>
 }
