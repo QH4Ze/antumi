@@ -110,7 +110,7 @@ import { UpdateSettings } from './UpdateNotice'
 import { SettingsUpdateCount } from './SettingsUpdateCount'
 import { PetSettings } from './PetSettings'
 import { AppearanceSettings } from './AppearanceSettings'
-import { KeyboardShortcutSettings } from './KeyboardShortcutSettings'
+import { KeyboardShortcutSettings, matchingShortcuts } from './KeyboardShortcutSettings'
 import './settings-page.css'
 import { coreOf } from '../hosts'
 import type { HostKey } from '../../../shared/backend-location'
@@ -1604,9 +1604,14 @@ export function SettingsPage() {
   const [query, setQuery] = useState('')
   useEffect(() => { setQuery('') }, [requestedId])
   const needle = query.trim().toLowerCase()
+  const shortcuts = usePreferences((state) => state.panelShortcuts)
+  const shortcutRpc = useCore((state) => state.rpc)
+  const shortcutRows = needle ? matchingShortcuts(shortcuts, shortcutRpc, needle) : null
+  const shortcutMatches = shortcutRows && (shortcutRows.actions.length > 0 || shortcutRows.visibleReferences.length > 0)
   const danmakuMatches = needle !== '' && matchesTerms([...DANMAKU_SEARCH_TERMS, ...DANMAKU_OWN_TERMS], needle)
   const webhookMatches = webhooks && needle !== '' && matchesTerms(webhookSearchTerms(), needle)
   const visible = needle ? sections.filter((section) => matches(section, needle)
+    || (section.id === 'keyboard-shortcuts' && shortcutMatches)
     || searchPanel(section, needle) || (section.id === 'notifications' && (danmakuMatches || webhookMatches))) : sections
   const exact = needle ? visible.find((section) => [section, ...sectionPanels(section)]
     .some((item) => matchesTitle(item.title, needle))) : undefined
