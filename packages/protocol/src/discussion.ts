@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
-import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
+import { AttachmentId, DEFAULT_CHAT_IMAGES } from './attachments'
 import { ChatImage, ChatModelSettings, ChatPermissionMode } from './chat'
 import { ModelProviderId } from './model-provider-id'
 import { MAX_TASK_REPOS } from './task'
@@ -27,7 +27,7 @@ export const DiscussionTextFile = z.object({ id: z.string().regex(DISCUSSION_TEX
 export type DiscussionTextFile = z.infer<typeof DiscussionTextFile>
 
 export const DiscussionAttachmentInput = z.object({
-  images: z.array(AttachmentId).max(MAX_CHAT_IMAGES).optional(),
+  images: z.array(AttachmentId).max(DEFAULT_CHAT_IMAGES).optional(),
   files: z.array(DiscussionTextFile).max(MAX_DISCUSSION_FILES).optional()
 })
 export type DiscussionAttachmentInput = z.infer<typeof DiscussionAttachmentInput>

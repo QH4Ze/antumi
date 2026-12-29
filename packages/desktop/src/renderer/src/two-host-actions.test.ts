@@ -1,4 +1,4 @@
-import { container, elements, handler, type FakeElement } from './test-dom'
+import { container, elements, handler, testDocument, type FakeElement } from './test-dom'
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,7 @@ import { HostScope, ScopeGuard, useHostKey } from './host-scope'
 import { coreOf, registerHost, removeHost } from './hosts'
 import { setLocale } from './i18n'
 import { startBadge } from './notifications'
+import { settleNewWorkHost } from './new-work-host'
 import { setPreference, usePreferences } from './preferences'
 import { useProjectKeys } from './project-keys'
 import { BOX, byId, chat, connected, discussion, fakeCore, HERE, outOfReach, task, uuid } from './test-two-hosts'
@@ -188,6 +189,45 @@ describe('tasks and search over two computers', () => {
       useProjectKeys.of(BOX).setState({ '/srv/app': 'github.com/acme/app' })
     })
     expect(lanes()).toEqual(['No project', 'APapp'])
+  })
+
+  it('writes a task down in the project the board is filtered by, where the computer it starts on has it', () => {
+    act(() => {
+      coreOf(HERE).setState({ tasks: byId(task(1, 'Fix here'), task(5, 'Latest', { repos: [{ path: '/code/other', worktreePath: null, branch: null, startRef: null, start: null }] })) })
+      coreOf(BOX).setState({ tasks: byId(task(2, 'Fix on the box', { repos: [{ path: '/srv/app', worktreePath: null, branch: null, startRef: null, start: null }] }), task(3, 'Only there', { repos: [{ path: '/srv/tool', worktreePath: null, branch: null, startRef: null, start: null }] })) })
+      useProjectKeys.of(HERE).setState({ '/code/app': 'github.com/acme/app' })
+      useProjectKeys.of(BOX).setState({ '/srv/app': 'github.com/acme/app' })
+    })
+    const board = draw(createElement(TaskBoard))
+    const button = (under: FakeElement, says: (each: FakeElement) => boolean) => {
+      const [found] = elements(under, (each) => each.nodeName === 'BUTTON' && says(each))
+      if (!found) throw new Error('no such button')
+      return found
+    }
+    const press = (found: FakeElement) => act(() => handler(found, 'onClick')({}))
+    const filterBy = (project: string) => {
+      press(button(board, (each) => (each.getAttribute('aria-label') ?? '').startsWith('Filter by project')))
+      press(button(testDocument.body, (each) => each.getAttribute('role') === 'menuitemradio' && texts(each, 'chat-picker-item-label')[0] === project))
+    }
+    const written = () => {
+      press(button(board, (each) => each.getAttribute('class') === 'task-quick-add-row'))
+      const [field] = elements(board, (each) => each.nodeName === 'TEXTAREA')
+      if (!field) throw new Error('no title field')
+      act(() => handler(field, 'onKeyDown')({ preventDefault() {}, nativeEvent: { key: 'Enter', code: 'Enter', shiftKey: true, metaKey: false, ctrlKey: false, altKey: false } }))
+      const { newTaskHost, newTaskDraft } = useWindow.getState()
+      return { host: newTaskHost, repos: newTaskDraft?.repos }
+    }
+    expect(written()).toEqual({ host: HERE, repos: ['/code/other'] })
+    filterBy('app')
+    expect(written()).toEqual({ host: HERE, repos: ['/code/app'] })
+    act(() => settleNewWorkHost(BOX))
+    expect(written()).toEqual({ host: BOX, repos: ['/srv/app'] })
+    act(() => settleNewWorkHost(HERE))
+    // Not on this computer: it keeps what it had.
+    filterBy('tool')
+    expect(written()).toEqual({ host: HERE, repos: ['/code/app'] })
+    filterBy('All projects')
+    act(() => settleNewWorkHost(null))
   })
 
   it('finds what either has', () => {

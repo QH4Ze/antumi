@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createRpcClient, MAX_CHAT_IMAGES, type RpcConnection } from '@antumi/protocol'
+import { createRpcClient, DEFAULT_CHAT_IMAGES, type RpcConnection } from '@antumi/protocol'
 import { composerDraft, queueEditsOf, saveComposerDraft } from './composer-drafts'
 import { editInComposer, takeComposerInsertions } from './composer-insertions'
 import { useWindow } from './window-store'
@@ -19,9 +19,9 @@ afterEach(() => {
 
 it('keeps a full draft and refuses to consume an edit carrying another image and reference', () => {
   vi.stubGlobal('localStorage', { setItem: vi.fn() })
-  const draft = { text: 'existing draft', images: Array.from({ length: MAX_CHAT_IMAGES }, (_, i) => image(i)), mentions: [] }
+  const draft = { text: 'existing draft', images: Array.from({ length: DEFAULT_CHAT_IMAGES }, (_, i) => image(i)), mentions: [] }
   saveComposerDraft(id, draft)
-  const incoming = { text: 'a.ts', images: [image(MAX_CHAT_IMAGES)], references: [{ start: 0, end: 4, target: { kind: 'file' as const, path: '/work/a.ts', relative: 'a.ts' } }] }
+  const incoming = { text: 'a.ts', images: [image(DEFAULT_CHAT_IMAGES)], references: [{ start: 0, end: 4, target: { kind: 'file' as const, path: '/work/a.ts', relative: 'a.ts' } }] }
   expect(editInComposer(id, incoming)).toBe(false)
   expect(composerDraft(id)).toMatchObject(draft)
   expect(takeComposerInsertions(id)).toEqual([])

@@ -99,6 +99,11 @@ export function TaskBoard() {
   const wantedHost = useHostForNew()
   const boardHost = shown.includes(wantedHost) ? wantedHost : shown[0] ?? wantedHost
   const newHost = useQuickAddHost(boardHost)
+  // Where the computer a task is written down on has the project shown; null where it does not.
+  const quickProject = filter.project === null || !filter.projectHost ? null
+    : filter.projectHost === newHost ? filter.project
+    : projectHost ? projects.places(projectHost, filter.project).find((place) => place.host === newHost)?.project ?? null
+    : null
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -152,11 +157,11 @@ export function TaskBoard() {
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog')) return
       if (document.querySelector('dialog[open]')) return
       event.preventDefault()
-      openQuickAdd(newHost)
+      openQuickAdd(newHost, quickProject)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [newHost])
+  }, [newHost, quickProject])
 
   const renderTask = (task: Task, markOf = flat.row) => {
     const host = hostOf(task.id)
@@ -180,7 +185,7 @@ export function TaskBoard() {
       onMenu={openMenu}
     />
   }
-  const quickAdd = <HostScope key={newHost} host={newHost}><TaskQuickAdd onCreated={setFreshId} instead={boardHost} /></HostScope>
+  const quickAdd = <HostScope key={newHost} host={newHost}><TaskQuickAdd project={quickProject} onCreated={setFreshId} instead={boardHost} /></HostScope>
   const empty = <p className="task-board-column-empty">{narrowed ? t('DependencyPicker.noMatchingTasks') : t('TaskBoard.empty')}</p>
   const more = hidden > 0 && (
     <button type="button" className="task-board-more" onClick={() => useBoardFilter.setState({ allDone: true })}>{tr('TaskBoard.showEarlier', { hidden })}</button>

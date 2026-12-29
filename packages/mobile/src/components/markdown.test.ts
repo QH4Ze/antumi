@@ -222,3 +222,14 @@ describe('mobile Markdown fences', () => {
     expect(textContent(render(source).copy)).toBe(t('codeCopied'))
   })
 })
+
+describe('Markdown task lists', () => {
+  it('draws a task as its mark and text, not the brackets again', () => {
+    for (const source of ['- [x] done\n- [ ] open', '- [x] done\n\n- [ ] open']) {
+      const text = textContent(Markdown({ text: source }))
+      expect(text).toContain('☑')
+      expect(text).toContain('☐')
+      expect(text).not.toContain('[')
+    }
+  })
+})

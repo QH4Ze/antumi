@@ -2,7 +2,7 @@ import { useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowUp, Plus, Square, Users } from 'lucide-react-native'
-import { EVERYONE, MAX_CHAT_IMAGES, MAX_DISCUSSION_TEXT, mentionChoices, mentionedMembers, mentionQuery, type Discussion } from '@antumi/protocol'
+import { EVERYONE, DEFAULT_CHAT_IMAGES, MAX_DISCUSSION_TEXT, mentionChoices, mentionedMembers, mentionQuery, type Discussion } from '@antumi/protocol'
 import { composerAction, composerShape, draftEmpty } from '../composer-state'
 import { canStop, composerPlaceholder, discussionControls, mentionBlock, placeMention } from '../discussion-controls'
 import { controlDiscussion, postToDiscussion } from '../discussions'
@@ -34,8 +34,8 @@ export function DiscussionComposer({ discussion, ready, docked, ref }: { discuss
   const [acting, setActing] = useState(false)
   const picker = useAttachmentPicker({
     images: {
-      count: () => useSession.getState().drafts[id]?.images.length ?? 0, max: MAX_CHAT_IMAGES,
-      add: ({ id: image, width, height }) => setDraft(id, (draft) => draft.images.length >= MAX_CHAT_IMAGES || draft.images.some((each) => each.id === image)
+      count: () => useSession.getState().drafts[id]?.images.length ?? 0, max: DEFAULT_CHAT_IMAGES,
+      add: ({ id: image, width, height }) => setDraft(id, (draft) => draft.images.length >= DEFAULT_CHAT_IMAGES || draft.images.some((each) => each.id === image)
         ? draft : { ...draft, images: [...draft.images, { id: image, width, height }] })
     }
   })

@@ -71,6 +71,12 @@ export class WebGateway {
   private readonly sockets = new WebSocketServer({
     noServer: true,
     maxPayload: RPC_MAX_FRAME_BYTES,
+    // A history-heavy sidebar can exceed the startup deadline on a slow link.
+    perMessageDeflate: {
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+      zlibDeflateOptions: { level: 3 }
+    },
     // The token among the offered ones is never sent back.
     handleProtocols: () => WEB_SUBPROTOCOL
   })

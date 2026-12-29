@@ -1,5 +1,6 @@
 import { PALETTE_KEY, Radius, Space, Type, currentColors } from '../common/Theme';
 import { PaletteColors } from '../model/palettes';
+import { isMarkdownDocument } from '../model/document-layout';
 import { isSvg, previewFileName } from '../model/preview';
 import { say } from '../model/words';
 import { tap } from '../platform/Haptics';
@@ -20,7 +21,7 @@ export struct PreviewCard {
   build() {
     Row({ space: Space.md }) {
       Column() {
-        SymbolGlyph(isSvg(this.path) ? $r('sys.symbol.picture') : $r('sys.symbol.worldclock'))
+        SymbolGlyph(isSvg(this.path) ? $r('sys.symbol.picture') : isMarkdownDocument(this.path) ? $r('sys.symbol.doc_plaintext') : $r('sys.symbol.worldclock'))
           .fontSize(18)
           .fontColor([this.colors.textMuted])
       }

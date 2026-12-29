@@ -1,4 +1,4 @@
-import { ChatReference, MAX_CHAT_FILES, MAX_CHAT_IMAGES } from '@antumi/protocol'
+import { ChatReference, MAX_CHAT_FILES, DEFAULT_CHAT_IMAGES } from '@antumi/protocol'
 import { z } from 'zod'
 import type { UploadedFile } from './uploaded-files'
 
@@ -62,7 +62,7 @@ export function sanitizeDraft(raw: unknown): Draft | null {
       const item = StoredDraftImage.safeParse(entry)
       return item.success ? [item.data] : []
     })
-    .slice(0, MAX_CHAT_IMAGES)
+    .slice(0, DEFAULT_CHAT_IMAGES)
   const files = (parsed.data.files ?? [])
     .flatMap((entry) => {
       const item = StoredUploadedFile.safeParse(entry)

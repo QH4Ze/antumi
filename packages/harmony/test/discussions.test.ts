@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
-  Discussion as ProtocolDiscussion, DiscussionPost as ProtocolPost, EVERYONE as PROTOCOL_EVERYONE, MAX_CHAT_IMAGES, MAX_DISCUSSION_TEXT, checkArchiveDiscussion,
+  Discussion as ProtocolDiscussion, DiscussionPost as ProtocolPost, EVERYONE as PROTOCOL_EVERYONE, DEFAULT_CHAT_IMAGES, MAX_DISCUSSION_TEXT, checkArchiveDiscussion,
   checkDiscussionAction, checkDiscussionMention, memberLetter as protocolLetter, mentionChoices as protocolChoices, mentionQuery as protocolQuery,
   mentionedMembers as protocolMentioned, mergePosts as protocolMerge, researchSteps as protocolResearch, reviewSteps as protocolReview, type DiscussionAction
 } from '@antumi/protocol'
@@ -139,7 +139,7 @@ describe('the protocol\'s rules, as the app carries them', () => {
   it('takes as much with one message as the computer', () => {
     const source = (file: string) => readFileSync(new URL(`../entry/src/main/ets/chat/${file}`, import.meta.url), 'utf8')
     expect(source('DiscussionComposer.ets')).toContain(`MAX_DISCUSSION_TEXT = ${MAX_DISCUSSION_TEXT};`)
-    expect(source('ComposerParts.ets')).toContain(`MAX_IMAGES = ${MAX_CHAT_IMAGES};`)
+    expect(source('ComposerParts.ets')).toContain(`MAX_IMAGES = ${DEFAULT_CHAT_IMAGES};`)
   })
 })
 
