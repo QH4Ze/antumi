@@ -38,6 +38,7 @@ import { bridgeInstallScript, readBridgeBundle } from './bridge-install'
 import type { BridgeCredentials } from './bridge-link'
 import { OFFLINE_BATCH_MAX, type OfflineReceipt } from './bridge-protocol'
 import { offlinePushUrl, OFFLINE_PUSH_TTL, type OfflineLetter } from './bridge-offline'
+import { publicPost } from './public-post'
 import { MobileBridgeSettings } from './mobile-bridge'
 import { MobileRelay, type RelayDeps } from './mobile-relay'
 import type { MobileSettings, MobileStore } from './mobile-store'
@@ -396,6 +397,9 @@ export class MobileService {
   setPush(connection: Connection, subscription: MobilePushSubscription | null): void {
     const deviceId = connection.mobile?.deviceId
     if (!deviceId) throw new Rejection('mobile-only', 'only a phone registers for pushes')
+    if (subscription && 'endpoint' in subscription && !offlinePushUrl(subscription.endpoint)) {
+      throw new Rejection('mobile-push-invalid', '推送地址必须是公网 HTTPS 地址')
+    }
     if (subscription && 'harmony' in subscription && !this.options.harmonyPush) throw new Rejection('mobile-push-unsupported', 'this computer has no Huawei push account')
     if (subscription) this.save({ ...this.settings, subscriptions: { ...this.settings.subscriptions, [deviceId]: subscription } })
     else this.dropSubscription(deviceId)
@@ -884,8 +888,12 @@ async function defaultPost(url: string, body: string, click: string | null, prio
 }
 
 async function defaultWebPush(endpoint: string, headers: Record<string, string>, body: Uint8Array): Promise<number> {
-  const response = await fetch(endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000) })
-  return response.status
+  const url = offlinePushUrl(endpoint)
+  if (!url) throw new Error('push endpoint is not a public https address')
+  const result = await publicPost(url, Buffer.from(body), { headers })
+  if (result === false) throw new Error('push endpoint did not resolve to a public address')
+  if (result === null) throw new Error('push request failed')
+  return result.status
 }
 
 // This machine's private IPv4 addresses, Wi-Fi and Ethernet before the rest, then Tailscale's DNS
