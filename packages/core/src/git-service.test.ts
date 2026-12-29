@@ -706,6 +706,16 @@ describe('Git management', () => {
       git(repo, 'branch', 'loose')
       await expect(service.execute(target, { kind: 'update', ref: 'refs/heads/loose' })).rejects.toMatchObject({ reason: 'git-no-upstream' })
     })
+
+    it('rejects dash-prefixed remote branch names when deleting, pulling, or updating', async () => {
+      const head = git(remote, 'rev-parse', 'refs/heads/main')
+      git(remote, 'update-ref', 'refs/heads/-flag', head)
+      git(repo, 'fetch', 'origin', '+refs/heads/-flag:refs/remotes/origin/-flag')
+      await expect(service.execute(target, { kind: 'delete', ref: 'refs/remotes/origin/-flag' })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
+      git(repo, 'branch', '--set-upstream-to=refs/remotes/origin/-flag', 'main')
+      await expect(service.execute(target, { kind: 'pull' })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
+      await expect(service.execute(target, { kind: 'update', ref: 'refs/heads/main' })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
+    })
   })
 
   describe('push', () => {
