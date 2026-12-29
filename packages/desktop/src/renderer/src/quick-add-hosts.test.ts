@@ -40,7 +40,12 @@ beforeEach(async () => {
   act(() => openQuickAdd(HERE))
   await settled()
 })
-afterEach(() => {
+afterEach(async () => {
+  // The picked computer outlives the individual host stores.
+  if (useWindow.getState().newTaskHost === BOX) {
+    act(() => choose.to?.(HERE))
+    await settled()
+  }
   vi.restoreAllMocks()
   act(() => root.unmount())
   tellHosts()
@@ -66,4 +71,19 @@ it('keeps the cursor as it is set to another computer, and tells the full dialog
   // Taken along, not said a second time by the next one written here.
   act(() => openQuickAdd(BOX))
   expect(hints()).toEqual([])
+})
+
+it('defaults a fresh quick add to the filtered project, not a title already being written', () => {
+  const fold = () => act(() => handler(field(), 'onKeyDown')({
+    key: 'Escape', preventDefault() {}, nativeEvent: { key: 'Escape', code: 'Escape' }
+  }))
+  fold()
+  act(() => openQuickAdd(HERE, '/code/filtered'))
+  act(() => handler(field(), 'onChange')({ target: { value: 'Keep this project' } }))
+  fold()
+  act(() => openQuickAdd(HERE, '/code/other'))
+  act(() => handler(field(), 'onKeyDown')({ preventDefault() {}, nativeEvent: {
+    key: 'Enter', code: 'Enter', shiftKey: true, metaKey: false, ctrlKey: false, altKey: false
+  } }))
+  expect(useWindow.getState().newTaskDraft).toMatchObject({ title: 'Keep this project', repos: ['/code/filtered'] })
 })

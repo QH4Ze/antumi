@@ -61,18 +61,18 @@ async function moveQuickAdd(from: HostKey, to: HostKey, instead: HostKey, select
   usePickedHost.setState({ instead, host: to })
 }
 
-export function openQuickAdd(host: HostKey): void {
+export function openQuickAdd(host: HostKey, project: string | null = null): void {
   const { tasks, conversations } = coreOf(host).getState()
   useQuickAdd.of(host).setState((s) => ({
     open: true,
-    repos: s.repos ?? latestProjects(Object.values(tasks)),
+    repos: project && !s.open && !s.title ? [project] : s.repos ?? latestProjects(Object.values(tasks)),
     agent: s.agent === undefined ? defaultAgent(host, tasks, conversations) : s.agent
   }))
 }
 
 // Writing a task down at the top of the pending column: Enter creates it and leaves the field for
 // the next, Shift+Enter carries it into the full dialog, Esc or a click elsewhere folds it away.
-export function TaskQuickAdd({ onCreated, instead }: { onCreated: (id: string) => void; instead?: HostKey }) {
+export function TaskQuickAdd({ onCreated, instead, project }: { project?: string | null; onCreated: (id: string) => void; instead?: HostKey }) {
   const host = useHostKey()
   const perform = usePerform()
   const quickAddKey = useShortcutLabel('quick-add-task')
@@ -117,7 +117,7 @@ export function TaskQuickAdd({ onCreated, instead }: { onCreated: (id: string) =
 
   if (!open) {
     return (
-      <button type="button" className="task-quick-add-row" onClick={() => openQuickAdd(host)}>{tr('TaskQuickAdd.writeATask', { value1: quickAddKey && <kbd>{quickAddKey}</kbd> })}</button>
+      <button type="button" className="task-quick-add-row" onClick={() => openQuickAdd(host, project)}>{tr('TaskQuickAdd.writeATask', { value1: quickAddKey && <kbd>{quickAddKey}</kbd> })}</button>
     )
   }
 
