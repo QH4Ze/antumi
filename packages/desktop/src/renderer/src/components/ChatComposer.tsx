@@ -31,7 +31,7 @@ import { ChatAddMenu, ChatImageStrip, useComposerImages } from './ChatImages'
 import { useChatCommandMenu } from './ChatCommandMenu'
 import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
-import { ChatOptionsBar, switchesProvider, type RepairPermission } from './ChatOptionsBar'
+import { ChatOptionsBar, type RepairPermission } from './ChatOptionsBar'
 import { RouteBadge } from './RouteBadge'
 import { useComposerHandoff } from './ChatHandoff'
 import { ArrowUpIcon, ArrowDownIcon, ChevronDownIcon, ClockIcon, CloseIcon, EnterIcon, PencilIcon, StopIcon } from './icons'
@@ -436,7 +436,6 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
   const imagesSupported = useChatImagesSupported()
   const deliveryRefsSupported = useCore((state) => !state.rpc || state.rpc.features.includes('deferred-conversation-start'))
   const optionsSupported = useChatOptionsSupported()
-  const providerSwitchable = useCore((s) => switchesProvider(conversation, s.rpc?.features ?? []))
   const schedulesSupported = useSchedulesSupported()
   const scheduleImagesSupported = useScheduleImagesSupported()
   const mentionsSupported = useFileMentionsSupported()

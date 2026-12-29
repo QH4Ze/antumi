@@ -17,7 +17,7 @@ import { summarizeConversationRules } from '../coding-rules-presentation'
 import { RulesInspector } from './RulesInspector'
 import { ProjectGroups, ProjectRow, useProjectHeads } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
-import { ChangedFiles, CommitList, fetchFolderChanges, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
+import { ChangedFiles, CommitList, fetchFolderChanges, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount } from './Inspector'
 import { TodoPanel } from './TodoPanel'
 import { useConversationTodos, useTodosShown } from '../conversation-todos'
 import { projectName } from './ProjectPicker'
@@ -87,8 +87,6 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
   const { calls } = useAgentCalls(delegationSupported ? conversation.id : null)
   const helperSupported = useHelperSupported(conversation)
   const helper = useHelper(helperSupported ? conversation.id : null)
-  const conversationId = conversation.id
-  const gitRevision = useCore((state) => state.gitRevision)
   const rpc = useCore((state) => state.rpc)
   const wanted = useWindow((state) => state.conversationInspectorTab)
   const selectedPlan = useWindow((state) => state.conversationPlan)

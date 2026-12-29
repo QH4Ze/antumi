@@ -1,5 +1,5 @@
 import { SquadMark } from './TeamBadge'
-import { SourceUpdatesPanel, SourceCommentBadge } from './SourceUpdatesPanel'
+import { SourceCommentBadge } from './SourceUpdatesPanel'
 import { getLanguage, localized, t, tr } from '../i18n'
 import { memo, useCallback, useEffect, useMemo, useState, type DragEvent, type MouseEvent } from 'react'
 import { create } from 'zustand'
