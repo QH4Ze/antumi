@@ -1,3 +1,4 @@
+import { shouldSubmitPickerSearch } from './ChatPicker'
 import { t, tr } from '../i18n'
 import { useCallback, useState, type KeyboardEvent } from 'react'
 import { createsCycle, shortTaskId, type Task } from '@antumi/protocol'
@@ -52,7 +53,7 @@ function DependencyMenu({
   }
   const onSearchKey = (event: KeyboardEvent) => {
     const first = shown[0]
-    if (event.key === 'Enter' && first) {
+    if (first && shouldSubmitPickerSearch(event.nativeEvent)) {
       event.preventDefault()
       add(first.id)
     }
