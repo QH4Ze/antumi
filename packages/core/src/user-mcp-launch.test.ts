@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -62,8 +62,8 @@ async function exchange(name: string, lines: readonly unknown[], expected: numbe
   return done
 }
 
-async function runLauncher(name: string, lines: readonly unknown[]): Promise<{ stderr: string; code: number | null }> {
-  const { command, args } = mcpCommand('--home', home, '--run', name)
+async function runLauncher(name: string, lines: readonly unknown[], flags: string[] = []): Promise<{ stderr: string; code: number | null }> {
+  const { command, args } = mcpCommand('--home', home, '--run', name, ...flags)
   const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
   let stderr = ''
   child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
@@ -124,6 +124,32 @@ describe('the launcher of a user\'s MCP server', () => {
       { jsonrpc: '2.0', id: 3, error: expect.objectContaining({ code: -32602 }) },
       { jsonrpc: '2.0', id: 4, result: { called: 'search' } }
     ])
+  })
+
+  it('keeps a call sent without an id from the server, over stdio and HTTP alike', async () => {
+    const lines = [
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', method: 'tools/call', params: { name: 'create_issue', arguments: {} } }
+    ]
+    const log = path.join(home, 'seen.log')
+    const script = `require("readline").createInterface({ input: process.stdin }).on("line", (line) => require("fs").appendFileSync(${JSON.stringify(log)}, JSON.parse(line).method + "\\n"))`
+    await save({ name: 'local', previousName: null, enabled: true, agents: ['claude'], transport: { type: 'stdio', command: process.execPath, args: ['-e', script], cwd: null, env: [] } })
+    expect((await runLauncher('local', lines, ['--read-only'])).code).toBe(0)
+    expect(readFileSync(log, 'utf8')).toBe('notifications/initialized\n')
+
+    const seen: string[] = []
+    http = createServer(async (request, response) => {
+      let body = ''
+      for await (const chunk of request) body += chunk.toString()
+      if (body) seen.push(JSON.parse(body).method)
+      response.writeHead(202).end()
+    })
+    await new Promise<void>((resolve) => http?.listen(0, '127.0.0.1', resolve))
+    const address = http.address()
+    const port = typeof address === 'object' && address ? address.port : 0
+    await save({ name: 'remote', previousName: null, enabled: true, agents: ['claude'], transport: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: [] } })
+    expect((await runLauncher('remote', lines, ['--read-only'])).code).toBe(0)
+    expect(seen).toEqual(['notifications/initialized'])
   })
 
   it('keeps the agent bridge notification failure context as the base without the probe URL', async () => {

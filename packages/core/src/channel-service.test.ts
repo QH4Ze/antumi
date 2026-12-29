@@ -968,6 +968,11 @@ describe('ChannelService', () => {
       const own = await answered()
       expect(own.channel?.open).toBe(true)
       expect(channels.unpairOwner(channel.id).owner).toBeNull()
+      // Still let in as anyone else is, but a delegation's result of the owner's is not posted.
+      await conversations.send(own.id, '委派结果', [], false, false, 'agent-result:55555555-5555-4555-8555-555555555555')
+      await settle()
+      await deliverAll()
+      expect(posts()).not.toContain('echo: 委派结果')
       await ask({ kind: 'direct', place: 'D1', text: '接着说' })
       const after = await answered()
       expect(after.id).not.toBe(own.id)
@@ -1766,6 +1771,12 @@ describe('ChannelService', () => {
       text: '提问人或聊天已不在接入的授权范围内。',
       isError: true
     })
+
+    // Refused, it is written down against the question too.
+    expect(channels.toolCalls(request!.id)).toMatchObject([
+      { tool: 'project_read', target: expect.not.stringContaining('✗') },
+      { tool: 'project_read', target: '{"path":"app/src/auth.ts"} ✗' }
+    ])
 
     await channels.save({ id: channel.id, profileId: profile.id, platform: channel.platform, allowedUsers: ['U1'], enabled: false })
     expect(await channels.callTool(conversationId, 'project_read', { path: 'app/src/auth.ts' })).toEqual({

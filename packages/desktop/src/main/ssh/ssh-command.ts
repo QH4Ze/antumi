@@ -117,6 +117,12 @@ export function endSharedConnection(host: SshHost, destination: string, waitMs =
   })
 }
 
+// Windows' OpenSSH prints this as an error whenever it closes a connection it was still reading, one
+// that did all it was asked to included: it says nothing of what went wrong, and hides what does.
+export function withoutClosingNoise(stderr: string): string {
+  return stderr.replace(/^close - IO is still pending on closed socket\.[^\n]*\n?/gm, '')
+}
+
 const DEFAULT_TIMEOUT_MS = 30_000
 const EXIT_GRACE_MS = 1000
 
@@ -149,7 +155,7 @@ export function runOverSshBytes(host: SshHost, destination: string, argv: readon
       if (settled) return
       settled = true
       clearTimeout(timer)
-      const stderr = Buffer.concat(err).toString('utf8')
+      const stderr = withoutClosingNoise(Buffer.concat(err).toString('utf8'))
       resolve({ code, stdout: Buffer.concat(out), stderr: note ? `${stderr}${stderr ? '\n' : ''}${note}` : stderr, timedOut })
     }
     let child: ChildProcess

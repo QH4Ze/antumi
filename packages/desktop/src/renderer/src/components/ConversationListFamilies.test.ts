@@ -45,9 +45,11 @@ describe('families in the conversation list', () => {
   it('folds a family under its root, still showing the child waiting on the user', () => {
     const html = renderToStaticMarkup(createElement(ConversationList))
     expect(html).toContain('2 委派 · 1 分叉')
+    // Where the row has no room for the counts, the fold's tooltip still says them.
+    expect(html).toContain('title="展开 · 2 委派 · 1 分叉"')
     expect(html).toContain('aria-expanded="false" aria-label="「主会话」的派生会话"')
     expect(html).toContain('等你的委派')
-    expect(html).toContain('由此委派')
+    expect(html).not.toContain('由此委派')
     expect(html).not.toContain('委派的会话')
     expect(html).not.toContain('分叉的会话')
     // The heading counts top rows only.
@@ -56,11 +58,12 @@ describe('families in the conversation list', () => {
     expect(html).not.toMatch(/<button[^>]*conversation-row(?:(?!<\/button>).)*conversation-family-toggle/s)
   })
 
-  it('opens a family to show every child, each tagged by how it came from the root', () => {
+  it('opens a family to show every child, keeping the fork label only for the fork', () => {
     useHostPreferences.of(TEST_HOST).setState({ expandedConversationFamilies: [id(1)] })
     const html = renderToStaticMarkup(createElement(ConversationList))
     expect(html).toContain('委派的会话')
     expect(html).toContain('分叉的会话')
+    expect(html).not.toContain('由此委派')
     expect(html).toContain('分叉自此')
     expect(html).toContain('aria-expanded="true" aria-label="「主会话」的派生会话"')
   })

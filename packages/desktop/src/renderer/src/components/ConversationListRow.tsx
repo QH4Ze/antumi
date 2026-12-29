@@ -103,19 +103,20 @@ export type RowProps = {
 // Beside a row's title: a child's relation to its root, or a root's family in counts, with what its
 // hidden rows are up to while folded.
 function RowLineage({ relation, family, expanded }: Pick<RowProps, 'relation' | 'family' | 'expanded'>) {
+  if (relation === 'delegated') return null
   if (relation) return <span className="conversation-relation">{relationLabel(relation)}</span>
   if (!family) return null
   const summary = familySummary(family)
   return <>
-    <span className="conversation-family-chip" title={summary}>{summary}</span>
+    <span className="conversation-family-counts"><span className="conversation-family-chip" title={summary}>{summary}</span></span>
     {!expanded && <ConversationGroupActivity items={family.children.map((child) => child.item)} />}
   </>
 }
 
 // A root's fold, after its age. Clicked, it folds rather than opens the row; keyboards reach the
 // same fold through the row's own toggle (see `row`).
-function FamilyFold({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
-  return <span className="conversation-family-fold" data-expanded={expanded || undefined} title={expanded ? t('ChatVisualization.collapse') : t('ChatVisualization.expand')}
+function FamilyFold({ family, expanded, onToggle }: { family: NonNullable<RowProps['family']>; expanded: boolean; onToggle: () => void }) {
+  return <span className="conversation-family-fold" data-expanded={expanded || undefined} title={`${expanded ? t('ChatVisualization.collapse') : t('ChatVisualization.expand')} · ${familySummary(family)}`}
     onClick={(event) => { event.stopPropagation(); event.preventDefault(); onToggle() }}>
     <ChevronDownIcon />
   </span>
@@ -315,7 +316,7 @@ function ConversationRow({ conversation, pull, host, heading, mark, interrupted,
         {pane !== undefined
           ? <span className="pane-chip" data-active={current} aria-label={t('ConversationList.inPane', { value1: pane })}>{pane}</span>
           : <Age at={conversation.updatedAt} now={now} />}
-        {family && <FamilyFold expanded={expanded} onToggle={() => actions.toggleFamily(host, conversation.id)} />}
+        {family && <FamilyFold family={family} expanded={expanded} onToggle={() => actions.toggleFamily(host, conversation.id)} />}
       </span>
       {conversation.context && <ContextUsage context={conversation.context} showTokens shape="meter" />}
     </span>
@@ -384,7 +385,7 @@ function TaskRow({ task, conversation, team, pull, host, heading, mark, interrup
       <RowLineage relation={relation} family={family} expanded={expanded} />
     </span>
     <span className="conversation-trailing">
-      <span className="conversation-trailing-top"><ShortMark mark={mark} interrupted={interrupted} /><Age at={Math.max(task.updatedAt, conversation.updatedAt)} now={now} />{family && <FamilyFold expanded={expanded} onToggle={() => actions.toggleFamily(host, task.id)} />}</span>
+      <span className="conversation-trailing-top"><ShortMark mark={mark} interrupted={interrupted} /><Age at={Math.max(task.updatedAt, conversation.updatedAt)} now={now} />{family && <FamilyFold family={family} expanded={expanded} onToggle={() => actions.toggleFamily(host, task.id)} />}</span>
       {conversation.context && <ContextUsage context={conversation.context} showTokens shape="meter" />}
     </span>
     {meta}
