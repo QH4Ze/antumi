@@ -7379,7 +7379,15 @@
     "close": "Fechar"
   },
   "SessionImportSettings": {
-    "note": "Lista conversas ativas nos últimos 30 dias. A importação mantém o histórico e retoma a original quando possível; as de “transferência de histórico” vão para uma nova conversa. Importe de novo para atualizar.",
+    "recent": "Lista conversas ativas nos últimos 30 dias. ",
+    "range": "Última atividade",
+    "days30": "Últimos 30 dias",
+    "days90": "Últimos 90 dias",
+    "halfYear": "Últimos 6 meses",
+    "year": "Últimos 12 meses",
+    "allHistory": "Todo o histórico",
+    "loadEarlier": "Carregar conversas anteriores",
+    "note": "A importação mantém o histórico e retoma a original quando possível; as de “transferência de histórico” vão para uma nova conversa. Importe de novo para atualizar.",
     "desktop": "Área de trabalho",
     "cli": "CLI",
     "handoff": "Transferência de histórico",

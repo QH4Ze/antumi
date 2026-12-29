@@ -178,7 +178,8 @@ function ConversationMeta({ conversation, pull, heading = 'none', origin = null 
   return (
     <>
       <OriginLabel label={origin} />
-      {conversation.source && <><span className="conversation-source-info" title={sourceLabel(conversation.source)}>{sourceLabel(conversation.source)}</span><span aria-hidden="true">·</span></>}
+      {/* The row's mark already says which source; its name stays in the tooltip. */}
+      {conversation.source && <><span className="conversation-source-info" title={sourceLabel(conversation.source)}>{conversation.source.key}</span><span aria-hidden="true">·</span></>}
       {/* Opened for a chat platform's asker, which the title alone does not say. */}
       {conversation.channel && <><span className="conversation-source-info"><ChannelOrigin conversation={conversation} /></span><span aria-hidden="true">·</span></>}
       {conversation.autoInvestigationId && <span className="conversation-auto-label">{t('AutoInvestigation.automatic')}</span>}

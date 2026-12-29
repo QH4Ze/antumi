@@ -6763,6 +6763,14 @@ export interface MessageValues {
   "ConfigTransfer.importSummary": { imported: unknown; skipped: unknown; failed: unknown }
   "ConfigTransfer.cancel": NoValues
   "ConfigTransfer.close": NoValues
+  "SessionImportSettings.recent": NoValues
+  "SessionImportSettings.range": NoValues
+  "SessionImportSettings.days30": NoValues
+  "SessionImportSettings.days90": NoValues
+  "SessionImportSettings.halfYear": NoValues
+  "SessionImportSettings.year": NoValues
+  "SessionImportSettings.allHistory": NoValues
+  "SessionImportSettings.loadEarlier": NoValues
   "SessionImportSettings.note": NoValues
   "SessionImportSettings.desktop": NoValues
   "SessionImportSettings.cli": NoValues
