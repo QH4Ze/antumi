@@ -1,3 +1,4 @@
+import { askConfirm } from '../confirm-dialog'
 import { selectAgain, selectionOf, type TextSelection } from '../field-selection'
 import { SupportActions } from './ContactAuthor'
 import { ProviderPicker } from './ProviderPicker'
@@ -128,7 +129,20 @@ export function NewTaskDialog() {
     return () => element?.close()
   }, [])
 
-  const close = () => closeNewTask()
+  const close = async () => {
+    if (busy) return
+    const changed = sourceDraft
+      ? title !== draft?.title || details !== (proposal?.details ?? draft?.details ?? '')
+      : Boolean(title.trim() || details.trim() || dependsOn.length)
+    if (changed || images.length || uploading) {
+      const discard = await askConfirm({
+        message: t('FileEditor.hasUnsavedChangesCloseAndDiscardThem', { value1: t('SettingsPage.newTask') }),
+        confirm: t('ConfirmDialog.discardAndClose'), danger: true
+      })
+      if (!discard || !dialog.current) return
+    }
+    closeNewTask()
+  }
 
   // The task set to another host: what is chosen looked up there, the images put there.
   const setHost = async (next: HostKey) => {
@@ -202,7 +216,7 @@ export function NewTaskDialog() {
       titleInput.current?.focus()
     } else {
       selectTask(task.id)
-      close()
+      closeNewTask()
     }
   }
 
