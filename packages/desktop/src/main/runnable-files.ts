@@ -7,9 +7,11 @@ const RUNS = new Set([
   // Shells and scripts.
   'sh', 'bash', 'zsh', 'csh', 'tcsh', 'ksh', 'fish', 'command', 'tool', 'terminal', 'py', 'pyw', 'pyc', 'pyz', 'rb', 'pl', 'php', 'lua', 'tcl', 'jar', 'jnlp',
   // macOS: apps, installers, disk images, automation, and links that open something else.
-  'app', 'pkg', 'mpkg', 'dmg', 'iso', 'workflow', 'action', 'shortcut', 'scpt', 'scptd', 'applescript', 'prefpane', 'saver', 'mobileconfig', 'fileloc', 'inetloc', 'webloc',
+  'app', 'pkg', 'mpkg', 'dmg', 'iso', 'img', 'workflow', 'action', 'shortcut', 'scpt', 'scptd', 'applescript', 'prefpane', 'saver', 'mobileconfig', 'fileloc', 'inetloc', 'webloc',
   // Windows.
-  'exe', 'com', 'scr', 'pif', 'msi', 'msix', 'appx', 'bat', 'cmd', 'ps1', 'psm1', 'vbs', 'vbe', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'reg',
+  'exe', 'com', 'scr', 'pif', 'msi', 'msix', 'appx', 'bat', 'cmd', 'ps1', 'psm1', 'psd1', 'vbs', 'vbe', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'reg', 'vhd', 'vhdx', 'dll', 'ocx',
+  // Macro-enabled Office documents.
+  'docm', 'xlsm', 'pptm', 'ppsm', 'dotm', 'xltm', 'potm', 'xlam', 'ppam',
   // Linux.
   'desktop', 'appimage', 'run', 'bin', 'deb', 'rpm', 'snap', 'flatpak', 'flatpakref'
 ])
