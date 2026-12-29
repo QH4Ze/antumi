@@ -1,6 +1,6 @@
 import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
-import { useEffect } from 'react'
+import { Activity, useEffect, type ReactNode } from 'react'
 import { selectTask, useCore, useSplitPanes } from './core-store'
 import { BesideScope, ConfigurationScope, EachHost, FrontScope, ItemScope, OpenedScope } from './components/HostScopes'
 import { useEachHost } from './host-scope'
@@ -75,6 +75,13 @@ function leavesTask(event: KeyboardEvent): boolean {
   return !typing && !modalOverlayOpen()
 }
 
+// A settings link is a round trip for a form, not a request to restart it.
+// Hidden activities disconnect effects (including modal dialogs and keyboard listeners).
+export function WorkspacePage({ settingsOpen, draft, children }: { settingsOpen: boolean; draft: boolean; children: ReactNode }) {
+  if (!draft) return settingsOpen ? null : children
+  return <Activity mode={settingsOpen ? 'hidden' : 'visible'}>{children}</Activity>
+}
+
 const projectNames = (state: HostPreferences) => state.projectNames
 
 // What is asked of every host for as long as it is here.
@@ -142,6 +149,8 @@ export function App() {
   const focused = useWindow((s) => s.marketOpen && s.marketFocused && !s.settingsOpen)
   const menuCollapsed = useMenuCollapsed()
   const maximizedUtility = useWindow(maximizedUtilityPanel)
+  const editingDraft = !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen &&
+    (routinesOpen || (section === 'conversations' && !selectedConversationId && conversationDraft))
 
   // With the menu collapsed to icons, the title bar, the icons and the status bar frame the pages,
   // which sit on a card below the title bar.
@@ -181,10 +190,8 @@ export function App() {
   return (
     <div className="app" data-framed={framed || undefined} data-focused={focused || undefined} style={{ '--sidebar-navigation-width': `${!menuCollapsed ? 0 : marketOpen && marketMenuWide ? NAMED_NAVIGATION_WIDTH : COLLAPSED_NAVIGATION_WIDTH}px` }}>
       <main className="workspace" data-utility-maximized={maximizedUtility}>
-        {settingsOpen ? (
-          <ConfigurationScope><SettingsPage /></ConfigurationScope>
-        ) : (
-          <>
+        {settingsOpen && <ConfigurationScope><SettingsPage /></ConfigurationScope>}
+        {!settingsOpen && (
             <Sidebar>
               {!menuCollapsed && <>
                 <BackendLocationMenu />
@@ -200,6 +207,8 @@ export function App() {
               <ConversationList />
               {!menuCollapsed && <MarketEntry />}
             </Sidebar>
+        )}
+        <WorkspacePage settingsOpen={settingsOpen} draft={editingDraft}>
             {marketOpen ? (
               <ConfigurationScope><PluginMarketPage /></ConfigurationScope>
             ) : overviewOpen ? (
@@ -238,8 +247,7 @@ export function App() {
             ) : (
               <TaskBoard />
             )}
-          </>
-        )}
+        </WorkspacePage>
         <PluginPageStack open={!settingsOpen && !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && section === 'plugin' ? pluginPage : null} />
         {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen || devicesPanelOpen || utilityPanelOrder.some(isPluginPanel)) && (
           <FrontScope><UtilityPanelDock

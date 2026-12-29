@@ -221,7 +221,11 @@ export function ConversationDraft() {
   // Asked for again while the page is open (another project's ＋), it takes the new ones.
   const requested = useWindow((s) => s.conversationDraftProjects)
   const [projectPaths, setProjectPaths] = useState<string[]>(() => [...(carry?.projects ?? requested?.paths ?? [])])
-  useEffect(() => { if (requested) setProjectPaths([...requested.paths]) }, [requested])
+  const lastRequest = useRef(requested)
+  useEffect(() => {
+    if (requested && requested !== lastRequest.current) setProjectPaths([...requested.paths])
+    lastRequest.current = requested
+  }, [requested])
   const investigateSupported = useSourceInvestigateSupported()
   const draftIssue = useWindow((s) => s.conversationDraftIssue)
   const issue = investigateSupported ? draftIssue : null
@@ -230,7 +234,11 @@ export function ConversationDraft() {
     disabled: Boolean(initial?.codingRulesDisabled) || moved?.rules === 'off',
     ruleIds: initial?.codingRuleIds ? [...initial.codingRuleIds] : null
   }))
+  const rulesSource = useRef({ composerId, draftProfileId, initial })
   useEffect(() => {
+    const previous = rulesSource.current
+    if (previous.composerId === composerId && previous.draftProfileId === draftProfileId && previous.initial === initial) return
+    rulesSource.current = { composerId, draftProfileId, initial }
     setCodingRulesSelection({
       disabled: Boolean(initial?.codingRulesDisabled) || moved?.rules === 'off',
       ruleIds: initial?.codingRuleIds ? [...initial.codingRuleIds] : null
@@ -300,7 +308,11 @@ export function ConversationDraft() {
   const primary = startBranchSupported ? (projectPaths[0] ?? null) : null
   const branches = useProjectBranches(primary)
   const [branch, setBranch] = useState<string | null>(null)
-  useEffect(() => setBranch(null), [primary])
+  const previousPrimary = useRef(primary)
+  useEffect(() => {
+    if (primary !== previousPrimary.current) setBranch(null)
+    previousPrimary.current = primary
+  }, [primary])
   // The branch picked on the host left, where the project here has it too.
   const wantedBranch = told.branch && told.projects ? moved?.branch ?? null : null
   useEffect(() => {
