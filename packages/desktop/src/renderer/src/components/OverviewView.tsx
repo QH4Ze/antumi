@@ -4,10 +4,9 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { RpcError, type ChatDecision } from '@antumi/protocol'
 import { quickApproval, type ActionableItem } from '../attention'
 import {
-  openAttentionItem, openConversationTarget, refreshAttentionSummaries, selectConversation, selectTask, showView, keepsStats, perform,
+  openAttentionItem, refreshAttentionSummaries, selectConversation, selectTask, showView, keepsStats, perform,
   useOverview, useCore, usePerform, useHostKey
 } from '../core-store'
-import { agentHome } from '../agent-home'
 import { type OverviewFilter, setOverviewFilter, setOverviewScroll, setOverviewView, setRoutinesOpen, setSchedulesOpen, useWindow } from '../window-store'
 import { DashboardPanel } from './DashboardPanel'
 import { Segmented } from './SettingsControls'
@@ -20,6 +19,7 @@ import {
 import { KeepChecked, openTodos, TodoLineView, type TodoBatchControl } from './TodoLineView'
 import { agentLabel, agoText, chatDayAndTime, dayWithWeekday, timeOfDay } from '../labels'
 import { laterByDay, waitBreakdown, type HostRow, type OverviewRow } from '../overview'
+import { openRowConversation, rowConversation } from '../overview-conversation'
 import { markRoutineAllSeen, runRoutineNow } from '../routines'
 import { rescheduleRun, runScheduleNow, scheduleTime } from '../schedules'
 import { useMergedProjects } from '../merged-projects'
@@ -247,76 +247,11 @@ function Row({ row, section }: { row: OverviewRow; section: 'mine' | 'running' |
   )
 }
 
-type RowChatTarget =
-  | { kind: 'conversation'; id: string }
-  | { kind: 'conversation-target'; id: string }
-  | { kind: 'task'; id: string }
-
-function resolveRowChat(
-  row: OverviewRow,
-  state: Pick<CoreState, 'tasks' | 'conversations' | 'schedules' | 'routines' | 'squadRuns' | 'discussions' | 'agentProfiles'>
-): RowChatTarget | null {
-  const run = row.scheduleId ? state.schedules.find((item) => item.id === row.scheduleId) : undefined
-  const routine = row.routineId ? state.routines.find((item) => item.id === row.routineId) : undefined
-  const directTaskId = row.kind === 'task' || row.kind === 'squad'
-    ? row.key.slice('task:'.length)
-    : run?.target.kind === 'task'
-      ? run.target.taskId
-      : undefined
-  const directTask = directTaskId ? state.tasks[directTaskId] : undefined
-  if (directTask) {
-    const memberId = row.conversationId && state.conversations[row.conversationId]?.squadRunId ? row.conversationId : undefined
-    if (memberId && directTask.conversationId) return { kind: 'conversation-target', id: memberId }
-    const originId = directTask.sourceInvestigationOnly ? directTask.sourceInvestigationConversationId : undefined
-    const hasOrigin = Boolean(originId && !state.conversations[originId]?.taskId && state.conversations[originId])
-    if (directTask.conversationId || hasOrigin) return { kind: 'task', id: directTask.id }
-    return null
-  }
-  const profile = routine?.target.kind === 'profile' && routine.target.into === 'home'
-    ? state.agentProfiles[routine.target.profileId]
-    : undefined
-  const homeId = profile ? agentHome(profile, state.conversations)?.id : undefined
-  const findTaskByConversation = (id: string) => Object.values(state.tasks).find((task) => task.conversationId === id)
-  const conversationId = [routine?.conversationId, homeId, row.conversationId, routine?.lastRun?.conversationId]
-    .find((id): id is string => Boolean(id && (state.conversations[id] || findTaskByConversation(id))))
-  if (!conversationId) return null
-  const conversation = state.conversations[conversationId]
-  if (conversation?.squadRunId) {
-    const squadTaskId = state.squadRuns[conversation.squadRunId]?.taskId
-    if (squadTaskId && state.tasks[squadTaskId]?.conversationId) return { kind: 'conversation-target', id: conversationId }
-  }
-  if (conversation?.discussionId && state.discussions[conversation.discussionId]) {
-    return { kind: 'conversation-target', id: conversationId }
-  }
-  const ownerTask = (conversation?.taskId ? state.tasks[conversation.taskId] : undefined) ?? findTaskByConversation(conversationId)
-  if (ownerTask?.conversationId) return { kind: 'task', id: ownerTask.id }
-  return conversation ? { kind: 'conversation', id: conversationId } : null
-}
-
-function openRowChat(target: RowChatTarget): void {
-  if (target.kind === 'task') selectTask(target.id, 'chat')
-  else if (target.kind === 'conversation-target') openConversationTarget(target.id)
-  else selectConversation(target.id)
-}
-
-function useRowChatTarget(row: OverviewRow): RowChatTarget | null {
-  const tasks = useCore((s) => s.tasks)
-  const conversations = useCore((s) => s.conversations)
-  const schedules = useCore((s) => s.schedules)
-  const routines = useCore((s) => s.routines)
-  const squadRuns = useCore((s) => s.squadRuns)
-  const discussions = useCore((s) => s.discussions)
-  const agentProfiles = useCore((s) => s.agentProfiles)
-  return useMemo(
-    () => resolveRowChat(row, { tasks, conversations, schedules, routines, squadRuns, discussions, agentProfiles }),
-    [row, tasks, conversations, schedules, routines, squadRuns, discussions, agentProfiles]
-  )
-}
-
 // Something coming up, at its time on a line, the next of them marked.
 function TimelineItem({ row, time, next }: { row: OverviewRow; time: string; next: boolean }) {
   const { busy, runNow } = useRunNow(row)
-  const chatTarget = useRowChatTarget(row)
+  const host = useHostKey()
+  const conversation = useCore((s) => rowConversation(row, s))
   const Icon = KIND_ICON[row.kind]
   return (
     <li className="overview-timeline-item" data-next={next ? '' : undefined}>
@@ -327,7 +262,7 @@ function TimelineItem({ row, time, next }: { row: OverviewRow; time: string; nex
         <Meta row={row} reason={!time} />
       </div>
       <div className="overview-actions overview-secondary">
-        {chatTarget && <button type="button" className="button ghost" aria-label={t('agentCli.openConversation', { title: row.title })} onClick={() => openRowChat(chatTarget)}>{t('RoutinesSection.openConversation')}</button>}
+        {conversation && <button type="button" className="button ghost" aria-label={t('agentCli.openConversation', { title: row.title })} onClick={() => openRowConversation(host, row)}>{t('RoutinesSection.openConversation')}</button>}
         {row.scheduleId && row.kind === 'schedule' && <Reschedule id={row.scheduleId} />}
         {(row.kind === 'schedule' ? row.scheduleId : row.routineId) && <button type="button" className="button ghost" disabled={busy} aria-label={t('OverviewView.runNow_1294', { value1: row.title })} onClick={() => void runNow()}>{t('OverviewView.runNow')}</button>}
       </div>
