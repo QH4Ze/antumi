@@ -99,6 +99,11 @@ it('captures the live editor before it unmounts and preserves a multi-project sc
   } finally { release() }
 })
 
+it('leaves the undo history out of what goes to another window', () => {
+  keepFileDraft(TEST_HOST, 'scope', file.path, { text: 'next', base: 'was', mtimeMs: 10, history: { done: [] } })
+  expect(exportFileTabs(TEST_HOST).drafts).toEqual([{ id: 'scope', path: file.path, text: 'next', base: 'was', mtimeMs: 10 }])
+})
+
 it('does not transfer a cached draft after the live editor saved or undid its edits', () => {
   keepFileDraft(TEST_HOST, 'scope', file.path, { text: 'stale', base: 'disk', mtimeMs: 1 })
   const release = registerFileDraft(TEST_HOST, 'scope', file.path, () => null)

@@ -374,7 +374,8 @@
 .settings-quota-fact .settings-quota-value { overflow-wrap: anywhere; }
 .settings-quota-value { color: var(--text); font-variant-numeric: tabular-nums; }
 .settings-quota-reset { grid-column: 1 / -1; overflow-wrap: anywhere; }
-.quota-agent-row { display: grid; grid-template-columns: 144px minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 14px 0; }
+.quota-agent-row { display: grid; grid-template-columns: 144px minmax(0, 1fr) auto auto; align-items: center; gap: 20px; padding: 14px 0; }
+.quota-agent-row > .switch { grid-column: 4; justify-self: end; }
 .quota-agent-row > .plugin-checkin { grid-column: 1 / -1; padding-left: 36px; }
 .quota-agent-row + .quota-agent-row { border-top: 1px solid var(--border); }
 .quota-agent-identity { display: flex; align-items: center; gap: 12px; min-width: 0; font-weight: 500; }

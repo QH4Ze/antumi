@@ -109,7 +109,8 @@ export function forgetFileTabs(host: HostKey, id: string): void {
 }
 
 // Cached edits plus live readers: a transfer can happen before React unmounts the editor.
-export type FileDraft = { text: string; base: string; mtimeMs: number | null }
+// The editor's opaque undo field stays local; window snapshots only carry the text.
+export type FileDraft = { text: string; base: string; mtimeMs: number | null; history?: unknown }
 const draftsOf = perHost(() => ({ drafts: new Map<string, FileDraft>(), liveDrafts: new Map<string, () => FileDraft | null>() }))
 
 export function registerFileDraft(host: HostKey, id: string, path: string, read: () => FileDraft | null): () => void {

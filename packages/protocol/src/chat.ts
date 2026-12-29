@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { ChatReference } from './chat-reference'
 import { AttachmentId } from './attachments'
 import { AgentKind, isAgentKind } from './agent'
+import { QuotaReads } from './quota-reads'
 import { ModelProviderId } from './model-provider-id'
 import { KnowledgeBase } from './knowledge'
 import { ProjectColors } from './project-color'
@@ -170,6 +171,10 @@ export const ChatSettings = z.object({
   // The agents the user turned off on the desktop, mirrored so that core delegates to none of them.
   // Older cores omit it.
   disabledAgents: z.array(AgentKind).optional(),
+  // How often each agent's quota is read, by agent; one left out is on auto. Keyed by any string so a
+  // client reads an agent it does not know of. A partial update changes only the agents it names.
+  // Older cores omit it.
+  quotaReads: z.record(z.string(), QuotaReads).optional(),
   // Only the user can opt MCP delegations into choosing a speed tier.
   allowAgentFast: z.boolean().optional(),
   // Whether core accepts a task on the user's behalf once every pull request of its branches is

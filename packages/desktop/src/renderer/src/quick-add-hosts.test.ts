@@ -12,8 +12,8 @@ import { BOX, byId, connected, fakeCore, HERE, SILENT, task } from './test-two-h
 import { useWindow } from './window-store'
 
 // The menu has more of a page than there is here; what matters is what choosing in it does.
-const choose = vi.hoisted((): { to: ((host: string) => void) | null } => ({ to: null }))
-vi.mock('./components/HostPicker', () => ({ HostPicker: ({ onChange }: { onChange: (host: string) => void }) => { choose.to = onChange; return null } }))
+const choose = vi.hoisted((): { to: ((host: string) => void) | null; at: string | null } => ({ to: null, at: null }))
+vi.mock('./components/HostPicker', () => ({ HostPicker: ({ value, onChange }: { value: string; onChange: (host: string) => void }) => { Object.assign(choose, { to: onChange, at: value }); return null } }))
 
 let root: Root
 let page: FakeElement
@@ -23,6 +23,13 @@ const field = () => {
   if (!found) throw new Error('no title field')
   return found
 }
+const pick = async (host: HostKey) => {
+  Object.assign(field(), { value: '', setSelectionRange() {} })
+  vi.spyOn(testDocument, 'createElement').mockImplementation((tag) => Object.assign(new FakeElement(tag, testDocument), { value: '', setSelectionRange() {} }))
+  act(() => choose.to?.(host))
+  await settled()
+}
+const fold = () => act(() => handler(field(), 'onKeyDown')({ key: 'Escape', preventDefault() {}, nativeEvent: { key: 'Escape', code: 'Escape' } }))
 function Board() {
   const host = useQuickAddHost(HERE)
   return createElement(HostScope, { host }, createElement(TaskQuickAdd, { key: host, onCreated: () => {}, instead: HERE }))
@@ -42,9 +49,9 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   // The picked computer outlives the individual host stores.
-  if (useWindow.getState().newTaskHost === BOX) {
-    act(() => choose.to?.(HERE))
-    await settled()
+  if (choose.at === BOX) {
+    act(() => openQuickAdd(BOX))
+    await pick(HERE)
   }
   vi.restoreAllMocks()
   act(() => root.unmount())
@@ -107,4 +114,39 @@ it('keeps the cursor as it is set to another computer, and tells the full dialog
   // Taken along, not said a second time by the next one written here.
   act(() => openQuickAdd(BOX))
   expect(hints()).toEqual([])
+})
+
+it('defaults a fresh quick add to the filtered project, not a title already being written', () => {
+  fold()
+  act(() => openQuickAdd(HERE, '/code/filtered'))
+  act(() => handler(field(), 'onChange')({ target: { value: 'Keep this project' } }))
+  fold()
+  act(() => openQuickAdd(HERE, '/code/other'))
+  act(() => handler(field(), 'onKeyDown')({ preventDefault() {}, nativeEvent: {
+    key: 'Enter', code: 'Enter', shiftKey: true, metaKey: false, ctrlKey: false, altKey: false
+  } }))
+  expect(useWindow.getState().newTaskDraft).toMatchObject({ title: 'Keep this project', repos: ['/code/filtered'] })
+})
+
+it('drops what the last computer lacked once the filtered project takes its place', async () => {
+  await pick(BOX)
+  const hints = () => elements(page, (each) => each.getAttribute('class') === 'host-changed')
+  expect(hints()).toHaveLength(1)
+  fold()
+  act(() => openQuickAdd(BOX, '/srv/filtered'))
+  expect(hints()).toEqual([])
+})
+
+it('gives a refused title its own project back when the field was opened on another meanwhile', async () => {
+  const result = Promise.withResolvers<Error>()
+  const core = fakeCore({ 'tasks.create': () => result.promise })
+  act(() => connected(HERE, { rpc: core.rpc }))
+  change('First')
+  enter()
+  fold()
+  act(() => openQuickAdd(HERE, '/code/filtered'))
+  result.resolve(new Error('refused'))
+  await settled()
+  enter()
+  expect(core.params('tasks.create')).toMatchObject([{ title: 'First', repos: ['/code/app'] }, { title: 'First', repos: ['/code/app'] }])
 })

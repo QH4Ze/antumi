@@ -396,6 +396,62 @@ describe('overview page', () => {
     expect(sent.slice(1)).toMatchObject([{ method: 'schedules.runNow', params: { id: id(2) } }, { method: 'routines.runNow', params: { id: id(3) } }])
   })
 
+  it('opens the backing chat window from upcoming timeline rows when one exists', () => {
+    const resumeChatId = id(81)
+    const taskChatId = id(82)
+    const routineChatId = id(83)
+    const blockedTaskChatId = id(84)
+    useWindow.setState({ overviewOpen: true })
+    testCore.setState({
+      conversations: {
+        [resumeChatId]: chat({ id: resumeChatId, title: '续跑会话' }),
+        [taskChatId]: chat({ id: taskChatId, title: '任务聊天', taskId: 'task-with-chat' }),
+        [routineChatId]: chat({ id: routineChatId, title: '例程会话' }),
+        [blockedTaskChatId]: chat({ id: blockedTaskChatId, title: '等待依赖任务聊天', taskId: 'blocked-task' })
+      },
+      tasks: {
+        'task-with-chat': task({ id: 'task-with-chat', status: 'pending', conversationId: taskChatId }),
+        'task-without-chat': task({ id: 'task-without-chat', status: 'pending', conversationId: null }),
+        'dep-task': task({ id: 'dep-task', status: 'pending' }),
+        'blocked-task': task({ id: 'blocked-task', title: '依赖任务', status: 'pending', dependsOn: ['dep-task'], conversationId: blockedTaskChatId })
+      },
+      schedules: [
+        run({ id: id(90), title: '续跑预约', target: { kind: 'resume', conversationId: resumeChatId, stageId: 's', itemId: 'i' } }),
+        run({ id: id(91), title: '任务续跑', target: { kind: 'resume', conversationId: taskChatId, stageId: 's', itemId: 'i' } }),
+        run({ id: id(92), title: '未开始任务预约', target: { kind: 'task', taskId: 'task-without-chat' } })
+      ],
+      routines: [
+        routine({ id: id(93), title: '复用会话例程', conversationMode: 'reuse', conversationId: routineChatId }),
+        routine({ id: id(94), title: '未运行例程', conversationId: null, lastRun: null })
+      ]
+    })
+    const markup = render()
+    expect(markup).toContain('aria-label="打开会话：续跑预约"')
+    expect(markup).toContain('aria-label="打开会话：任务续跑"')
+    expect(markup).toContain('aria-label="打开会话：复用会话例程"')
+    expect(markup).toContain('aria-label="打开会话：依赖任务"')
+    expect(markup).not.toContain('aria-label="打开会话：未开始任务预约"')
+    expect(markup).not.toContain('aria-label="打开会话：未运行例程"')
+
+    click('打开会话：续跑预约')
+    expect(useWindow.getState()).toMatchObject({ overviewOpen: false, section: 'conversations', selectedConversationId: resumeChatId })
+
+    useWindow.setState({ overviewOpen: true })
+    render()
+    click('打开会话：任务续跑')
+    expect(useWindow.getState()).toMatchObject({ overviewOpen: false, section: 'tasks', selectedId: 'task-with-chat', view: 'chat' })
+
+    useWindow.setState({ overviewOpen: true })
+    render()
+    click('打开会话：复用会话例程')
+    expect(useWindow.getState()).toMatchObject({ overviewOpen: false, section: 'conversations', selectedConversationId: routineChatId })
+
+    useWindow.setState({ overviewOpen: true })
+    render()
+    click('打开会话：依赖任务')
+    expect(useWindow.getState()).toMatchObject({ overviewOpen: false, section: 'tasks', selectedId: 'blocked-task', view: 'chat' })
+  })
+
   it.each(['schedule', 'routine'] as const)('disables %s run-now until the RPC settles and allows retry after failure', async (kind) => {
     const { sent, rpc } = connect()
     testCore.setState(kind === 'schedule' ? { schedules: [run()] } : { routines: [routine()] })

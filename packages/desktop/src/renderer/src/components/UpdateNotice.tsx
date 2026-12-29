@@ -15,6 +15,8 @@ const ERROR_TEXT: Record<string, () => string> = {
   'download-failed': () => t('AppUpdate.errorDownload'),
   incomplete: () => t('AppUpdate.errorIncomplete'),
   'digest-mismatch': () => t('AppUpdate.errorDigest'),
+  'digest-missing': () => t('AppUpdate.errorDigest'),
+  'untrusted-download-url': () => t('AppUpdate.errorDownload'),
   'wrong-app': () => t('AppUpdate.errorBadInstaller'),
   'wrong-version': () => t('AppUpdate.errorBadInstaller'),
   'no-app-in-dmg': () => t('AppUpdate.errorBadInstaller'),

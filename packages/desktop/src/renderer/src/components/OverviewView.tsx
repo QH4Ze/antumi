@@ -19,6 +19,7 @@ import {
 import { KeepChecked, openTodos, TodoLineView, type TodoBatchControl } from './TodoLineView'
 import { agentLabel, agoText, chatDayAndTime, dayWithWeekday, timeOfDay } from '../labels'
 import { laterByDay, waitBreakdown, type HostRow, type OverviewRow } from '../overview'
+import { openRowConversation, rowConversation } from '../overview-conversation'
 import { markRoutineAllSeen, runRoutineNow } from '../routines'
 import { rescheduleRun, runScheduleNow, scheduleTime } from '../schedules'
 import { useMergedProjects } from '../merged-projects'
@@ -249,6 +250,8 @@ function Row({ row, section }: { row: OverviewRow; section: 'mine' | 'running' |
 // Something coming up, at its time on a line, the next of them marked.
 function TimelineItem({ row, time, next }: { row: OverviewRow; time: string; next: boolean }) {
   const { busy, runNow } = useRunNow(row)
+  const host = useHostKey()
+  const conversation = useCore((s) => rowConversation(row, s))
   const Icon = KIND_ICON[row.kind]
   return (
     <li className="overview-timeline-item" data-next={next ? '' : undefined}>
@@ -259,6 +262,7 @@ function TimelineItem({ row, time, next }: { row: OverviewRow; time: string; nex
         <Meta row={row} reason={!time} />
       </div>
       <div className="overview-actions overview-secondary">
+        {conversation && <button type="button" className="button ghost" aria-label={t('agentCli.openConversation', { title: row.title })} onClick={() => openRowConversation(host, row)}>{t('RoutinesSection.openConversation')}</button>}
         {row.scheduleId && row.kind === 'schedule' && <Reschedule id={row.scheduleId} />}
         {(row.kind === 'schedule' ? row.scheduleId : row.routineId) && <button type="button" className="button ghost" disabled={busy} aria-label={t('OverviewView.runNow_1294', { value1: row.title })} onClick={() => void runNow()}>{t('OverviewView.runNow')}</button>}
       </div>
