@@ -278,7 +278,6 @@ export class PluginCalls {
   // conversation it can read when one is named. Two run per plugin; the rest wait, a newer search
   // of a source replacing one of it still waiting. Waiting included, it ends within MENTION_CALL_MS.
   async mention(id: string, request: PluginMentionRequest, locale?: InterfaceLanguage): Promise<PluginMentionAnswer> {
-    let release: (() => void) | undefined
     try {
       const record = this.registry.onRecord(id)
       if (!record.manifest.contributes.mentions?.some((source) => source.id === request.source)) throw new Error('插件没有声明这个引用来源')
@@ -292,20 +291,28 @@ export class PluginCalls {
       const signal = AbortSignal.timeout(MENTION_CALL_MS)
       const slots = this.mentionCalls.get(id) ?? new PluginCallSlots(MAX_PLUGIN_MENTION_CALLS)
       this.mentionCalls.set(id, slots)
+      let release: () => void
       try { release = await slots.acquire(request.action === 'search' ? request.source : null, signal) }
-      finally { if (!release && slots.idle) this.mentionCalls.delete(id) }
-      return await this.backendCall(id, async (runtime, context, host) => {
+      catch (error) {
+        if (slots.idle) this.mentionCalls.delete(id)
+        throw error
+      }
+      // Ending the process tree can outlast the deadline. Keep its slot until it exits,
+      // but don't make the composer wait for cleanup.
+      const call = this.backendCall(id, async (runtime, context, host) => {
         const answer = await runtime.call('mention', { ...request, context }, signal, undefined, undefined, host)
         if (request.action === 'search' ? !('items' in answer) : !('text' in answer)) throw new Error('插件返回的引用内容与请求不符')
         return answer
-      }, locale)
-    } catch (error) { throw sourceRejection(error) }
-    finally {
-      if (release) {
+      }, locale).finally(() => {
+        signal.onabort = null
         release()
-        if (this.mentionCalls.get(id)?.idle) this.mentionCalls.delete(id)
-      }
-    }
+        if (slots.idle) this.mentionCalls.delete(id)
+      })
+      const deadline = new Promise<never>((_, reject) => {
+        signal.onabort = () => reject(new Error('插件调用超时'))
+      })
+      return await Promise.race([call, deadline])
+    } catch (error) { throw sourceRejection(error) }
   }
 
   // The tools an enabled, loaded plugin gives agents, less those of one whose SDK said it answers

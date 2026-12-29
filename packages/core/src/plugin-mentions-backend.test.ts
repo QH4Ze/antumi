@@ -16,7 +16,7 @@ describe('`@` sources through a real plugin process', () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'antumi-plugin-mentions-'))
     backend = await backendService(root, { targets })
   })
-  afterEach(async () => { await backend.close(); await rm(root, { recursive: true, force: true }) })
+  afterEach(async () => { await backend.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
 
   const install = async (id: string, behavior: Record<string, unknown> = {}) => {
     const from = path.join(root, `input-${id}`)
