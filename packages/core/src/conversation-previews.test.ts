@@ -42,6 +42,19 @@ describe('conversation previews', () => {
     await expect(previews.check('second', page)).rejects.toMatchObject({ reason: 'visualization-outside-workspace' })
   })
 
+  it('reads a written document only from the conversation\'s folders, a relative one from the first', async () => {
+    const doc = path.join(artifacts, 'plan.md')
+    const outside = path.join(root, 'plan.md')
+    await Promise.all([writeFile(doc, '# in'), writeFile(outside, '# out'), writeFile(path.join(artifacts, 'key.txt'), 'x')])
+    await symlink(outside, path.join(artifacts, 'link.md'))
+    expect((await previews.readDocument('first', doc, 100))?.toString()).toBe('# in')
+    expect((await previews.readDocument('first', 'plan.md', 100))?.toString()).toBe('# in')
+    expect(await previews.readDocument('first', 'gone.md', 100)).toBeNull()
+    for (const file of [outside, '../plan.md']) await expect(previews.readDocument('first', file, 100)).rejects.toMatchObject({ reason: 'visualization-outside-workspace' })
+    for (const file of ['key.txt', 'link.md']) await expect(previews.readDocument('first', file, 100)).rejects.toMatchObject({ reason: 'visualization-path-invalid' })
+    await expect(previews.readDocument('first', doc, 2)).rejects.toMatchObject({ reason: 'visualization-too-large' })
+  })
+
   it('refuses resources below a linked directory', async () => {
     const elsewhere = path.join(root, 'external')
     const page = path.join(artifacts, 'report.html')

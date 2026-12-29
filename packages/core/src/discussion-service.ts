@@ -20,7 +20,7 @@ import {
   DiscussionMemberFields,
   DiscussionPost,
   hasDiscussionAttachments,
-  MAX_CHAT_IMAGES,
+  DEFAULT_CHAT_IMAGES,
   PLAN_TOOLS,
   repeatedDiscussionProfile,
   researchRound,
@@ -857,9 +857,9 @@ export class DiscussionService {
       }
       try {
         if (!skipImages && !delivery.textOnly && conversations.supportsImageInput(id)) {
-          const overflow = await Promise.all(images.slice(MAX_CHAT_IMAGES).map((image) => attachments.shareDiscussionImage(id, image)))
+          const overflow = await Promise.all(images.slice(DEFAULT_CHAT_IMAGES).map((image) => attachments.shareDiscussionImage(id, image)))
           const message = overflow.length ? [text, '## 同批收到的其余图片（只读）', ...overflow.map((file) => `- ${JSON.stringify(file)}`)].join('\n') : text
-          await send(message, images.slice(0, MAX_CHAT_IMAGES))
+          await send(message, images.slice(0, DEFAULT_CHAT_IMAGES))
           return
         }
       } catch (error) {

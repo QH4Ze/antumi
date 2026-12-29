@@ -1353,6 +1353,7 @@
     "toReferenceFiles": ", @ para referenciar arquivos",
     "useSuggestion": "{value1} Usar sugestão",
     "imagesAreStillUploading": "As imagens ainda estão sendo enviadas",
+    "scheduleImagesLimit": "Uma mensagem agendada pode levar até {count} {count, plural, one {imagem} other {imagens}}",
     "thisCoreCannotScheduleMessagesWithImagesYet": "Este núcleo ainda não pode agendar mensagens com imagens",
     "handOff": "Transferir",
     "handOffTo": "Passe para {value1}",
@@ -4153,6 +4154,8 @@
     "ownAccountInstead": "Sua própria conta: {value1} não serve"
   },
   "ChatImages": {
+    "tooManyForAgent": "A mensagem tem mais imagens do que o agente aceita. Remova algumas e envie de novo",
+    "totalTooLarge": "As imagens de uma mensagem podem somar até 80 MB. Remova algumas ou use imagens menores",
     "upToImagesPerMessage": "Até {MAX_CHAT_IMAGES} {MAX_CHAT_IMAGES, plural, one {imagem} other {imagens}} por mensagem",
     "addContent": "Adicionar conteúdo",
     "addImages": "Adicionar imagens",
@@ -7379,7 +7382,15 @@
     "close": "Fechar"
   },
   "SessionImportSettings": {
-    "note": "Lista conversas ativas nos últimos 30 dias. A importação mantém o histórico e retoma a original quando possível; as de “transferência de histórico” vão para uma nova conversa. Importe de novo para atualizar.",
+    "recent": "Lista conversas ativas nos últimos 30 dias. ",
+    "range": "Última atividade",
+    "days30": "Últimos 30 dias",
+    "days90": "Últimos 90 dias",
+    "halfYear": "Últimos 6 meses",
+    "year": "Últimos 12 meses",
+    "allHistory": "Todo o histórico",
+    "loadEarlier": "Carregar conversas anteriores",
+    "note": "A importação mantém o histórico e retoma a original quando possível; as de “transferência de histórico” vão para uma nova conversa. Importe de novo para atualizar.",
     "desktop": "Área de trabalho",
     "cli": "CLI",
     "handoff": "Transferência de histórico",

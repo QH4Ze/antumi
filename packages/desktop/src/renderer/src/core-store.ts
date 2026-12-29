@@ -1,7 +1,7 @@
 import type { AgentProfile, AutoInvestigationInfo, WorkbuddyPlugin } from '@antumi/protocol'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLanguage, t } from './i18n'
-import { accountsSupported, activeAccount, agentDescriptor, forChannels, isHelper, sourceRunStop, usageAccount, type AccountCheckin, type AccountCheckinClaim, type AccountCredits, type AccountKey, type AgentAccount, type AgentAccounts } from '@antumi/protocol'
+import { chatImageLimit, accountsSupported, activeAccount, agentDescriptor, forChannels, isHelper, sourceRunStop, usageAccount, type AccountCheckin, type AccountCheckinClaim, type AccountCredits, type AccountKey, type AgentAccount, type AgentAccounts } from '@antumi/protocol'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { HostKey } from '../../shared/backend-location'
 import { shallow } from 'zustand/shallow'
@@ -506,6 +506,11 @@ export function useChatOptionsSupported(): boolean {
 // Whether a chat message can carry images.
 export function useChatImagesSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('chat-images') ?? false)
+}
+
+// How many images a message to the agent can carry.
+export function useChatImageLimit(agent: AgentKind | null): number {
+  return useCore((s) => chatImageLimit(agent, s.rpc?.features ?? []))
 }
 
 // Whether core can look a file up by name in the projects (projects.findFile).

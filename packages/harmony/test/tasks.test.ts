@@ -6,7 +6,7 @@ import { newTaskMode, offersStartChoice, startBlockerOf, startModeOf } from '../
 import { taskActions, taskByline, taskMenu } from '../entry/src/main/ets/model/task-board'
 import { parseAgentProfile, type AgentProfile } from '../entry/src/main/ets/model/agents'
 import { MAX_IMAGE_NAME_LENGTH, NEW_IMAGE_LIMIT, carriedAttachments, filesOffered, imageRoom, taskImageRefs, type NewImage, type PickedFile } from '../entry/src/main/ets/model/new-attachments'
-import { MAX_CHAT_IMAGES, MAX_IMAGE_NAME_LENGTH as PROTOCOL_NAME_LENGTH } from '@antumi/protocol'
+import { DEFAULT_CHAT_IMAGES, MAX_IMAGE_NAME_LENGTH as PROTOCOL_NAME_LENGTH } from '@antumi/protocol'
 import { useResourceWords } from './words'
 
 // A task's page and the new page's task side, as the Android app's task-start.test.ts,
@@ -154,7 +154,7 @@ describe('the new page\'s attachments', () => {
   const file: PickedFile = { uri: 'file://docs/storage/notes.txt', name: 'notes.txt', size: 12 }
 
   it('has protocol\'s limits', () => {
-    expect(NEW_IMAGE_LIMIT).toBe(MAX_CHAT_IMAGES)
+    expect(NEW_IMAGE_LIMIT).toBe(DEFAULT_CHAT_IMAGES)
     expect(MAX_IMAGE_NAME_LENGTH).toBe(PROTOCOL_NAME_LENGTH)
   })
 
