@@ -12,21 +12,36 @@ import { UsageAutomationSettings } from './UsageAutomationSettings'
 import { ChosenComputersRows } from './HostAway'
 import { ThisComputersRows } from './ThisComputersRows'
 import { SettingsQuotaReadout } from './SettingsQuotaReadout'
+import { ChatPicker } from './ChatPicker'
 import { SettingsEmptyState } from './SettingsEmptyState'
 import { AgentIcon, GaugeIcon, RefreshIcon, SlidersIcon } from './icons'
 import { PluginCheckinRow, useQuotaCheckin } from './PluginCheckinRow'
 import { PluginIconMark } from './PluginIconMark'
 import { ProviderMark } from './ProviderMark'
 
+const READS = ['auto', 'hourly', 'manual'] as const
+
+// How often core asks for the agent's quota; nothing where the core is from before the choice.
+function QuotaReadsPicker({ agent }: { agent: AgentKind }) {
+  const host = useHostKey()
+  const all = useCore((s) => s.chatSettings?.quotaReads)
+  if (!all) return null
+  return <ChatPicker size="large" placement="below" align="end" placeholder="" label={t('SettingsPage.quotaReads', { agent: agentLabel(agent) })} value={all[agent] ?? 'auto'}
+    options={READS.map((value) => ({ value, label: t(`SettingsPage.quotaReadsOption.${value}`), description: t(`SettingsPage.quotaReadsHint.${value}`) }))}
+    onChange={(next) => { const reads = READS.find((each) => each === next); if (reads) void setChatSettings(host, { quotaReads: { [agent]: reads } }) }} />
+}
+
 function QuotaAgentRow({ agent, disabled }: { agent: AgentKind; disabled: boolean }) {
   const host = useHostKey()
   const labelId = useId()
   const usage = useCore((s) => s.usage?.[agent])
   const hidden = useHostPreferences((s) => s.hiddenUsageAgents)
+  const manual = useCore((s) => s.chatSettings?.quotaReads?.[agent] === 'manual')
   return (
     <div className="quota-agent-row">
       <div className="quota-agent-identity"><AgentIcon agent={agent} /><div><span id={labelId}>{agentLabel(agent)}</span>{usage?.plan && <span className="settings-quota-note">{usage.plan}</span>}</div></div>
-      <SettingsQuotaReadout usage={usage} />
+      {!usage && manual ? <span className="settings-quota-note">{t('SettingsPage.quotaNotRead')}</span> : <SettingsQuotaReadout usage={usage} />}
+      <QuotaReadsPicker agent={agent} />
       <Toggle labelId={labelId} checked={!hidden.includes(agent)} disabled={disabled} onChange={(next) => {
         const current = useHostPreferences.of(host).getState().hiddenUsageAgents
         setHostPreference(host, 'hiddenUsageAgents', next ? current.filter((entry) => entry !== agent) : [...current.filter((entry) => entry !== agent), agent])
@@ -83,7 +98,9 @@ export function UsageSettings() {
   const [refreshing, setRefreshing] = useState(false)
   const refresh = async () => { setRefreshing(true); try { await refreshUsage(host) } finally { setRefreshing(false) } }
   const disabled = useHostPreferences((s) => s.disabledAgents)
-  const agents = AGENT_KINDS.filter((agent) => usage?.[agent] !== undefined && !disabled.includes(agent))
+  // One read only by hand has no reading after a restart, and is still here to refresh or set back.
+  const reads = useCore((s) => s.chatSettings?.quotaReads)
+  const agents = AGENT_KINDS.filter((agent) => (usage?.[agent] !== undefined || reads?.[agent] === 'manual') && !disabled.includes(agent))
   const providers = useCore((s) => s.modelProviders)
   const plans = providers.flatMap((provider) => (provider.planUsage ? [{ provider, plan: provider.planUsage }] : []))
   const readings = usePluginQuotas((s) => s.quotas)
@@ -122,7 +139,7 @@ export function UsageSettings() {
       <ChosenComputersRows>
       <section className="quota-agent-section" aria-labelledby="quota-agent-heading">
         <div className="settings-section-toolbar">
-          <div><h3 id="quota-agent-heading"><GaugeIcon />{t('SettingsPage.quotaAgents')}</h3><p>{showUsage ? t('SettingsPage.quotaAgentsHint') : t('SettingsPage.quotaBarHidden')}</p></div>
+          <div><h3 id="quota-agent-heading"><GaugeIcon />{t('SettingsPage.quotaAgents')}</h3><p>{showUsage ? t('SettingsPage.quotaAgentsHint') : t('SettingsPage.quotaBarHidden')}{reads && ` ${t('SettingsPage.quotaReadsNote')}`}</p></div>
           <button type="button" className="button ghost" disabled={!connected || refreshing} onClick={() => void refresh()}><RefreshIcon />{refreshing ? t('UsageBar.refreshing') : t('UsageBar.refreshNow')}</button>
         </div>
         {agents.length || plans.length || quotas.length ? (

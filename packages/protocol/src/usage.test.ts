@@ -133,3 +133,18 @@ describe('usagePresentable', () => {
     expect(quotaVerdict(plan, NOW).state).toBe('exhausted')
   })
 })
+
+describe('quotaVerdict of an agent read less often', () => {
+  const old = (minutes: number) => ({ updatedAt: NOW - minutes * 60_000 })
+  it('does not hold an agent read only by hand to an old limit nobody can say the end of', () => {
+    const spent = window(100, { resetsAt: null })
+    expect(quotaVerdict(usage([spent], { reads: 'manual', ...old(10) }), NOW).state).toBe('exhausted')
+    expect(quotaVerdict(usage([spent], { reads: 'manual', ...old(31) }), NOW)).toEqual({ state: 'unknown', window: null, stale: true })
+    expect(quotaVerdict(usage([spent], old(31)), NOW).state).toBe('exhausted')
+    expect(quotaVerdict(usage([window(100, { resetsAt: NOW + 60_000 })], { reads: 'manual', ...old(31) }), NOW).state).toBe('exhausted')
+  })
+  it('takes an hourly reading as current until two are missed', () => {
+    expect(quotaVerdict(usage([window(20)], { reads: 'hourly', ...old(90) }), NOW).stale).toBe(false)
+    expect(quotaVerdict(usage([window(20)], { reads: 'hourly', ...old(121) }), NOW).stale).toBe(true)
+  })
+})

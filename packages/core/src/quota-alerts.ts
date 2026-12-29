@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { agentDescriptor, QUOTA_STALE_MS, usageAccount, usageLevel, quotaTarget, windowExhausted, type NewApiQuota, type ModelProvider, type AgentUsage, type QuotaAlert } from '@antumi/protocol'
+import { agentDescriptor, quotaStaleAfter, usageAccount, usageLevel, quotaTarget, windowExhausted, type NewApiQuota, type ModelProvider, type AgentUsage, type QuotaAlert } from '@antumi/protocol'
 
 type Reading = 'normal' | 'low' | 'exhausted'
 type Sample = Omit<QuotaAlert, 'id' | 'level'>
@@ -46,7 +46,7 @@ export class QuotaAlerts {
   }
 
   agent(usage: AgentUsage, now: number): void {
-    if (usage.status !== 'ok' || now - usage.updatedAt > QUOTA_STALE_MS) return
+    if (usage.status !== 'ok' || now - usage.updatedAt > quotaStaleAfter(usage)) return
     const account = usageAccount(usage)
     const target = { kind: 'agent', agent: usage.agent, account } as const
     const subject = [agentDescriptor(usage.agent).label, account].join(' · ')

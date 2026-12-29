@@ -50,7 +50,7 @@
 
 打开这个开关时，桌面端会先弹框说明两件事：执行默认全部放行（交给设过权限模式的智能体或团队时按它们的模式），事项的正文和评论会交给 Agent，包括别人写的。
 
-打开「自动开始执行」后，中枢判断需要改代码时调用 `source_task_create` 提交执行方案。它先用 `source_task_options` 查已登记项目、可用 Agent 和模型服务商，用 `source_task_catalog` 查模型和推理强度，再提交 `title`、`details`、`agent`、`repos[{path, reference?, startRef?}]`，以及可选的 `model`、`effort`、`modelProvider`、`dependsOn`。模型等为空表示执行 Agent 的默认值，不继承中枢的配置；权限不在参数里，任务按「预约运行的权限」（全局的无人值守模式）运行。开关授权自动启动。关闭时，该工具仅保存供用户确认的执行方案。
+打开「自动开始执行」后，中枢判断需要改代码时调用 `source_task_create` 提交执行方案。它先用 `source_task_options` 查已登记项目、可用 Agent 和模型服务商，用 `source_task_catalog` 查模型和推理强度，再提交 `title`、`details`、`agent`、`repos[{path, reference?, startRef?}]`，以及可选的 `model`、`effort`、`modelProvider`、`dependsOn`。模型等为空表示执行 Agent 的默认值，不继承中枢的配置；权限不在参数里，任务按无人值守运行的权限启动（默认全部放行）。开关授权自动启动。关闭时，该工具仅保存供用户确认的执行方案。
 
 中枢是智能体时，首条消息里列出它可以把任务交给的智能体：它自己（开发型时）和它能委派的智能体（`callableProfiles`），只列能接任务的（开发型、没归档、不是只接聊天平台、外部智能体支持无人值守）。方案里的 `profileId` 填其中一个，任务就交给它（`Task.profileId`）：用它自己的外部智能体、模型和模型服务商，方案里的 `model`、`effort`、`modelProvider` 不用。自动开始时和定时任务跑这个智能体一样：没设权限模式或设了全部放行就全部放行，设了别的模式就按那一档运行，要确认时停下等用户。没列出的、不能接任务的，方案被退回并写明原因，中枢改了再提交；裸的中枢不能填 `profileId`。不填 `profileId` 的方案照旧。
 
