@@ -1,6 +1,6 @@
 import { getLanguage, t } from '../i18n'
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { languages } from '@codemirror/language-data'
 import { bracketMatching, codeFolding, foldGutter, foldKeymap, HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
 import { findNext, findPrevious, openSearchPanel, search, searchKeymap } from '@codemirror/search'
@@ -10,7 +10,7 @@ import { indentationMarkers } from '@replit/codemirror-indentation-markers'
 import { tags } from '@lezer/highlight'
 import { usePerform, useHostKey } from '../core-store'
 import { markdownPreviewText, MAX_HIGHLIGHT_BYTES, previewsStartOnly, readFileText } from '../file-text'
-import { dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, saveFileScroll, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
+import { dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, saveFileScroll, updateFileTabs, useFileTabs, type FileDraft, type FileScope, type FileTab } from '../file-tabs'
 import { copyFileText } from '../file-actions'
 import { formatBytes } from '../wire-entries'
 import { fileQuoteText, quoteFileInChat, selectedFilePassage, useFileQuoteTarget } from '../file-quotes'
@@ -71,6 +71,11 @@ const fold = foldGutter({
 const wrapping = new Compartment()
 const editing = new Compartment()
 const wording = new Compartment()
+export function fileHistory(draft?: FileDraft) {
+  const saved = draft?.history
+  return saved === undefined ? history() : [history(), historyField.init(() => saved)]
+}
+
 const editorPhrases = () => EditorState.phrases.of({ 'Fold line': t('FileSource.fold'), 'Unfold line': t('FileSource.expand'), 'folded code': t('FileSource.foldedCode') })
 
 function editable(on: boolean, label: string) {
@@ -209,7 +214,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, readOnly, preview
             return true
           } })),
           lineNumbers(), fold, codeFolding(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(),
-          history(), indentOnInput(), bracketMatching(), markers,
+          fileHistory(draft), indentOnInput(), bracketMatching(), markers,
           keymap.of([...searchKeymap.filter((binding) => binding.run !== openSearchPanel && binding.run !== findNext && binding.run !== findPrevious), ...historyKeymap, ...foldKeymap, ...defaultKeymap, indentWithTab]), search({ top: true, createPanel: createFileSearchPanel }),
           wording.of(editorPhrases()),
           EditorView.updateListener.of((update) => { if (update.docChanged) syncDirty(update.view) }),
@@ -242,7 +247,10 @@ export function FileSource({ scope, tab, disk, wrap, writable, readOnly, preview
       view.scrollDOM.removeEventListener('scroll', scroll)
       // Kept while the tab stays open, so switching tabs or panels loses nothing; a closed tab was confirmed.
       const open = useFileTabs.of(hostKey).getState()[key]?.tabs.some((tab) => tab.file.path === path)
-      if (open && !view.state.doc.eq(baseDoc(view))) keepFileDraft(hostKey, key, path, { text: view.state.sliceDoc(), base: base.current.text, mtimeMs: base.current.mtimeMs })
+      if (open && !view.state.doc.eq(baseDoc(view))) keepFileDraft(hostKey, key, path, {
+        text: view.state.sliceDoc(), base: base.current.text, mtimeMs: base.current.mtimeMs,
+        history: view.state.field(historyField)
+      })
       else dropFileDraft(hostKey, key, path)
       view.destroy()
       editor.current = null
