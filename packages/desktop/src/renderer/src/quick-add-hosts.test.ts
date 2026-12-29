@@ -8,7 +8,7 @@ import { HostScope } from './host-scope'
 import { hostKeys, removeHost } from './hosts'
 import { setLocale } from './i18n'
 import { tellHosts, told } from './test-hosts-told'
-import { BOX, byId, connected, fakeCore, HERE, task } from './test-two-hosts'
+import { BOX, byId, connected, fakeCore, HERE, SILENT, task } from './test-two-hosts'
 import { useWindow } from './window-store'
 
 // The menu has more of a page than there is here; what matters is what choosing in it does.
@@ -52,21 +52,40 @@ afterEach(async () => {
   for (const host of hostKeys()) removeHost(host)
 })
 
-it.each([true, false])('keeps the next title typed before the server replies (success: %s)', async (success) => {
-  const result = Promise.withResolvers<ReturnType<typeof task> | null>()
-  const core = fakeCore({ 'tasks.create': () => result.promise })
-  act(() => connected(HERE, { rpc: core.rpc }))
-  const change = (value: string) => act(() => handler(field(), 'onChange')({ target: { value } }))
-  change('First')
-  act(() => handler(field(), 'onKeyDown')({ preventDefault() {}, repeat: false, nativeEvent: {
+const change = (value: string) => act(() => handler(field(), 'onChange')({ target: { value } }))
+const enter = (repeat = false) => {
+  const preventDefault = vi.fn()
+  act(() => handler(field(), 'onKeyDown')({ preventDefault, repeat, nativeEvent: {
     key: 'Enter', code: 'Enter', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false
   } }))
+  return preventDefault
+}
+it.each([
+  { reply: task(2, 'First'), next: 'Next', left: 'Next' },
+  { reply: task(2, 'First'), next: '', left: '' },
+  { reply: new Error('refused'), next: 'Next', left: 'First Next' },
+  { reply: new Error('refused'), next: '', left: 'First' }
+])('leaves "$left" once "First" is answered with "$next" typed since', async ({ reply, next, left }) => {
+  const result = Promise.withResolvers<typeof reply>()
+  const core = fakeCore({ 'tasks.create': () => result.promise })
+  act(() => connected(HERE, { rpc: core.rpc }))
+  change('First')
+  enter()
   expect(Reflect.get(field(), 'value')).toBe('')
-  change('Next')
-  result.resolve(success ? task(2, 'First') : null)
+  if (next) change(next)
+  result.resolve(reply)
   await settled()
   expect(core.params('tasks.create')).toMatchObject([{ title: 'First' }])
-  expect(Reflect.get(field(), 'value')).toBe('Next')
+  expect(Reflect.get(field(), 'value')).toBe(left)
+})
+
+it('writes nothing into the emptied field while Enter is held down', () => {
+  const core = fakeCore({ 'tasks.create': () => SILENT })
+  act(() => connected(HERE, { rpc: core.rpc }))
+  change('First')
+  enter()
+  expect(enter(true)).toHaveBeenCalledOnce()
+  expect(core.params('tasks.create')).toHaveLength(1)
 })
 
 it('keeps the cursor as it is set to another computer, and tells the full dialog what that one lacks', async () => {

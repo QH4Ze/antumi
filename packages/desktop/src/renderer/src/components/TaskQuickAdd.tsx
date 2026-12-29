@@ -131,7 +131,8 @@ export function TaskQuickAdd({ onCreated, instead }: { onCreated: (id: string) =
     const task = await perform((rpc) => rpc.call('tasks.create', { title: draft.title, repos: [...draft.repos], agent: draft.agent, ...(draft.squadId ? { squadId: draft.squadId } : draft.profileId ? { profileId: draft.profileId } : providersSupported ? { launch: { modelProvider: providerId } } : {}) }))
     setBusy(false)
     if (!task) {
-      if (!slot.getState().title) slot.setState({ title })
+      // Nothing typed is lost: it goes back in front of what was begun since.
+      slot.setState((s) => ({ title: [draft.title, s.title.trim()].filter(Boolean).join(' ') }))
       return
     }
     createdOn(host)
@@ -150,8 +151,11 @@ export function TaskQuickAdd({ onCreated, instead }: { onCreated: (id: string) =
         maxLength={200}
         onChange={(event) => useQuickAdd.of(host).setState({ title: event.target.value.replace(/\n/g, ' ') })}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.repeat) return
-          if (isShortcut('quick-add-expand', event.nativeEvent)) {
+          if (event.nativeEvent.isComposing) return
+          if (event.repeat) {
+            // Held down, it would write line breaks into the field it has just emptied.
+            if (isShortcut('quick-add-submit', event.nativeEvent)) event.preventDefault()
+          } else if (isShortcut('quick-add-expand', event.nativeEvent)) {
             event.preventDefault()
             useQuickAdd.of(host).setState({ open: false, title: '', moved: NOTHING_MOVED })
             const told = moved.projects !== null || moved.executor !== null
