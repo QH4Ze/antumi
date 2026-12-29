@@ -11,7 +11,7 @@ const RUNS = new Set([
   // Windows.
   'exe', 'com', 'scr', 'pif', 'msi', 'msix', 'appx', 'bat', 'cmd', 'ps1', 'psm1', 'psd1', 'vbs', 'vbe', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'reg', 'vhd', 'vhdx', 'dll', 'ocx',
   // Macro-enabled Office documents.
-  'docm', 'xlsm', 'pptm', 'dotm', 'xltm', 'potm', 'xlam', 'ppam',
+  'docm', 'xlsm', 'pptm', 'ppsm', 'dotm', 'xltm', 'potm', 'xlam', 'ppam',
   // Linux.
   'desktop', 'appimage', 'run', 'bin', 'deb', 'rpm', 'snap', 'flatpak', 'flatpakref'
 ])

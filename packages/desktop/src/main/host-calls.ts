@@ -53,22 +53,12 @@ export type PutAnswer = { path: string } | { error: string }
 const execFileAsync = promisify(execFile)
 const SERVER_COPY_MAX_BYTES = 100 * 1024 * 1024
 
-function normalizedExt(name: string): string {
-  return extname(name.replace(/[. ]+$/, '')).toLowerCase()
-}
-
-function isExecutableFile(mode: number, platform: NodeJS.Platform): boolean {
-  return platform !== 'win32' && (mode & 0o170000) === 0o100000 && (mode & 0o111) !== 0
-}
-
-// Marks temporary copies fetched from a remote server with OS origin metadata (Windows MOTW /
-// macOS quarantine) so SmartScreen, Protected View, and Gatekeeper treat them as untrusted.
-async function markRemoteCopy(filePath: string, platform: NodeJS.Platform = process.platform): Promise<void> {
-  if (platform === 'win32') {
+// Marks a server's file copied here as a browser marks a download, so SmartScreen, Protected View and
+// Gatekeeper check it. Not every file system keeps the mark; the copy opens without it there.
+async function markRemoteCopy(filePath: string): Promise<void> {
+  if (process.platform === 'win32') {
     await writeFile(`${filePath}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
-    return
-  }
-  if (platform === 'darwin') {
+  } else if (process.platform === 'darwin') {
     await execFileAsync('/usr/bin/xattr', ['-w', 'com.apple.quarantine', '0083;00000000;Antumi;', filePath]).catch(() => {})
   }
 }
@@ -173,8 +163,6 @@ export class HostCalls {
   }
 
   // Opens a file with the system's default app: '' when it did, else why not.
-  // Local executables, scripts, macro documents, and macOS bundles are revealed in the file manager
-  // rather than executed directly via shell.openPath.
   async openFile(named: unknown, path: unknown): Promise<string> {
     const host = await this.hosts.settled(named)
     if (!host || typeof path !== 'string') return this.parts.text('Native.invalidFilePath')
@@ -185,14 +173,6 @@ export class HostCalls {
     try {
       const info = await stat(file)
       if (!info.isFile() && !info.isDirectory()) return this.parts.text('Native.fileCannotBeOpened')
-      const name = basename(file)
-      const runnable = info.isFile()
-        ? (mayRunWhenOpened(name, process.platform) || isExecutableFile(info.mode, process.platform))
-        : (normalizedExt(name) !== '' && mayRunWhenOpened(name, process.platform))
-      if (runnable) {
-        this.parts.shell.showItemInFolder(file)
-        return ''
-      }
       return await this.parts.shell.openPath(file)
     } catch {
       return this.parts.text('Native.cannotOpenFile', { file })
@@ -203,22 +183,18 @@ export class HostCalls {
   // folder, as VS Code's remote windows open one, so the default app shows it. Changes stay here. The
   // folder is the host's: one path on two servers is two files. Its name, and so the app that opens it,
   // comes from the path the user chose, never from the server; a link to another type of file is refused.
-  // The copy is written non-executable with OS origin metadata (MOTW / quarantine), and runnable types
-  // still require explicit confirmation before a copy is written.
+  // The copy is marked as come from elsewhere for the system's own checks. Those differ by system and
+  // Linux has none, so one that may run is still asked about here, before there is a copy.
   private async openCopy(host: HostKey, path: string, read: Promise<BackendFileRead>): Promise<string> {
     const found = await read
     if (found.kind === 'not-a-file') return this.parts.text('Native.serverFolderCannotOpen')
     if (found.kind === 'too-large') return this.parts.text('Native.serverFileTooLarge')
     if (found.kind !== 'file') return this.parts.text('Native.cannotOpenFile', { file: path })
-    const displayName = basename(path)
-    if (!displayName || displayName === '.' || displayName === '..' || /[. ]$/.test(displayName)) {
-      return this.parts.text('Native.invalidFilePath')
-    }
-    if (normalizedExt(displayName) !== normalizedExt(basename(found.real))) return this.parts.text('Native.serverFileOtherType', { file: path, real: found.real })
-    if (mayRunWhenOpened(displayName, process.platform) && !await this.parts.confirmOpen(displayName, host)) return ''
+    if (extname(basename(path)).toLowerCase() !== extname(basename(found.real)).toLowerCase()) return this.parts.text('Native.serverFileOtherType', { file: path, real: found.real })
+    if (mayRunWhenOpened(basename(path), process.platform) && !await this.parts.confirmOpen(basename(path), host)) return ''
     const folder = join(this.parts.temp, 'antumi-server-files', createHash('sha256').update(JSON.stringify([host, path])).digest('hex').slice(0, 16))
     await mkdir(folder, { recursive: true, mode: 0o700 })
-    const copy = join(folder, displayName)
+    const copy = join(folder, basename(path))
     await writeFile(copy, found.bytes, { mode: 0o600 })
     await markRemoteCopy(copy)
     return this.parts.shell.openPath(copy)
