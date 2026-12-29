@@ -57,6 +57,39 @@ describe('copyListed', () => {
     symlinkSync(path.join(dir, 'outside'), path.join(source, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
     expect(await copyListed(source, worktree, ['../outside/secret', path.join(dir, 'outside', 'secret'), 'link'])).toEqual([])
   })
+
+  it('refuses destination directories that traverse symlinks or escape the worktree', async () => {
+    const outside = path.join(dir, 'outside')
+    mkdirSync(outside)
+    mkdirSync(path.join(source, 'nested', 'sub'), { recursive: true })
+    writeFileSync(path.join(source, 'nested', 'sub', 'payload.txt'), 'pwn')
+    mkdirSync(path.join(source, 'realdir', 'escape'), { recursive: true })
+    writeFileSync(path.join(source, 'realdir', 'escape', 'pwn.txt'), 'pwn')
+    symlinkSync(outside, path.join(worktree, 'nested'), process.platform === 'win32' ? 'junction' : 'dir')
+    mkdirSync(path.join(worktree, 'realdir'))
+    symlinkSync(outside, path.join(worktree, 'realdir', 'escape'), process.platform === 'win32' ? 'junction' : 'dir')
+
+    expect(await copyListed(source, worktree, ['nested/sub/payload.txt', 'realdir/escape/pwn.txt'])).toEqual([])
+    expect(existsSync(path.join(outside, 'sub', 'payload.txt'))).toBe(false)
+    expect(existsSync(path.join(outside, 'pwn.txt'))).toBe(false)
+  })
+
+  it('copies through a link that stays in the worktree, and not through one to nowhere', async () => {
+    const type = process.platform === 'win32' ? 'junction' : 'dir'
+    for (const root of [source, worktree]) {
+      mkdirSync(path.join(root, 'packages', 'app'), { recursive: true })
+      symlinkSync(path.join(root, 'packages', 'app'), path.join(root, 'app'), type)
+    }
+    mkdirSync(path.join(source, 'packages', 'app', 'local'))
+    writeFileSync(path.join(source, 'packages', 'app', 'local', '.env'), 'SECRET=1')
+    mkdirSync(path.join(source, 'gone'))
+    writeFileSync(path.join(source, 'gone', 'a.txt'), 'x')
+    symlinkSync(path.join(dir, 'nowhere'), path.join(worktree, 'gone'), type)
+
+    expect(await copyListed(source, worktree, ['app/local/.env', 'gone/a.txt'])).toEqual(['app/local/.env'])
+    expect(readFileSync(path.join(worktree, 'packages', 'app', 'local', '.env'), 'utf8')).toBe('SECRET=1')
+    expect(existsSync(path.join(dir, 'nowhere'))).toBe(false)
+  })
 })
 
 describe('WorktreeSetup', () => {

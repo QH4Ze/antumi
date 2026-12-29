@@ -40,7 +40,8 @@
 .settings-nav-footer { display: flex; justify-content: space-between; gap: 8px; margin: 0 20px; padding: 16px 0; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
 .settings-nav-footer > :last-child { font-family: var(--mono); }
 .settings .settings-inner { padding: 48px 40px 80px; }
-.settings .settings-inner[data-section='appearance'] { max-width: var(--settings-workspace-width); padding: 32px; }
+/* Wider for its preview, on the right only: the title stays where the other sections have theirs. */
+.settings .settings-inner[data-section='appearance'] { max-width: var(--settings-workspace-width); margin-left: max(0px, (100% - var(--page-form)) / 2); }
 .settings .settings-section-header { padding: 0; margin-bottom: 28px; border: 0; }
 .settings .settings-section-header h2 { margin-bottom: 8px; font-size: 18px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
 .settings .settings-section-header p { max-width: 65ch; color: var(--text-muted); text-wrap: pretty; }
@@ -253,7 +254,7 @@
   .settings .settings-group { flex-direction: row; flex-shrink: 0; gap: 4px; }
   .settings .settings-group-title, .settings-nav-footer { display: none; }
   .settings .settings-nav-item { width: auto; white-space: nowrap; }
-  .settings .settings-inner, .settings .settings-inner[data-section='appearance'] { padding: 24px 20px 48px; }
+  .settings .settings-inner { padding: 24px 20px 48px; }
   .theme-options { gap: 8px; }
   .theme-option-image { height: 80px; padding: 4px; }
 }

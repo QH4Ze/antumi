@@ -18,6 +18,7 @@ export const penguin: AgentDescriptor = {
     usageWhere: 'See the Cost center in PenguinHarness'
   } },
   label: 'PenguinHarness',
+  shortLabel: 'Penguin',
   cli: 'penguin',
   setup: 'provider',
   modes: {

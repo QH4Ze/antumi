@@ -1312,7 +1312,7 @@ Codex 隔离阶段的 `CODEX_HOME` 和 `CODEX_SQLITE_HOME` 都在 `<ANTUMI_HOME>
 { "copy": [".env", "apps/web/.env.local"], "setup": "pnpm install", "check": "pnpm typecheck && pnpm test" }
 ```
 
-- `copy`：新建 worktree 时，从项目里复制到 worktree 的文件或目录，只认相对路径。默认不复制任何东西，也不按 gitignore 复制，因为被忽略的文件里还有缓存、构建产物和本机凭据。源头缺失的路径跳过，worktree 里已有的不覆盖，指向项目外（`..`、符号链接）的路径不复制。
+- `copy`：新建 worktree 时，从项目里复制到 worktree 的文件或目录，只认相对路径。默认不复制任何东西，也不按 gitignore 复制，因为被忽略的文件里还有缓存、构建产物和本机凭据。源头缺失的路径跳过，worktree 里已有的不覆盖，指向项目外（`..`、符号链接）的路径不复制，经 worktree 里的符号链接会落到 worktree 外的也不复制。
 - `setup`：复制完成后，在新建的 worktree 里运行。只在这次启动新建 worktree 时运行一次，复用已有 worktree 不再运行。任务的 Agent 等 setup 结束后才收到第一条消息；setup 失败不阻止启动，失败输出的末尾会附在第一条消息里。在 worktree 里开始的会话同样会先运行 setup。
 - `check`：用户提交验收时，在每个 worktree 里运行。全部通过后任务才进入待验收；任何一个失败，任务保持执行中，输出末尾发给 Agent 修复。团队任务暂不运行 check。
 
