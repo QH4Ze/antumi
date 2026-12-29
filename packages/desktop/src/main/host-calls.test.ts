@@ -212,15 +212,27 @@ it('asks before opening a server\'s file that may run, and leaves nothing here o
   expect(confirmOpen).not.toHaveBeenCalled()
 })
 
-it('asks nothing for a server\'s documents, an editor, or a file of this machine', async () => {
+it('asks nothing for a server\'s documents or an editor, and reveals runnable local files instead of executing them', async () => {
   const { calls, shell, confirmOpen } = await setup()
   for (const path of ['/repo/notes.md', '/repo/photo.png', '/repo/report.pdf']) expect(await calls.openFile(A, path)).toBe('')
   expect(await calls.openWith(A, '/repo/run.command', 'editor-a')).toBe('')
   const own = join(folder, 'run.command')
   await writeFile(own, '')
   expect(await calls.openFile('local', own)).toBe('')
-  expect(shell.openPath).toHaveBeenCalledTimes(4)
+  expect(shell.openPath).toHaveBeenCalledTimes(3)
+  expect(shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith(own)
   expect(confirmOpen).not.toHaveBeenCalled()
+})
+
+it('marks remote copies with Zone.Identifier on Windows and rejects trailing-dot spoofing', async () => {
+  const { calls, a, shell } = await setup()
+  a.files.read.mockResolvedValueOnce({ kind: 'file', real: '/x/evil.bat', bytes: Buffer.from('echo') })
+  expect(await calls.openFile(A, '/repo/evil.bat.')).toBe('Native.invalidFilePath')
+  expect(await calls.openFile(A, '/repo/notes.md')).toBe('')
+  const [opened] = shell.openPath.mock.calls.map((call: unknown[]) => String(call[0]))
+  if (process.platform === 'win32' && opened) {
+    expect(await readFile(`${opened}:Zone.Identifier`, 'utf8')).toContain('ZoneId=3')
+  }
 })
 
 it('shows and opens a file of this machine only for a host whose files are here', async () => {
