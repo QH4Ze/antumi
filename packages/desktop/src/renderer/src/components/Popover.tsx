@@ -87,7 +87,9 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+        // Lifted popovers still nest in the DOM, regardless of listener registration order.
+        if (panel.current?.querySelector('.menu[role="dialog"]')) return
         // Inside a modal dialog, Escape should close only this panel.
         event.preventDefault()
         anchor?.querySelector<HTMLElement>('[aria-haspopup]')?.focus()
