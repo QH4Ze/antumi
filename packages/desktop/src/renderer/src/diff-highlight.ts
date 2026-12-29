@@ -128,7 +128,8 @@ export function useDiffHighlight(patch: string, path: string): readonly Highligh
     if (kept) return
     let current = true
     void cachedHighlightDiff(patch, path, rows).then((highlighted) => {
-      if (current) setHighlighted({ rows: highlighted, source: rows, path })
+      // Plain patches already show these rows; there is no second pass to draw.
+      if (current) setHighlighted(highlighted === rows ? null : { rows: highlighted, source: rows, path })
     }).catch(() => {})
     return () => { current = false }
   }, [kept, patch, rows, path])

@@ -1,5 +1,5 @@
-import { getLanguage, t, tr } from '../i18n'
-import { createContext, Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { t, tr, useLocale } from '../i18n'
+import { createContext, Fragment, memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addQuote, removeQuote, useQuotes, type ChatQuote } from '../chat-quotes'
 import { diffCommentDraft, diffCommentRowIds, resolveDiffCommentDraft, saveDiffCommentDraft, type DiffCommentDraft } from '../diff-comment-drafts'
 import { diffQuoteText, diffRowId } from '../unified-diff'
@@ -28,9 +28,10 @@ export function CommentableDiff(props: CommentableDiffProps) {
   return <DiffWithComments key={JSON.stringify([props.conversationId, props.diffKey])} {...props} />
 }
 
-function DiffWithComments({ patch, path, conversationId, diffKey, split = false }: CommentableDiffProps) {
+const DiffWithComments = memo(function DiffWithComments({ patch, path, conversationId, diffKey, split = false }: CommentableDiffProps) {
+  useLocale((state) => state.language)
   const rows = useDiffHighlight(patch, path)
-  const ids = useMemo(() => rows.map(diffRowId), [rows, getLanguage()])
+  const ids = useMemo(() => rows.map(diffRowId), [rows])
   const quotes = useQuotes(conversationId)
   const comments = quotes.filter((quote) => quote.anchor?.diff === diffKey)
   const [draft, setDraft] = useState<DiffCommentDraft | null>(() => diffCommentDraft(conversationId, diffKey))
@@ -177,4 +178,4 @@ function DiffWithComments({ patch, path, conversationId, diffKey, split = false 
       {comments.length > 0 && <p className="inspector-empty muted">{tr('DiffComments.commentsInTheComposerWillBeSentWith', { value1: comments.length })}</p>}
     </>
   )
-}
+})
