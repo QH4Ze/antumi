@@ -1,4 +1,4 @@
-import { RESERVED_MCP_SERVER_NAME, isCommandTool, isHostApproval, isPlanApproval, mcpToolParts, type ChatItem, type ReadOnlyShell, type UnattendedMode } from '@antumi/protocol'
+import { RESERVED_MCP_SERVER_NAME, isCommandTool, isHostApproval, isPlanApproval, isUploadApproval, mcpToolParts, type ChatItem, type ReadOnlyShell, type UnattendedMode } from '@antumi/protocol'
 import type { ChatAnswer } from './chat-driver'
 import { antumiReadTools } from './agent-command'
 import { readOnlyRefusal } from './command-rules'
@@ -46,6 +46,7 @@ export function unattendedAnswer(item: ChatItem, mode: UnattendedMode | undefine
   // Whatever the mode: on a site the user is signed in to, the agent acts as them. The sites they
   // always allow never get here.
   if (isHostApproval(item)) return refusal(item, UNATTENDED_SITE_DENIAL)
+  if (isUploadApproval(item)) return refusal(item, UNATTENDED_DENIAL)
   // The part of a command that kept it from passing; empty where the command is not known.
   const part = reads && isCommandTool(item.tool) ? command === null ? '' : readOnlyRefusal(command, shell) : undefined
   // Yes this once: a yes for the session can outlast the run (OpenCode keeps "always" for the

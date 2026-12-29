@@ -1,4 +1,4 @@
-import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -34,5 +34,22 @@ describe('browser upload files', () => {
     await smaller.truncate(MAX_BROWSER_UPLOAD_BYTES / 2 + 1)
     await smaller.close()
     await expect(browserUploadFiles([file, file])).rejects.toMatchObject({ reason: 'browser-upload-too-large' })
+  })
+
+  it('enforces realpath boundaries against allowed roots and rejects symlink escapes', async () => {
+    const allowed = path.join(directory, 'project')
+    const outside = path.join(directory, 'outside')
+    await mkdir(allowed)
+    await mkdir(outside)
+    const insideFile = path.join(allowed, 'ok.txt')
+    const secret = path.join(outside, 'secret.txt')
+    await writeFile(insideFile, 'ok')
+    await writeFile(secret, 'top-secret')
+    await symlink(outside, path.join(allowed, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
+
+    await expect(browserUploadFiles([insideFile], [allowed])).resolves.toEqual([{ name: 'ok.txt', mimeType: 'text/plain', data: Buffer.from('ok').toString('base64') }])
+    await expect(browserUploadFiles([secret], [allowed])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
+    await expect(browserUploadFiles([path.join(allowed, 'link', 'secret.txt')], [allowed])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
+    await expect(browserUploadFiles([insideFile], [])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
   })
 })

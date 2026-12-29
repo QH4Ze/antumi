@@ -28,7 +28,7 @@ import type { BrowserSiteStore } from './browser-sites'
 import { clip } from './chat-items'
 import { Rejection } from './rejection'
 import type { Connection } from './rpc-server'
-import { browserUploadFiles } from './browser-upload'
+import { browserUploadFiles, resolveBrowserUploadPaths } from './browser-upload'
 
 // tabs with conversationId null are the user's own, for whoever watches all of them.
 export type BrowserEvent =
@@ -48,6 +48,9 @@ function mayBrowse(connection: Connection, tab: Pick<BrowserTab, 'conversationId
 // their decision, or with allowing the site in every conversation; rejects when there is no chat
 // to ask in or the question was dropped.
 export type HostAsk = (conversationId: string, host: string, url: string) => Promise<ChatDecision | typeof ALLOW_SITE_ALWAYS>
+// Asks the user before an agent uploads local files into a page.
+export type UploadAsk = (conversationId: string, site: string, files: readonly string[]) => Promise<ChatDecision>
+export type UploadRoots = (conversationId: string) => readonly string[]
 // The sites allowed in every conversation, kept beyond core's run.
 export type SiteAllowance = Pick<BrowserSiteStore, 'allows' | 'allow'>
 
@@ -99,6 +102,7 @@ export class BrowserService {
   // user's click opened it (a link's new tab); the app should show it.
   private freshTabs = new Set<string>()
   private sites: SiteAllowance | null = null
+  private uploadPolicy: { ask: UploadAsk; roots: UploadRoots } | null = null
   private served: ((conversationId: string) => void) | null = null
 
   constructor(
@@ -114,6 +118,10 @@ export class BrowserService {
 
   allowSitesFrom(sites: SiteAllowance): void {
     this.sites = sites
+  }
+
+  configureUpload(ask: UploadAsk, roots: UploadRoots): void {
+    this.uploadPolicy = { ask, roots }
   }
 
   // Told each time a conversation's agent is about to be given something of a page: what it
@@ -590,7 +598,20 @@ export class BrowserService {
   async upload(conversationId: string, tabId: string, ref: string, files: string[]): Promise<BrowserAction> {
     const link = await this.agentTab(conversationId, tabId)
     return this.whileActing(conversationId, tabId, async () => {
-      const payload = await browserUploadFiles(files)
+      const policy = this.uploadPolicy
+      if (!policy) throw new Rejection('browser-upload-denied', '当前会话未配置上传审批策略，已拒绝上传')
+      const roots = policy.roots(conversationId)
+      const resolved = await resolveBrowserUploadPaths(files, roots)
+      const tab = this.tabs.get(tabId)
+      const site = tab ? (browserHostOf(tab.url) ?? tab.url) : 'unknown'
+      const decision = await Promise.race([
+        Promise.resolve().then(() => policy.ask(conversationId, site, resolved)).catch((): ChatDecision => 'deny'),
+        new Promise<ChatDecision>((resolve) => setTimeout(() => resolve('deny'), this.actionDeadlineMs).unref())
+      ])
+      if (decision !== 'allow' && decision !== 'allowForSession') {
+        throw new Rejection('browser-upload-denied', '用户拒绝了本次文件上传')
+      }
+      const payload = await browserUploadFiles(resolved, roots)
       this.checkAgentTab(conversationId, tabId)
       return this.hostAction(link, 'upload', { tabId, ref, files: payload })
     }, (result) => this.page(conversationId, result))

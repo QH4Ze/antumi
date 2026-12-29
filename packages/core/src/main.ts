@@ -451,6 +451,13 @@ const browser = new BrowserService(
   }
 )
 browser.allowSitesFrom(browserSites)
+browser.configureUpload(
+  (id, site, files) => conversations.askUpload(id, site, files),
+  (id) => {
+    const conversation = conversations.get(id)
+    return [...conversation.projectPaths, ...(conversation.referencePaths ?? []), path.join(paths.sessions, `${id}.previews`)]
+  }
+)
 // The desktop app runs the browser; core follows its host file to connect, and connects now in
 // case the app is already up. Earlier versions kept a Chromium download and profile beside it.
 const stopWatchBrowserHostFile = watchBrowserHostFile(paths.browserHostFile, () => browser.hostFileChanged())

@@ -4467,6 +4467,12 @@ export class ConversationService {
       .then((answer) => answer.choice === ALLOW_SITE_ALWAYS && answer.decision !== 'deny' ? ALLOW_SITE_ALWAYS : answer.decision)
   }
 
+  // Asks the user before an agent uploads local files into a browser page; fail-closed if no chat runs.
+  askUpload(id: string, site: string, files: readonly string[]): Promise<ChatDecision> {
+    if (!this.store.get(id)?.sessionId && !this.launching.has(id)) return Promise.resolve('deny')
+    return this.askInChat(id, { kind: 'browser-upload', site, files: [...files] }).then((answer) => answer.decision)
+  }
+
   // Asks the user, in the running chat, whether a command the agent wants may run in a terminal
   // of its own; the same card, and the same answers, as a site the browser would open.
   askTerminal(id: string, command: string, cwd: string): Promise<ChatDecision> {

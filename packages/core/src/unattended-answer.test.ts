@@ -43,6 +43,7 @@ describe('unattendedAnswer', () => {
   it('allows once in allow-everything mode, never a yes that outlasts the run', () => {
     expect(unattendedAnswer(approval(), 'bypass')).toEqual({ decision: 'allow' })
     expect(unattendedAnswer(approval({ choices }), 'bypass')).toEqual({ decision: 'allow', choice: 'once' })
+    expect(unattendedAnswer(approval({ tool: 'browser_upload', decisions: ['allow', 'deny'] }), 'bypass')).toEqual({ decision: 'deny', message: UNATTENDED_DENIAL })
   })
 
   it('opens no site the user has not always allowed, even where the run allows everything', () => {

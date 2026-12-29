@@ -1,4 +1,4 @@
-import { ALLOW_SITE_ALWAYS, BROWSER_HOST_TOOL, PULL_REQUEST_TOOLS, RESERVED_MCP_SERVER_NAME, TERMINAL_RUN_TOOL, deviceToolName, type ApprovalChoice } from '@antumi/protocol'
+import { ALLOW_SITE_ALWAYS, BROWSER_HOST_TOOL, BROWSER_UPLOAD_TOOL, PULL_REQUEST_TOOLS, RESERVED_MCP_SERVER_NAME, TERMINAL_RUN_TOOL, deviceToolName, type ApprovalChoice } from '@antumi/protocol'
 import type { ChatRecord } from './chat-driver'
 import type { ChatItems } from './chat-items'
 
@@ -29,7 +29,7 @@ export class AntumiRequests {
         requestId: record.requestId,
         ...shown(ask),
         toolItemId: null,
-        decisions: ['allow', 'allowForSession', 'deny'],
+        decisions: ask.kind === 'browser-upload' ? ['allow', 'deny'] : ['allow', 'allowForSession', 'deny'],
         ...(ask.kind === 'browser-host' ? { choices: siteChoices(ask.host) } : {}),
         resolution: null
       }, record.at)
@@ -50,6 +50,7 @@ export class AntumiRequests {
 function shown(ask: AntumiAsk): { tool: string; title: string; detail: string } {
   switch (ask.kind) {
     case 'browser-host': return { tool: BROWSER_HOST_TOOL, title: ask.host, detail: ask.url }
+    case 'browser-upload': return { tool: BROWSER_UPLOAD_TOOL, title: ask.site, detail: ask.files.join('\n') }
     case 'terminal-run': return { tool: TERMINAL_RUN_TOOL, title: ask.command, detail: ask.cwd }
     case 'pull-request': return { tool: PULL_REQUEST_TOOLS.create, title: ask.title, detail: ask.detail }
     // By the name clients know its calls by.

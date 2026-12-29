@@ -318,12 +318,40 @@ describe('BrowserService', () => {
     expect(moved.tab.viewport).toEqual({ width: 768, height: 1024 })
   })
 
-  it('uploads the files\' bytes, several at once, only into the conversation\'s own tab', async () => {
+  it('uploads the files\' bytes, several at once, only into the conversation\'s own tab after approval within allowed roots', async () => {
     const opened = await service.open(CONV_A, 'http://localhost:5173/')
-    const first = path.join(root, 'a.txt')
-    const second = path.join(root, 'b.png')
+    const project = path.join(root, 'project')
+    const outside = path.join(root, 'outside')
+    mkdirSync(project)
+    mkdirSync(outside)
+    const first = path.join(project, 'a.txt')
+    const second = path.join(project, 'b.png')
+    const secret = path.join(outside, 'secret.txt')
     writeFileSync(first, 'hello')
     writeFileSync(second, Buffer.from([1, 2, 3]))
+    writeFileSync(secret, 'nope')
+
+    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [first])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
+
+    const uploadAsks: Array<{ conversationId: string; site: string; files: readonly string[] }> = []
+    let nextDecision: ChatDecision = 'allow'
+    service.configureUpload(
+      async (conversationId, site, files) => {
+        uploadAsks.push({ conversationId, site, files })
+        return nextDecision
+      },
+      () => [project]
+    )
+
+    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [secret])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
+    expect(uploadAsks).toEqual([])
+
+    nextDecision = 'deny'
+    await expect(service.upload(CONV_A, opened.tab.id, 'e1', [first])).rejects.toMatchObject({ reason: 'browser-upload-denied' })
+    expect(uploadAsks).toHaveLength(1)
+    expect(host.calls.some((call) => call.method === 'upload')).toBe(false)
+
+    nextDecision = 'allow'
     await expect(service.upload(CONV_A, opened.tab.id, 'e1', [first, second])).resolves.toMatchObject({ snapshot: 'uploaded a.txt,b.png into e1' })
     const sent = host.calls.findLast((call) => call.method === 'upload')?.params
     expect(sent).toMatchObject({ ref: 'e1', files: [{ name: 'a.txt', mimeType: 'text/plain', data: Buffer.from('hello').toString('base64') }, { name: 'b.png', mimeType: 'image/png', data: 'AQID' }] })
