@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { checkChangePrimary, checkEditProjects, shortTaskId, type Task } from '@antumi/protocol'
 import { selectConversation, selectTask, updateTask, useCore, useTaskCancelSupported, useHostKey } from '../core-store'
 import { dayAndTime } from '../labels'
-import { saveTaskText, unsavedTaskText, useTaskSaveState, type SaveState } from '../unsaved-edits'
+import { saveTaskText, unsavedTaskText, useUnsavedTaskText, useTaskSaveState, type SaveState } from '../unsaved-edits'
 import { MarkdownEditor } from './MarkdownEditor'
 import { SourceLink } from './SourceLink'
 import { SourceSnapshotCard } from './SourceSnapshotCard'
@@ -51,7 +51,7 @@ export function TaskTitle({ value, save }: { value: string; save: (next: string)
       }}
       onBlur={() => {
         flush()
-        setDraft(draft?.trim() || null)
+        setDraft(null)
       }}
     />
   )
@@ -121,7 +121,7 @@ function TaskDetailBody({ task }: { task: Task }) {
   const host = useHostKey()
   const tasks = useCore((s) => s.tasks)
   // Text core has not confirmed yet wins over core's copy, so a failed save stays on screen.
-  const title = unsavedTaskText(task.id, 'title') ?? task.title
+  const title = useUnsavedTaskText(task.id, 'title') ?? task.title
   const dependents = Object.values(tasks).filter((other) => other.dependsOn.includes(task.id))
   const images = useImageAdder(task.id)
 
