@@ -664,6 +664,14 @@ export class ChannelService {
       }
     }
     if (tool.startsWith(PLATFORM_PREFIX)) return this.callPlatform(channel, calling, tool, args)
+    const record = (target: string, bytes: number, isError: boolean) => {
+      if (request) this.store.addToolCall(request.id, { tool, target: isError ? `${target || JSON.stringify(args ?? {}).slice(0, 200)} ✗` : target, bytes, at: this.now() })
+    }
+    const refused = calling.refused()
+    if (refused) {
+      record('', Buffer.byteLength(refused), true)
+      return { text: refused, isError: true }
+    }
     const tasks = this.options.tasks
     const result = await runChannelTool({
       roots: channel.projectPaths,
@@ -687,7 +695,7 @@ export class ChannelService {
         }
       } : {})
     }, tool, args)
-    if (request) this.store.addToolCall(request.id, { tool, target: result.isError ? `${result.target || JSON.stringify(args ?? {}).slice(0, 200)} ✗` : result.target, bytes: result.bytes, at: this.now() })
+    record(result.target, result.bytes, result.isError)
     return { text: result.text, isError: result.isError }
   }
 
@@ -737,7 +745,8 @@ export class ChannelService {
   // The replies of the turns returned results brought (delegations', teams'), or a member's
   // question, which the caller may put to the thread in its own words, each posted once to
   // the thread as an answer is, addressed as its latest question was. Nothing is charged and no
-  // question's record changes; only while its channel is on and that asker and chat are let in.
+  // question's record changes; only while its channel is on, that asker and chat are let in, and
+  // the conversation is still the one their next question would go on in.
   private async postResults(conversationId: string, items: readonly ChatItem[]): Promise<void> {
     const ended = items.filter((item) => item.kind === 'turn' && item.state === 'completed')
     if (ended.length === 0) return
@@ -752,6 +761,15 @@ export class ChannelService {
     }
   }
 
+  // Whether an asker's thread goes on in a conversation as the channel is set now: still there, not
+  // archived, and as one opened for them now would be.
+  private goesOn(conversationId: string, channel: StoredChannel, asker: string): boolean {
+    try {
+      const { archivedAt, channel: opened } = this.options.conversations.get(conversationId)
+      return archivedAt == null && stillFits(opened, opensFor(channel, asker), isOwner(channel, asker))
+    } catch { return false }
+  }
+
   private async postResult(conversationId: string, ref: string): Promise<void> {
     const latest = this.store.latestIn(conversationId)
     const channel = latest ? this.store.channel(latest.channelId) : null
@@ -762,7 +780,7 @@ export class ChannelService {
     const current = this.store.channel(channel.id)
     if (!current) return
     // A turn that said nothing has nothing to post.
-    const allowed = Boolean(text) && !this.refusedFor(current.id, latest) && (!latest.wecom || this.wecomAllowed(current, latest.place, latest.wecom))
+    const allowed = Boolean(text) && this.goesOn(conversationId, current, latest.asker) && !this.refusedFor(current.id, latest) && (!latest.wecom || this.wecomAllowed(current, latest.place, latest.wecom))
     const roots = projectsOf({ roots: current.projectPaths }).map(({ name, root }) => ({ name, root }))
     const secret = latest.wecom ? this.options.credentials.get(credentialProvider(current), current.id)?.payload.secret : null
     const hide = [email, secret].filter((value): value is string => !!value)
@@ -1106,12 +1124,7 @@ export class ChannelService {
     const open = opensFor(channel, queued.asker)
     // The user may have deleted it, or archived it, or since set otherwise what this asker gets:
     // the thread then goes on in a new one.
-    if (conversationId) {
-      try {
-        const current = conversations.get(conversationId)
-        if (current.archivedAt != null || !stillFits(current.channel, open, owner)) conversationId = null
-      } catch { conversationId = null }
-    }
+    if (conversationId && !this.goesOn(conversationId, channel, queued.asker)) conversationId = null
     if (!conversationId) {
       const title = `${queued.asker}：${queued.text || '（图片）'}`.replace(/\s+/g, ' ').slice(0, TITLE_CHARS)
       // A direct chat's conversation outlives any one message, so only a group's thread is told.
