@@ -97,6 +97,8 @@ export class BridgeLink {
   halted = false
   // A node refused the pass: stopped until setPass gives another.
   awaitingPass = false
+  // Once a bridge has spoken version 2, never downgrade to plaintext version 1 secret auth.
+  private seenV2 = false
 
   constructor(private readonly options: BridgeLinkOptions) {
     this.privateKey = createPrivateKey({ key: Buffer.from(options.key, 'base64'), format: 'der', type: 'pkcs8' })
@@ -267,11 +269,12 @@ export class BridgeLink {
     socket.once('upgrade', (response: IncomingMessage) => {
       const header = response.headers[BRIDGE_VERSION_HEADER]
       signs = (Array.isArray(header) ? header[0] : header) === String(BRIDGE_VERSION)
+      if (signs) this.seenV2 = true
     })
     socket.once('open', () => {
       if (!signs) {
-        // A node is never sent the secret; one that cannot check a pass is no node.
-        if (this.pass !== undefined) {
+        // Never downgrade a node, an invitation-based join, or a bridge already known to speak v2.
+        if (this.pass !== undefined || this.seenV2 || this.token !== undefined) {
           socket.terminate()
           return
         }

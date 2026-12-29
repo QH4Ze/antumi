@@ -127,4 +127,20 @@ describe('the nodes a bridge grants', () => {
     expect(bridgesForPhones('home', ['a', 'b', 'c', 'd'])).toEqual(['a', 'b', 'c', 'home'])
     expect(bridgesForPhones('home', [])).toEqual(['home'])
   })
+
+  it('drops private and loopback grant nodes when the home bridge is public', () => {
+    const grant = {
+      pass: 'p',
+      exp: 2,
+      nodes: [
+        { address: '127.0.0.1:7830' },
+        { address: '169.254.169.254:80' },
+        { address: '10.0.0.5:7830' },
+        { address: 'localhost:7830' },
+        { address: 'node.example.com:443' }
+      ]
+    }
+    expect(usableNodes(grant, 'home.example.com:443', 1).map((node) => node.address)).toEqual(['node.example.com:443'])
+    expect(usableNodes(grant, '127.0.0.1:7830', 1).map((node) => node.address)).toEqual(['169.254.169.254:80', '10.0.0.5:7830', 'localhost:7830'])
+  })
 })

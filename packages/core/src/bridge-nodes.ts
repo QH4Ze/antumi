@@ -1,7 +1,9 @@
 import { createPrivateKey, createPublicKey } from 'node:crypto'
+import { isIP } from 'node:net'
 import type { WebSocket } from 'ws'
 import { BridgeLink, type BridgeLinkState } from './bridge-link'
 import { bridgeKeyId, bridgePhoneUrl, bridgeUrl, ed25519Verifies, type BridgeNode } from './bridge-protocol'
+import { publicNetworkAddress } from './public-network-address'
 
 // The other bridges a computer's home bridge grants it (docs/MOBILE.md): it holds a link to each,
 // with the same id and key, showing the issuer's pass, so phones still reach it while the home
@@ -22,11 +24,23 @@ export function grantSignedBy(grant: BridgeGrant, issuer: string): boolean {
   return Boolean(payload && signature) && !rest.length && ed25519Verifies(issuer, `antumi-pass/1\n${payload}`, signature!)
 }
 
+function isPrivateBridgeHost(address: string): boolean {
+  try {
+    const host = new URL(bridgeUrl(address)).hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    if (host === 'localhost' || host.endsWith('.localhost')) return true
+    return isIP(host) !== 0 && !publicNetworkAddress(host)
+  } catch {
+    return true
+  }
+}
+
 // The nodes a grant names that this computer uses now: unexpired, not the home bridge itself, the first 3.
 export function usableNodes(grant: BridgeGrant | null | undefined, home: string, now: number): BridgeNode[] {
   if (!grant || grant.exp <= now) return []
+  const allowPrivate = isPrivateBridgeHost(home)
   const seen = new Set([bridgeUrl(home)])
   return grant.nodes.filter((node) => {
+    if (!allowPrivate && isPrivateBridgeHost(node.address)) return false
     const url = bridgeUrl(node.address)
     if (seen.has(url)) return false
     seen.add(url)
