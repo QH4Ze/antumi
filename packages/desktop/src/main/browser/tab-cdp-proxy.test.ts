@@ -74,4 +74,23 @@ describe('startTabProxy', () => {
       expect(await response.text()).not.toContain(pathname.split('/').pop())
     }
   })
+
+  it('refuses a second connection while one is active without displacing the existing client', async () => {
+    const { endpoint } = await start()
+    const first = new WebSocket(endpoint)
+    await new Promise<void>((resolve, reject) => {
+      first.once('open', () => resolve())
+      first.once('error', reject)
+    })
+    try {
+      expect(await connects(endpoint)).toBe(false)
+      expect(first.readyState).toBe(WebSocket.OPEN)
+    } finally {
+      await new Promise<void>((resolve) => {
+        first.once('close', () => resolve())
+        first.close()
+      })
+    }
+    expect(await connects(endpoint)).toBe(true)
+  })
 })
