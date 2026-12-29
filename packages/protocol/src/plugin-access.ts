@@ -77,11 +77,12 @@ export function pluginHasCode(manifest: { entry?: unknown; contributes: { fileVi
 // mcpServers so a client from before them lists it and can approve it too.
 export const PluginAccessAdded = PluginAccess.extend({
   code: z.literal(true).optional(),
-  mcpServers: z.array(z.object({ name: McpServerName, url: z.string().max(2048).optional(), tools: z.literal(true).optional() })).max(16).optional()
+  mcpServers: z.array(z.object({ name: McpServerName, url: z.string().max(2048).optional(), tools: z.literal(true).optional() })).max(16).optional(),
+  env: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32).optional()
 })
 export type PluginAccessAdded = z.infer<typeof PluginAccessAdded>
 export const readableAccessAdded = PluginAccessAdded.extend({ antumi: readableGrants })
-type Reaching = { id: string; access?: PluginAccess; entry?: unknown; contributes: { tools?: readonly unknown[]; fileViewers?: readonly unknown[]; mcpServers?: ReadonlyArray<{ name: string; main: string } | { name: string; url: string }> } }
+type Reaching = { id: string; access?: PluginAccess; entry?: unknown; env?: readonly string[]; contributes: { tools?: readonly unknown[]; fileViewers?: readonly unknown[]; mcpServers?: ReadonlyArray<{ name: string; main: string } | { name: string; url: string }> } }
 
 // A server counts as added unless the old version had one of that name reaching the same way, and
 // tools only when it had none: more of them, as in a server's own script, are the same reach.
@@ -91,15 +92,17 @@ export function pluginAccessAdded(before: Reaching, after: Reaching): PluginAcce
   const tools = (after.contributes.tools ?? []).length > 0 && (before.contributes.tools ?? []).length === 0
   const code = !pluginHasCode(before) && pluginHasCode(after)
   const access = accessAdded(before.access, after.access)
+  const env = (after.env ?? []).filter((name) => !(before.env ?? []).includes(name))
   const added: PluginAccessAdded['mcpServers'] = [
     ...servers.map((server) => ({ name: server.name, ...('url' in server ? { url: server.url } : {}) })),
     ...(tools ? [{ name: pluginToolsRecordName(after.id), tools: true as const }] : [])
   ]
-  if (!access && !code && added.length === 0) return null
+  if (!access && !code && added.length === 0 && env.length === 0) return null
   return {
     ...(access ?? { antumi: [], network: [], files: [], processes: [] }),
     ...(code ? { code: true } : {}),
-    ...(added.length > 0 ? { mcpServers: added } : {})
+    ...(added.length > 0 ? { mcpServers: added } : {}),
+    ...(env.length > 0 ? { env } : {})
   }
 }
 
@@ -107,6 +110,7 @@ export function pluginAccessAdded(before: Reaching, after: Reaching): PluginAcce
 export function accessCovered(added: PluginAccessAdded, seen: PluginAccessAdded | undefined): boolean {
   if (accessAdded(seen, added)) return false
   if (added.code && !seen?.code) return false
+  if (!(added.env ?? []).every((name) => seen?.env?.includes(name))) return false
   return (added.mcpServers ?? []).every((server) => seen?.mcpServers?.some((each) => each.name === server.name && each.url === server.url))
 }
 

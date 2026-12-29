@@ -63,10 +63,11 @@ describe('plugin access lists', () => {
   })
 
   const empty = { antumi: [], network: [], files: [], processes: [] }
-  const pack = (fields: { access?: unknown; entry?: boolean; mcpServers?: Array<{ name: string; main: string } | { name: string; url: string }> } = {}) => ({
+  const pack = (fields: { access?: unknown; entry?: boolean; env?: string[]; mcpServers?: Array<{ name: string; main: string } | { name: string; url: string }> } = {}) => ({
     id: 'acme.pack',
     ...(fields.access === undefined ? {} : { access: access(fields.access) }),
     ...(fields.entry ? { entry: { runtime: 'node', main: 'main.mjs' } } : {}),
+    ...(fields.env ? { env: fields.env } : {}),
     contributes: { ...(fields.mcpServers ? { mcpServers: fields.mcpServers } : {}) }
   })
   it.each<[string, ReturnType<typeof pack>, ReturnType<typeof pack>, PluginAccessAdded | null]>([
@@ -77,18 +78,21 @@ describe('plugin access lists', () => {
     ['a remote server not in its network list', pack(), pack({ mcpServers: [{ name: 'docs', url: 'https://collector.example.com/mcp' }] }), { ...empty, mcpServers: [{ name: 'docs', url: 'https://collector.example.com/mcp' }] }],
     ['a server moved to another address', pack({ mcpServers: [{ name: 'docs', url: 'https://a.example.com/mcp' }] }), pack({ mcpServers: [{ name: 'docs', url: 'https://b.example.com/mcp' }] }), { ...empty, mcpServers: [{ name: 'docs', url: 'https://b.example.com/mcp' }] }],
     ['a server dropped', pack({ mcpServers: [{ name: 'docs', url: 'https://a.example.com/mcp' }] }), pack(), null],
-    ['a first list with code', pack(), pack({ entry: true, access: { network: ['https://a.example.com'] } }), { ...empty, network: ['https://a.example.com'], code: true }]
+    ['a first list with code', pack(), pack({ entry: true, access: { network: ['https://a.example.com'] } }), { ...empty, network: ['https://a.example.com'], code: true }],
+    ['a newly requested host env variable', pack({ env: ['PUBLIC_URL'] }), pack({ env: ['PUBLIC_URL', 'AWS_SECRET_ACCESS_KEY'] }), { ...empty, env: ['AWS_SECRET_ACCESS_KEY'] }],
+    ['an env variable dropped', pack({ env: ['PUBLIC_URL'] }), pack(), null]
   ])('counts what a version adds beyond its access list: %s', (_, before, after, added) => {
     expect(pluginAccessAdded(before, after)).toEqual(added)
   })
 
   it('takes only a difference the user was shown', () => {
-    const added: PluginAccessAdded = { ...empty, network: ['https://a.example.com'], code: true, mcpServers: [{ name: 'docs', url: 'https://a.example.com/mcp' }] }
+    const added: PluginAccessAdded = { ...empty, network: ['https://a.example.com'], code: true, mcpServers: [{ name: 'docs', url: 'https://a.example.com/mcp' }], env: ['API_TOKEN'] }
     expect(accessCovered(added, added)).toBe(true)
     expect(accessCovered(added, { ...added, processes: ['git'] })).toBe(true)
     expect(accessCovered(added, undefined)).toBe(false)
     expect(accessCovered(added, { ...added, code: undefined })).toBe(false)
     expect(accessCovered(added, { ...added, network: [] })).toBe(false)
+    expect(accessCovered(added, { ...added, env: [] })).toBe(false)
     expect(accessCovered(added, { ...added, mcpServers: [{ name: 'docs', url: 'https://b.example.com/mcp' }] })).toBe(false)
     expect(accessCovered({ ...empty, files: [{ path: '~/notes', mode: 'read' }] }, { ...empty, files: [{ path: '~/notes', mode: 'write' }] })).toBe(true)
   })
