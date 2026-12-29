@@ -69,7 +69,7 @@ const OWN_KEYS: Record<string, string> = {
   'pet-dismissed-failures.ts': 'by conversation id, for the one pet',
   'components/AgentCalls.tsx': 'by conversation id',
   'components/ChatVisualization.tsx': 'by conversation id',
-  'components/DesktopPetWindow.tsx': 'only named in a comment'
+  'desktop-pet-window-state.ts': 'only named in a comment'
 }
 
 it('has every other use of localStorage listed with whose its values are', () => {
