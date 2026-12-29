@@ -40,11 +40,33 @@ beforeEach(async () => {
   act(() => openQuickAdd(HERE))
   await settled()
 })
-afterEach(() => {
+afterEach(async () => {
+  // The picked computer outlives the individual host stores.
+  if (useWindow.getState().newTaskHost === BOX) {
+    act(() => choose.to?.(HERE))
+    await settled()
+  }
   vi.restoreAllMocks()
   act(() => root.unmount())
   tellHosts()
   for (const host of hostKeys()) removeHost(host)
+})
+
+it.each([true, false])('keeps the next title typed before the server replies (success: %s)', async (success) => {
+  const result = Promise.withResolvers<ReturnType<typeof task> | null>()
+  const core = fakeCore({ 'tasks.create': () => result.promise })
+  act(() => connected(HERE, { rpc: core.rpc }))
+  const change = (value: string) => act(() => handler(field(), 'onChange')({ target: { value } }))
+  change('First')
+  act(() => handler(field(), 'onKeyDown')({ preventDefault() {}, repeat: false, nativeEvent: {
+    key: 'Enter', code: 'Enter', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false
+  } }))
+  expect(Reflect.get(field(), 'value')).toBe('')
+  change('Next')
+  result.resolve(success ? task(2, 'First') : null)
+  await settled()
+  expect(core.params('tasks.create')).toMatchObject([{ title: 'First' }])
+  expect(Reflect.get(field(), 'value')).toBe('Next')
 })
 
 it('keeps the cursor as it is set to another computer, and tells the full dialog what that one lacks', async () => {

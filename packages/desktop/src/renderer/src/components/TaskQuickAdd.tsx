@@ -125,13 +125,17 @@ export function TaskQuickAdd({ onCreated, instead }: { onCreated: (id: string) =
   const createTask = async () => {
     if (!draft.title || busy || !connected) return
     setBusy(true)
+    // Free the field before waiting: the next keystroke belongs to the next task.
+    const slot = useQuickAdd.of(host)
+    slot.setState({ title: '' })
     const task = await perform((rpc) => rpc.call('tasks.create', { title: draft.title, repos: [...draft.repos], agent: draft.agent, ...(draft.squadId ? { squadId: draft.squadId } : draft.profileId ? { profileId: draft.profileId } : providersSupported ? { launch: { modelProvider: providerId } } : {}) }))
     setBusy(false)
-    if (!task) return
+    if (!task) {
+      if (!slot.getState().title) slot.setState({ title })
+      return
+    }
     createdOn(host)
-    useQuickAdd.of(host).setState({ title: '' })
     onCreated(task.id)
-    input.current?.focus()
   }
 
   return (
