@@ -28,7 +28,8 @@ import { selectAgain, selectionOf, type TextSelection } from '../field-selection
 
 // What is being written, kept while the board is away so a half-written title is still there.
 // Projects and agent are null until the first open, which takes them from the latest task; after
-// that they stay as picked, since a batch of tasks usually shares them.
+// that they stay as picked, since a batch of tasks usually shares them; opened with nothing written,
+// the project the board is filtered by takes their place, or the new task would not show there.
 // moved: what the host it was set to does not have, by name, until touched. selection: in the title it
 // was set to that host with, for the field there.
 type QuickAdd = { moved: { projects: string | null; executor: string | null }; open: boolean; title: string; selection: TextSelection | null; repos: readonly string[] | null; agent: AgentKind | null | undefined; squadId: string | null; profileId: string | null }
@@ -61,18 +62,19 @@ async function moveQuickAdd(from: HostKey, to: HostKey, instead: HostKey, select
   usePickedHost.setState({ instead, host: to })
 }
 
+// project: the one the board is filtered by, where this host has it.
 export function openQuickAdd(host: HostKey, project: string | null = null): void {
   const { tasks, conversations } = coreOf(host).getState()
   useQuickAdd.of(host).setState((s) => ({
     open: true,
-    repos: project && !s.open && !s.title ? [project] : s.repos ?? latestProjects(Object.values(tasks)),
+    ...(project && !s.open && !s.title ? { repos: [project], moved: { ...s.moved, projects: null } } : { repos: s.repos ?? latestProjects(Object.values(tasks)) }),
     agent: s.agent === undefined ? defaultAgent(host, tasks, conversations) : s.agent
   }))
 }
 
 // Writing a task down at the top of the pending column: Enter creates it and leaves the field for
 // the next, Shift+Enter carries it into the full dialog, Esc or a click elsewhere folds it away.
-export function TaskQuickAdd({ onCreated, instead, project }: { project?: string | null; onCreated: (id: string) => void; instead?: HostKey }) {
+export function TaskQuickAdd({ onCreated, instead, project }: { onCreated: (id: string) => void; instead?: HostKey; project?: string | null }) {
   const host = useHostKey()
   const perform = usePerform()
   const quickAddKey = useShortcutLabel('quick-add-task')
@@ -131,8 +133,8 @@ export function TaskQuickAdd({ onCreated, instead, project }: { project?: string
     const task = await perform((rpc) => rpc.call('tasks.create', { title: draft.title, repos: [...draft.repos], agent: draft.agent, ...(draft.squadId ? { squadId: draft.squadId } : draft.profileId ? { profileId: draft.profileId } : providersSupported ? { launch: { modelProvider: providerId } } : {}) }))
     setBusy(false)
     if (!task) {
-      // Nothing typed is lost: it goes back in front of what was begun since.
-      slot.setState((s) => ({ title: [draft.title, s.title.trim()].filter(Boolean).join(' ') }))
+      // Nothing typed is lost: it goes back in front of what was begun since, or with its own projects.
+      slot.setState((s) => s.title.trim() ? { title: `${draft.title} ${s.title.trim()}` } : { title: draft.title, repos: draft.repos })
       return
     }
     createdOn(host)

@@ -99,6 +99,7 @@ export function TaskBoard() {
   const wantedHost = useHostForNew()
   const boardHost = shown.includes(wantedHost) ? wantedHost : shown[0] ?? wantedHost
   const newHost = useQuickAddHost(boardHost)
+  // Where the computer a task is written down on has the project shown; null where it does not.
   const quickProject = filter.project === null || !filter.projectHost ? null
     : filter.projectHost === newHost ? filter.project
     : projectHost ? projects.places(projectHost, filter.project).find((place) => place.host === newHost)?.project ?? null
