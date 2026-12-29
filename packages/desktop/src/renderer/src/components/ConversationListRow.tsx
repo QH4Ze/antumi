@@ -1,14 +1,14 @@
 import { memo, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
-import { checkMoveConversationProject, sourceLabel, type Conversation, type ConversationSearchHit, type Discussion, type LineageNode, type OriginKind, type Task } from '@antumi/protocol'
+import { checkArchiveDiscussion, checkMoveConversationProject, isLocked, sourceLabel, type Conversation, type ConversationSearchHit, type Discussion, type LineageNode, type OriginKind, type Task } from '@antumi/protocol'
 import type { HostKey } from '../../../shared/backend-location'
 import { requestChatFind } from '../chat-find-requests'
-import { sameItem, type ListItem } from '../conversation-list-items'
+import { sameItem, taskArchived, type ListItem } from '../conversation-list-items'
 import { familySummary, relationLabel } from '../conversation-list-lineage'
 import { canSplit } from '../conversation-split'
 import { conversationGlyph, conversationState, shortTimeAgo } from '../conversation-state'
-import { selectTask, useCore } from '../core-store'
-import { discussionProgress, renameDiscussion } from '../discussions'
+import { selectTask, useConversationArchiveSupported, useConversationPinSupported, useCore, useDiscussionArchiveSupported, useTaskRowsSupported } from '../core-store'
+import { archiveDiscussion, discussionProgress, renameDiscussion, setDiscussionPinned } from '../discussions'
 import { useHostPreferences } from '../host-preferences'
 import type { RowMark } from '../host-marks'
 import { HostScope, useHostKey } from '../host-scope'
@@ -23,7 +23,7 @@ import { conversationActivity, type TeamStatus } from '../work-activity'
 import { ProfileAvatar } from './AgentAvatar'
 import { ChannelOrigin } from './ChannelOrigin'
 import { ContextUsage } from './ContextUsage'
-import { renameConversation } from './ConversationActions'
+import { archiveConversation, pinConversation, renameConversation, RowQuickActions, type RowQuickAction } from './ConversationActions'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
 import type { useConversationPeek } from './ConversationPeek'
 import { ConversationMark } from './ConversationStatus'
@@ -249,6 +249,81 @@ function DiscussionMeta({ discussion, heading = 'none' }: { discussion: Discussi
   )
 }
 
+export function itemQuickActions(
+  item: ListItem,
+  support: { pin: boolean; archive: boolean; discussionArchive: boolean; taskRows: boolean }
+): RowQuickAction[] {
+  const actions: RowQuickAction[] = []
+  if (item.kind === 'conversation') {
+    const { conversation } = item
+    const archived = conversation.archivedAt != null
+    const locked = isLocked(conversation)
+    const pinned = conversation.pinnedAt != null
+    if (support.pin && !conversation.taskId && !locked && !archived) {
+      actions.push({
+        kind: 'pin',
+        label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
+        active: pinned,
+        onClick: () => void pinConversation(conversation.id, !pinned),
+      })
+    }
+    const member = Boolean(conversation.parentConversationId)
+    if (support.archive && !conversation.taskId && !conversation.discussionId && !member) {
+      const busy = conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting'
+      actions.push({
+        kind: 'archive',
+        label: archived ? t('ArchivedBar.unarchive') : t('ConversationActions.archive'),
+        disabled: !archived && busy,
+        title: !archived && busy ? t('ConversationActions.waitUntilTheAgentFinishesThisTurn') : undefined,
+        onClick: () => void archiveConversation(conversation.id, !archived),
+      })
+    }
+    return actions
+  }
+  if (item.kind === 'discussion') {
+    const { discussion } = item
+    const archived = discussion.archivedAt !== null
+    const pinned = discussion.pinnedAt !== null
+    if (!archived) {
+      actions.push({
+        kind: 'pin',
+        label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
+        active: pinned,
+        onClick: () => void setDiscussionPinned(discussion.id, !pinned),
+      })
+    }
+    if (support.discussionArchive) {
+      const blocked = !archived && checkArchiveDiscussion(discussion) !== null
+      actions.push({
+        kind: 'archive',
+        label: archived ? t('ArchivedBar.unarchive') : t('ConversationActions.archive'),
+        disabled: blocked,
+        title: blocked ? t('SidebarDiscussions.waitUntilMembersFinishOrPauseFirst') : undefined,
+        onClick: () => void archiveDiscussion(discussion.id, !archived),
+      })
+    }
+    return actions
+  }
+  if (support.taskRows && !taskArchived(item.task)) {
+    const pinned = item.conversation.pinnedAt != null
+    actions.push({
+      kind: 'pin',
+      label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
+      active: pinned,
+      onClick: () => void pinConversation(item.conversation.id, !pinned),
+    })
+  }
+  return actions
+}
+
+function ConversationRowQuickActions({ item, withFold }: { item: ListItem; withFold: boolean }) {
+  const pin = useConversationPinSupported()
+  const archive = useConversationArchiveSupported()
+  const discussionArchive = useDiscussionArchiveSupported()
+  const taskRows = useTaskRowsSupported()
+  return <RowQuickActions actions={itemQuickActions(item, { pin, archive, discussionArchive, taskRows })} withFold={withFold} />
+}
+
 // A row stands for itself: it is drawn again only as something it shows changes, however many there
 // are beside it, on its host or another.
 export const ConversationListRow = memo(function ConversationListRow(props: RowProps) {
@@ -257,6 +332,7 @@ export const ConversationListRow = memo(function ConversationListRow(props: RowP
     {item.kind === 'conversation' ? <ConversationRow {...props} conversation={item.conversation} pull={item.pull} />
       : item.kind === 'discussion' ? <DiscussionRow {...props} discussion={item.discussion} />
       : <TaskRow {...props} task={item.task} conversation={item.conversation} team={item.team} pull={item.pull} />}
+    {!props.renaming && !props.interrupted && <ConversationRowQuickActions item={item} withFold={Boolean(props.family)} />}
   </HostScope>
 }, (a, b) => {
   const { item, family, ...rest } = a

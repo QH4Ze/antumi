@@ -464,3 +464,39 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
     </ContextMenu>
   )
 }
+
+export type RowQuickAction = {
+  kind: 'pin' | 'archive'
+  label: string
+  active?: boolean
+  disabled?: boolean
+  title?: string
+  onClick: () => void
+}
+
+export function RowQuickActions({ actions, withFold = false }: { actions: readonly RowQuickAction[]; withFold?: boolean }) {
+  if (actions.length === 0) return null
+  return (
+    <span className="conversation-row-actions" data-count={actions.length} data-with-fold={withFold || undefined}>
+      {actions.map((action) => (
+        <button
+          key={action.kind}
+          type="button"
+          className="icon-button conversation-row-action"
+          data-kind={action.kind}
+          data-active={action.active || undefined}
+          aria-label={action.label}
+          aria-pressed={action.kind === 'pin' ? Boolean(action.active) : undefined}
+          title={action.title ?? action.label}
+          disabled={action.disabled}
+          onClick={(event) => {
+            event.stopPropagation()
+            action.onClick()
+          }}
+        >
+          {action.kind === 'pin' ? <PinIcon /> : <ArchiveIcon />}
+        </button>
+      ))}
+    </span>
+  )
+}

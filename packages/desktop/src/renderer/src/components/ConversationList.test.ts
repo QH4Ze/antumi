@@ -1,12 +1,14 @@
 import { isValidElement, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Conversation } from '@antumi/protocol'
+import { Conversation, Discussion, Task } from '@antumi/protocol'
 import { setLocale } from '../i18n'
 import { usePreferences } from '../preferences'
 import { PROJECT_COLORS } from '../project-colors'
+import { conversationItem, discussionItem, taskItem } from '../conversation-list-items'
 import { MenuCheckboxItem, MenuItem, MenuRadioItem, MenuSubmenu } from './ContextMenu'
+import { RowQuickActions } from './ConversationActions'
 import { ArchiveMenu, ProjectContextMenu } from './ConversationList'
-import { metaProjects } from './ConversationListRow'
+import { itemQuickActions, metaProjects } from './ConversationListRow'
 import { insideTestHost, TEST_HOST, testCore } from '../test-host'
 import { DEFAULT_HOST_PREFERENCES, useHostPreferences } from '../host-preferences'
 
@@ -175,5 +177,117 @@ describe('ProjectContextMenu', () => {
     const menuItemsList = items.filter((node): node is ReactElement<ComponentProps<typeof MenuItem>> => node.type === MenuItem)
     expect(menuItemsList.map((node) => node.props.label)).toEqual(['置顶项目', '编辑项目', '全部标为已读'])
     expect(menuItemsList[2]?.props.disabled).toBe(true)
+  })
+})
+
+const ALL_SUPPORT = { pin: true, archive: true, discussionArchive: true, taskRows: true }
+
+function sampleConversation(patch: Partial<Conversation> = {}): Conversation {
+  return Conversation.parse({
+    id: '11111111-1111-4111-8111-111111111111',
+    title: 'Sample',
+    titleLocked: false,
+    agent: 'codex',
+    workspacePath: '/code/antumi',
+    projectPaths: ['/code/antumi'],
+    managedWorkspace: false,
+    sessionId: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ...patch,
+  })
+}
+
+function sampleDiscussion(patch: Partial<Discussion> = {}): Discussion {
+  return Discussion.parse({
+    id: '22222222-2222-4222-8222-222222222222',
+    title: 'Group',
+    topic: 'Topic',
+    format: 'roundtable',
+    projectPaths: ['/code/antumi'],
+    members: [],
+    chairId: '00000000-0000-4000-8000-000000000001',
+    maxRounds: 3,
+    anonymous: false,
+    state: 'done',
+    step: null,
+    round: 1,
+    lastRound: 1,
+    pinnedAt: null,
+    archivedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ...patch,
+  })
+}
+
+function sampleTask(patch: Partial<Task> = {}): Task {
+  return Task.parse({
+    id: '33333333-3333-4333-8333-333333333333',
+    title: 'Task',
+    details: '',
+    status: 'running',
+    agent: 'codex',
+    repos: [],
+    dependsOn: [],
+    createdAt: 1,
+    updatedAt: 1,
+    ...patch,
+  })
+}
+
+describe('itemQuickActions & RowQuickActions', () => {
+  it('offers pin then archive for an idle conversation and disables archive while busy', () => {
+    const idle = itemQuickActions(conversationItem(sampleConversation()), ALL_SUPPORT)
+    expect(idle.map((a) => ({ kind: a.kind, label: a.label, active: a.active, disabled: a.disabled }))).toEqual([
+      { kind: 'pin', label: '置顶', active: false, disabled: undefined },
+      { kind: 'archive', label: '归档', active: undefined, disabled: false },
+    ])
+
+    const busy = itemQuickActions(conversationItem(sampleConversation({ pinnedAt: 10, chat: { turn: 'running' } })), ALL_SUPPORT)
+    expect(busy.map((a) => ({ kind: a.kind, label: a.label, active: a.active, disabled: a.disabled }))).toEqual([
+      { kind: 'pin', label: '取消置顶', active: true, disabled: undefined },
+      { kind: 'archive', label: '归档', active: undefined, disabled: true },
+    ])
+  })
+
+  it('omits pin for archived conversations and archive for delegated members', () => {
+    const archived = itemQuickActions(conversationItem(sampleConversation({ archivedAt: 20 })), ALL_SUPPORT)
+    expect(archived.map((a) => [a.kind, a.label])).toEqual([['archive', '取消归档']])
+
+    const delegated = itemQuickActions(conversationItem(sampleConversation({ parentConversationId: '44444444-4444-4444-8444-444444444444' })), ALL_SUPPORT)
+    expect(delegated.map((a) => a.kind)).toEqual(['pin'])
+  })
+
+  it('supports discussions and active tasks consistently with context menus', () => {
+    const disc = itemQuickActions(discussionItem(sampleDiscussion({ pinnedAt: 5 })), ALL_SUPPORT)
+    expect(disc.map((a) => [a.kind, a.label, a.active])).toEqual([
+      ['pin', '取消置顶', true],
+      ['archive', '归档', undefined],
+    ])
+
+    const activeTask = itemQuickActions(taskItem(sampleTask({ status: 'running' }), sampleConversation({ taskId: '33333333-3333-4333-8333-333333333333' })), ALL_SUPPORT)
+    expect(activeTask.map((a) => [a.kind, a.label])).toEqual([['pin', '置顶']])
+
+    const doneTask = itemQuickActions(taskItem(sampleTask({ status: 'done' }), sampleConversation({ taskId: '33333333-3333-4333-8333-333333333333' })), ALL_SUPPORT)
+    expect(doneTask).toEqual([])
+  })
+
+  it('renders buttons that stop click propagation', () => {
+    const onPin = vi.fn()
+    const onArchive = vi.fn()
+    const tree = RowQuickActions({
+      withFold: true,
+      actions: [
+        { kind: 'pin', label: '置顶', active: false, onClick: onPin },
+        { kind: 'archive', label: '归档', onClick: onArchive },
+      ],
+    })
+    const buttons = collect(tree).filter((node): node is ReactElement<{ onClick?: (event: { stopPropagation: () => void }) => void }> => node.type === 'button')
+    expect(buttons).toHaveLength(2)
+    const stopPropagation = vi.fn()
+    buttons[0]?.props.onClick?.({ stopPropagation })
+    expect(stopPropagation).toHaveBeenCalledOnce()
+    expect(onPin).toHaveBeenCalledOnce()
   })
 })
