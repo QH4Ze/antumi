@@ -509,6 +509,7 @@ Android 的「会话通知」默认关闭，可在手机设置里单独开启。
 
 - **登记**：手机用 connector 库（`org.unifiedpush.android:connector`，本地 Expo 模块 `packages/mobile/modules/antumi-push`）向分发应用登记，每台配对过的电脑一个 instance（电脑公钥），并带上这台电脑的 VAPID 公钥（`mobile.pushKey`，私钥在 `<home>/mobile/vapid.json`，0600）。分发应用给出推送地址，connector 生成 Web Push 密钥；手机经 `mobile.setPush` 把地址和公钥交给电脑，core 按设备存在 `mobile_settings` 里（`subscriptions`）。只在连上电脑或刚打开开关时登记，分发应用之后的回复只转交，失败不会反复重试。
 - **发送**：core 在发推送地址的同一时刻，把 `{ v, c: 电脑公钥, id: 会话 ID, alert, title }` 按 RFC 8291（aes128gcm）加密给每台登记过的手机，带 RFC 8292 的 VAPID 签名（`core/src/web-push.ts`，加密对照了 RFC 8291 附录的中间值）。推送服务回 404 或 410 时删掉这个地址；手机下次连上会重新交。「长时间没有响应」只发给登记时带了 `stuckAlerts` 的手机：旧版 App 会把不认识的提醒显示成「本轮结束了」。ntfy 服务器只看得到密文。
+- **地址限制**（`core/src/phone-push.ts`）：手机登记的地址不能指向电脑自己（回环、链路本地，含云主机的元数据地址），登记时和连接时各查一次，也不跟随跳转。家里或 Tailscale 上自建的推送服务器照常可用，包括 `http://`：配对的手机本来就能访问到它们。请求和 core 的其他请求一样走系统代理。
 - **显示**：原生服务（`AntumiPushService`）只认解密成功、电脑公钥和 instance 一致的消息；App 在前台且正看着那个会话时不弹。点通知以新任务打开 `antumi://chat?…`（旧任务带着它最初的链接，进程没了以后会用那个链接重建）。
 - **撤销与停用**：电脑上撤销设备时删掉它的地址；手机取消配对时先告诉电脑再注销那个 instance；关掉开关时注销全部并告诉当前电脑，其他电脑的旧地址之后发不到手机（分发应用丢弃）。
 - **限制**：只有 Android。刚装的 ntfy 没打开过时处于系统的停止状态，收不到登记请求，要先打开一次。小米、华为、OPPO 等系统会拦下唤醒已关闭 App 的请求，Antumi 和 ntfy 都要允许自启动、不限制省电；设置里有一行直达 App 的系统详情页。两种推送都开着时同一件事会收到两条，用 App 推送时可以清空电脑上的推送地址。

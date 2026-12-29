@@ -38,7 +38,6 @@ import { bridgeInstallScript, readBridgeBundle } from './bridge-install'
 import type { BridgeCredentials } from './bridge-link'
 import { OFFLINE_BATCH_MAX, type OfflineReceipt } from './bridge-protocol'
 import { offlinePushUrl, OFFLINE_PUSH_TTL, type OfflineLetter } from './bridge-offline'
-import { publicPost } from './public-post'
 import { MobileBridgeSettings } from './mobile-bridge'
 import { MobileRelay, type RelayDeps } from './mobile-relay'
 import type { MobileSettings, MobileStore } from './mobile-store'
@@ -46,6 +45,7 @@ import { projectLocation } from './conversation-files'
 import { hostName } from './host-identity'
 import { manageGatewayChild } from './gateway-child'
 import { Rejection } from './rejection'
+import { phonePushAllowed, postPhonePush } from './phone-push'
 import { encryptWebPush, generateVapidKey, vapidAuthorization, vapidKeyFromJwk, type VapidKey } from './web-push'
 import { harmonyNotifyId, type HarmonyNotice, type HarmonyPushSender } from './harmony-push'
 import { harmonyBody, noticeTitle, pushText, type TurnReply } from './notice-text'
@@ -397,8 +397,8 @@ export class MobileService {
   setPush(connection: Connection, subscription: MobilePushSubscription | null): void {
     const deviceId = connection.mobile?.deviceId
     if (!deviceId) throw new Rejection('mobile-only', 'only a phone registers for pushes')
-    if (subscription && 'endpoint' in subscription && !offlinePushUrl(subscription.endpoint)) {
-      throw new Rejection('mobile-push-invalid', '推送地址必须是公网 HTTPS 地址')
+    if (subscription && 'endpoint' in subscription && !phonePushAllowed(subscription.endpoint)) {
+      throw new Rejection('mobile-push-invalid', '推送地址不能指向这台电脑自己')
     }
     if (subscription && 'harmony' in subscription && !this.options.harmonyPush) throw new Rejection('mobile-push-unsupported', 'this computer has no Huawei push account')
     if (subscription) this.save({ ...this.settings, subscriptions: { ...this.settings.subscriptions, [deviceId]: subscription } })
@@ -584,7 +584,7 @@ export class MobileService {
       if (!stillValid()) return
       const body = encryptWebPush(new TextEncoder().encode(JSON.stringify(payload)), subscription.p256dh, subscription.auth)
       const headers = { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: payload.v === 5 ? OFFLINE_PUSH_TTL : '86400', Urgency: 'high', Authorization: vapidAuthorization(subscription.endpoint, vapid, this.now()) }
-      const status = await (this.options.webPush ?? defaultWebPush)(subscription.endpoint, headers, body)
+      const status = await (this.options.webPush ?? postPhonePush)(subscription.endpoint, headers, body)
       // Gone for good: the phone unregistered, or its distributor dropped the endpoint.
       if (status === 404 || status === 410) {
         const current = this.settings.subscriptions[deviceId]
@@ -592,7 +592,7 @@ export class MobileService {
           this.dropSubscription(deviceId)
           this.notify()
         }
-      } else if (status >= 400) {
+      } else if (status >= 300) {
         console.error(`[antumi-core] phone push failed: HTTP ${status}`)
       }
     } catch (error) {
@@ -885,15 +885,6 @@ async function defaultPost(url: string, body: string, click: string | null, prio
   const headers: Record<string, string> = { Title: 'Antumi', Tags: 'antumi', 'X-Priority': priority, ...(click ? { Click: click } : {}) }
   const response = await fetch(url, { method: 'POST', body, headers, signal: AbortSignal.timeout(10_000) })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
-}
-
-async function defaultWebPush(endpoint: string, headers: Record<string, string>, body: Uint8Array): Promise<number> {
-  const url = offlinePushUrl(endpoint)
-  if (!url) throw new Error('push endpoint is not a public https address')
-  const result = await publicPost(url, Buffer.from(body), { headers })
-  if (result === false) throw new Error('push endpoint did not resolve to a public address')
-  if (result === null) throw new Error('push request failed')
-  return result.status
 }
 
 // This machine's private IPv4 addresses, Wi-Fi and Ethernet before the rest, then Tailscale's DNS
