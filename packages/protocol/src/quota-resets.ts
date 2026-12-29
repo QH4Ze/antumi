@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { QUOTA_STALE_MS, type AgentUsage, type UsageWindow } from './usage'
+import { quotaStaleAfter, type AgentUsage, type UsageWindow } from './usage'
 
 export const ScheduledQuotaReset = z.object({ at: z.number(), kind: z.enum(['reset', 'banked', 'unknown']) })
 export type ScheduledQuotaReset = z.infer<typeof ScheduledQuotaReset>
@@ -20,7 +20,7 @@ export function scheduledQuotaReset(usage: AgentUsage | null | undefined, window
 }
 
 export function quotaRecovery(usage: AgentUsage, window: UsageWindow, runsOutAt: number, now: number): QuotaRecovery | null {
-  if (usage.status !== 'ok' || usage.updatedAt > now || now - usage.updatedAt > QUOTA_STALE_MS) return null
+  if (usage.status !== 'ok' || usage.updatedAt > now || now - usage.updatedAt > quotaStaleAfter(usage)) return null
   const planned = scheduledQuotaReset(usage, window, now)
   if (planned?.kind === 'reset' && planned.at <= runsOutAt) return planned
   const credits = usage.resetCredits

@@ -127,7 +127,7 @@ export type ScheduleDeps = {
     disableAutoRun?(id: string): void
   }
   conversations: Pick<ConversationService, 'get' | 'create' | 'continue' | 'send' | 'runScheduled' | 'sentRef' | 'capacityAvailable' | 'unattendedStartMode'> & Partial<Pick<ConversationService, 'waitingPlanRequest' | 'leaveSpentAccount' | 'chatItem' | 'permissionModeOf'>>
-  usage: { list(): AgentUsage[]; refresh(): Promise<AgentUsage[]> }
+  usage: { list(): AgentUsage[]; refresh(agents: ReadonlySet<AgentKind>): Promise<AgentUsage[]> }
   beforeQuotaWait?(agent: AgentKind): Promise<void>
   // The mode runs start in, as the user last set it.
   mode: () => UnattendedMode
@@ -801,8 +801,9 @@ export class ScheduleService {
     const due = this.rows("WHERE status = 'waiting' AND (not_before IS NULL OR not_before <= ?) AND (check_at IS NULL OR check_at <= ?) ORDER BY position", now, now)
       .filter((run) => !this.autoRunBlocked(run))
     if (due.length === 0) return
-    // Only a reading taken now tells whether a quota has really reset.
-    await this.deps.usage.refresh().catch(() => [])
+    // Only a reading taken now tells whether a quota has really reset; only of the agents about to spend theirs.
+    const spending = new Set(due.flatMap((run) => { const agent = this.agentOf(run); return agent && !this.routeOf(run).onProvider ? [agent] : [] }))
+    if (spending.size > 0) await this.deps.usage.refresh(spending).catch(() => [])
     if (this.stopped) return
     // An agent goes on with one run at a time, unless it has quota to spare; even then one starts
     // a pass, so the next reading counts it. The run each agent's next waits behind:
