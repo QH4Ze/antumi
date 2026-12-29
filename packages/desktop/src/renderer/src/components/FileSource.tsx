@@ -71,6 +71,8 @@ const fold = foldGutter({
 const wrapping = new Compartment()
 const editing = new Compartment()
 const wording = new Compartment()
+
+// A draft's undo steps count positions in its text, so the two are only ever restored together.
 export function fileHistory(draft?: FileDraft) {
   const saved = draft?.history
   return saved === undefined ? history() : [history(), historyField.init(() => saved)]
