@@ -1,10 +1,19 @@
+import { timingSafeEqual } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
 import { z } from 'zod'
 import { AgentKind } from '../agent'
 import { HostedPort, PortRef } from '../ports'
 
 // Newline-delimited JSON over a Unix socket / named pipe between core and the PTY daemon.
-export const DAEMON_PROTOCOL_VERSION = 3
+export const DAEMON_PROTOCOL_VERSION = 4
+
+export const DaemonAuthParams = z.object({ token: z.string().min(1) })
+
+export function verifyDaemonToken(presented: string, expected: string): boolean {
+  const left = Buffer.from(presented, 'utf8')
+  const right = Buffer.from(expected, 'utf8')
+  return left.length === right.length && timingSafeEqual(left, right)
+}
 
 const SessionRef = z.object({ sessionId: z.string() })
 const Ok = z.object({ ok: z.literal(true) })
