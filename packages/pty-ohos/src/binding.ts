@@ -79,9 +79,10 @@ export function spawn(file: string, args: string[], options: PtyOptions): PtyPro
 
 function serializeEnv(env: Record<string, string | undefined>): string {
   return Object.entries(env)
-    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .filter((entry): entry is [string, string] =>
+      entry[1] !== undefined && !entry[0].includes('\0') && !entry[0].includes('=') && !entry[1].includes('\0'))
     .map(([key, value]) => `${key}=${value}`)
-    .join('\n')
+    .join('\0')
 }
 
 function loadBinding(): PtyBinding {
