@@ -1151,7 +1151,7 @@ describe('Android chat attachments and sending', () => {
     try {
       await expect(session.readPreview(ref)).rejects.toThrow(t('offline'))
       await session.connect(computer.key)
-      await expect(session.readPreview(ref)).resolves.toEqual({ html, omitted: 1 })
+      await expect(session.readPreview(ref)).resolves.toEqual({ text: html, omitted: 1 })
       expect(phone.call).toHaveBeenCalledWith('mobile.openPreview', ref)
       expect(phone.call).toHaveBeenLastCalledWith('mobile.readPreview', { id: 'page', offset: 512 * 1024, length: 5 })
       phone.call.mockClear()

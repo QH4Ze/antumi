@@ -37,6 +37,7 @@ describe('ScheduleService', () => {
   let schedules: ScheduleService
   let clock: number
   let usage: AgentUsage[]
+  let refreshed: AgentKind[][]
   let mode: UnattendedMode
   let announced: ScheduledRun[]
   // The task the fake task service knows, how its start goes, and the starts asked of it.
@@ -88,7 +89,7 @@ describe('ScheduleService', () => {
         resumeChat: async () => pendingTask()
       },
       conversations,
-      usage: { list: () => usage, refresh: async () => usage },
+      usage: { list: () => usage, refresh: async (agents) => { refreshed.push([...agents]); return usage } },
       mode: () => mode,
       emit: (runs) => { announced = runs },
       limitChanged: (conversationId, limit) => limits.announce(conversationId, limit),
@@ -167,6 +168,7 @@ describe('ScheduleService', () => {
     daemon = fakeChatDaemon()
     clock = Date.now()
     usage = []
+    refreshed = []
     mode = 'acceptEdits'
     announced = []
     emitted = []
@@ -243,6 +245,7 @@ describe('ScheduleService', () => {
     await settle()
     const item = conversations.chatPage(conversation.id).items.find((each) => each.kind === 'usageLimit')
     expect(item && statusOf(item)?.resetsAt).toBeNull()
+    expect(refreshed).toEqual([])
   })
 
   it('sends a conversation\'s message once its time has come and the quota has reset, unattended', async () => {
@@ -271,6 +274,7 @@ describe('ScheduleService', () => {
 
     await due()
     expect(userTexts(conversation.id)).toHaveLength(1)
+    expect(new Set(refreshed.flat())).toEqual(new Set(['claude']))
   })
 
   it.each([false, true])('rejects creating a run for a forced read-only conversation (bypass=%s)', async (bypass) => {

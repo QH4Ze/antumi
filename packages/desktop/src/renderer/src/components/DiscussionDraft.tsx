@@ -291,7 +291,8 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error))
     } finally {
-      if (shown.current) setMoving(false)
+      // Also with settings over the page, which it comes back from.
+      setMoving(false)
     }
   }
   const start = async () => {

@@ -148,7 +148,7 @@ struct ChatPage {
     return rows.map((row: ChatRow, index: number): ChatRow => {
       const opened = this.open === row.key || this.open.startsWith(`${row.key}/`) || (row.item !== null && this.open === row.item.id);
       const shown: ChatRow = {
-        key: keys[index], kind: row.kind, item: row.item, tools: row.tools,
+        key: keys[index], kind: row.kind, item: row.item, tools: row.tools, documents: row.documents,
         version: `${row.version}:${opened ? 'open' : ''}:${this.translationMark(row)}:${this.handedOutMark(row)}`
       };
       return shown;
@@ -354,7 +354,7 @@ struct ChatPage {
   }
 
   private rows(): ChatRow[] {
-    return chatRows(this.items(), this.working(), this.request(), this.live().previewsSupported());
+    return chatRows(this.items(), this.working(), this.request(), this.live().previewsSupported(), this.live().documentsSupported());
   }
 
   // Running subagents and background commands, for the working line, the chip and their list.
@@ -640,6 +640,9 @@ struct ChatPage {
     Column({ space: Space.sm }) {
       if (row.tools.length === 1) {
         this.ToolLine(row.tools[0], row.key)
+        if (row.documents !== undefined && row.item !== null) {
+          this.Documents(row.item, row.documents)
+        }
       } else {
         Row({ space: Space.sm }) {
           if (this.open === row.key) {
@@ -681,6 +684,19 @@ struct ChatPage {
     .padding(Space.md)
     .borderRadius(Radius.md)
     .border({ width: 1, color: this.colors.border })
+  }
+
+  // The Markdown documents a call wrote, each to open on a screen of its own.
+  @Builder
+  Documents(item: ChatItem, paths: string[]) {
+    ForEach(paths, (path: string) => {
+      PreviewCard({
+        path: path, title: '',
+        onOpen: (title: string) => {
+          if (this.pathStack !== null) this.pathStack.pushPathByName('preview', new PreviewRoute(this.conversationId, item.stageId, item.id, path, title));
+        }
+      })
+    }, (path: string) => path)
   }
 
   // What a show_preview call showed: its pages to open, its pictures as they are. A single page

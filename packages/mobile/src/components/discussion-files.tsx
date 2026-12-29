@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { FileText } from 'lucide-react-native'
 import type { DiscussionTextFile } from '@antumi/protocol'
 import { readDiscussionText } from '../discussions'
+import { laidOutAsMarkdown } from '../document-layout'
 import { t } from '../i18n'
 import { useSession } from '../session'
 import { textPages } from '../text-pages'
@@ -47,7 +48,7 @@ function TextFileSheet({ discussionId, postId, file, onClose }: { discussionId: 
   }, [discussionId, postId, file, online])
   const shown = read !== null && read !== 'failed' ? read : null
   // A Markdown file cut short may end inside a table or a fence, so it is shown as it is written.
-  const markdown = shown !== null && !shown.cut && shown.text.length <= MARKDOWN_LIMIT && /\.(md|markdown)$/i.test(file.name)
+  const markdown = shown !== null && !shown.cut && laidOutAsMarkdown(file.name, shown.text)
   const pages = useMemo(() => shown && !markdown ? textPages(shown.text) : [], [shown, markdown])
   return (
     <Sheet title={file.name} onClose={onClose}>
@@ -59,9 +60,6 @@ function TextFileSheet({ discussionId, postId, file, onClose }: { discussionId: 
     </Sheet>
   )
 }
-
-// Past this, laying out Markdown all at once would hold up the sheet.
-const MARKDOWN_LIMIT = 40_000
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },

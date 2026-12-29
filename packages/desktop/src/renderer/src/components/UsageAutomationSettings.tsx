@@ -19,6 +19,7 @@ function PolicyForm({ account, policy, saved }: { account: AgentAccount; policy?
   const [expiring, setExpiring] = useState(policy?.expiringReset ?? false)
   const [busy, setBusy] = useState(false)
   const [invalid, setInvalid] = useState(false)
+  const manual = useCore((state) => state.chatSettings?.quotaReads?.[account.agent] === 'manual')
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const parsed = UsageAutomationPolicy.safeParse({ agent: account.agent, account: account.id, daily: [...new Set(daily.split(',').map((time) => time.trim()).filter(Boolean))],
@@ -30,6 +31,7 @@ function PolicyForm({ account, policy, saved }: { account: AgentAccount; policy?
     finally { setBusy(false) }
   }
   return <form onSubmit={(event) => void submit(event)}>
+    {manual && <p role="status" className="settings-note">{t('UsageAnalytics.manualPaused', { agent: agentLabel(account.agent) })}</p>}
     {policy?.paused && <p role="status" className="settings-note">{t('UsageAnalytics.identityPaused')}</p>}
     <SettingsRow label={t('UsageAnalytics.dailyWarmup')} description={t('UsageAnalytics.dailyHint')} control={(id) => <input className="input" aria-labelledby={id} placeholder="06:00, 11:00" value={daily} onChange={(event) => setDaily(event.target.value)} />} />
     <SettingsRow label={t('UsageAnalytics.timeZone')} control={(id) => <input className="input" aria-labelledby={id} value={zone} onChange={(event) => setZone(event.target.value)} />} />
