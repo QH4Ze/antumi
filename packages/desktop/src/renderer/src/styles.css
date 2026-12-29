@@ -1351,6 +1351,60 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 :is(.conversation-list[data-density='compact'], :is(.conversation-family-child, .pinned-agent-items > li) > .conversation-row) .conversation-trailing { grid-row: 1; flex-direction: row-reverse; align-items: center; justify-content: flex-start; gap: 8px; }
 :is(.conversation-list[data-density='compact'], :is(.conversation-family-child, .pinned-agent-items > li) > .conversation-row) .conversation-trailing .chat-context[data-level='normal'] { display: none; }
 
+/* Quick pin & archive buttons shown on hover beside the row without nesting buttons. They take
+   clicks only once shown: a tap hovers and clicks at once, and meant the row. */
+.conversation-list li:has(> .conversation-row-actions) { position: relative; }
+.conversation-row-actions {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.conversation-row-actions[data-with-fold] { right: 26px; }
+:is(.conversation-list[data-density='compact'] li, .conversation-family-child, .pinned-agent-items > li) > .conversation-row-actions {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.conversation-row-action {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  color: var(--text-3);
+}
+.conversation-row-action svg { width: 13px; height: 13px; }
+.conversation-row-action:hover:not(:disabled) { background: var(--fill-2); color: var(--text); }
+.conversation-row-action[data-active] { color: var(--accent); }
+.conversation-row-action[data-active]:hover:not(:disabled) { color: var(--accent); }
+.conversation-list li:has(> .conversation-row-actions):hover > .conversation-row:not([aria-current='true']) {
+  background: var(--surface-muted);
+}
+.conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.12s, pointer-events 0s 0.12s allow-discrete;
+}
+.conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-age,
+.conversation-list li:has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-trailing > .conversation-trailing-top > :not(.conversation-family-fold) {
+  opacity: 0;
+  pointer-events: none;
+}
+:is(.conversation-list[data-density='compact'] li, .conversation-family-child, .pinned-agent-items > li):has(> .conversation-row-actions):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > .conversation-trailing > .chat-context {
+  opacity: 0;
+  pointer-events: none;
+}
+.conversation-list li:has(> .conversation-row-actions[data-count='2']):is(:hover, :has(> .conversation-row-actions:focus-within)) > .conversation-row > :is(.conversation-row-title, .task-row-title) {
+  mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent calc(100% - 12px));
+}
+
 /* A conversation's details beside its row (ConversationPeek): read, never reached for. */
 .conversation-peek {
   position: fixed;

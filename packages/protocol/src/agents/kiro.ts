@@ -19,7 +19,8 @@ export const kiro: AgentDescriptor = {
   readOnlyMode: 'ask',
   windowsPathDirs: ['Kiro-Cli'],
   quickModels: [/haiku/, /qwen/, /minimax/, /deepseek/],
-  capabilities: { isolatedHistory: 'agent', keepsOwnMemory: true,
+  // chatImages: https://kiro.dev/docs/cli/chat/images/
+  capabilities: { chatImages: 10, isolatedHistory: 'agent', keepsOwnMemory: true,
     unattended: true,
     bypass: false,
     autoMode: false,

@@ -1,5 +1,5 @@
 import { useState, type ClipboardEvent, type Dispatch, type DragEvent, type SetStateAction } from 'react'
-import { ATTACHMENT_CHUNK_BYTES, DISCUSSION_TEXT_EXTENSIONS, DiscussionTextName, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_DISCUSSION_FILES, type ChatImage, type DiscussionTextFile } from '@antumi/protocol'
+import { ATTACHMENT_CHUNK_BYTES, DEFAULT_CHAT_IMAGES, DISCUSSION_TEXT_EXTENSIONS, DiscussionTextName, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_DISCUSSION_FILES, type ChatImage, type DiscussionTextFile } from '@antumi/protocol'
 import { uploadAttachment } from '../attachment-images'
 import { base64ToBytes } from '../base64'
 import { perform, useCore, usePerform } from '../core-store'
@@ -36,7 +36,7 @@ export function useDiscussionAttachments(busy: boolean, draft?: DraftAttachments
   const [uploading, setUploading] = useState(false)
   const files = draft?.files ?? localFiles
   const setFiles = draft?.setFiles ?? setLocalFiles
-  const pictures = useImageUploads(draft?.images ?? localImages, draft?.setImages ?? setLocalImages)
+  const pictures = useImageUploads(draft?.images ?? localImages, draft?.setImages ?? setLocalImages, DEFAULT_CHAT_IMAGES)
   const waiting = uploading || pictures.uploading > 0 || (draft?.uploading ?? false)
 
   const uploadTexts = async (texts: File[], onUploaded?: () => void) => {

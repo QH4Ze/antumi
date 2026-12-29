@@ -1353,6 +1353,7 @@
     "toReferenceFiles": ", @ to reference files",
     "useSuggestion": "{value1} Use suggestion",
     "imagesAreStillUploading": "Images are still uploading",
+    "scheduleImagesLimit": "A scheduled message can carry up to {count} {count, plural, one {image} other {images}}",
     "thisCoreCannotScheduleMessagesWithImagesYet": "This core cannot schedule messages with images yet",
     "handOff": "Hand off",
     "handOffTo": "Hand off to {value1}",
@@ -4153,6 +4154,8 @@
     "ownAccountInstead": "Its own account: {value1} does not serve it"
   },
   "ChatImages": {
+    "tooManyForAgent": "This message has more images than the agent takes. Remove some and send it again",
+    "totalTooLarge": "The images in one message can total up to 80 MB. Remove some or use smaller ones",
     "upToImagesPerMessage": "Up to {MAX_CHAT_IMAGES} {MAX_CHAT_IMAGES, plural, one {image} other {images}} per message",
     "addContent": "Add content",
     "addImages": "Add images",
@@ -7379,7 +7382,15 @@
     "close": "Close"
   },
   "SessionImportSettings": {
-    "note": "Lists conversations active in the last 30 days. Imports keep history and resume the original where possible; “history handoff” ones go to a new conversation. Import again for updates.",
+    "recent": "Lists conversations active in the last 30 days. ",
+    "range": "Last activity",
+    "days30": "Last 30 days",
+    "days90": "Last 90 days",
+    "halfYear": "Last 6 months",
+    "year": "Last 12 months",
+    "allHistory": "All history",
+    "loadEarlier": "Load earlier conversations",
+    "note": "Imports keep history and resume the original where possible; “history handoff” ones go to a new conversation. Import again for updates.",
     "desktop": "Desktop",
     "cli": "CLI",
     "handoff": "History handoff",

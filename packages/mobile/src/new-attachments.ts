@@ -1,4 +1,4 @@
-import { MAX_CHAT_IMAGES, MAX_IMAGE_NAME_LENGTH } from '@antumi/protocol'
+import { DEFAULT_CHAT_IMAGES, MAX_IMAGE_NAME_LENGTH } from '@antumi/protocol'
 import type { DraftImage } from './session'
 
 // What the new sheet attaches to a conversation's first message or to a task. Pictures are stored
@@ -12,7 +12,7 @@ export type PickedFile = { uri: string; name: string; size: number }
 export type NewKind = 'conversation' | 'task'
 
 // One limit for both sides, a chat's, so switching sides never leaves more than one can carry.
-export const NEW_IMAGE_LIMIT = MAX_CHAT_IMAGES
+export const NEW_IMAGE_LIMIT = DEFAULT_CHAT_IMAGES
 
 // A task takes pictures but no files (tasks.create): files picked for a conversation wait, unsent,
 // while the task side is shown.
