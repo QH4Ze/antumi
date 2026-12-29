@@ -6,12 +6,14 @@ import { labelValue } from './text-punctuation'
 
 // How usage numbers read wherever they show: the status bar, and next to an agent being picked.
 
-export function useNow(intervalMs: number): number {
+export function useNow(intervalMs: number, enabled = true): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
+    if (!enabled) return
+    setNow((previous) => (Date.now() - previous >= 1000 ? Date.now() : previous))
     const timer = setInterval(() => setNow(Date.now()), intervalMs)
     return () => clearInterval(timer)
-  }, [intervalMs])
+  }, [intervalMs, enabled])
   return now
 }
 
