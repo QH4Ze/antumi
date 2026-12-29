@@ -82,6 +82,8 @@ export type AgentDescriptor = {
     autoMode: boolean
     // Reads `@path` in a message itself; without it the agent gets the path to read.
     pathMentions: boolean
+    // Images one message to it may carry, as measured on its CLI or as its docs say. Unset: UNMEASURED_CHAT_IMAGES.
+    chatImages?: number
     // Takes a mode, model or effort switch while a turn runs.
     optionsWhileBusy: boolean
     // Loads a folder of Agent Skills Antumi built for its start (the skills library).

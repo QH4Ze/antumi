@@ -1,6 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { MAX_AGENT_PREVIEW_BYTES, PREVIEW_EXTENSIONS } from '@antumi/protocol'
+import { isMarkdownDocument, MAX_AGENT_PREVIEW_BYTES, PREVIEW_EXTENSIONS } from '@antumi/protocol'
 import { projectLocation } from './conversation-files'
 import { previewFile, type PreviewRoot } from './preview-files'
 import { Rejection } from './rejection'
@@ -46,6 +46,16 @@ export class ConversationPreviews {
 
   async read(id: string, entry: string, resource?: string, limit = MAX_AGENT_PREVIEW_BYTES): Promise<Buffer | null> {
     return (await this.file(id, entry, resource, true, limit))?.bytes ?? null
+  }
+
+  // A Markdown document a call of this conversation wrote (the caller checks that it did): only one
+  // inside the conversation's folders. A path an agent gave relative is from its working folder.
+  async readDocument(id: string, file: string, limit: number): Promise<Buffer | null> {
+    const roots = this.roots(id)
+    const [cwd] = roots
+    const named = cwd && !path.isAbsolute(file) ? path.resolve(cwd.path, file) : previewPath(file)
+    if (!isMarkdownDocument(named)) throw new Rejection('visualization-path-invalid')
+    return (await previewFile(named, roots, limit, true))?.bytes ?? null
   }
 
   private async file(id: string, entry: string, resource: string | undefined, read: boolean, limit = MAX_AGENT_PREVIEW_BYTES) {

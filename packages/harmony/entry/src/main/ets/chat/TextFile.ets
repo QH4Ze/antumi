@@ -1,6 +1,7 @@
 import { PALETTE_KEY, Space, Type, currentColors } from '../common/Theme';
 import { FileCard } from '../common/FileCard';
 import { MarkdownView } from '../common/MarkdownView';
+import { laidOutAsMarkdown } from '../model/document-layout';
 import { SheetBody, sheetOptions } from '../common/Sheet';
 import { DiscussionTextFile } from '../model/discussion';
 import { PaletteColors } from '../model/palettes';
@@ -13,9 +14,6 @@ import { tap } from '../platform/Haptics';
 
 // A text file sent in a group chat, as the Android app's discussion-files.tsx: a card in the post,
 // which opens a sheet that reads it from the computer.
-
-// Past this, laying out Markdown all at once would hold up the sheet.
-const MARKDOWN_LIMIT = 40000;
 
 @Component
 export struct TextFileCard {
@@ -96,7 +94,7 @@ struct TextFileText {
 
   // A Markdown file cut short may end inside a table or a fence, so it is shown as it is written.
   private markdown(): boolean {
-    return this.read !== null && !this.read.cut && this.read.text.length <= MARKDOWN_LIMIT && /\.(md|markdown)$/i.test(this.name);
+    return this.read !== null && !this.read.cut && laidOutAsMarkdown(this.name, this.read.text);
   }
 
   private pages(): string[] {

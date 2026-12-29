@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ModelProviderId } from './model-provider-id'
-import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
+import { AttachmentId, DEFAULT_CHAT_IMAGES } from './attachments'
 import { cronOccurrence, MAX_CRON_LENGTH, parseCron } from './cron'
 import { RoutinePrecheck } from './routine-precheck'
 import { ScheduledRun } from './schedule'
@@ -49,7 +49,7 @@ const NewTarget = z.object({
   agent: RoutineAgent,
   projectPaths: z.array(z.string().trim().min(1)).max(MAX_TASK_REPOS),
   text: z.string().trim().max(100000),
-  images: z.array(AttachmentId).max(MAX_CHAT_IMAGES).optional(),
+  images: z.array(AttachmentId).max(DEFAULT_CHAT_IMAGES).optional(),
   modelProvider: ModelProviderId.nullable().optional(),
   model: z.string().trim().min(1).max(200).optional(),
   effort: z.string().trim().min(1).max(200).optional()
@@ -72,7 +72,7 @@ const ProfileTarget = z.object({
   noteHome: z.boolean().optional(),
   projectPaths: z.array(z.string().trim().min(1)).max(MAX_TASK_REPOS),
   text: z.string().trim().max(100000),
-  images: z.array(AttachmentId).max(MAX_CHAT_IMAGES).optional()
+  images: z.array(AttachmentId).max(DEFAULT_CHAT_IMAGES).optional()
 })
 export type RoutineProfileTarget = z.infer<typeof ProfileTarget>
 export const RoutineTarget = z.discriminatedUnion('kind', [NewTarget, ProfileTarget])

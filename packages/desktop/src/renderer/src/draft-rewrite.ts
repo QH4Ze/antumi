@@ -25,7 +25,8 @@ export function useDraftRewrite({ value, setValue, input, unchanged }: {
     attempt.current++
     setAsked(null)
   }, [])
-  useEffect(() => () => { attempt.current++ }, [])
+  // A page settings covers comes back with its state: left as asked, it would wait for good.
+  useEffect(() => cancel, [cancel])
   useEffect(() => {
     if (asked !== null && asked !== text) cancel()
   }, [asked, text, cancel])

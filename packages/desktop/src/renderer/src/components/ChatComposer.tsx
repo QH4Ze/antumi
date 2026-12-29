@@ -7,8 +7,8 @@ import { HelperStartOptions } from './HelperModelPicker'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { hasReadOnlyFence, chatReferencesIn, chatReferencesFor, hasLeadingChatReference, commandOf, type ChatReference, agentDescriptor, canReuseConversation, channelPlatform, isLocked, type ChatImage, type ChatItem, type ChatQueued, type Conversation, type SavedChatCommand } from '@antumi/protocol'
-import { useChatImagesSupported, useChatOptionsSupported, useCore, useFileMentionsSupported, usePastedTextSupported, useScheduleImagesSupported, useSchedulesSupported, useProductHelpEnabled, useHostKey, usePerform } from '../core-store'
+import { DEFAULT_CHAT_IMAGES, hasReadOnlyFence, chatReferencesIn, chatReferencesFor, hasLeadingChatReference, commandOf, type ChatReference, agentDescriptor, canReuseConversation, channelPlatform, isLocked, type ChatImage, type ChatItem, type ChatQueued, type Conversation, type SavedChatCommand } from '@antumi/protocol'
+import { useChatImageLimit, useChatImagesSupported, useChatOptionsSupported, useCore, useFileMentionsSupported, usePastedTextSupported, useScheduleImagesSupported, useSchedulesSupported, useProductHelpEnabled, useHostKey, usePerform } from '../core-store'
 import { useComposerFiles } from '../composer-files'
 import { useComposerHistory } from '../composer-history'
 import { agentEntries, antumiEntries, commandQuery, expandPrompt, isAgentCommand, takesArguments, typedProductHelp, typedRunCommand, supportsProductHelp, withProductHelp } from '../chat-commands'
@@ -345,7 +345,8 @@ function ConversationComposer(props: ComposerProps) {
   const { id } = props.conversation
   const [draft] = useState(() => composerDraft(id))
   const input = useMentionedText(draft)
-  const attached = useComposerImages(draft.images)
+  const imageLimit = useChatImageLimit(props.conversation.agent)
+  const attached = useComposerImages(imageLimit, draft.images)
   const quotes = useQuotes(id)
   const restoredDraft = useRef<ComposerDraft | null>(null)
   useComposerInsertions(id, (insertion) => {
@@ -356,7 +357,7 @@ function ConversationComposer(props: ComposerProps) {
       replaceQuotes(id, insertion.draft.quotes ?? [])
     } else {
       input.setValue((current) => appendComposerInsertion(current, insertion))
-      attached.setImages((current) => mergeComposerImages(current, insertion.images))
+      attached.setImages((current) => mergeComposerImages(current, insertion.images, imageLimit))
     }
   })
   useLayoutEffect(() => {
@@ -392,7 +393,7 @@ function ConversationComposer(props: ComposerProps) {
 
 function HistoryComposer({ editing, ...props }: ComposerProps & { editing: MessageEdit }) {
   const input = useMentionedText(editing.draft.current)
-  const attached = useComposerImages(editing.draft.current.images)
+  const attached = useComposerImages(useChatImageLimit(props.conversation.agent), editing.draft.current.images)
   const [quotes, setHistoryQuotes] = useState<readonly ChatQuote[]>(() => editing.draft.current.quotes ?? [])
   useLayoutEffect(() => {
     editing.draft.current = { ...input.value, images: attached.images, quotes }
@@ -888,6 +889,7 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
             disabledReason={
               attached.uploading > 0 ? t('ChatComposer.imagesAreStillUploading')
                 : attached.images.length > 0 && !scheduleImagesSupported ? t('ChatComposer.thisCoreCannotScheduleMessagesWithImagesYet')
+                  : attached.images.length > DEFAULT_CHAT_IMAGES ? t('ChatComposer.scheduleImagesLimit', { count: DEFAULT_CHAT_IMAGES })
                   : surface.sendBlocker ?? null
             }
             onScheduled={() => {

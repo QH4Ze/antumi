@@ -1,14 +1,14 @@
 import { memo, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
-import { checkMoveConversationProject, sourceLabel, type Conversation, type ConversationSearchHit, type Discussion, type LineageNode, type OriginKind, type Task } from '@antumi/protocol'
+import { checkArchiveDiscussion, checkMoveConversationProject, sourceLabel, type Conversation, type ConversationSearchHit, type Discussion, type LineageNode, type OriginKind, type Task } from '@antumi/protocol'
 import type { HostKey } from '../../../shared/backend-location'
 import { requestChatFind } from '../chat-find-requests'
-import { sameItem, type ListItem } from '../conversation-list-items'
+import { sameItem, taskArchived, type ListItem } from '../conversation-list-items'
 import { familySummary, relationLabel } from '../conversation-list-lineage'
 import { canSplit } from '../conversation-split'
 import { conversationGlyph, conversationState, shortTimeAgo } from '../conversation-state'
-import { selectTask, useCore } from '../core-store'
-import { discussionProgress, renameDiscussion } from '../discussions'
+import { selectTask, useConversationArchiveSupported, useConversationPinSupported, useCore, useDiscussionArchiveSupported, useTaskRowsSupported } from '../core-store'
+import { archiveDiscussion, discussionProgress, renameDiscussion, setDiscussionPinned } from '../discussions'
 import { useHostPreferences } from '../host-preferences'
 import type { RowMark } from '../host-marks'
 import { HostScope, useHostKey } from '../host-scope'
@@ -23,7 +23,7 @@ import { conversationActivity, type TeamStatus } from '../work-activity'
 import { ProfileAvatar } from './AgentAvatar'
 import { ChannelOrigin } from './ChannelOrigin'
 import { ContextUsage } from './ContextUsage'
-import { renameConversation } from './ConversationActions'
+import { archiveConversation, conversationPlacing, pinConversation, renameConversation, RowQuickActions, type RowQuickAction } from './ConversationActions'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
 import type { useConversationPeek } from './ConversationPeek'
 import { ConversationMark } from './ConversationStatus'
@@ -178,7 +178,8 @@ function ConversationMeta({ conversation, pull, heading = 'none', origin = null 
   return (
     <>
       <OriginLabel label={origin} />
-      {conversation.source && <><span className="conversation-source-info" title={sourceLabel(conversation.source)}>{sourceLabel(conversation.source)}</span><span aria-hidden="true">·</span></>}
+      {/* The row's mark already says which source; its name stays in the tooltip. */}
+      {conversation.source && <><span className="conversation-source-info" title={sourceLabel(conversation.source)}>{conversation.source.key}</span><span aria-hidden="true">·</span></>}
       {/* Opened for a chat platform's asker, which the title alone does not say. */}
       {conversation.channel && <><span className="conversation-source-info"><ChannelOrigin conversation={conversation} /></span><span aria-hidden="true">·</span></>}
       {conversation.autoInvestigationId && <span className="conversation-auto-label">{t('AutoInvestigation.automatic')}</span>}
@@ -249,6 +250,79 @@ function DiscussionMeta({ discussion, heading = 'none' }: { discussion: Discussi
   )
 }
 
+// What a row offers under the pointer: its menu's pin and archive, on the same terms.
+export function itemQuickActions(
+  item: ListItem,
+  support: { pin: boolean; archive: boolean; discussionArchive: boolean; taskRows: boolean }
+): RowQuickAction[] {
+  const actions: RowQuickAction[] = []
+  if (item.kind === 'conversation') {
+    const { conversation } = item
+    const { archived, busy, ...may } = conversationPlacing(conversation)
+    const pinned = conversation.pinnedAt != null
+    if (support.pin && may.pin) {
+      actions.push({
+        kind: 'pin',
+        label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
+        active: pinned,
+        onClick: () => void pinConversation(conversation.id, !pinned),
+      })
+    }
+    if (support.archive && may.archive) {
+      actions.push({
+        kind: 'archive',
+        label: archived ? t('ArchivedBar.unarchive') : t('ConversationActions.archive'),
+        disabled: !archived && busy,
+        title: !archived && busy ? t('ConversationActions.waitUntilTheAgentFinishesThisTurn') : undefined,
+        onClick: () => void archiveConversation(conversation.id, !archived),
+      })
+    }
+    return actions
+  }
+  if (item.kind === 'discussion') {
+    const { discussion } = item
+    const archived = discussion.archivedAt !== null
+    const pinned = discussion.pinnedAt !== null
+    if (!archived) {
+      actions.push({
+        kind: 'pin',
+        label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
+        active: pinned,
+        onClick: () => void setDiscussionPinned(discussion.id, !pinned),
+      })
+    }
+    if (support.discussionArchive) {
+      const blocked = !archived && checkArchiveDiscussion(discussion) !== null
+      actions.push({
+        kind: 'archive',
+        label: archived ? t('ArchivedBar.unarchive') : t('ConversationActions.archive'),
+        disabled: blocked,
+        title: blocked ? t('SidebarDiscussions.waitUntilMembersFinishOrPauseFirst') : undefined,
+        onClick: () => void archiveDiscussion(discussion.id, !archived),
+      })
+    }
+    return actions
+  }
+  if (support.taskRows && !taskArchived(item.task)) {
+    const pinned = item.conversation.pinnedAt != null
+    actions.push({
+      kind: 'pin',
+      label: pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin'),
+      active: pinned,
+      onClick: () => void pinConversation(item.conversation.id, !pinned),
+    })
+  }
+  return actions
+}
+
+export function ItemQuickActions({ item, withFold, onMenu }: { item: ListItem; withFold?: boolean; onMenu: (event: MouseEvent<HTMLElement>) => void }) {
+  const pin = useConversationPinSupported()
+  const archive = useConversationArchiveSupported()
+  const discussionArchive = useDiscussionArchiveSupported()
+  const taskRows = useTaskRowsSupported()
+  return <RowQuickActions actions={itemQuickActions(item, { pin, archive, discussionArchive, taskRows })} withFold={withFold} onContextMenu={onMenu} />
+}
+
 // A row stands for itself: it is drawn again only as something it shows changes, however many there
 // are beside it, on its host or another.
 export const ConversationListRow = memo(function ConversationListRow(props: RowProps) {
@@ -257,6 +331,7 @@ export const ConversationListRow = memo(function ConversationListRow(props: RowP
     {item.kind === 'conversation' ? <ConversationRow {...props} conversation={item.conversation} pull={item.pull} />
       : item.kind === 'discussion' ? <DiscussionRow {...props} discussion={item.discussion} />
       : <TaskRow {...props} task={item.task} conversation={item.conversation} team={item.team} pull={item.pull} />}
+    {!props.renaming && !props.interrupted && <ItemQuickActions item={item} withFold={Boolean(props.family)} onMenu={(event) => props.actions.menu(item.id, event)} />}
   </HostScope>
 }, (a, b) => {
   const { item, family, ...rest } = a

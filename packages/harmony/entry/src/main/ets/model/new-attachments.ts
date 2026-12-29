@@ -16,7 +16,7 @@ export interface PickedFile {
   size: number
 }
 
-// One limit for both sides, a chat's (protocol's MAX_CHAT_IMAGES), so switching sides never leaves
+// One limit for both sides, a chat's (protocol's DEFAULT_CHAT_IMAGES), so switching sides never leaves
 // more than one can carry.
 export const NEW_IMAGE_LIMIT = 10
 // protocol's MAX_IMAGE_NAME_LENGTH, what a task keeps of a picture's name.

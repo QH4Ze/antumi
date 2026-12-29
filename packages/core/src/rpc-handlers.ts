@@ -1205,8 +1205,9 @@ export function createRpcHandlers(
     'mcpServers.signOut': async ({ name }) => { await mcpServerStore().signOut(name); return OK },
     'mcpServers.importable': () => mcpServerStore().importable(),
     'mcpServers.import': ({ items, agents }) => mcpServerStore().import(items, agents),
-    'sessionImports.list': async ({ discoverOnly }) => {
+    'sessionImports.list': async ({ discoverOnly, range, cursor }) => {
       if (discoverOnly && process.platform === 'darwin') return { sessions: [], sources: await imports().discover() }
+      if (range && !discoverOnly) return { ...await imports().listPage(range, cursor), warnings: imports().diagnostics() }
       return { sessions: await imports().list(), warnings: imports().diagnostics() }
     },
     'workbenchImports.detect': () => workbenchImports().detect(),
