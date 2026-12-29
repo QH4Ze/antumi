@@ -29,7 +29,7 @@ describe('finding ZCode', () => {
     expect(await findZCode(path.join(root, 'bin'), 'darwin', [app], root, {})).toEqual({
       path: app.script, command: app.executable, leadingArgs: [app.script],
       env: { ELECTRON_RUN_AS_NODE: '1', ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: app.builtinProviders, ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: path.join(root, '.zcode', 'v2', 'provider_config.json') },
-      infoPlist: path.join(root, 'Applications', 'ZCode.app', 'Contents', 'Info.plist')
+      infoPlist: path.posix.join(macHome, 'Applications', 'ZCode.app', 'Contents', 'Info.plist')
     })
   })
 
