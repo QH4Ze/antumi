@@ -26,6 +26,15 @@ describe('why an install was refused', () => {
     expect(details({ refusal: null })).not.toContain('modal-error')
   })
 
+  it('is preceded by the environment variables a listed plugin reads', () => {
+    const [pinned] = marketRows([{
+      id: 'acme.one', name: 'One', description: '说明', descriptionEn: 'About', author: 'acme', repository: 'acme/one', tag: '1.0.0', version: '1.0.0', asset: 'one-1.0.0.zip',
+      sha256: 'a'.repeat(64), code: true, contributes: ['sources'], access: { antumi: [], network: [], files: [], processes: [] }, scanned: { at: '2026-12-30', rules: 21 }, env: ['ACME_TOKEN']
+    }], new Set())
+    if (!pinned) throw new Error('no row')
+    expect(details({ row: pinned })).toContain('ACME_TOKEN')
+  })
+
   it('is said in the recommended list', () => {
     const html = renderToStaticMarkup(createElement(PluginRecommendedDialog, { entries: [], plugins: [], busy: false, refusal: reason, onInstall: nothing, onClose: nothing }))
     expect(html).toContain(alert)

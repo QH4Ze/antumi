@@ -212,6 +212,12 @@ export function useBrowserPanelTabs(scope: string): BrowserTabs {
   return useMemo(() => dockTabs(state, scope), [state, scope])
 }
 
+// How many tabs the panel would show, for its button; its own window shows every one.
+export function useBrowserTabCount(windowed: boolean): number {
+  const docked = useDockScope()
+  return useBrowserTabs((state) => dockTabs(state, windowed ? ALL_TABS : docked).tabs.length)
+}
+
 // What the panel should show once it knows the tabs: a conversation's own, or one tab by id,
 // asked for before the list has arrived (the panel just opened, or the tab is being made).
 type BrowserFocus = { conversationId: string } | { tabId: string; scope: string }

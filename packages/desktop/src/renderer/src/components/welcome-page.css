@@ -1,0 +1,160 @@
+/* The whole window, in place of the interface rather than over it. */
+.welcome { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; isolation: isolate; background: var(--bg); color: var(--text); }
+/* The website's hills, whose colours are a picture's own and follow only light and dark. They thin
+   out toward the middle, where text stands on them, and end in mist. */
+.welcome-scenery {
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background: linear-gradient(light-dark(#cfe8ff, #0a1526) 0%, light-dark(#eaf6ff, #11223a) 36%, light-dark(#f4f8fd, #0c182a) 80%);
+}
+.welcome-scenery > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.welcome-scenery > svg:first-child {
+  mask-image: linear-gradient(to right, black 8%, rgb(0 0 0 / 22%) 34%, rgb(0 0 0 / 22%) 66%, black 92%), linear-gradient(black 78%, transparent);
+  mask-composite: intersect;
+}
+/* What stands in the picture takes its colours, in every palette: the website's blue for what can be
+   pressed or is picked, ink and lines from the same family. By night the cards take some of the sky,
+   or they would be holes in it. Grey text stands on the sky, not on the page's ground, and is deeper. */
+.welcome {
+  --accent: light-dark(#0665ed, #82b6f7);
+  --accent-text: light-dark(#ffffff, #0a1526);
+  --accent-bg: light-dark(rgb(6 101 237 / 9%), rgb(130 182 247 / 16%));
+  --focus: light-dark(#0665ed66, #82b6f766);
+  --text: light-dark(#101827, #f4f8ff);
+  --text-muted: light-dark(#344154, #b3c0d1);
+  --text-3: var(--text-muted);
+  --fill: light-dark(rgb(16 74 153 / 4%), rgb(214 232 255 / 6%));
+  --fill-2: light-dark(rgb(16 74 153 / 8%), rgb(214 232 255 / 11%));
+  accent-color: var(--accent);
+}
+.welcome-body {
+  --surface: light-dark(#ffffff, #18263b);
+  --border: light-dark(rgb(16 74 153 / 12%), rgb(214 232 255 / 11%));
+  --border-2: light-dark(rgb(16 74 153 / 22%), rgb(214 232 255 / 20%));
+}
+.welcome-mist { stop-color: light-dark(#e4f2ff, #14263f); }
+.welcome-slope-0 { stop-color: light-dark(#c4e2fa, #24415f); }
+.welcome-slope-1 { stop-color: light-dark(#9fcbf4, #1f3a59); }
+.welcome-slope-2 { stop-color: light-dark(#78b1ed, #1a3352); }
+.welcome-slope-3 { stop-color: light-dark(#488edb, #152b48); }
+.welcome-slope-4 { stop-color: light-dark(#2168bf, #10233c); }
+.welcome-slope-5 { stop-color: light-dark(#104a99, #0c1b30); }
+.welcome-slope-6 { stop-color: light-dark(#0d3978, #081424); }
+.welcome-birds { fill: light-dark(rgb(52 86 123 / 80%), transparent); }
+.welcome-stars { fill: light-dark(transparent, rgb(214 232 255 / 72%)); }
+/* The sky moves only while the user has nothing to do but wait, and stops where it is. */
+.welcome-birds { animation: welcome-drift 60s linear infinite paused; }
+.welcome-birds path { transform-box: fill-box; transform-origin: center; animation: welcome-wing 1.7s ease-in-out infinite paused; }
+.welcome-stars circle { animation: welcome-twinkle 4.2s ease-in-out infinite paused; }
+.welcome:has(.welcome-waiting) :is(.welcome-birds, .welcome-birds path, .welcome-stars circle) { animation-play-state: running; }
+@keyframes welcome-drift { 45% { opacity: 1; transform: translateX(260px); } 50% { opacity: 0; transform: translateX(290px); } 50.01% { opacity: 0; transform: translateX(-290px); } 55% { opacity: 1; transform: translateX(-260px); } }
+@keyframes welcome-wing { 50% { transform: scaleY(.55); } }
+@keyframes welcome-twinkle { 50% { opacity: .3; } }
+/* The skip label ends 24px from the window's edge, its padding included. */
+.welcome-bar { display: grid; grid-template-columns: 1fr auto 1fr; flex-shrink: 0; align-items: center; min-height: 52px; padding: 0 14px; }
+[data-titlebar='inset'] .welcome-bar { -webkit-app-region: drag; }
+[data-titlebar='inset'] .welcome-bar .button { -webkit-app-region: no-drag; }
+.welcome-bar > .button { grid-column: 3; justify-self: end; }
+.welcome :is(.welcome-bar, .welcome-foot, .welcome-card) .button { height: 28px; padding: 0 10px; font-size: 12px; }
+/* One weight throughout, so the row keeps its width from screen to screen. */
+.welcome-steps { display: flex; grid-column: 2; align-items: center; gap: 12px; margin: 0; padding: 0; list-style: none; color: var(--text-muted); font-size: 12px; font-weight: 500; }
+.welcome-steps > li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.welcome-steps > li + li::before { content: ''; width: 24px; height: 1px; margin-right: 4px; background: currentColor; opacity: .4; }
+.welcome-steps > li[aria-current] { color: var(--text); }
+.welcome-step-mark { display: grid; flex-shrink: 0; place-items: center; width: 20px; height: 20px; border-radius: 999px; background: light-dark(#ffffff, rgb(214 232 255 / 12%)); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1; }
+.welcome-step-mark svg { width: 12px; height: 12px; }
+.welcome-steps > li[aria-current] > .welcome-step-mark { background: var(--accent); color: var(--accent-text); }
+.welcome-steps > li[data-done] > .welcome-step-mark { color: var(--status-done); }
+/* What goes on under the foot fades out rather than being cut. */
+.welcome-scroll { display: flex; flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; mask-image: linear-gradient(black calc(100% - 24px), transparent); }
+/* In the middle of the window, a little above it to the eye; from the top once it is taller. */
+.welcome-body { display: grid; gap: 24px; width: min(520px, calc(100% - 48px)); margin: auto; padding: 8px 0 32px; animation: welcome-in 200ms ease-out; }
+/* Two cards side by side, each with its line whole. */
+.welcome-body:has(.first-things) { width: min(688px, calc(100% - 48px)); }
+/* A sign-in's own lines need about 80 columns. */
+.welcome-body:has(.welcome-terminal) { width: min(720px, calc(100% - 48px)); }
+/* With no foot, the room it would take, so the middle is the same. */
+.welcome-scroll:last-child > .welcome-body { padding-bottom: 80px; }
+.welcome-heading { display: grid; gap: 8px; margin-bottom: 4px; text-align: center; }
+.welcome-heading h1 { margin: 0; font-size: 28px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.welcome-heading p { margin: 0; color: var(--text-muted); line-height: 1.5; text-wrap: balance; }
+.welcome-card { margin: 0; padding: 4px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); list-style: none; }
+/* Text buttons at a card's edges line their words up with it, not their padding. */
+.welcome-card .button.ghost:first-child { margin-left: -11px; }
+.welcome-card .button.ghost:last-child { margin-right: -11px; }
+/* The way on, on the page's axis, with the way around it underneath. */
+.welcome-actions { display: grid; justify-items: center; gap: 4px; }
+.welcome-actions > .primary { min-width: 176px; height: 36px; }
+@keyframes welcome-in { from { opacity: 0; } }
+/* What a longer wait shows has its room from the start, and comes after a second: most are over by
+   then, and nothing should flash. */
+/* Clipped, or the light's own box would give the page a sideways scroll. */
+.welcome-waiting { display: grid; gap: 20px; overflow-x: clip; color: var(--text-muted); }
+.welcome-waiting-line { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; }
+.welcome-waiting-line > span:last-child { animation: welcome-in 200ms ease-out; }
+.welcome-waiting-skip { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 28px; font-size: 12px; }
+.welcome-waiting-skip > * { animation: welcome-in 200ms ease-out; }
+.welcome-waiting-skip > .button { height: 28px; padding: 0 10px; font-size: 12px; }
+.welcome-scan { display: grid; justify-content: center; height: 24px; }
+.welcome-scan-row { position: relative; display: flex; gap: 16px; animation: welcome-in 400ms ease-out 1s backwards; }
+.welcome-scan-mark { position: relative; opacity: .4; filter: grayscale(1); animation: welcome-lit 2.6s ease-in-out infinite; }
+.welcome-scan-mark > :is(svg, img) { display: block; width: 24px; height: 24px; }
+/* As wide as from the first mark's middle to the last's, so its own width is the way to go; it is
+   over a mark as that one is brightest. */
+.welcome-scan-light { position: absolute; inset: 0 24px 0 0; animation: welcome-sweep 2.6s linear 1.26s infinite backwards; }
+.welcome-scan-light::before { content: ''; position: absolute; top: -28px; left: -28px; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent), transparent); }
+@keyframes welcome-lit { 10% { opacity: 1; filter: none; } 32% { opacity: .4; filter: grayscale(1); } }
+@keyframes welcome-sweep { 0% { opacity: 0; transform: none; } 6% { opacity: 1; } 45% { opacity: 1; } 50.8%, 100% { opacity: 0; transform: translateX(100%); } }
+/* The list to come, not yet read. */
+.welcome-placeholder { animation: welcome-in 400ms ease-out 1s backwards; }
+.welcome-placeholder > li { display: flex; align-items: center; gap: 12px; height: 56px; animation: welcome-breathe 1.8s ease-in-out infinite; }
+.welcome-placeholder i { width: 24px; height: 24px; border-radius: 999px; background: var(--fill-2); }
+.welcome-placeholder span { display: grid; flex: 1; gap: 8px; }
+.welcome-placeholder b { width: 34%; height: 8px; border-radius: 999px; background: var(--fill-2); }
+.welcome-placeholder b + b { width: 58%; }
+@keyframes welcome-breathe { 50% { opacity: .5; } }
+/* Marks take 28px on every screen, so names start on one line. */
+.welcome-agents > li { padding: 8px 0; }
+.welcome-agents > li + li { border-top: 1px solid var(--border); }
+.welcome-agent { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.welcome-agent > :is(svg, img) { flex: 0 0 24px; width: 24px; height: 24px; margin: 0 2px; }
+.welcome-agents > li[data-missing] .welcome-agent > :is(svg, img) { opacity: .5; }
+.welcome-agent-name { display: grid; flex: 1; min-width: 0; }
+.welcome-agent-name b { font-weight: 500; }
+.welcome-agent-name span { color: var(--text-muted); font-size: 12px; }
+.welcome-agent-do { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.welcome-agent-ready { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 12px; }
+.welcome-agent-ready svg { width: 14px; height: 14px; color: var(--status-done); }
+.welcome-agents > .welcome-agents-foot { display: flex; justify-content: space-between; padding: 6px 0; }
+.welcome-card > .welcome-agents-foot > .button.ghost:last-child { margin-left: auto; }
+.welcome-agents-foot svg { width: 12px; height: 12px; }
+.welcome-agent-help { margin: 4px 0 0 40px; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.welcome-terminal { display: flex; flex-direction: column; gap: 8px; height: 300px; margin-top: 12px; }
+.welcome-terminal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-muted); font-size: 12px; }
+.welcome .bring-over-source { padding: 8px 0; }
+.welcome .bring-over-row { min-height: 40px; }
+.welcome-resume { display: grid; gap: 12px; }
+.welcome-resume > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.welcome-resume h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.welcome-outcome { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text-muted); font-size: 12px; }
+.welcome-outcome svg { width: 14px; height: 14px; color: var(--status-done); }
+.welcome-resume > .welcome-card:empty { display: none; }
+.welcome-resume .bring-over-note { margin: 0; padding: 10px 0; }
+.welcome-resume .resumable-sessions + .bring-over-note { border-top: 1px solid var(--border); }
+.welcome-resume .bring-over-note + .bring-over-note { padding-top: 0; }
+.welcome-foot { display: flex; flex-shrink: 0; align-items: center; justify-content: center; min-height: 48px; padding: 0 16px; color: var(--text-muted); font-size: 12px; }
+.welcome-foot > .button { flex-shrink: 0; color: var(--text); font-weight: 500; }
+.welcome-ready { display: flex; flex-shrink: 0; align-items: center; gap: 8px; margin-right: 6px; white-space: nowrap; }
+.welcome-ready-mark { display: grid; }
+.welcome-ready-mark :is(svg, img) { width: 16px; height: 16px; }
+/* The text reaches the hills at the sides here, so those thin out too. */
+@media (max-width: 960px) {
+  .welcome-birds { display: none; }
+  .welcome-scenery > svg:first-child { mask-image: linear-gradient(to right, rgb(0 0 0 / 22%), rgb(0 0 0 / 18%) 30%, rgb(0 0 0 / 18%) 70%, rgb(0 0 0 / 22%)), linear-gradient(black 78%, transparent); }
+}
+@media (max-width: 720px) { .welcome-steps > li:not([aria-current]) { font-size: 0; gap: 0; } .welcome-steps > li + li::before { width: 12px; } .welcome-steps > li:not([aria-current]) + li:not([aria-current])::before, .welcome-steps > li[aria-current] + li::before { margin-right: 12px; } }
+@media (max-height: 720px) { .welcome-body { gap: 16px; } .welcome-heading h1 { font-size: 24px; } }
+@media (prefers-reduced-motion: reduce) {
+  .welcome-body, .welcome-birds, .welcome-birds path, .welcome-stars circle, .welcome-waiting-line > span:last-child, .welcome-waiting-skip > *,
+  .welcome-scan-row, .welcome-scan-mark, .welcome-placeholder, .welcome-placeholder > li { animation: none; }
+  .welcome-scan-light { display: none; }
+}

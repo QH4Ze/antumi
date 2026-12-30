@@ -8,4 +8,6 @@ Linear icons: Kanban, Settings, Chat Square Dots, and Question Circle.
 Source: @solar-icons/static 2.7.0 (https://solar-icons.dev/icons)
 Server Path (Linear): @solar-icons/static 2.8.0 (https://solar-icons.dev/icons)
 Pen 2, Settings Minimalistic, Close Circle, Heart and Shop Minimalistic (Linear): Solar via Iconify (https://solar-icons.dev/icons)
+Compass, Pen New Round, Clipboard Check and Dialog (Bold Duotone): Solar via Iconify (https://solar-icons.dev/icons)
+Maximize Square 3 and Minimize Square 3 (Linear): Solar via Iconify (https://solar-icons.dev/icons)
 Adapted to React components with inherited color and size. The SVG geometry is unchanged.

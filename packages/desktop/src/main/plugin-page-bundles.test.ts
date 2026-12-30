@@ -36,6 +36,13 @@ describe('plugin page bundles', () => {
     expect(script).toBe('script-src antumi-plugin:')
   })
 
+  it('lets a page play what its backend read, and still fetch nothing', () => {
+    const bundles = new PluginPageBundles()
+    const policy = bundles.serve(new Request(bundles.create(1, page([file('index.html', '')])))).headers.get('content-security-policy') ?? ''
+    expect(policy).toContain('media-src antumi-plugin: https: data: blob:;')
+    expect(policy).toContain("connect-src 'none'")
+  })
+
   it('serves a file viewer\'s files under a policy that reaches nothing', () => {
     const bundles = new PluginPageBundles()
     const url = bundles.create(1, { ...page([file('index.html', ''), file('sheet.worker.js', '')]), viewer: true })

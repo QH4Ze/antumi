@@ -67,6 +67,9 @@ async function clipboardPng(url: string): Promise<Blob> {
   }
 }
 
+// Never in a page opened over plain http (web/insecure-page.ts).
+export const canCopyImages = (): boolean => globalThis.isSecureContext !== false
+
 // System clipboards reliably accept PNG. Start the write during the click's user activation and
 // let ClipboardItem wait for loading and conversion of JPEG, GIF or WebP images.
 export function copyImageToClipboard(url: string): Promise<void> {

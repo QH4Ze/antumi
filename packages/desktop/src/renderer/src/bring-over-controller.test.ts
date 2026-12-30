@@ -92,6 +92,24 @@ it('brings a project found in several places once, and leaves its setup command 
   expect(sources()).toEqual([])
 })
 
+it('does not let the histories make up for what an app has just brought', async () => {
+  // Seven in one project and one in another: the app brings five, and the histories only those same.
+  const many = [...Array(7).keys()].map((index) => ({ ...session(`a${index + 1}`, '/app'), updatedAt: Date.now() - (index + 1) * 1000 }))
+  const other = { ...session('b9', '/once'), updatedAt: Date.now() - 1500 }
+  const came = new Set<string>()
+  const core = start({
+    'workbenchImports.preview': (params) => ({ ...preview, projects: JSON.stringify(params).includes('orca') ? [{ path: '/app', name: 'App', status: 'new', setup: null, sessions: many }] : [] }),
+    'sessionImports.list': () => ({ sessions: [...many, other].map((each) => ({ ...each, status: came.has(each.sessionId) ? 'imported' : 'new' })) }),
+    'sessionImports.import': (params) => {
+      ids(params).forEach((id) => came.add(id))
+      return { conversations: ids(params).map((id) => chat(Number(id.slice(1)), id)) }
+    }
+  })
+  await bringOver(HERE, bringSources({ workbenches, previews: {}, sessions: [], historyAgents: ['claude'], handled: [], usable: () => true, now: Date.now() }) ?? [])
+  expect(core.params('sessionImports.import').map(ids)).toEqual([['a5', 'a4', 'a3', 'a2', 'a1']])
+  expect(store.getState().outcome).toMatchObject({ sessions: 5, missed: 0 })
+})
+
 it('goes on past a session that cannot be brought, saying how many were left', async () => {
   start({ 'sessionImports.import': (params) => ids(params).includes('a2') ? new Error('empty') : { conversations: ids(params).map((id) => chat(Number(id.slice(1)), id)) } })
   await bringOver(HERE, sources().filter(({ id }) => id === HISTORY))

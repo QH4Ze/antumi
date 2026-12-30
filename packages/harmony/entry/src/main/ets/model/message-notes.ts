@@ -6,7 +6,7 @@
 interface Note {
   start: string
   end: string
-  // What lies between start and end: any, line (no line break) or word (no white space).
+  // What lies between start and end: any or line (no line break).
   within: string
 }
 
@@ -33,8 +33,8 @@ const NOTES: Note[] = [
   { start: '（Antumi（运行你的应用）附上的配置更新，不是用户在对话里说的话：用户在 Antumi 的智能体设置里修改了你的配置。从这条消息起，', end: UPDATE_END, within: 'any' },
   { start: '（用户修改了你的配置。从这条消息起，', end: '\n（配置说明到此为止。）', within: 'any' },
   // Why a home conversation goes on in a new session.
-  { start: `${RENEWED}修改了你的名字或工作指令${RENEWED_TO}`, end: RENEWED_END, within: 'word' },
-  { start: `${RENEWED}更换了模型服务商${RENEWED_TO}`, end: RENEWED_END, within: 'word' },
+  { start: `${RENEWED}修改了你的名字或工作指令${RENEWED_TO}`, end: RENEWED_END, within: 'line' },
+  { start: `${RENEWED}更换了模型服务商${RENEWED_TO}`, end: RENEWED_END, within: 'line' },
   { start: '（我切换了分支：', end: '。文件已经变了，需要时请重新读。）', within: 'line' }
 ]
 
@@ -46,7 +46,6 @@ function noteEnd(text: string): number {
     if (end < 0) continue
     const inside = text.slice(note.start.length, end)
     if (note.within === 'line' && inside.indexOf('\n') >= 0) continue
-    if (note.within === 'word' && (inside.length === 0 || /\s/.test(inside))) continue
     return end + note.end.length
   }
   return -1
@@ -142,7 +141,7 @@ export function handoffNote(text: string): string | null {
   const end = trimmed.indexOf(HANDOFF_END, HANDOFF_START.length)
   if (end < 0) return null
   const path = trimmed.slice(HANDOFF_START.length, end)
-  if (path.length === 0 || /\s/.test(path)) return null
+  if (path.length === 0 || /[\r\n]/.test(path)) return null
   const note = trimmed.slice(end + HANDOFF_END.length).trim()
   return note.startsWith(RENEWED_HOME_NOTE) ? note.slice(RENEWED_HOME_NOTE.length).trim() : note
 }

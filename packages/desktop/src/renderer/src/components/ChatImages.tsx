@@ -1,7 +1,7 @@
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { IMAGE_MIME_TYPES, type ChatImage } from '@antumi/protocol'
-import { copyImageToClipboard, imageFilesOf, roomForImages, uploadImageFiles, useImageUrl } from '../attachment-images'
+import { canCopyImages, copyImageToClipboard, imageFilesOf, roomForImages, uploadImageFiles, useImageUrl } from '../attachment-images'
 import { useWindow } from '../window-store'
 import { fitChatImage } from '../image-fit'
 import { useNearView } from '../near-view'
@@ -152,7 +152,7 @@ function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => vo
         <button type="button" className="chat-image-action" aria-label={t('ChatImages.zoomIn')} data-tooltip={t('ChatImages.zoomIn')} onClick={onOpen}>
           <SearchIcon />
         </button>
-        <button
+        {canCopyImages() && <button
           type="button"
           className="chat-image-action"
           data-copied={copied || undefined}
@@ -168,7 +168,7 @@ function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => vo
           }}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
-        </button>
+        </button>}
       </span>
       {/* Taking it out sits on the corner, apart from looking at it, as a task's images have it. */}
       {onRemove && (

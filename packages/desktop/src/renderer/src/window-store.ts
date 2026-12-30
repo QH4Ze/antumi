@@ -14,8 +14,8 @@ import { exclusivePanels } from './side-panels'
 import type { TodoLocateTarget } from './todo-chat-locate'
 import { isPluginPanel, openUtilityPanel, pluginPanelKind, visibleUtilityPanelOrder, type PluginPanelKind, type UtilityPanelKind, type UtilityPanelsOpen } from './utility-panel-order'
 
-export type OverviewFilter = null | 'mine' | 'todos' | 'running' | 'next' | 'unread'
 export type OverviewPane = 'now' | 'stats'
+export type OverviewFolds = { todos: boolean }
 export type RoutinesTab = 'routines' | 'schedules'
 
 // What the right-hand pane shows for the selected task.
@@ -146,10 +146,17 @@ export type WindowState = {
   taskLaunchId: string | null
   squadLaunch: boolean
   squadPlan: SquadPlanRef | null
-  // What the overview shows: the work now, or the stats of the days before.
+  // Which page `overviewOpen` stands for: the overview itself, or the statistics.
   overviewView: OverviewPane
-  overviewFilter: OverviewFilter
   overviewScroll: number
+  // The conversation open in a dialog over the overview; it goes with the page.
+  overviewChat: { id: string } | null
+  // The one open in the overview's own window, as that window tells the main one; null for none.
+  overviewWindowChat: string | null
+  // The overview is in that window, and its page here only says so.
+  overviewAway: boolean
+  // The overview's folded panels the user has open, until the window closes.
+  overviewFolds: OverviewFolds
   // The ⌘K search, open on this category; null while closed.
   search: SearchCategory | null
   // The agent whose usage card to open, asked from outside the status bar (a quota notification);
@@ -242,8 +249,11 @@ export const useWindow = create<WindowState>()(() => ({
   squadLaunch: false,
   squadPlan: null,
   overviewView: 'now',
-  overviewFilter: null,
   overviewScroll: 0,
+  overviewChat: null,
+  overviewWindowChat: null,
+  overviewAway: false,
+  overviewFolds: { todos: false },
   search: null,
   usageCardAgent: null,
   saveDiscussionPresetTarget: null,
@@ -287,6 +297,11 @@ useWindow.subscribe((next, previous) => {
   }
   const patch = exclusivePanels(next, previous)
   if (patch) useWindow.setState(patch)
+})
+
+// However the overview was left, no conversation is open over it any more.
+useWindow.subscribe((s) => {
+  if (s.overviewChat && !(s.overviewOpen && s.overviewView === 'now' && !s.settingsOpen && !s.marketOpen && !s.guideOpen)) closeOverviewChat()
 })
 
 export function setSettingsOpen(open: boolean, section: string | null = null, codingRulesProject: WindowState['settingsCodingRulesProject'] = null): void {
@@ -388,7 +403,7 @@ export function closeConversationDraft(): void {
 // The overview has no close of its own: it is what every other page leaves behind when it closes,
 // but a task, which goes back to the task board.
 const OVERVIEW = {
-  overviewOpen: true, guideOpen: false, section: 'tasks', selectedId: null, selectedConversationId: null, conversationDraft: false,
+  overviewOpen: true, overviewView: 'now', guideOpen: false, section: 'tasks', selectedId: null, selectedConversationId: null, conversationDraft: false,
   squadDraft: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false, marketOpen: false, settingsOpen: false
 } as const
 
@@ -414,7 +429,8 @@ export function openGuide(): void {
   useWindow.setState({ ...OVERVIEW, guideOpen: true })
 }
 
-// The statistics are a pane of the overview, reached in one step from the status bar.
+// The statistics are a page of their own, kept as a view of the overview so every list of pages
+// covers them.
 export function openStats(): void {
   useWindow.setState({ ...OVERVIEW, overviewView: 'stats', overviewScroll: 0 })
 }
@@ -733,12 +749,12 @@ export function closeSearch(): void {
   useWindow.setState({ search: null })
 }
 
-export function setOverviewView(view: OverviewPane): void {
-  useWindow.setState({ overviewView: view, overviewScroll: 0 })
+export function setOverviewFold(fold: keyof OverviewFolds, open: boolean): void {
+  useWindow.setState((s) => s.overviewFolds[fold] === open ? s : { overviewFolds: { ...s.overviewFolds, [fold]: open } })
 }
 
-export function setOverviewFilter(filter: OverviewFilter): void {
-  useWindow.setState({ overviewFilter: filter, overviewScroll: 0 })
+export function closeOverviewChat(): void {
+  useWindow.setState({ overviewChat: null })
 }
 
 export function setOverviewScroll(scroll: number): void {

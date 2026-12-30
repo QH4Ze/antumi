@@ -143,10 +143,8 @@ export type WorkArea = { x: number; y: number; width: number; height: number }
 
 // A panel window prefers a display the main window is not on, so a small screen can keep the chat
 // and the panel a swipe apart. Later windows cascade. On the only display it sits slightly aside.
-export function panelWindowBounds(main: WorkArea | null, others: readonly WorkArea[], slot: number): WorkArea {
+export function panelWindowBounds(main: WorkArea | null, others: readonly WorkArea[], slot: number, { width, height } = { width: 1100, height: 760 }): WorkArea {
   const target = others[0] ?? main
-  const width = 1100
-  const height = 760
   if (!target) return { x: 80 + slot * 28, y: 60, width, height }
   const fitted = { width: Math.min(width, target.width), height: Math.min(height, target.height) }
   const cascade = slot * 28

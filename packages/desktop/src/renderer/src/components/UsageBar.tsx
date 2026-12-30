@@ -1,6 +1,7 @@
 import { getLanguage, getLocale, t, tr } from '../i18n'
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { useReducedMotion } from '../reduced-motion'
 import { useOccludesBrowser } from '../browser-occlusion'
 import {
   AGENT_KINDS,
@@ -17,6 +18,8 @@ import {
   usageWindowKey,
   windowPace,
   usageLevel,
+  usageModelLabel,
+  windowExhausted,
   type AgentAccount,
   type AgentKind,
   type AgentUsage,
@@ -43,7 +46,8 @@ import { usePreferences, type Preferences } from '../preferences'
 import { adviceText, alternativeAgent, lighterWorkStep, paceText, spacedText } from '../quota-advice-text'
 import { clearsText, elapsedPercent, formatClock, formatDuration, globalResetText, percentText, resetText, sharedWindowModel, shownPercent, SPEND_OUTCOME_TEXT, spendNote, subscriptionText, useNow, walletText, windowLabel } from '../usage-format'
 import { ACCOUNT_UNCONFIRMED, shownPluginQuotas, usePluginQuotas, type ShownPluginQuota } from '../plugin-quotas'
-import { AgentIcon, CheckIcon, InfoIcon, WarningIcon } from './icons'
+import { AgentIcon, CheckIcon, ChevronDownIcon, InfoIcon, WarningIcon } from './icons'
+import { UsageDisplayControl } from './UsageDisplayControl'
 import { ignoreHeldKey, PluginCheckinRow, useQuotaCheckin } from './PluginCheckinRow'
 import { PluginIconMark } from './PluginIconMark'
 import { ProviderMark } from './ProviderMark'
@@ -247,7 +251,46 @@ export function MeterHint({ display }: { display: Preferences['usageDisplay'] })
   )
 }
 
-// One window in the card: its meter against the clock, when it resets, and what to do about it.
+export function UsageWindowGroups({ windows, children }: {
+  windows: readonly UsageWindow[]
+  children: (window: UsageWindow, omitModel: boolean) => ReactNode
+}) {
+  const groups = new Map<string | null, UsageWindow[]>([[null, []]])
+  for (const window of windows) {
+    const group = groups.get(window.model)
+    if (group) group.push(window)
+    else groups.set(window.model, [window])
+  }
+  return Array.from(groups, ([model, group]) => {
+    const heading = model && group.length > 1 ? usageModelLabel(model) : null
+    return (
+      <Fragment key={model === null ? 'general' : 'model-' + model}>
+        {heading && <div className="usage-card-model">{heading}</div>}
+        {group.map((window) => children(window, !!heading))}
+      </Fragment>
+    )
+  })
+}
+
+function UsageMeterFill({ window, display }: { window: UsageWindow; display: Preferences['usageDisplay'] }) {
+  const fill = useRef<HTMLSpanElement>(null)
+  const previous = useRef(window.usedPercent)
+  const reduced = useReducedMotion()
+  useEffect(() => {
+    // The width also changes when switching views, even with no new reading.
+    const changed = previous.current !== window.usedPercent
+    previous.current = window.usedPercent
+    if (!changed || reduced) return
+    const animation = fill.current?.animate(
+      { backgroundPosition: ['-28px 0, 0 0', '0 0, 0 0'] },
+      { duration: 720, easing: 'ease-out' }
+    )
+    return () => animation?.cancel()
+  }, [window.usedPercent, reduced, display])
+
+  return <span ref={fill} className="usage-meter-fill" style={{ width: `${shownPercent(window, display)}%` }} />
+}
+
 export function UsageWindowRow({ window, now, display, showPace, forecast, advice, alternative, usage, omitModel = false }: {
   window: UsageWindow
   now: number
@@ -275,7 +318,7 @@ export function UsageWindowRow({ window, now, display, showPace, forecast, advic
         aria-hidden="true"
         title={elapsed === null ? undefined : t('UsageBar.usedAndElapsed', { used: Math.round(window.usedPercent), elapsed: Math.round(elapsed) })}
       >
-        <span style={{ width: `${shownPercent(window, display)}%` }} />
+        <UsageMeterFill window={window} display={display} />
         {mark !== null && <span className="usage-meter-time" style={{ left: `${mark}%` }} />}
       </span>
       <span className="usage-card-value">{percentText(window, display)}</span>
@@ -291,13 +334,27 @@ export function UsageWindowRow({ window, now, display, showPace, forecast, advic
           {spacedText(`${t('UsageBar.runsOutAt', { value1: formatClock(runsOut.at, now) })}${resetAt === null ? '' : t(planned?.kind === 'reset' ? 'quotaAdviceText.beforeExpectedReset' : 'quotaAdviceText.beforeReset', { value1: formatDuration(resetAt - runsOut.at) })}`)}
         </span>
       )}
-      {advice.map((item) => (
-        <div key={item.kind} className="usage-card-advice-line" data-kind={item.kind}>
-          <span className="usage-card-advice-label">{t('UsageBar.advice')}</span>
-          {/* The row above already says when it runs out: only what to do about it is left. */}
-          {item.kind === 'slow-down' && runsOut ? lighterWorkStep(alternative) : adviceText(item, now, alternative)}
-        </div>
-      ))}
+      {advice.map((item) => {
+        const label = <span className="usage-card-advice-label">{t('UsageBar.advice')}</span>
+        if (item.kind === 'use-more' || (item.kind === 'switch-model' && !windowExhausted(window))) {
+          return (
+            <details key={item.kind} className="usage-card-advice-line" data-kind={item.kind}>
+              <summary>
+                {label}
+                {item.kind === 'use-more' ? t('UsageBar.largeTasks') : t('UsageBar.routineTasks')}
+                <ChevronDownIcon />
+              </summary>
+              <div>{adviceText(omitModel ? { ...item, window: { ...window, model: null } } : item, now, alternative)}</div>
+            </details>
+          )
+        }
+        return (
+          <div key={item.kind} className="usage-card-advice-line" data-kind={item.kind}>
+            {label}
+            {item.kind === 'slow-down' && runsOut ? lighterWorkStep(alternative) : adviceText(item, now, alternative)}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -414,7 +471,7 @@ function useUsageCard(holding: boolean, focusCard = false) {
     if (!pinned) return
     if (focusCard) card.current?.focus()
     // Past the info buttons: focused, one would open its tooltip over the card unasked.
-    else card.current?.querySelector<HTMLButtonElement>('button:not(.usage-card-meter-info, .usage-card-global-info)')?.focus()
+    else card.current?.querySelector<HTMLButtonElement>('button:not(.usage-card-meter-info, .usage-card-global-info, [tabindex="-1"])')?.focus()
     // Only on being pinned: what the card turns out to hold later moves no focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinned])
@@ -458,11 +515,11 @@ type CardFrame = {
 
 // Every window in full, above the segment. Rendered into <body> at a fixed position: inside the
 // status bar it would be clipped, and a button may not contain it.
-function UsageCardFrame({ label, title, timed, frame, footer, children }: {
+function UsageCardFrame({ label, title, windows, now, frame, footer, children }: {
   label: string
   title: ReactNode
-  // Whether any window has a time mark, which the meter hint explains.
-  timed: boolean
+  windows: readonly UsageWindow[]
+  now: number
   frame: CardFrame
   footer: string
   children: ReactNode
@@ -471,6 +528,7 @@ function UsageCardFrame({ label, title, timed, frame, footer, children }: {
   const { anchor, id, cardRef, onEnter, onLeave, onRefresh, refreshing } = frame
   const left = Math.max(8, Math.min(anchor.left, window.innerWidth - CARD_WIDTH - 8))
   const display = usePreferences((s) => s.usageDisplay)
+  const displayId = useId()
   const bottom = window.innerHeight - anchor.top + 6
   return (
     <div
@@ -488,8 +546,14 @@ function UsageCardFrame({ label, title, timed, frame, footer, children }: {
       onBlurCapture={onLeave}
     >
       <div className="usage-card-title">
-        <span>{title}</span>
-        {timed && <MeterHint display={display} />}
+        <span className="usage-card-name">{title}</span>
+        {windows.length > 0 && (
+          <>
+            <span className="visually-hidden" id={displayId}>{t('SettingsPage.percentageDisplay')}</span>
+            <UsageDisplayControl labelId={displayId} />
+          </>
+        )}
+        {timedWindows(windows, now) && <MeterHint display={display} />}
       </div>
       {children}
       <div className="usage-card-footer">
@@ -537,7 +601,6 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
 }) {
   const display = usePreferences((s) => s.usageDisplay)
   const forecasts = useQuotaForecasts().filter((entry) => entry.agent === usage.agent && entry.account === usageAccount(usage))
-  const omitModel = sharedWindowModel(usage.windows)
   const title = (
     <>
       {agentLabel(usage.agent)}
@@ -546,11 +609,11 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
     </>
   )
   return (
-    <UsageCardFrame label={t('UsageBar.usageQuota', { value1: agentLabel(usage.agent) })} title={title} timed={timedWindows(usage.windows, now)} frame={frame} footer={footerText(usage, errorText(usage), now)}>
+    <UsageCardFrame label={t('UsageBar.usageQuota', { value1: agentLabel(usage.agent) })} title={title} windows={usage.windows} now={now} frame={frame} footer={footerText(usage, errorText(usage), now)}>
       {/* What the service reports beside its windows. Neither is a meter, since neither came with a period. */}
       {usage.wallet && <UsageFact label={t('AgentAccounts.wallet')} value={walletText(usage.wallet)} />}
       {usage.subscription && <UsageFact label={t('AgentAccounts.subscription')} value={subscriptionText(usage.subscription)} />}
-      {usage.windows.map((window) => (
+      <UsageWindowGroups windows={usage.windows}>{(window, omitModel) => (
         <UsageWindowRow
           key={usageWindowKey(window)}
           window={window}
@@ -563,7 +626,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
           usage={usage}
           omitModel={omitModel}
         />
-      ))}
+      )}</UsageWindowGroups>
       {usage.resetCredits && (usage.resetCredits.available > 0 || usage.resetCredits.blockedBy || spending) && (
         <ResetCreditList usage={usage} credits={usage.resetCredits} now={now} spending={spending} onSpend={onSpend} onChange={onSpendingChange} />
       )}
@@ -720,16 +783,17 @@ function PlanUsageSegment({ name, mark, usage, now, quota }: { name: string; mar
         <UsageCardFrame
           label={t('UsageBar.usageQuota', { value1: name })}
           title={title}
-          timed={timedWindows(usage.windows, now)}
+          windows={usage.windows}
+          now={now}
           frame={{ anchor, id: cardId, cardRef: card, onEnter: keepOpen, onLeave: hide, onRefresh: refresh, refreshing }}
           footer={footerText(usage, error, now)}
         >
           {usage.wallet && <UsageFact label={t('AgentAccounts.wallet')} value={walletText(usage.wallet)} />}
           {usage.wallet?.toppedUp && <UsageFact label={t('UsageBar.toppedUpBalance')} value={usage.wallet.toppedUp} />}
           {usage.wallet?.granted && <UsageFact label={t('UsageBar.grantedBalance')} value={usage.wallet.granted} />}
-          {usage.windows.map((window) => (
-            <UsageWindowRow key={usageWindowKey(window)} window={window} now={now} display={display} showPace={showPace} forecast={undefined} advice={[]} alternative={null} omitModel={sharedWindowModel(usage.windows)} />
-          ))}
+          <UsageWindowGroups windows={usage.windows}>{(window, omitModel) => (
+            <UsageWindowRow key={usageWindowKey(window)} window={window} now={now} display={display} showPace={showPace} forecast={undefined} advice={[]} alternative={null} omitModel={omitModel} />
+          )}</UsageWindowGroups>
           {quota && checkin && <PluginCheckinRow quota={quota} checkin={checkin} place="card" actions={pinned} onManage={close} />}
         </UsageCardFrame>,
         document.body

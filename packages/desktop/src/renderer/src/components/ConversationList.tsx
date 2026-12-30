@@ -3,14 +3,14 @@ import { getLanguage, localized, t, tr, useLocale } from '../i18n'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
 import { ConversationSort, type Conversation, type ItemOrigin, type LineageNode, type OriginKind } from '@antumi/protocol'
-import { markConversationsRead, openBeside, perform, selectConversation, selectTask, useSplitPanes } from '../core-store'
+import { markConversationsRead, openBeside, perform, selectConversation, selectTask, useCore, useSplitPanes } from '../core-store'
 import { useWindow } from '../window-store'
 import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { foldedChildren, originSource, type OriginTarget } from '../conversation-list-lineage'
 import { arrangePart, listFeatures, listPreferences, listRows, listState, mergedProjectOrder, mergeGroups, type HostGroup, type ListPart } from '../conversation-list-hosts'
 import { foldGroup, useGroupFolds } from '../conversation-group-folds'
 import { attentionSummaryMode } from '../attention-summaries'
-import { hostForNew } from '../front-host'
+import { hostForNew, openHostSettings } from '../front-host'
 import { showEveryHost, useShownHosts, type ShownHosts } from '../host-filter'
 import { useHostMarks, type HostMarks } from '../host-marks'
 import { hostName, onHost, useHostLinks, useInterruptedHosts, useSeveralHosts } from '../host-links'
@@ -38,7 +38,7 @@ import { ContextMenu, MenuCheckboxItem, MenuItem, menuPoint, MenuRadioItem, Menu
 import { HostFilterItems, shownHostsText } from './HostFilterPicker'
 import { hostColor } from '../host-colors'
 import { Mark } from './HostMark'
-import { ItemScope } from './HostScopes'
+import { FrontScope, ItemScope } from './HostScopes'
 import { OutOfReachMenu } from './OutOfReach'
 import { AgentIcon, ArchiveIcon, ChatIcon, CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, GearIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon, TrashIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
@@ -229,6 +229,20 @@ function ViewMenuButton({ label, children }: { label: string; children: (props: 
   </>
 }
 
+// The list spans hosts; the settings it opens are those of the one in front. Left out where the
+// backend does not archive on its own.
+function AutoArchiveLink({ separated, onClose }: { separated: boolean; onClose: () => void }) {
+  const host = useHostKey()
+  const archives = useCore((s) => s.chatSettings?.autoArchiveDays !== undefined)
+  if (!archives) return null
+  return (
+    <>
+      {separated && <div className="menu-separator" role="separator" />}
+      <MenuItem icon={<GearIcon />} label={t('ConversationList.autoArchiveSettings')} onSelect={() => { onClose(); openHostSettings(host, 'conversation') }} />
+    </>
+  )
+}
+
 // kinds: what the list can be kept to, beyond all; the submenu goes when there is only one kind.
 // hosts: the computers it shows, chosen and grouped by where there are several.
 function ViewMenu({ at, trigger, archived, kinds, hosts, groupBy, onClose }: ViewMenuProps & { archived: number; kinds: readonly Kinds[]; hosts: ShownHosts; groupBy: GroupBy }) {
@@ -305,6 +319,7 @@ function ViewMenu({ at, trigger, archived, kinds, hosts, groupBy, onClose }: Vie
           <MenuCheckboxItem label={t('ConversationList.showArchived', { archived: archived })} checked={showArchived} onSelect={() => setPreference('showArchivedConversations', !showArchived)} />
         </>
       )}
+      <FrontScope><AutoArchiveLink separated={archived === 0} onClose={onClose} /></FrontScope>
     </ContextMenu>
   )
 }

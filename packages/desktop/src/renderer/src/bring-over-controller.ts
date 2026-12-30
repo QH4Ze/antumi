@@ -140,8 +140,7 @@ export async function bringOver(host: HostKey, sources: BringSource[]): Promise<
   store.setState({ open: null, running: { sources, ids: chosen.map(({ id }) => id), at: 0 } })
   const usable = usableOn(host)
   const projects = new Set<string>()
-  const brought = new Map<string, ExternalSession>()
-  const tried = new Set<string>()
+  const picked: BringProject[] = []
   const failed = new Set<string>()
   const outcome: BringOutcome = { projects: 0, sessions: 0, recent: [], setups: [], unread: [], missed: 0 }
   for (const [at, source] of chosen.entries()) {
@@ -153,27 +152,29 @@ export async function bringOver(host: HostKey, sources: BringSource[]): Promise<
       const preview = await readWorkbench(host, source.id)
       found = preview && (preview.projects.length > 0 || preview.unread.length === 0) ? workbenchProjects(preview, usable, Date.now()) : null
     }
-    const picked = found && pickedProjects(found, choices)
-    const added = picked?.filter((project) => project.isNew && !projects.has(project.path)).map((project) => project.path) ?? []
+    const chosenHere = found && pickedProjects(found, choices)
+    const added = chosenHere?.filter((project) => project.isNew && !projects.has(project.path)).map((project) => project.path) ?? []
     const adopted = added.length > 0 ? await perform(host, (rpc) => rpc.call('workbenchImports.import', { id: source.id, projects: added, setups: [] })) : { projects: [] }
-    if (!picked || !adopted) {
+    if (!chosenHere || !adopted) {
       failed.add(source.id)
       if (source.name) outcome.unread.push(source.name)
       continue
     }
     adopted.projects.forEach((path) => projects.add(path))
-    // The same project may be in several of them, its sessions with it.
-    // The oldest first: the sidebar lists by when each came in, and the latest belongs on top.
-    const sessions = newestFirst(picked.flatMap((project) => project.sessions).filter((session) => !tried.has(keyOf(session)))).reverse()
-    sessions.forEach((session) => tried.add(keyOf(session)))
-    for (const session of await bringSessions(host, sessions)) brought.set(keyOf(session), session)
-    for (const project of picked) if (project.sessions.some((session) => brought.has(keyOf(session)))) projects.add(project.path)
-    const setups = picked.filter((project) => project.hasSetup).length
+    picked.push(...chosenHere)
+    const setups = chosenHere.filter((project) => project.hasSetup).length
     if (source.name && setups > 0) outcome.setups.push({ name: source.name, count: setups })
   }
+  // Once every source has been read, as the histories choose among what has not come in yet: brought
+  // app by app, they would make up for what an app had just brought. The same project may be in
+  // several of them, its sessions with it.
+  const sessions = new Map(picked.flatMap((project) => project.sessions).map((session) => [keyOf(session), session]))
+  // The oldest first: the sidebar lists by when each came in, and the latest belongs on top.
+  const brought = new Map((await bringSessions(host, newestFirst([...sessions.values()]).reverse())).map((session) => [keyOf(session), session]))
+  for (const project of picked) if (project.sessions.some((session) => brought.has(keyOf(session)))) projects.add(project.path)
   outcome.projects = projects.size
   outcome.sessions = brought.size
-  outcome.missed = tried.size - brought.size
+  outcome.missed = sessions.size - brought.size
   outcome.recent = sessionsToResume([...brought.values()])
   // Where nothing could be read the list stays, to try again; the error has been shown.
   if (failed.size === chosen.length) return store.setState({ running: null, previews: {} })
