@@ -55,6 +55,8 @@ export default defineConfig({
   preload: { build: { minify: 'esbuild' } },
   renderer: {
     plugins: [react(), productionCsp(), webBuild(), communityThemePackages()],
-    build: { minify: 'esbuild', cssMinify: true, rollupOptions: { input: { index: page('index.html'), web: page(WEB_PAGE) } } }
+    // One stylesheet for every window: components use classes defined beside other pages, and rules of
+    // equal weight count on their order, so a sheet per lazy page would leave them unstyled or reordered.
+    build: { minify: 'esbuild', cssMinify: true, cssCodeSplit: false, rollupOptions: { input: { index: page('index.html'), web: page(WEB_PAGE) } } }
   }
 })

@@ -35,7 +35,7 @@ const REFUSED_ADDRESS = '其他电脑上的插件不能打开这台电脑或本�
 const REFUSED_SCHEME = 'a tab of another computer opens only web pages (http, https), not files or pages of this computer'
 const READY: BrowserStatus = { state: 'ready', running: true }
 
-// Load playwright-core only when a browser tab actually opens, keeping cold startup free of its require tree.
+// Loaded with the first tab: most launches never open the browser.
 let playwrightChromium: Promise<typeof import('playwright-core')['chromium']> | null = null
 const loadChromium = () => (playwrightChromium ??= import('playwright-core').then((module) => module.chromium))
 
@@ -415,6 +415,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
   const openTab = async (machine: MachineTabs, conversationId: string | null, viewport: BrowserViewport | null, userOwned: boolean, within?: string): Promise<Tab> => {
     const registry = machine.tabs
     const partition = within ?? await partitionOf(machine)
+    const chromium = await loadChromium()
     // Off the panel a tab rests as a hidden page does (see WindowSlot), its frames and timers held
     // back, so a video or an animation left open costs nothing; keepAwake lifts that for the agent.
     const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, ...pageDialogs() } })
@@ -425,7 +426,6 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
     await contents.loadURL('about:blank')
     const scaleState: ViewportScaleState = { applied: 1, desired: 1, seq: 0, syncing: false, changing: false }
     let proxy = await startTabProxy(contents, () => scaleState.applied)
-    const chromium = await loadChromium()
     let browser = await chromium.connectOverCDP(proxy.endpoint).catch((error: unknown) => {
       proxy.close()
       contents.close()
@@ -457,7 +457,6 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
           nextProxy.close()
           return
         }
-        const chromium = await loadChromium()
         const nextBrowser = await chromium.connectOverCDP(nextProxy.endpoint).catch((error: unknown) => {
           nextProxy.close()
           throw error

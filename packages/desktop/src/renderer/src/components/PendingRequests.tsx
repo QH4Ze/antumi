@@ -58,7 +58,7 @@ export function PendingRequests({ conversation, pending, tools, modes, escapeToS
         ? proposal ? <ProposalCard key={itemKey(shown)} conversationId={conversation.id} item={shown} proposal={proposal} editable={editable} />
         : <ChatQuestionCard resultHeld={resultHeld} key={itemKey(shown)} conversationId={conversation.id} item={shown} escapeToSkip={escapeToSkip} autoFocus={autoFocus} />
         : isPlanApproval(shown)
-          ? <ChatPlanCard key={itemKey(shown)} conversationId={conversation.id} item={shown} modes={modes} />
+          ? <ChatPlanCard key={itemKey(shown)} conversationId={conversation.id} item={shown} modes={modes} escapeToStop={escapeToSkip} />
           : <ChatApprovalCard singleApproval={Boolean(conversation.helperOf)} key={itemKey(shown)} conversationId={conversation.id} item={shown} tool={shown.toolItemId ? tools.get(shown.toolItemId) : undefined} autoFocus={autoFocus} conversation={conversation} />}
     </div>
   )

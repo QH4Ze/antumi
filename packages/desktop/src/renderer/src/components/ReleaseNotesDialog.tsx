@@ -58,7 +58,7 @@ export function ReleaseNotesDialog() {
       document.removeEventListener('keydown', input)
     }
   }, [ready, notesLoaded, currentRelease, host])
-  return open ? <ReleaseDialog /> : null
+  return open && notesLoaded ? <ReleaseDialog /> : null
 }
 
 function ReleaseDialog() {
