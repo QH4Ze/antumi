@@ -295,6 +295,20 @@ describe('chatBlocks', () => {
       .toEqual(['u', 'tools:a+b', 'e', 'tools:c', 'r'])
   })
 
+  it('groups a long run without rechecking all the earlier calls for each new one', () => {
+    let checks = 0
+    const calls = Array.from({ length: 100 }, (_, i) => ({
+      ...tool(String(i)),
+      get background() {
+        checks++
+        return false
+      }
+    }))
+    const blocks = blocksOf(calls)
+    expect(shape(blocks)).toEqual([`tools:${calls.map((call) => call.id).join('+')}`])
+    expect(checks).toBeLessThanOrEqual(calls.length * 2)
+  })
+
   it('collects browser history across commands and narration, leaving screenshots separate', () => {
     const shot = { ...tool('shot', 'mcp__antumi__browser_screenshot'), images: [{ id: `${'a'.repeat(64)}.png`, width: 2, height: 1 }] }
     const items = [user('u'), tool('open', 'mcp__antumi__browser_navigate'), tool('cmd', 'Bash'), reply('checking'),
