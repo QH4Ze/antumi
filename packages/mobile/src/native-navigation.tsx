@@ -5,6 +5,7 @@ import { Platform, useColorScheme } from 'react-native'
 import { setNavigationAdapter, syncNativeRoutes, useNavigation, type RootParamList } from './navigation'
 import { groupOfMember } from './discussion-rows'
 import { useDiscussions } from './discussions'
+import { useSession } from './session'
 import { useTheme } from './theme'
 import { QuotaScreen } from './components/quota'
 import { AgentScreen } from './screens/AgentScreen'
@@ -84,6 +85,7 @@ function installAdapter(): void {
 export function NativeNavigator() {
   const theme = useTheme()
   const dark = useColorScheme() === 'dark'
+  const hideNavigationBar = useSession((s) => s.settings.hideNavigationBar ?? false)
   useEffect(() => () => setNavigationAdapter(null), [])
   const navTheme: NavTheme = {
     ...DefaultTheme,
@@ -97,7 +99,7 @@ export function NativeNavigator() {
         // On iOS each screen's controller sets the status bar, and the iOS 27 SDK ignores the app-wide
         // style expo-status-bar sets, so a theme picked here against the system's would leave icons
         // the colour of the page. Android keeps expo-status-bar.
-        ...(Platform.OS === 'ios' ? { statusBarStyle: dark ? 'light' as const : 'dark' as const } : {})
+        ...(Platform.OS === 'ios' ? { statusBarStyle: dark ? 'light' as const : 'dark' as const } : { navigationBarHidden: hideNavigationBar })
       }}>
         <Stack.Screen name="computers" component={ComputersScreen} />
         <Stack.Screen name="pair" component={PairRoute} />

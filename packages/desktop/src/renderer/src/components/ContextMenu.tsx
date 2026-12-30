@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckIcon, ChevronRightIcon } from './icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from './icons'
 import { useOccludesBrowser } from '../browser-occlusion'
 
 // origin: what the menu was opened on, so that only a scroll moving it closes the menu.
@@ -297,13 +297,15 @@ export function MenuItem({ label, icon, hint, shortcut, danger, disabled, onSele
   )
 }
 
-// A row that opens a menu of its own beside it: on hover, or on click, Enter or → (which also
-// move the focus in). ← inside it goes back. The parent decides which one is open.
+// Side menus also open on hover. A menu above its row opens on click or with the keyboard.
+// The parent decides which one is open.
 // Its panel stays inside the parent menu for events, and lifts above it to escape blur and clipping.
-export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClose, children }: {
+export function MenuSubmenu({ label, icon, value, title, disabled, placement = 'side', open, onOpen, onClose, children }: {
   label: string
   icon?: ReactNode
   value: string
+  title?: string
+  placement?: 'side' | 'above-end'
   disabled?: boolean
   open: boolean
   onOpen: () => void
@@ -315,8 +317,12 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
   const [place, setPlace] = useState<MenuPoint | null>(null)
   const focusOnOpen = useRef(false)
 
-  const focusInside = () =>
-    (panel.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? panel.current?.querySelector<HTMLElement>(ITEMS))?.focus()
+  const focusInside = () => {
+    const items = panel.current ? menuItems<HTMLElement>(panel.current) : []
+    const selected = items.find((item) => item.getAttribute('aria-checked') === 'true')
+    const first = selected ?? items[0]
+    first?.focus()
+  }
 
   useLayoutEffect(() => {
     const element = panel.current
@@ -330,7 +336,10 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
       if (!box) return
       const size = element.getBoundingClientRect()
       const { clientWidth, clientHeight } = document.documentElement
-      setPlace(placeSubmenu(box, size, { width: clientWidth, height: clientHeight }))
+      const viewport = { width: clientWidth, height: clientHeight }
+      setPlace(placement === 'above-end'
+        ? placeContextMenu({ x: box.right, y: box.top }, 'end', true, size, viewport)
+        : placeSubmenu(box, size, viewport))
     }
     position()
     const observer = new ResizeObserver(position)
@@ -339,7 +348,7 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
       observer.disconnect()
       lower()
     }
-  }, [open])
+  }, [open, placement])
 
   // The pointer moving on to another item of the menu it opened from closes it, as native menus do;
   // a sibling submenu's row opens its own instead, the parent keeping one open at a time.
@@ -352,11 +361,12 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
       const target = event.target
       if (!(target instanceof Element) || panel.current?.contains(target) || row.current?.contains(target)) return
       const item = target.closest('[role^="menuitem"]')
-      if (item && item.closest('[role="menu"]') === menu && item.getAttribute('aria-haspopup') !== 'menu') close.current()
+      if (placement === 'above-end' || (item && item.closest('[role="menu"]') === menu && item.getAttribute('aria-haspopup') !== 'menu')) close.current()
     }
-    menu.addEventListener('pointerover', onPointerOver)
-    return () => menu.removeEventListener('pointerover', onPointerOver)
-  }, [open])
+    const event = placement === 'above-end' ? 'pointerdown' : 'pointerover'
+    menu.addEventListener(event, onPointerOver)
+    return () => menu.removeEventListener(event, onPointerOver)
+  }, [open, placement])
   // A menu closed with its submenu open must not open with it the next time.
   useEffect(() => () => close.current(), [])
 
@@ -387,8 +397,9 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
         aria-haspopup="menu"
         disabled={disabled}
         aria-expanded={open}
-        onMouseEnter={onOpen}
-        onClick={reveal}
+        title={title}
+        onMouseEnter={placement === 'side' ? onOpen : undefined}
+        onClick={placement === 'above-end' && open ? onClose : reveal}
         onKeyDown={(event) => {
           if (event.key === 'ArrowRight') {
             event.preventDefault()
@@ -399,18 +410,20 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
         {icon && <span className="menu-item-icon">{icon}</span>}
         <span className="menu-item-title">{label}</span>
         <span className="menu-item-path">{value}</span>
-        <ChevronRightIcon />
+        {placement === 'side' ? <ChevronRightIcon /> : !disabled && <ChevronDownIcon />}
       </button>
       {open && (
         <div
           ref={panel}
           className="menu submenu"
+          data-placement={placement}
           role="menu"
           aria-label={label}
           style={place ? { left: place.x, top: place.y } : { visibility: 'hidden' }}
           onKeyDown={(event) => {
-            if (event.key === 'ArrowLeft') {
+            if (shouldHandleMenuKey(event) && (event.key === 'ArrowLeft' || (placement === 'above-end' && event.key === 'Escape'))) {
               event.preventDefault()
+              event.stopPropagation()
               onClose()
               row.current?.focus()
             }

@@ -10,7 +10,7 @@ import { PROVIDER_KEY_ENV, PROVIDER_MARK_ENV, providerChatModels, type ProviderL
 import { geminiApiBase } from '../../provider-request'
 import { Rejection } from '../../rejection'
 import { AGY_CLI_APP_DATA_DIR, ANTIGRAVITY_STRIPPED_ENV } from './antigravity-backend'
-import { GEMINI_RELAY_ENV } from './gemini-relay'
+import { GEMINI_RELAY_ENV } from './gemini-relay-env'
 
 // Gateways may prefix Gemini model IDs with a route segment; agy selects models by their native ID.
 function antigravityModelId(id: string): string {

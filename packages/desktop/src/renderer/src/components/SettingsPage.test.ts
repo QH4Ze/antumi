@@ -94,6 +94,16 @@ it('shows delegation Fast consent only on a supporting core and warns about quot
 })
 
 describe('settings sections', () => {
+  it('opens both team rows for a link about teams, the folded one included', () => {
+    testCore.setState({ chatSettings: { promptSuggestions: true, antumiTools: { squadCalls: true, squads: false } } })
+    useWindow.setState({ settingsSection: 'antumi-tools' })
+    expect(render()).not.toContain('data-revealed')
+    useWindow.setState({ settingsSection: 'team-tools' })
+    const main = render().split('<main')[1] ?? ''
+    expect(main.match(/data-revealed/g)).toHaveLength(2)
+    expect(main).toContain('查看、新建和修改团队')
+  })
+
   it('opens the skills page for the WorkBuddy plugins tab', () => {
     testCore.setState({ rpc: { ...rpc, features: [...rpc.features, 'skills-library'] } })
     useWindow.setState({ settingsSection: 'workbuddy-plugins' })

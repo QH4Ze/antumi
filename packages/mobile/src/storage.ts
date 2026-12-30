@@ -52,6 +52,8 @@ const Settings = z.object({
   // Missing means the default; one this version does not know (from a newer one) reads as missing.
   palette: z.enum(PALETTE_NAMES).optional().catch(undefined),
   appearance: z.enum(APPEARANCES).optional().catch(undefined),
+  // Android only: the system's navigation bar stays away until a swipe up from the bottom edge.
+  hideNavigationBar: z.boolean().optional().catch(undefined),
   defaultProviders: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional()
 })
 export type Settings = z.infer<typeof Settings>

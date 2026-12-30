@@ -7,7 +7,8 @@ import { setHostPreference, useHostPreferences } from '../host-preferences'
 import { setPreference, usePreferences } from '../preferences'
 import { agentLabel } from '../labels'
 import { shownPluginQuotas, usePluginQuotas, type ShownPluginQuota } from '../plugin-quotas'
-import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
+import { UsageDisplayControl } from './UsageDisplayControl'
+import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { UsageAutomationSettings } from './UsageAutomationSettings'
 import { ChosenComputersRows } from './HostAway'
 import { ThisComputersRows } from './ThisComputersRows'
@@ -105,7 +106,6 @@ export function UsageSettings() {
   const plans = providers.flatMap((provider) => (provider.planUsage ? [{ provider, plan: provider.planUsage }] : []))
   const readings = usePluginQuotas((s) => s.quotas)
   const quotas = shownPluginQuotas(readings, useCore((s) => s.plugins))
-  const display = usePreferences((s) => s.usageDisplay)
   const advice = usePreferences((s) => s.quotaAdvice)
   const announcements = useCore((s) => s.chatSettings?.resetAnnouncements)
   return (
@@ -123,15 +123,7 @@ export function UsageSettings() {
         label={t('SettingsPage.percentageDisplay')}
         description={t('SettingsPage.changesTheDisplayedNumberOnlyLowQuotaWarning')}
         control={(labelId) => (
-          <Segmented
-            labelId={labelId}
-            value={display}
-            onChange={(next) => setPreference('usageDisplay', next)}
-            options={[
-              { value: 'used', label: t('SettingsPage.used') },
-              { value: 'remaining', label: t('SettingsPage.remaining') }
-            ]}
-          />
+          <UsageDisplayControl labelId={labelId} />
         )}
       />
       </SettingsGroup>
