@@ -331,7 +331,7 @@ const DIFF_LAYOUT_LABEL: Record<Preferences['diffLayout'], string> = localized((
 // commentKey names the diff for comments on its lines, where the inspector has a chat to send them
 // to; it outlasts a reload, as loadKey does not.
 // edit is the turn that changed the file, offered once git no longer has it changed.
-export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, navigation }: {
+export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, navigation, withoutGit = false }: {
   file: string
   loadKey: string
   commentKey?: string
@@ -339,6 +339,8 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, na
   onBack: () => void
   edit?: ChatEdit | null
   navigation?: DiffFileNavigation | null
+  // Git reads nothing in the file's project, which is why it has no diff.
+  withoutGit?: boolean
 }) {
   const conversationId = useContext(DiffCommentConversation)
   const [result, setResult] = useState<{ key: string; diff: FileDiff | null; gone: boolean } | null>(null)
@@ -441,7 +443,7 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, na
         <p className="inspector-empty muted">{t('Inspector.loadingDiff')}</p>
       ) : !shown.diff ? (
         <div className="inspector-empty muted">
-          <p>{shown.gone ? t('Inspector.thisFileIsNoLongerChangedItMay') : t('Inspector.failedToReadDiff')}</p>
+          <p>{shown.gone && withoutGit ? t('Inspector.noGitRepository') : shown.gone ? t('Inspector.thisFileIsNoLongerChangedItMay') : t('Inspector.failedToReadDiff')}</p>
           {shown.gone && edit && <button type="button" className="button" onClick={() => revealChatEdit(edit)}>{t('Inspector.viewThisTurnSEdits')}</button>}
         </div>
       ) : (

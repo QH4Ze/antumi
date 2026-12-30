@@ -21,6 +21,7 @@ import { STEER_TIMING } from './chat-host'
 import { ProjectConfigStore } from './project-config'
 import { ProjectRegistry } from './project-registry'
 import { Rejection } from './rejection'
+import { squadLeaderPrompt } from './squad-prompt'
 import { SquadService } from './squad-service'
 import { BACKGROUND_WAIT_MS } from './background-work'
 import { SquadStore } from './squad-store'
@@ -1054,6 +1055,19 @@ describe('squad execution', () => {
     await expect(squads.create(link)).rejects.toMatchObject({ reason: 'profile-coordinator' })
     squads.setProfiles(() => ({ ...profile, coordinator: false }))
     expect((await squads.create(link)).members[1]?.profileId).toBe(profile.id)
+  })
+
+  it.each([true, false])('is led by a saved agent, told to change nothing itself where it only coordinates (%s)', async (coordinator) => {
+    const profile = AgentProfile.parse({ id: id(5), name: 'Lead', agent: 'claude', capability: 'develop', coordinator, createdAt: 0, updatedAt: 0, archivedAt: null })
+    squads.setProfiles(() => profile)
+    await squads.update(squad.id, { ...squad, members: squad.members.map((member) => member.id === squad.leaderId ? { ...member, profileId: profile.id } : member) })
+    await start()
+    const told = JSON.stringify(daemon.written(chats.get(leaderId()).sessionId!))
+    expect(told).toContain('的队长')
+    expect(told.includes('你只协调，不自己改项目里的代码')).toBe(coordinator)
+    expect(told.includes('也可以按团队指令自己动手')).toBe(!coordinator)
+    // Where members work in worktrees of their own, someone else merges for it.
+    expect(squadLeaderPrompt(squads.resolved(squad.id), true).includes('由你在空闲的任务工作区 git merge')).toBe(!coordinator)
   })
 
   it.each([false, true])('carries a spent Gemini leader handoff into the next message (core restart: %s)', async (restart) => {

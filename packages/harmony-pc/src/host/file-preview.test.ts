@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // The rules the ArkTS preview handler runs on; kept in plain TypeScript so they run here.
-import { filePreviewPath, isPreviewUrl, previewHeaders, previewMimeType } from '../../entry/src/main/ets/host/FilePreview'
+import { filePreviewPath, isPreviewUrl, previewEncoding, previewHeaders, previewMimeType } from '../../entry/src/main/ets/host/FilePreview'
 
 describe('filePreviewPath', () => {
   it('names the file the renderer asked for', () => {
@@ -39,9 +39,21 @@ describe('isPreviewUrl', () => {
 describe('previewMimeType', () => {
   it('names the type of the file it serves', () => {
     expect(previewMimeType('/home/me/shot.png')).toBe('image/png')
-    expect(previewMimeType('/home/me/page.html')).toBe('text/html; charset=utf-8')
+    expect(previewMimeType('/home/me/page.html')).toBe('text/html')
     expect(previewMimeType('/home/me/unknown.bin')).toBe('application/octet-stream')
     expect(previewMimeType('/home/me/no-extension')).toBe('application/octet-stream')
+  })
+})
+
+describe('previewEncoding', () => {
+  it('reads text as UTF-8, apart from the type ArkWeb matches', () => {
+    for (const name of ['page.html', 'page.css', 'page.js', 'notes.txt']) {
+      const type = previewMimeType(`/home/me/${name}`)
+      expect(type).not.toContain(';')
+      expect(previewEncoding(type)).toBe('utf-8')
+    }
+    expect(previewEncoding(previewMimeType('/home/me/shot.png'))).toBe('')
+    expect(previewEncoding(previewMimeType('/home/me/logo.svg'))).toBe('')
   })
 })
 

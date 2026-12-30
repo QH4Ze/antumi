@@ -44,6 +44,13 @@ it('reads a palette or appearance this version does not know as the default, kee
   expect(await loadSettings()).toMatchObject({ palette: 'paper', appearance: 'dark' })
 })
 
+it('keeps the navigation bar shown unless hiding it was turned on', async () => {
+  vi.mocked(getItemAsync).mockResolvedValue(JSON.stringify({ lock: true }))
+  expect((await loadSettings()).hideNavigationBar).toBeUndefined()
+  vi.mocked(getItemAsync).mockResolvedValue(JSON.stringify({ hideNavigationBar: true }))
+  expect((await loadSettings()).hideNavigationBar).toBe(true)
+})
+
 it('restores each tab’s project or All and reads older pairings with no filter', async () => {
   const pairing = { key: 'a', name: 'Computer', port: 8000, hosts: [], bridges: [], deviceId: null, access: null, pairedAt: 1, lastOnlineAt: null }
   const computers = [{ ...pairing, projectFilters: { conversations: '/work/app', tasks: null } }, { ...pairing, key: 'b' }]

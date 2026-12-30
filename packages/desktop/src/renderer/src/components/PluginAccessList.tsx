@@ -11,7 +11,7 @@ function Lines({ lines }: { lines: AccessLine[] }) {
 }
 
 // Both parts of an access list, the enforced one first. `added` shows only what is there, for the
-// items an update brings (code and MCP servers among them); otherwise an empty part says so instead
+// items an update brings (code, MCP servers and environment variables among them); otherwise an empty part says so instead
 // of vanishing.
 export function PluginAccessList({ access, added }: { access: PluginAccess | PluginAccessAdded | undefined; added?: boolean }) {
   const remote = useBackendLocationShown()
@@ -31,6 +31,10 @@ export function PluginAccessList({ access, added }: { access: PluginAccess | Plu
     {view.brings.length > 0 && <section>
       <h3>{t('PluginAccess.bringsHeading')}</h3>
       <Lines lines={view.brings} />
+    </section>}
+    {view.env.length > 0 && <section>
+      <h3>{t('PluginAccess.envHeading')}</h3>
+      <Lines lines={view.env} />
     </section>}
   </div>
 }

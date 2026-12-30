@@ -36,6 +36,10 @@ export function clearSchedules(host: HostKey): void {
   void perform(host, (rpc) => rpc.call('schedules.clear', {}))
 }
 
+export async function dismissSchedule(host: HostKey, id: string): Promise<boolean> {
+  return await perform(host, (rpc) => rpc.call('schedules.dismiss', { id })) !== null
+}
+
 // The next NIGHT_HOUR o'clock after now, in local time.
 export function nextNight(now: number): number {
   const at = new Date(now)

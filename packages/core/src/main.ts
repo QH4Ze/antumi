@@ -49,6 +49,7 @@ import { adapterOf } from './agents'
 import { EnvironmentService } from './environment-check'
 import { AgentRunStore } from './agent-run-store'
 import { ChatTurnStore } from './chat-turn-store'
+import { rereadLoginPath } from './login-path'
 import { MilestoneStore } from './milestone-store'
 import { SmallModelStore } from './small-model-store'
 import { AttachmentStore } from './attachment-store'
@@ -982,9 +983,14 @@ conversations.setDelegationStatus((id) => {
 conversations.setDelegationAvailable((id, agent) => profiles.delegates(id, agent) || Boolean(squadCalls?.targets(id, agent).length))
 
 const terminals = new TerminalService(paths.database, daemon, (list) => server?.broadcast('terminals.changed', { terminals: list }), Date.now, new ShellPrompt(path.join(paths.home, 'shell')))
-// Looked for where the daemon looks: it was started with the same PATH as core.
 const environment = new EnvironmentService({
   pathEnv: process.env.PATH ?? '',
+  // The adapters and every launch read core's own PATH, so what is found is also what runs.
+  rereadPath: async () => {
+    const pathEnv = await rereadLoginPath()
+    if (pathEnv) process.env.PATH = pathEnv
+    return pathEnv
+  },
   platform: process.platform,
   signedIn,
   authentication,
@@ -1371,7 +1377,7 @@ daemon.onEvent((event) => {
     notifyAttached(sessionId, (connection) => connection.notify('sessions.exit', { sessionId, exitCode: event.exitCode }))
     conversations.handleExit(sessionId, event.exitCode)
     terminals.handleExit(sessionId, event.exitCode)
-    if (installation) void environment.check(true).then((detected) => cliMaintenance.refreshInstalled(detected))
+    if (installation) void environment.recheck().then((detected) => cliMaintenance.refreshInstalled(detected))
       .catch((error: unknown) => console.error('[antumi-core] post-install detection failed', error))
     // An agent that ended is when its account's numbers most likely moved; on a model provider they did not.
     if (stage?.sessionId === sessionId && !stage.route) void usage.refreshOne(stage.agent, stage.account ?? DEFAULT_ACCOUNT)
@@ -1806,6 +1812,7 @@ usage.start()
 modelProviders.startQuotaMonitoring(quotaAlerts)
 planUsage.start()
 pluginSystem.quotas.start()
+pluginSystem.backgrounds.start()
 pullRequests.current?.start()
 pullRequests.watcher?.start()
 analytics.start()

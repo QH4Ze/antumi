@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check, ChevronLeft, ChevronRight, ClipboardList, Cpu, Ellipsis, Folder, ListTodo, MessageSquare, Play, Search, ShieldCheck, X, type LucideIcon } from 'lucide-react-native'
-import type { ChatPermissionMode, StartBlocker } from '@antumi/protocol'
+import { boardStatus, isReviewTask, workingReviews, type ChatPermissionMode, type StartBlocker } from '@antumi/protocol'
 import { conversationStatus, stateWord } from '../conversation-rows'
 import { MascotFace, useSavedFace } from '../components/agent-face'
 import { AgentMark } from '../components/agent-mark'
@@ -55,13 +55,14 @@ export function TaskScreen({ id, sendBack }: { id: string; sendBack: boolean }) 
   const [word, setWord] = useState<string | null>(() => sendBack ? draftOf(task?.conversationId ?? null) : null)
   const modelLabel = useModelLabel(task?.agent, task?.launch.modelProvider, task?.launch.model)
   const face = useSavedFace(task?.profileId)
+  const shown = useSession((s) => task ? boardStatus(task, new Set(workingReviews({ [task.id]: task }, s.conversations).split(' '))) : 'pending')
   if (!task) {
     return <Screen title={t('task')} onBack={() => pop()}><EmptyState icon={ListTodo} title={t('taskGone')} /></Screen>
   }
   const actions = taskActions(task, tasks, operates)
   const menu = taskMenu(task, operates)
   const writing = word !== null && actions.some(({ action }) => action === 'sendBack')
-  const blocker = task.status === 'pending' && operates ? blockerText(startBlockerOf(task, tasks)) : null
+  const blocker = task.status === 'pending' && operates && !isReviewTask(task) ? blockerText(startBlockerOf(task, tasks)) : null
   const assignee = taskAssignee(task, profiles)
   const mode = task.launch.permissionMode
   const chats = [
@@ -128,7 +129,7 @@ export function TaskScreen({ id, sendBack }: { id: string; sendBack: boolean }) 
         <ScrollView style={styles.fill} contentContainerStyle={[styles.body, { paddingBottom: actions.length > 0 ? space.xl : insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={DRAG_DISMISSES_KEYBOARD}>
           <Text style={[type.detailTitle, styles.title, { color: theme.text }]} selectable>{task.title}</Text>
           <View style={styles.chips}>
-            <Tag leading={<TaskGlyph status={task.status} />} label={t('chipStatus')} value={strings.status[task.status]} background={taskStatusSoft(theme, task.status)} />
+            <Tag leading={<TaskGlyph status={shown} />} label={t('chipStatus')} value={strings.status[shown]} background={taskStatusSoft(theme, shown)} />
             {assignee ? <Tag leading={face ? <MascotFace face={face} size={14} /> : task.agent ? <AgentMark agent={task.agent} size={14} color={theme.textMuted} /> : undefined} label={t('assignee')} value={assignee} /> : null}
             {task.repos.length > 0 ? <Tag icon={Folder} label={t('project')} value={task.repos.map((repo) => folderName(repo.path)).join(' · ')} /> : null}
             {mode ? <Tag icon={ShieldCheck} label={t('chipMode')} value={task.agent ? modeName(task.agent, mode) : globalPermissionModeName(mode)} /> : null}

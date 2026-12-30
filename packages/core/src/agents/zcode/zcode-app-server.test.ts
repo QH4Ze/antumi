@@ -85,6 +85,21 @@ describe('ZCode over its app-server', () => {
     expect(live.activity()).toBe('idle')
   })
 
+  it('fails the start at once when creating the session is answered with an error', () => {
+    const driver = new ZCodeAppServer('stage', OPTIONS)
+    const [create] = driver.due()
+    out(driver, create)
+    receive(driver, { id: 'zcode-create', error: { code: -32602, message: 'Invalid workspace' } })
+    expect(driver.failure()).toBe('ZCode 没能新建会话：Invalid workspace')
+  })
+
+  it('explains a failed start by its reason, not by the line ZCode logs at every start', () => {
+    const driver = new ZCodeAppServer('stage', OPTIONS)
+    driver.apply({ dir: 'exit', at: 1, code: 1, stderr: 'ZCode Built-in skipped (not-due)\n' })
+    expect(driver.explainFailure('ZCode Built-in skipped (not-due)\n')).toBe('ZCode 进程已退出')
+    expect(driver.explainFailure('Error: could not open the database\nZCode Built-in skipped (not-due)\n')).toBeNull()
+  })
+
   it('sends /compact and /compress as ZCode\'s compact command, not as text', () => {
     const driver = opened()
     for (const text of ['/compact', '/compress', '  /compact  ']) {

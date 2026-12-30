@@ -239,6 +239,23 @@ describe('the link to the bridge', () => {
     ])
   })
 
+  it('sends no secret once the bridge has spoken version 2, whatever answers in its place', async () => {
+    const real = await bridge()
+    const { states } = link(real.address, identity())
+    await connected(states)
+    await real.stop()
+    const heard: string[] = []
+    let dialled = 0
+    const stub = new WebSocketServer({ port: real.port, host: '127.0.0.1' })
+    stops.push(() => new Promise((resolve) => stub.close(resolve)))
+    stub.on('connection', (socket) => {
+      dialled += 1
+      socket.on('message', (data) => heard.push(data.toString()))
+    })
+    await until(() => (states.at(-1)?.state === 'failed' && dialled ? true : undefined), 3_000)
+    expect(heard).toEqual([])
+  })
+
   describe('to a node', () => {
     const node = async (refuse?: Parameters<typeof FakeBridge.start>[0]) => {
       const fake = await FakeBridge.start(refuse)

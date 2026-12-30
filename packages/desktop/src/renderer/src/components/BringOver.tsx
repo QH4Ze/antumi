@@ -3,7 +3,7 @@ import { bringOver, closeBringOutcome, openBringSource, tickBringProject, tickBr
 import { selectConversation, useCore, useHostKey } from '../core-store'
 import { t } from '../i18n'
 import { agentLabel } from '../labels'
-import { AgentIcon, CheckIcon } from './icons'
+import { AgentIcon, CheckIcon, ChevronDownIcon } from './icons'
 import { projectName } from './ProjectPicker'
 import { ResumableSessionList } from './ResumableSessions'
 import { Spinner } from './Spinner'
@@ -28,7 +28,7 @@ export function BringOverList({ sources }: { sources: readonly BringSource[] }) 
         const picked = source.projects && pickedProjects(source.projects, choices)
         const count = picked && { projects: picked.length, sessions: picked.reduce((sum, project) => sum + project.sessions.length, 0) }
         const about = passed ? t('BringOver.notThisTime') : running && at === running.at ? t('BringOver.bringing')
-          : count ? t(source.name === null ? 'BringOver.usual' : 'BringOver.picked', count) : t('BringOver.projectsAndSessions')
+          : count ? t(source.name === null ? 'BringOver.usual' : 'BringOver.picked', count) : source.name === null ? t('BringOver.projectsAndSessions') : t('BringOver.inApp', { name })
         const expanded = open === source.id && running === null
         const unread = previews[source.id]?.unread ?? []
         return (
@@ -42,7 +42,7 @@ export function BringOverList({ sources }: { sources: readonly BringSource[] }) 
               </label>
               {running === null && !choices.off.includes(source.id) && (
                 <button type="button" className="button ghost" aria-expanded={expanded} aria-label={t('BringOver.chooseLabel', { name })} onClick={() => void openBringSource(host, source)}>
-                  {t(expanded ? 'BringOver.collapse' : 'BringOver.choose')}
+                  {t(expanded ? 'BringOver.collapse' : 'BringOver.choose')}<ChevronDownIcon />
                 </button>
               )}
             </div>
@@ -81,16 +81,18 @@ export function BringOverButton({ sources, className }: { sources: BringSource[]
 export const bringOutcomeTitle = ({ projects, sessions }: BringOutcome): string =>
   projects + sessions > 0 ? t('BringOver.done', { projects, sessions }) : t('BringOver.nothing')
 
-// guided: the setup guide has more steps after it.
-export function BringOverOutcome({ outcome, guided }: { outcome: BringOutcome; guided: boolean }) {
+// onResume: on the first-run page, which already says what came in and goes away with it.
+// onOpen: where a conversation it brought opens.
+export function BringOverOutcome({ outcome, onResume, onOpen = selectConversation }: { outcome: BringOutcome; onResume?: () => void; onOpen?: (id: string) => void }) {
   const host = useHostKey()
   const brought = outcome.projects + outcome.sessions > 0
   return (
     <>
-      {brought && <p>{t(outcome.recent.length === 0 ? 'BringOver.inSidebar' : guided ? 'BringOver.pickOrGoOn' : 'BringOver.pick')}</p>}
+      {brought && !onResume && <p>{t(outcome.recent.length === 0 ? 'BringOver.inSidebar' : 'BringOver.pick')}</p>}
       {outcome.recent.length > 0 && <ResumableSessionList sessions={outcome.recent} onResume={(session) => {
         closeBringOutcome(host)
-        selectConversation(session.conversationId)
+        onResume?.()
+        if (session.conversationId) onOpen(session.conversationId)
       }} />}
       {outcome.setups.map(({ name, count }) => <p key={name} className="bring-over-note">{t('BringOver.leftSetups', { name, count })}</p>)}
       {outcome.unread.map((name) => <p key={name} className="bring-over-note" role="alert">{t('BringOver.unread', { name })}</p>)}

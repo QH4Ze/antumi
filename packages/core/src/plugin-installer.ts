@@ -7,7 +7,7 @@ import { accessCovered, isPinnedPluginEntry, PluginId, PluginVersion, pluginAcce
 import { renameWhenFree } from './patient-rename'
 import type { PluginData } from './plugin-data'
 import { PluginAuthorAvatars } from './plugin-author-avatars'
-import { flagFor, marketEntryFor, marketUpdate, PluginMarketIndex, sameAccess, sameMarketAccess } from './plugin-market'
+import { flagFor, marketEntryFor, marketUpdate, PluginMarketIndex, sameAccess, sameEnv, sameMarketAccess } from './plugin-market'
 import { githubPluginPackages, readManifest, readPluginPackage, stagePinnedPlugin, stagePlugin } from './plugin-package'
 import { inspection, type Installed } from './plugin-record'
 import { ACCESS_WIDENED, KEPT_DATA, legacyManifest, MANIFEST_CHANGED, PACKAGE_CHANGED, sameManifest, type PluginLifecycle, type PluginRegistry } from './plugin-registry'
@@ -490,6 +490,7 @@ export class PluginInstaller {
     if (manifest.id !== entry.id || manifest.version !== entry.version) throw new Error(`插件包是 ${manifest.id} ${manifest.version}，与插件市场的 ${entry.id} ${entry.version} 不一致，已拒绝安装`)
     if (!sameMarketAccess(manifest.access, entry.access)) throw new Error('插件包声明的访问范围与插件市场显示的不一致，已拒绝安装')
     if (pluginHasCode(manifest) !== entry.code) throw new Error('插件包是否含代码与插件市场显示的不一致，已拒绝安装')
+    if (entry.env && !sameEnv(manifest.env, entry.env)) throw new Error('插件包要读取的环境变量与插件市场显示的不一致，已拒绝安装')
   }
 
   // The package is the one the user was shown, else nothing is installed. Without an approval (a
@@ -500,14 +501,20 @@ export class PluginInstaller {
       || (approval.sha256 !== undefined && approval.sha256 !== sha256)
       || (approval.access !== undefined && !sameAccess(approval.access ?? undefined, manifest.access))
       || (approval.code !== undefined && approval.code !== pluginHasCode(manifest))
+      || (approval.env !== undefined && !sameEnv(approval.env, manifest.env))
     if (changed) throw new Rejection(PACKAGE_CHANGED, `插件包已不是你确认时的 ${approval.id} ${approval.version}（现在是 ${manifest.id} ${manifest.version}），没有安装。请重新查看后再试`)
   }
 
-  // A version that adds to what the running one reaches (its access list, code, MCP servers) waits
+  // A version that adds to what the running one reaches (its access list, code, MCP servers, environment variables) waits
   // for the user to accept exactly that difference. A first install has nothing to compare with: the
-  // client shows the whole list (plugins.inspect), which checkApproved holds the package to.
+  // client shows the whole list (plugins.inspect), which checkApproved holds the package to. Only a
+  // process that stays is asked about then too: a market entry, being scanned before there were any, does not name it.
   private checkWidening(current: Installed | undefined, next: PluginManifest, consent: Consent): void {
     const added = current ? pluginAccessAdded(current.manifest, next) : null
+    if (!current && next.contributes.background && consent.approval && !consent.approval.background && !consent.approval.added?.background && !consent.acceptAccess) {
+      const payload: PluginWidenedRefusal = { version: next.version, added: { antumi: [], network: [], files: [], processes: [], background: true } }
+      throw new Rejection(ACCESS_WIDENED, `${next.name ?? next.id} ${next.version} 会一直在后台运行，请确认后再安装`, undefined, payload)
+    }
     if (!current || !added) return
     const offered = this.updateOf(current)
     const seen = consent.approval ? consent.approval.added

@@ -1,10 +1,12 @@
 import { rcompare } from 'semver'
-import { type PluginMemoryAnswer, type PluginBeforeToolAnswer, type PluginToolCall, type PluginApproval, type PluginView, type PluginViewTarget, type PluginMentionAnswer, type PluginTool, type PluginToolArgs, type PluginToolResult, type PluginMentionRequest, type PluginPromptContextAnswer, type PluginQuotaReading, type PluginCheckinClaim, type PluginCheckinInspection, type PluginCheckinReceipt, type PluginCommandArgs, type PluginCommandResult, type PluginSettingsChange, type PluginSettingsState, type InterfaceLanguage, type PluginEvent, type PluginInfo, type PluginInspection, type PluginManifest, type PluginMarket, type PluginPageFiles, type PluginRunLog, type PluginInstallSource, type PluginKeptDataChoice, pluginContributions, pluginPlatform, type PluginStyleFiles, type PluginSwitched, type PluginsState, type RecommendedPlugin } from '@antumi/protocol'
+import { type PluginBackgroundState, type PluginMemoryAnswer, type PluginBeforeToolAnswer, type PluginToolCall, type PluginApproval, type PluginView, type PluginViewTarget, type PluginMentionAnswer, type PluginTool, type PluginToolArgs, type PluginToolResult, type PluginMentionRequest, type PluginPromptContextAnswer, type PluginQuotaReading, type PluginCheckinClaim, type PluginCheckinInspection, type PluginCheckinReceipt, type PluginCommandArgs, type PluginCommandResult, type PluginSettingsChange, type PluginSettingsState, type InterfaceLanguage, type PluginEvent, type PluginInfo, type PluginInspection, type PluginManifest, type PluginMarket, type PluginPageFiles, type PluginRunLog, type PluginInstallSource, type PluginKeptDataChoice, pluginContributions, pluginPlatform, type PluginStyleFiles, type PluginSwitched, type PluginsState, type RecommendedPlugin } from '@antumi/protocol'
+import type { PluginBackgroundTarget } from './plugin-backgrounds'
 import type { BrowserService } from './browser-service'
 import { PluginCalls, type PluginBeforeToolTarget, type PluginMemoryAsk, type PluginMemoryTarget, type PluginPromptContextTarget } from './plugin-calls'
 import type { PluginQuotaTarget } from './plugin-quotas'
 import type { PluginCheckinTarget } from './plugin-checkins'
 import type { PluginSendGate } from './plugin-process'
+import { processMemory } from './process-memory'
 import { ENGINE_FLOOR_PROBLEMS } from './plugin-package'
 import type { PluginContributor } from './plugin-contributor'
 import { PluginContributions } from './plugin-contributions'
@@ -33,9 +35,10 @@ export type { PluginBeforeToolTarget, PluginMemoryAsk, PluginMemoryTarget, Plugi
 // promptContext: whose prompt context is paused after failures (PluginPromptContext), and forgiving it.
 // memory: the same of the memory store (PluginMemory).
 // beforeTool: the same of who is asked before agents act (PluginBeforeTool).
+// background: how the process of one that keeps it stands (PluginBackgrounds), and starting it afresh.
 // sweepAfterMs: how long after load the leftovers of a crash or a busy file are swept.
 // platform: the system plugins are held to, this one unless a test says another.
-export type PluginServiceOptions = { watch?: DevWatch; debounceMs?: number; sweepAfterMs?: number; platform?: NodeJS.Platform; host?: PluginHost; data?: PluginData; settings?: PluginSettingsStore; events?: PluginLifecycle; targets?: (manifest: PluginManifest, target: PluginViewTarget) => string | null; promptContext?: Pausable; memory?: Pausable; beforeTool?: Pausable }
+export type PluginServiceOptions = { watch?: DevWatch; debounceMs?: number; sweepAfterMs?: number; platform?: NodeJS.Platform; host?: PluginHost; data?: PluginData; settings?: PluginSettingsStore; events?: PluginLifecycle; targets?: (manifest: PluginManifest, target: PluginViewTarget) => string | null; promptContext?: Pausable; memory?: Pausable; beforeTool?: Pausable; background?: { state(id: string): PluginBackgroundState | null; restart(id: string): void } }
 type Pausable = { paused(id: string): { error: string; at: number } | null; reset(id: string): void }
 
 // The plugins as callers see them: one entry point over the registry (installed records, processes,
@@ -54,6 +57,7 @@ export class PluginService {
   private readonly promptContext?: PluginServiceOptions['promptContext']
   private readonly memory?: PluginServiceOptions['memory']
   private readonly beforeTool?: PluginServiceOptions['beforeTool']
+  private readonly background?: PluginServiceOptions['background']
 
   constructor(
     root: string,
@@ -71,6 +75,7 @@ export class PluginService {
     this.promptContext = options.promptContext
     this.memory = options.memory
     this.beforeTool = options.beforeTool
+    this.background = options.background
     this.registry = new PluginRegistry(root, interfaceVersion, {
       sources, config, builtins, settings: options.settings, lifecycle: options.events, promptContext: options.promptContext, memory: options.memory, beforeTool: options.beforeTool, browser, data: options.data, platform: pluginPlatform(options.platform ?? process.platform),
       sameOrigin: (id, from, to) => this.installer.sameOrigin(id, from, to),
@@ -156,6 +161,8 @@ export class PluginService {
       const promptContextPaused = this.promptContext?.paused(record.manifest.id)
       const memoryPaused = this.memory?.paused(record.manifest.id)
       const beforeToolPaused = this.beforeTool?.paused(record.manifest.id)
+      // Off, it may still be on its way out.
+      const backgroundState = record.manifest.contributes.background && this.registry.isOn(record) ? this.background?.state(record.manifest.id) : undefined
       return {
         id: record.manifest.id, version: record.manifest.version, sources: record.manifest.contributes.sources, pages: record.manifest.contributes.pages,
         enabled: this.registry.isOn(record), ...(this.registry.allOff ? { ownEnabled: record.enabled } : {}), versions: [...record.versions].sort(rcompare), origin: record.origin,
@@ -168,19 +175,20 @@ export class PluginService {
         ...(verified ? { scanned: { version: verified.version, at: verified.scanned.at } } : {}),
         ...(flag ? { flagged: { reason: flag.reason, reasonEn: flag.reasonEn } } : {}),
         ...this.declared(record.manifest),
-        ...(this.data ? { hasData: this.data.hasData(record.manifest.id) } : {}),
+        ...(this.data ? { hasData: this.data.hasData(record.manifest.id) || backgroundState?.state === 'running' } : {}),
         ...(eventsPaused ? { eventsPaused } : {}),
         ...(promptContextPaused ? { promptContextPaused } : {}),
         ...(memoryPaused ? { memoryPaused } : {}),
         ...(memoryOn && !record.enabled && record.manifest.contributes.memory ? { memoryTurnsOff: memoryOn } : {}),
-        ...(beforeToolPaused ? { beforeToolPaused } : {})
+        ...(beforeToolPaused ? { beforeToolPaused } : {}),
+        ...(backgroundState ? { backgroundState } : {})
       }
     })
   }
 
   // What else the manifest declares, file viewers aside to run in its backend, each left out when there is none.
   private declared(manifest: PluginManifest) {
-    const { settings = [], events = [], schedules = [], commands = [], menus, views = [], fileViewers = [], mentions = [], promptContext, memory, beforeTool, quotas = [], checkins = [], tools = [] } = manifest.contributes
+    const { settings = [], events = [], schedules = [], commands = [], menus, views = [], fileViewers = [], mentions = [], promptContext, memory, beforeTool, background, quotas = [], checkins = [], tools = [] } = manifest.contributes
     return {
       ...(views.length > 0 ? { views } : {}),
       ...(fileViewers.length > 0 ? { fileViewers } : {}),
@@ -188,6 +196,7 @@ export class PluginService {
       ...(promptContext ? { promptContext } : {}),
       ...(memory ? { memory } : {}),
       ...(beforeTool ? { beforeTool } : {}),
+      ...(background ? { background } : {}),
       ...(quotas.length > 0 ? { quotas } : {}),
       ...(checkins.length > 0 ? { checkins } : {}),
       ...(tools.length > 0 ? { tools } : {}),
@@ -204,6 +213,15 @@ export class PluginService {
   runs(id: string): PluginRunLog {
     this.registry.record(id)
     return this.registry.runs.read(id)
+  }
+
+  // The same with the memory its staying process holds, which takes asking the system.
+  async runsNow(id: string): Promise<PluginRunLog> {
+    this.registry.record(id)
+    const pid = this.registry.runs.runningPid(id)
+    const memoryBytes = pid === undefined ? null : await processMemory(pid)
+    const log = this.runs(id)
+    return log.running && memoryBytes !== null ? { ...log, running: { ...log.running, memoryBytes } } : log
   }
 
   // What a client says its interface is in, for the calls that come from no client.
@@ -242,6 +260,12 @@ export class PluginService {
     return this.info(id)
   }
 
+  resumeBackground(id: string): PluginInfo {
+    this.registry.record(id)
+    this.background?.restart(id)
+    return this.info(id)
+  }
+
   settings(id: string): PluginSettingsState {
     try {
       const store = this.requireSettings()
@@ -259,6 +283,8 @@ export class PluginService {
       const state = await this.requireSettings().save(id, this.registry.record(id).manifest.contributes.settings ?? [], values)
       // A corrected key counts from the next message.
       this.memory?.reset(id)
+      // It was started with the old ones.
+      this.background?.restart(id)
       this.announce()
       return state
     })
@@ -405,6 +431,14 @@ export class PluginService {
 
   beforeToolTargets(): PluginBeforeToolTarget[] {
     return this.calls.beforeToolTargets()
+  }
+
+  backgroundTargets(): PluginBackgroundTarget[] {
+    return this.calls.backgroundTargets()
+  }
+
+  runBackground(id: string, signal: AbortSignal): Promise<unknown> {
+    return this.calls.runBackground(id, signal)
   }
 
   askBeforeTool(id: string, call: PluginToolCall, signal: AbortSignal): Promise<PluginBeforeToolAnswer> {
