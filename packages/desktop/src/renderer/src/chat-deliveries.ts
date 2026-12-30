@@ -46,6 +46,30 @@ useChatDeliveries.subscribe((messages) => {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(messages)) } catch { /* Keep the in-memory copy. */ }
 })
 
+// The main window and the overview's own keep one list between them, as either may show a chat the
+// other sent in. A send still on its way as its window goes ends as one a restart cut off does.
+export function followChatDeliveries(): () => void {
+  const adopt = (event: StorageEvent) => {
+    if (event.key !== STORAGE_KEY) return
+    try {
+      const parsed = Deliveries.safeParse(JSON.parse(event.newValue ?? '{}'))
+      if (parsed.success) useChatDeliveries.setState(parsed.data, true)
+    } catch { /* Not ours to read: this window's own stands. */ }
+  }
+  const leave = () => {
+    if (deliveries.size === 0) return
+    const messages = useChatDeliveries.getState()
+    const cut = restoredChatDeliveries(JSON.stringify(messages))
+    useChatDeliveries.setState(Object.fromEntries(Object.entries(messages).map(([id, list]) => [id, list.map((message, index) => deliveries.has(message.ref) ? cut[id]?.[index] ?? message : message)])))
+  }
+  window.addEventListener('storage', adopt)
+  window.addEventListener('pagehide', leave)
+  return () => {
+    window.removeEventListener('storage', adopt)
+    window.removeEventListener('pagehide', leave)
+  }
+}
+
 export function keepChatDelivery(id: string, message: Omit<ChatDelivery, 'phase' | 'error'>): void {
   useChatDeliveries.setState((state) => ({ [id]: [...(state[id] ?? []), { ...message, phase: 'sending', error: null, submitting: false }] }))
 }

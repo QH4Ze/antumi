@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process'
 import { z } from 'zod'
 import { GeminiAuth, GeminiProxy, ProviderHeaders } from '@antumi/protocol'
 import { planLaunch } from '@antumi/protocol/node'
-import { GEMINI_RELAY_ENV, startGeminiRelay } from './agents/antigravity/gemini-relay'
+import { startGeminiRelay } from './agents/antigravity/gemini-relay'
+import { GEMINI_RELAY_ENV } from './agents/antigravity/gemini-relay-env'
 import { PROVIDER_KEY_ENV } from './provider-launch'
 
 // What an Antigravity provider stage runs: a loopback Gemini compatibility relay for this stage

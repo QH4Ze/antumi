@@ -37,6 +37,7 @@ export const claude: AgentDescriptor = {
   environment: {
     role: '聊天界面以 `claude -p` 运行它；没装也可以只用 Codex。',
     install: 'npm install -g @anthropic-ai/claude-code',
+    signInCommand: 'claude',
     signIn: '在终端里运行 claude，按提示登录'
   },
   usageWhere: '在 claude.ai 网页版或 Claude Desktop 的 设置 → Usage 里使用',

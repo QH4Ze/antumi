@@ -10,6 +10,7 @@ export const packageChanged = (error: unknown): boolean => error instanceof RpcE
 export function inspectionApproval(inspection: PluginInspection): PluginApproval {
   return {
     id: inspection.id, version: inspection.version, access: inspection.access ?? null, code: inspection.code,
+    ...(inspection.env ? { env: inspection.env } : {}),
     ...(inspection.sha256 ? { sha256: inspection.sha256 } : {}),
     ...(inspection.added ? { added: inspection.added } : {})
   }
@@ -17,7 +18,7 @@ export function inspectionApproval(inspection: PluginInspection): PluginApproval
 
 // A scanned release: its hash holds every byte to what the market showed.
 export function marketApproval(entry: PinnedPluginEntry): PluginApproval {
-  return { id: entry.id, version: entry.version, sha256: entry.sha256, access: entry.access, code: entry.code }
+  return { id: entry.id, version: entry.version, sha256: entry.sha256, access: entry.access, code: entry.code, ...(entry.env ? { env: entry.env } : {}) }
 }
 
 // The update the row shows, with what it was said to add; none when no version is known yet.

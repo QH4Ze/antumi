@@ -135,6 +135,11 @@ export function checkAutoRun(task: Task): AutoRunBlocker | null {
   return task.agent && !agentDescriptor(task.agent).capabilities.unattended ? 'agent-unattended-unsupported' : null
 }
 
+// A schedule that could not start, until the user dismisses it. A routine's runs are the routine's to tell of.
+export function failedUnseen(run: Pick<ScheduledRun, 'status' | 'target' | 'seenAt'>): boolean {
+  return run.status === 'failed' && run.target.kind !== 'routine' && run.seenAt == null
+}
+
 export function isScheduleOpen(run: Pick<ScheduledRun, 'status'>): boolean {
   return run.status === 'waiting' || run.status === 'starting'
 }

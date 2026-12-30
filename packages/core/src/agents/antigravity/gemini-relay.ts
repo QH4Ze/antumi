@@ -6,14 +6,6 @@ import { readExplicitEnvProxy } from '../../agent-proxy'
 import { failureText, geminiApiBase, geminiModelPath, geminiRequestHeaders, trimmed, withProviderHeaders } from '../../provider-request'
 import { bypassed } from '../../system-proxy'
 
-export const GEMINI_RELAY_ENV = {
-  upstreamUrl: 'ANTUMI_GEMINI_UPSTREAM_URL',
-  auth: 'ANTUMI_GEMINI_AUTH',
-  proxy: 'ANTUMI_GEMINI_PROXY',
-  headers: 'ANTUMI_GEMINI_HEADERS',
-  modelPaths: 'ANTUMI_GEMINI_MODEL_PATHS'
-} as const
-
 // Local loopback HTTP relay between agy's Gemini SDK and a Gemini-compatible provider:
 // 1. Holds the real upstream API key out of agy's environment (agy only gets an ephemeral token).
 // 2. Normalizes /v1 vs /v1beta endpoint bases and injects auth mode + custom request headers.

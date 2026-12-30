@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PluginAccess } from './plugin-access'
+import { PluginAccess, PluginEnvNames } from './plugin-access'
 import { PluginFileExtensions } from './plugin-file-viewers'
 import { PluginPlatform, PluginPlatforms } from './plugin-platforms'
 import { PluginDisplayIcon, PluginId, PluginVersion, RecommendedPlugin } from './plugin'
@@ -32,7 +32,10 @@ const pinnedFields = {
   // What its file viewers open, for a file nothing installed can show; as lenient as the icon.
   fileExtensions: PluginFileExtensions.optional().catch(undefined),
   // The manifest's platforms. One this version cannot read shows no limit; installing still checks the manifest.
-  platforms: PluginPlatforms.optional().catch(undefined)
+  platforms: PluginPlatforms.optional().catch(undefined),
+  // The manifest's env, for the user to see before the download. Absent: none, or listed before the
+  // index kept it.
+  env: PluginEnvNames.optional()
 }
 
 // A GitHub account's name, which an entry's repository starts with.

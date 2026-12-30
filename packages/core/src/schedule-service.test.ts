@@ -580,6 +580,14 @@ describe('ScheduleService', () => {
     startFails = new Rejection('missing-repo')
     await due()
     expect(run(scheduled.id)).toMatchObject({ status: 'failed', attempts: 2, error: 'missing-repo' })
+    // Dismissed, it stays in the list, seen, and clients are told.
+    announced = []
+    schedules.dismiss(scheduled.id)
+    expect(announced).toMatchObject([{ id: scheduled.id, seenAt: clock }])
+    announced = []
+    schedules.dismiss(scheduled.id)
+    expect(announced).toEqual([])
+    expect(run(scheduled.id)).toMatchObject({ status: 'failed', error: 'missing-repo', seenAt: clock })
     schedules.clear()
     expect(schedules.list()).toEqual([])
   })

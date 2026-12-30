@@ -12,6 +12,7 @@ import { ConversationChat } from './ConversationChat'
 import { dismissConversationFailure, resetDismissedPetFailures } from '../pet-dismissed-failures'
 import { conversationSurface, readOnlySurface } from './chat-surface'
 import { ManagedComposer } from './ManagedComposer'
+import { noteProjectHeads } from '../gitless-projects'
 import { openedFile, updateFileTabs } from '../file-tabs'
 import { TEST_HOST, testCore, renderToStaticMarkup } from '../test-host'
 
@@ -733,6 +734,23 @@ describe('the files a turn changed', () => {
     expect(render()).not.toContain('data-active')
     useWindow.setState({ filesPanelOpen: true })
     expect(render()).toContain('data-file-path="/repo/notes.md" data-active="true"')
+  })
+
+  it('offers no review where git reads nothing, and says the files open at their edits', () => {
+    const inRepo = { ...conversation, projectPaths: ['/repo'] }
+    const owner = { kind: 'conversation', id: conversation.id } as const
+    const head = { path: '/repo', branch: 'main', detached: false }
+    expect(render(inRepo)).toContain('chat-changes-review')
+    noteProjectHeads(TEST_HOST, owner, [{ ...head, branch: null }])
+    try {
+      const html = render(inRepo)
+      expect(html).not.toContain('chat-changes-review')
+      expect(html).toContain('/repo/notes.md\n项目没有 Git，点开看这一轮的编辑')
+      expect(html).not.toContain('项目外的文件')
+    } finally {
+      noteProjectHeads(TEST_HOST, owner, [head])
+    }
+    expect(render(inRepo)).toContain('chat-changes-review')
   })
 
   it('says a file outside the projects opens as a preview, and a deleted one at its edit', () => {
