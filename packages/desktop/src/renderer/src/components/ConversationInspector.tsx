@@ -6,7 +6,7 @@ import { HelperPanel } from './HelperPanel'
 import { useHelper, useHelperSupported, withHelperTab } from '../helper-conversations'
 import { GitInspector } from './GitInspector'
 import { useEffect, useState, type ReactNode } from 'react'
-import { openTodoCount, type Conversation, type FolderChanges } from '@antumi/protocol'
+import { isLocalEnvironment, openTodoCount, type Conversation, type FolderChanges } from '@antumi/protocol'
 import { pathShortener, usePlans } from '../chat-state'
 import { refreshConversationRuleSnapshots, useCodingRulesEnabled, useConversationRuleSnapshots, useCore } from '../core-store'
 import { clearInspectorFile, setConversationInspectorOpen, setConversationInspectorTab, showConversationPlan, showInspectorFile, useWindow } from '../window-store'
@@ -100,7 +100,8 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
   const rulesSummary = summarizeConversationRules(ruleSnapshots, Boolean(conversation.codingRulesDisabled))
   const sourceUpdates = useSourceUpdateSummary(conversation.source ? { kind: 'conversation', id: conversation.id } : null)
   const writeback = useSourceWriteback(conversation.source && !conversation.taskId ? { kind: 'conversation', id: conversation.id } : null)
-  const tabs = withHelperTab([...(calls?.length ? ['delegation' as const] : []),...(conversation.projectPaths.length > 0 ? GIT_TABS : []), ...(sourceUpdates || writeback ? ['source' as const] : []), ...(plans.length > 0 ? ['plan' as const] : []), ...(todosShown ? ['todos' as const] : []), ...(codingRulesEnabled && rulesSummary.visible ? ['rules' as const] : []), ...(wire ? ['wire' as const] : [])], helperSupported, helper)
+  const localEnv = isLocalEnvironment(conversation.executionEnvironment)
+  const tabs = withHelperTab([...(calls?.length ? ['delegation' as const] : []),...(localEnv && conversation.projectPaths.length > 0 ? GIT_TABS : []), ...(sourceUpdates || writeback ? ['source' as const] : []), ...(plans.length > 0 ? ['plan' as const] : []), ...(todosShown ? ['todos' as const] : []), ...(codingRulesEnabled && rulesSummary.visible ? ['rules' as const] : []), ...(wire ? ['wire' as const] : [])], helperSupported, helper)
   const tab = tabs.includes(wanted) ? wanted : (tabs[0] ?? 'changes')
   const [refreshCount, setRefreshCount] = useState(0)
   const [gitMaximized, setGitMaximized] = useState(false)
@@ -108,7 +109,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
 
   const selected = useWindow((state) => state.inspectorFile?.kind === 'conversation' && state.inspectorFile.id === conversation.id ? state.inspectorFile : null)
   const changedFilesView = usePreferences((state) => state.changedFilesView)
-  const changes = useFolderChanges(conversation.id, conversation.updatedAt, refreshCount)
+  const changes = useFolderChanges(localEnv ? conversation.id : null, conversation.updatedAt, refreshCount)
   const heads = useProjectHeads({ kind: 'conversation', id: conversation.id }, conversation.updatedAt, refreshCount)
   const fileCount = changes?.reduce((sum, folder) => sum + folder.files.length, 0) ?? 0
   const visibleFolders = changes?.filter((folder) => folder.head !== null || folder.files.length > 0) ?? []

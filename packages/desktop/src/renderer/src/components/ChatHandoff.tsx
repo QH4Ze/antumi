@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { accountsSupported, agentDescriptor, checkTaskHandoff, offersServiceTier, quotaVerdict, squadWorkActive, type ChatImage, type ChatPermissionMode, type ChatReference, type AgentKind, type ChatModel, type Conversation, type ModelProvider, type TaskLaunchOptions } from '@antumi/protocol'
+import { accountsSupported, agentDescriptor, agentSupportsEnvironment, checkTaskHandoff, offersServiceTier, quotaVerdict, squadWorkActive, type ChatImage, type ChatPermissionMode, type ChatReference, type AgentKind, type ChatModel, type Conversation, type ModelProvider, type TaskLaunchOptions } from '@antumi/protocol'
 import { agentDefaultModelChoice, resolveEffectiveModelChoice, resolveModel, useAgentCatalogState } from '../agent-models'
 import { providerFor, servingProviders } from '../model-provider-choice'
 import { cancelHandoff, chooseHandoffAccount, chooseHandoffModel, chooseHandoffProvider, useHandoffs, type PendingHandoff } from '../chat-handoff'
@@ -220,8 +220,12 @@ export function useComposerHandoff(conversation: Conversation, images: readonly 
   const from = task?.agent ?? conversation.agent
   // Saved agents, group chat and team members keep the agent they were configured with; a team
   // member's work can go to another through its team, a saved agent's too (for that run).
-  const locked = Boolean((conversation.profile && !member) || conversation.discussionId || conversation.helperOf || (conversation.squadRunId && !member) || conversation.parentConversationId)
-  const targets = (!task || taskSupported) && !locked ? installed.filter((agent) => agent !== from) : []
+  const isCloud = conversation.executionEnvironment?.kind === 'cloud'
+  const isSsh = conversation.executionEnvironment?.kind === 'ssh'
+  const locked = Boolean(isCloud || (conversation.profile && !member) || conversation.discussionId || conversation.helperOf || (conversation.squadRunId && !member) || conversation.parentConversationId)
+  const targets = (!task || taskSupported) && !locked
+    ? installed.filter((agent) => agent !== from && (!isSsh || agentSupportsEnvironment(agent, 'ssh')))
+    : []
   const picked = pending && targets.includes(pending.agent) ? pending : null
   const imageLimit = useChatImageLimit(picked?.agent ?? null)
   // A team member's handoff takes no speed tier or own account (squads.handoffMember).

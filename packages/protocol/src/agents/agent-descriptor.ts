@@ -200,4 +200,14 @@ export type AgentDescriptor = {
   // mainland China goes direct rather than through a system proxy set to reach services abroad.
   // Unset, it follows the global proxy.
   proxyPolicy?: 'noProxy'
+  // Per-conversation execution environments this agent supports besides local.
+  environments?: {
+    cloud?: {
+      targetKind: 'environment' | 'project'
+      placeholder?: string
+      requiresNativeAccount?: true
+      permissionModes: readonly ChatPermissionMode[]
+    }
+    ssh?: boolean
+  }
 }

@@ -60,6 +60,7 @@ import type { MobileService } from './mobile-service'
 import type { DeviceService } from './devices/device-service'
 import type { WebAccessService } from './web-access-service'
 import type { ChannelService } from './channel-service'
+import type { ExecutionEnvironmentService } from './environment-service'
 import type { ChatCommandStore } from './chat-commands'
 import type { CodingRuleService } from './coding-rule-service'
 import type { ConfigTransferService } from './config-transfer'
@@ -201,7 +202,8 @@ export function createRpcHandlers(
   autostart = new BackendAutostartService(),
   hostId?: string,
   devices?: DeviceService,
-  milestones?: MilestoneStore
+  milestones?: MilestoneStore,
+  executionEnvironments?: ExecutionEnvironmentService
 ): RpcHandlers {
   const savingChannels = new Set<ChannelInput>()
   const pluginOrigins = pluginParts?.origins
@@ -320,9 +322,14 @@ export function createRpcHandlers(
       codingRules: Boolean(codingRules),
       configTransfer: Boolean(configTransfer),
       writeback: Boolean(writeback),
-      danmaku: Boolean(danmakuCorpus)
+      danmaku: Boolean(danmakuCorpus),
+      executionEnvironments: Boolean(executionEnvironments)
     })
   })
+  const requireEnvironments = (): ExecutionEnvironmentService => {
+    if (!executionEnvironments) throw new Rejection('execution-environment-unavailable')
+    return executionEnvironments
+  }
   const presetService = (): DiscussionPresetService => {
     if (!discussionPresets) throw new Rejection('discussion-presets-unavailable')
     return discussionPresets
@@ -844,6 +851,14 @@ export function createRpcHandlers(
       }
       return conversationId ? userSent(conversationId, run) : run()
     },
+    'environments.sshHosts': () => requireEnvironments().sshHosts(),
+    'environments.saveSshHost': (input) => requireEnvironments().saveSshHost(input),
+    'environments.removeSshHost': ({ host }) => requireEnvironments().removeSshHost(host),
+    'environments.testSshHost': ({ host, agent }) => requireEnvironments().testSshHost(host, agent),
+    'environments.listSshDir': ({ host, path: dir }) => requireEnvironments().listSshDir(host, dir),
+    'environments.cloudEnvironments': ({ agent }) => requireEnvironments().cloudEnvironments(agent),
+    'environments.saveCloudEnvironment': (input) => requireEnvironments().saveCloudEnvironment(input),
+    'environments.removeCloudEnvironment': ({ agent, id }) => requireEnvironments().removeCloudEnvironment(agent, id),
     ...pluginRpcHandlers(plugins, pluginParts),
     'agentProfiles.draft': (ask) => agentDrafts.draft(ask),
     'prompts.enhance': (ask) => promptEnhancer.enhance(ask),
@@ -1347,8 +1362,8 @@ export function createRpcHandlers(
       return { owns: await conversationOwnsProcess((params) => sessions.request('processUnder', params), id, pid, stageId) }
     },
     'conversations.helper': ({ id }) => conversations.helper(id),
-    'conversations.create': async ({ agent, projectPaths, worktree, branch, allowBypass, permissionMode, model, effort, serviceTier, deferStart, deferWorkspace, helperOf, helperContext, modelProvider, profileId, account, codingRulesDisabled, codingRuleIds }, connection) => {
-      if (connection.mobile && (helperOf || profileId)) throw new Rejection('mobile-project-not-recent', 'pick a recent project')
+    'conversations.create': async ({ agent, projectPaths, worktree, branch, allowBypass, permissionMode, model, effort, serviceTier, deferStart, deferWorkspace, helperOf, helperContext, modelProvider, profileId, account, codingRulesDisabled, codingRuleIds, executionEnvironment }, connection) => {
+      if (connection.mobile && (helperOf || profileId || (executionEnvironment && executionEnvironment.kind !== 'local'))) throw new Rejection('mobile-project-not-recent', 'pick a recent project')
       if (connection.mobile) {
         const recent = projects.recent()
         projectPaths = await Promise.all(projectPaths.map((folder) => phoneProject(folder, recent)))
@@ -1365,7 +1380,7 @@ export function createRpcHandlers(
         model: model ?? profile?.model ?? undefined, effort: effort ?? (model && model !== profile?.model ? undefined : profile?.effort ?? undefined), worktree, branch, deferStart, deferWorkspace, helperOf, helperContext: helperOf ? helperContext : undefined,
         codingRulesDisabled: codingRulesDisabled ? true : undefined,
         codingRuleIds: codingRuleIds ?? undefined,
-        modelProvider: profile?.modelProvider ?? modelProvider, profile, ...(account ? { account } : {}), ...(serviceTier ? { serviceTier } : {}) })
+        modelProvider: profile?.modelProvider ?? modelProvider, profile, ...(account ? { account } : {}), ...(serviceTier ? { serviceTier } : {}), ...(executionEnvironment ? { executionEnvironment } : {}) })
     },
     'conversations.chatCatalog': ({ agent, modelProvider, refresh, account }, connection) => conversations.chatCatalog(agent, modelProvider, !connection.mobile && refresh, account),
     'conversations.chatCatalogProblem': ({ agent }) => conversations.chatCatalogProblem(agent),

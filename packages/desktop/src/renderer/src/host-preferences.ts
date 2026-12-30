@@ -1,4 +1,4 @@
-import { AgentKind, ChatPermissionMode, MAX_TASK_REPOS, ModelProviderId, PROJECT_COLORS, type ChatSettings } from '@antumi/protocol'
+import { AgentKind, ChatPermissionMode, ExecutionEnvironment, MAX_TASK_REPOS, ModelProviderId, PROJECT_COLORS, type ChatSettings } from '@antumi/protocol'
 import { z } from 'zod'
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import type { HostKey } from '../../shared/backend-location'
@@ -51,6 +51,7 @@ export const HostPreferences = z.object({
   investigationModes: z.partialRecord(AgentKind, ChatPermissionMode).catch({}),
   // What each agent last started with on the new conversation page, on its own account or a provider.
   defaultProviders: z.partialRecord(AgentKind, ModelProviderId.nullable()).catch({}),
+  draftEnvironments: z.partialRecord(AgentKind, ExecutionEnvironment).catch({}),
   draftChoices: z.partialRecord(AgentKind, DraftChoice).catch({}),
   providerDraftChoices: z.record(z.string(), DraftChoice).catch({}),
   // Agents the user turned off: found here, but not offered for new tasks and conversations.

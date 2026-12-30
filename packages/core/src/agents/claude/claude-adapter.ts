@@ -1,8 +1,9 @@
 import path from 'node:path'
 import { parseClaudeQuick } from '../../model-metering'
 import type { AgentAdapter } from '../agent-adapter'
+import { CloudBridgeDriver } from '../cloud-bridge-driver'
 import { claudeAccounts, claudeDefaultHome } from './claude-account'
-import { claudeCommand } from './claude-command'
+import { claudeCommand, claudeSshCommand } from './claude-command'
 import { claudeProviderModels, matchClaudeProviderModel } from './claude-provider'
 import { CLAUDE_MODE_NAMES, ClaudeStream } from './claude-stream'
 import { claudeTranscripts } from './claude-transcripts'
@@ -19,13 +20,18 @@ export const claude: AgentAdapter = {
   ccSwitch: { app: 'claude', inputIncludesCache: false },
   kind: 'claude',
   maintenance: { packageName: '@anthropic-ai/claude-code', brew: { name: 'claude-code', cask: true }, native: { roots: { darwin: ['.local/share/claude', '.claude/bin'], linux: ['.local/share/claude', '.claude/bin'] }, args: ['update'], latestUrl: CLAUDE_STABLE_URL } },
-  createDriver: (stageId, options) => new ClaudeStream(stageId, options),
+  createDriver: (stageId, options) => options.executionEnvironment?.kind === 'cloud'
+    ? new CloudBridgeDriver('claude', stageId, options)
+    : new ClaudeStream(stageId, options),
   discoversCommands: true,
   command: claudeCommand,
+  sshCommand: claudeSshCommand,
   providerModels: claudeProviderModels,
   matchProviderModel: matchClaudeProviderModel,
   permissionModes: Object.keys(CLAUDE_MODE_NAMES),
+  permissionModesFor: (_backend, _onProvider, env) => env?.kind === 'cloud' ? [] : Object.keys(CLAUDE_MODE_NAMES),
   session: { preassignedId: true, folderBound: true, nativeFork: 'any' },
+  sessionFor: (env) => env?.kind === 'cloud' ? { preassignedId: false, folderBound: false, nativeFork: 'none' } : { preassignedId: true, folderBound: true, nativeFork: 'any' },
   // Claude Code asks for MCP tools itself, under whatever mode the user set.
   mcpApproval: 'agent',
   turns: { denialInReply: true },

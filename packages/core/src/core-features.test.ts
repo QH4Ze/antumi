@@ -52,5 +52,7 @@ describe('enabledCoreFeatures', () => {
     expect(enabledCoreFeatures({ ...NONE, taskCalls: true })).not.toContain('task-calls')
     expect(enabledCoreFeatures({ ...NONE, taskCalls: true, profiles: true })).toContain('task-calls')
     expect(enabledCoreFeatures({ ...NONE, danmaku: true })).toContain('danmaku')
+    expect(enabledCoreFeatures(NONE)).not.toContain('execution-environment')
+    expect(enabledCoreFeatures({ ...NONE, executionEnvironments: true })).toContain('execution-environment')
   })
 })

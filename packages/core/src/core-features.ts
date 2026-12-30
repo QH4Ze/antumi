@@ -39,6 +39,7 @@ export type CoreFeatureGates = {
   configTransfer: boolean
   writeback: boolean
   danmaku: boolean
+  executionEnvironments?: boolean
 }
 
 // What system.hello announces: a feature is left out while any service it needs is missing,
@@ -102,6 +103,7 @@ export function enabledCoreFeatures(gates: CoreFeatureGates): CoreFeature[] {
   requireAll(gates.configTransfer, ['config-transfer'])
   requireAll(gates.writeback, ['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'])
   requireAll(gates.danmaku, ['danmaku'])
+  requireAll(Boolean(gates.executionEnvironments), ['execution-environment'])
 
   return CORE_FEATURES.filter((feature) =>
     (gated.get(feature) ?? true) && pluginFeatureReady(feature, gates.plugins, gates.pluginParts)

@@ -5,9 +5,10 @@ import { probeChatCatalog } from '../../chat-catalog'
 import { parseCodexQuick } from '../../model-metering'
 import { codexWarmupArgs } from './codex-warmup'
 import type { AgentAdapter } from '../agent-adapter'
+import { CloudBridgeDriver } from '../cloud-bridge-driver'
 import { CODEX_MODES, CodexAppServer } from './codex-app-server'
 import { codexAccounts, codexDefaultHome } from './codex-account'
-import { codexCommand, withUntrustedProject } from './codex-command'
+import { codexCloudCommand, codexCommand, codexSshCommand, withUntrustedProject } from './codex-command'
 import { codexExecutable, detectCodex, findCodexCli } from './codex-cli'
 import { prepareCodexLockdown } from './codex-lockdown'
 import { prepareCodexHistory } from './codex-history'
@@ -32,10 +33,13 @@ export const codex: AgentAdapter = {
   ccSwitch: { app: 'codex', inputIncludesCache: true },
   kind: 'codex',
   maintenance: { packageName: '@openai/codex', brew: { name: 'codex', cask: true }, native: { roots: { darwin: ['.local/share/codex', '.codex/packages/standalone'], linux: ['.local/share/codex', '.codex/packages/standalone'], win32: ['AppData/Local/OpenAI/Codex'] }, args: ['update'], latestUrl: 'https://api.github.com/repos/openai/codex/releases/latest', tagPrefix: 'rust-v' } },
-  createDriver: (stageId, options) => new CodexAppServer(stageId, options),
+  createDriver: (stageId, options) => options.executionEnvironment?.kind === 'cloud'
+    ? new CloudBridgeDriver('codex', stageId, options)
+    : new CodexAppServer(stageId, options),
   tiersOnEveryModel: true,
   discoversCommands: true,
   command: codexCommand,
+  sshCommand: codexSshCommand,
   // The CLI the check found, as a launch names it (prepare): a desktop-only one is on no PATH.
   catalog: async (cwd, account) => probeChatCatalog(
     new CodexAppServer('catalog', { cwd, extraDirs: [], resume: null }),
@@ -45,6 +49,11 @@ export const codex: AgentAdapter = {
   launch: {
     mcp: (server) => server,
     prepare: async (stage, _mcp, launch) => {
+      if (launch.executionEnvironment?.kind === 'cloud') {
+        const executable = await codexExecutable()
+        const resolved = codexCloudCommand(launch, executable)
+        return { env: resolved.env }
+      }
       // A locked-down run checks the CLI's version before it starts, so both must be the same file;
       // elsewhere only a desktop CLI, which no daemon PATH holds, has to be named in full.
       const cli = process.platform === 'win32' || launch.lockdown ? await findCodexCli(process.env.PATH ?? '', process.platform) : null
@@ -62,10 +71,14 @@ export const codex: AgentAdapter = {
   },
   providerModels: codexProviderModels,
   permissionModes: Object.keys(CODEX_MODES),
+  permissionModesFor: (_backend, _onProvider, env) => env?.kind === 'cloud' ? [] : Object.keys(CODEX_MODES),
   // A thread is Codex's own, wherever the conversation's folder moved. A resumed thread keeps its
   // first developer instructions: neither -c developer_instructions, thread/resume's
   // developerInstructions nor a turn's collaborationMode settings replace them (codex-cli 0.173).
   session: { preassignedId: false, folderBound: false, nativeFork: 'any', renewForInstructions: true },
+  sessionFor: (env) => env?.kind === 'cloud'
+    ? { preassignedId: false, folderBound: false, nativeFork: 'none', renewForInstructions: false }
+    : { preassignedId: false, folderBound: false, nativeFork: 'any', renewForInstructions: true },
   // Codex asks only before a tool it reads as acting on the outside world, which Antumi's own are
   // not marked as, so Antumi asks in the chat.
   mcpApproval: 'antumi',

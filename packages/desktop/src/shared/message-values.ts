@@ -13,6 +13,37 @@ export type NoValues = Record<string, never>
 export type TaggedKey = "RoutineEditor.precheckHint" | "RoutineEditor.runsUnattendedInModeNothingRunsWhileThe" | "SchedulePicker.runsUnattendedInMode" | "ChatFind.failedToLoadEarlierMessages" | "RoutinesView.scheduledPermissions" | "RoutinesView.nothingRunsWhileTheComputerSleepsOnlyThe" | "SchedulesPanel.runASpecifiedTaskOrConversationOnceStarts" | "SchedulesPanel.keepComputerAwakeIsOffSchedulesWillNot" | "SourceInboxView.syncFailed_1794" | "SourceInboxView.importedAsTaskChooseItsProjectsNext" | "SquadLaunchDialog.recommended" | "TaskDetail.cancelledReopen" | "TaskDetail.cancelledBecauseReopen"
 
 export interface MessageValues {
+  "ExecutionEnvironment.workLocation": NoValues
+  "ExecutionEnvironment.local": NoValues
+  "ExecutionEnvironment.localDescription": NoValues
+  "ExecutionEnvironment.cloud": NoValues
+  "ExecutionEnvironment.cloudDescription": NoValues
+  "ExecutionEnvironment.defaultCloud": NoValues
+  "ExecutionEnvironment.defaultCloudProject": NoValues
+  "ExecutionEnvironment.ssh": NoValues
+  "ExecutionEnvironment.addCloudEnv": NoValues
+  "ExecutionEnvironment.addCloudProject": NoValues
+  "ExecutionEnvironment.cloudIdPlaceholder": NoValues
+  "ExecutionEnvironment.addSshHost": NoValues
+  "ExecutionEnvironment.sshHostPlaceholder": NoValues
+  "ExecutionEnvironment.sshDefaultPathPlaceholder": NoValues
+  "ExecutionEnvironment.optionalName": NoValues
+  "ExecutionEnvironment.testConnection": NoValues
+  "ExecutionEnvironment.testing": NoValues
+  "ExecutionEnvironment.testOk": { home: unknown }
+  "ExecutionEnvironment.testFailed": NoValues
+  "ExecutionEnvironment.testConnectedNoCli": { cli: unknown }
+  "ExecutionEnvironment.sshUnavailable": NoValues
+  "ExecutionEnvironment.noSshHosts": NoValues
+  "ExecutionEnvironment.pickRemoteDir": { host: unknown }
+  "ExecutionEnvironment.loading": NoValues
+  "ExecutionEnvironment.emptyDir": NoValues
+  "ExecutionEnvironment.showHidden": NoValues
+  "ExecutionEnvironment.useDirectory": NoValues
+  "ExecutionEnvironment.cancel": NoValues
+  "ExecutionEnvironment.save": NoValues
+  "ExecutionEnvironment.delete": NoValues
+  "ExecutionEnvironment.sshOnlyHint": NoValues
   "ModelRoutePicker.label": NoValues
   "ModelRoutePicker.agentLabel": NoValues
   "ModelRoutePicker.standard": NoValues

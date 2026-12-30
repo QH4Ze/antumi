@@ -1,5 +1,6 @@
 import { agentDescriptor, RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
 import { antumiReadTools, type AgentCommand } from '../../agent-command'
+import { cloudBridgeCommand } from '../../cloud-bridge-command'
 import { startNote } from '../../agent-prompt'
 import type { AgentLaunch } from '../agent-adapter'
 import { claudeLaunchModelId, claudeModelId, claudeProviderEnv } from './claude-provider'
@@ -71,8 +72,47 @@ function lockedCommand(launch: AgentLaunch, lockdown: NonNullable<AgentLaunch['l
   ] }
 }
 
+// Claude Code over SSH: no local paths, local MCP servers, local plugins or local account homes.
+export function claudeSshCommand(launch: AgentLaunch): AgentCommand {
+  const { providerSessionId, resume, preferred = {} } = launch
+  const allowBypass = launch.allowBypass ?? false
+  const chosen = preferred.permissionMode && (preferred.permissionMode !== 'bypass' || allowBypass) ? preferred.permissionMode : undefined
+  const wanted = chosen ? CLAUDE_MODE_NAMES[chosen] : undefined
+  const note = startNote({ instructions: launch.instructions, stepProgress: false, todos: false })
+  return {
+    command: 'claude',
+    args: [
+      '-p', '--verbose', '--output-format', 'stream-json', '--input-format', 'stream-json',
+      '--include-partial-messages', '--permission-prompt-tool', 'stdio',
+      ...(allowBypass ? ['--allow-dangerously-skip-permissions'] : []),
+      ...(wanted ? ['--permission-mode', wanted] : []),
+      ...(launch.nativeMemory === 'off' ? NO_AUTO_MEMORY : []),
+      ...(preferred.model ? ['--model', preferred.model] : []),
+      ...(preferred.effort ? ['--effort', preferred.effort] : []),
+      ...(resume && providerSessionId ? ['--resume', providerSessionId] : providerSessionId ? ['--session-id', providerSessionId] : []),
+      ...(note ? ['--append-system-prompt', note] : [])
+    ]
+  }
+}
+
+export function claudeCloudCommand(launch: AgentLaunch): AgentCommand {
+  const env = launch.executionEnvironment
+  const environmentId = env?.kind === 'cloud' ? env.environmentId ?? null : null
+  const note = startNote({ instructions: launch.instructions, stepProgress: false, todos: false })
+  return cloudBridgeCommand({
+    kind: 'claude',
+    executable: 'claude',
+    environmentId,
+    resume: launch.resume ? launch.providerSessionId : null,
+    model: launch.preferred?.model ?? null,
+    effort: launch.preferred?.effort ?? null,
+    instructions: note || null
+  }, launch.account?.env)
+}
+
 // Claude Code in print mode, speaking stream-json both ways.
 export function claudeCommand(launch: AgentLaunch): AgentCommand {
+  if (launch.executionEnvironment?.kind === 'cloud') return claudeCloudCommand(launch)
   if (launch.lockdown) return lockedCommand(launch, launch.lockdown)
   const { providerSessionId, resume, handoffPath, extraProjects, preferred = {}, planOnly, readOnly, readable = [], references = [], mcp, userMcp = [], forkAt, userBrowser, knowledgeBase, skills, todos = true, stepProgress = true, provider } = launch
   const hasStepProgress = Boolean(mcp) && Boolean(agentDescriptor('claude').mcpStepChecklist) && stepProgress

@@ -241,8 +241,7 @@ describe('the move to conversation pull requests', () => {
       const file = path.join(dir, 'antumi.db')
       const index = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE conversation_pull_requests'))
       const db = new DatabaseSync(file)
-      new TaskStore(file).close()
-      db.exec('DROP TABLE first_use; DROP TABLE pull_request_watches; DROP VIEW owned_pull_requests; DROP TABLE conversation_pull_requests')
+      for (const sql of MIGRATIONS.slice(0, index)) db.exec(sql)
       db.exec(`PRAGMA user_version = ${index}`)
       db.prepare("INSERT INTO tasks (id, title, status, agent, created_at, updated_at) VALUES ('t', 'T', 'review', 'claude', 0, 0)").run()
       const link = { taskId: 't', repoPath: '/a', repo: { host: 'github', owner: 'o', name: 'r' }, number: 3, url: 'https://github.com/o/r/pull/3', headBranch: 'b', base: 'main', status: null, problem: null, fetchedAt: null, refreshing: false }

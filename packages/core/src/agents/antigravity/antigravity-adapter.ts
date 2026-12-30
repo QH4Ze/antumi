@@ -4,14 +4,17 @@ import path from 'node:path'
 import { antigravityTranscripts } from './antigravity-transcripts'
 import type { ChatCatalog } from '@antumi/protocol'
 import { probeChatCatalog } from '../../chat-catalog'
+import { cloudBridgeCommand } from '../../cloud-bridge-command'
+import { startNote } from '../../agent-prompt'
 import type { AgentAdapter, AgentLaunch } from '../agent-adapter'
+import { CloudBridgeDriver } from '../cloud-bridge-driver'
 import { antigravityAccounts, antigravityAccountSignedIn } from './antigravity-account'
 import { AcpDriver } from '../acp/acp-driver'
 import { antigravityAgyCliDialect, antigravityDialect, antigravityProviderDialect, dialectForBackend } from './antigravity-dialect'
 import { readAntigravityUsage } from './antigravity-usage'
 import { antigravityInstallation, antigravityServer, requireAntigravity } from './antigravity-runtime'
 import { antigravityBrowserEnv } from './antigravity-browser'
-import { AntigravityBackend, AntigravityRuntimeMode, ANTIGRAVITY_STRIPPED_ENV, activeAntigravityBackend, agyCliCommand, agyCliEnv, backendDataDir, detectAntigravityRuntime, effectiveGeminiHome, ensureOAuthSettings, requireAgyCli, requireAgyCliInfo, setAntigravityRuntimeMode } from './antigravity-backend'
+import { AntigravityBackend, AntigravityRuntimeMode, ANTIGRAVITY_STRIPPED_ENV, activeAntigravityBackend, agyCliCommand, agyCliEnv, agySshCommand, backendDataDir, detectAntigravityRuntime, effectiveGeminiHome, ensureOAuthSettings, requireAgyCli, requireAgyCliInfo, setAntigravityRuntimeMode } from './antigravity-backend'
 import { syncForAntigravityBackendSwitch } from './antigravity-credentials'
 import { Rejection } from '../../rejection'
 import { antigravityProviderCommand, prepareAntigravityProvider, antigravityProviderModels, antigravityProviderOptions, matchAntigravityProviderModel } from './antigravity-provider'
@@ -30,8 +33,27 @@ const wantAgyBypass = (launch?: AgentLaunch): boolean => Boolean(
   && !launch.lockdown
   && launch.preferred?.permissionMode === 'bypass'
 )
+const antigravityCloudCommand = (launch: AgentLaunch, executable = 'agy') => {
+  const home = launch.account?.env.GEMINI_HOME
+  const env = launch.executionEnvironment
+  const environmentId = env?.kind === 'cloud' ? env.environmentId ?? null : null
+  const note = startNote({ instructions: launch.instructions, stepProgress: false, todos: false })
+  return cloudBridgeCommand({
+    kind: 'antigravity',
+    executable,
+    environmentId,
+    resume: launch.resume ? launch.providerSessionId : null,
+    model: launch.preferred?.model ?? null,
+    effort: launch.preferred?.effort ?? null,
+    permissionMode: launch.preferred?.permissionMode ?? null,
+    allowBypass: Boolean(launch.allowBypass && !launch.planOnly && !launch.readOnly && !launch.lockdown),
+    instructions: note || null
+  }, { ...launch.account?.env, ...agyCliEnv(home) }, [...ANTIGRAVITY_STRIPPED_ENV])
+}
+
 // Its sign-in goes to a file Antumi can read for usage (antigravity-usage.ts), not the keychain.
 const command = (launch?: AgentLaunch) => {
+  if (launch?.executionEnvironment?.kind === 'cloud') return antigravityCloudCommand(launch)
   if (launch?.provider) return antigravityProviderCommand(launch)
   if (launch?.backend === 'agy-cli') {
     const home = launch.account?.env.GEMINI_HOME
@@ -97,20 +119,28 @@ export const antigravity: AgentAdapter = {
   },
   transcripts: antigravityTranscripts(),
   usageTranscripts: { format: 'antigravity', home: effectiveGeminiHome },
-  createDriver: (stageId, options) => new AcpDriver(options.providerModels ? antigravityProviderDialect : dialectForBackend(options.backend), stageId, options.providerModels ? antigravityProviderOptions(options) : options),
+  createDriver: (stageId, options) => options.executionEnvironment?.kind === 'cloud'
+    ? new CloudBridgeDriver('antigravity', stageId, options)
+    : new AcpDriver(options.providerModels ? antigravityProviderDialect : dialectForBackend(options.backend), stageId, options.providerModels ? antigravityProviderOptions(options) : options),
   // Antumi's MCP servers and the user's go in session/new; extra projects ride in the first
   // prompt's note, as its session takes no additional directories.
   command,
+  sshCommand: (launch) => agySshCommand(Boolean(launch.allowBypass && !launch.planOnly && !launch.readOnly && !launch.lockdown && launch.preferred?.permissionMode === 'bypass')),
   providerModels: antigravityProviderModels,
   matchProviderModel: matchAntigravityProviderModel,
   permissionModes: [...new Set([...Object.keys(antigravityAgyCliDialect.modes), ...Object.keys(antigravityDialect.modes)])],
-  permissionModesFor: (backend, onProvider) => onProvider
-    ? [...Object.keys(antigravityProviderDialect.modes), 'bypass']
-    : backend === 'agy-cli' ? [...Object.keys(antigravityAgyCliDialect.modes), 'bypass'] : Object.keys(antigravityDialect.modes),
+  permissionModesFor: (backend, onProvider, env) => env?.kind === 'cloud'
+    ? ['ask', 'acceptEdits', 'auto', 'plan', 'bypass']
+    : onProvider
+      ? [...Object.keys(antigravityProviderDialect.modes), 'bypass']
+      : backend === 'agy-cli' ? [...Object.keys(antigravityAgyCliDialect.modes), 'bypass'] : Object.keys(antigravityDialect.modes),
   restartForModes: (backend) => backend === 'agy-cli' ? ['bypass'] : [],
   accountScopedSessions: (backend) => backend === 'agy-cli',
   fallbackMode: 'ask',
   session: { preassignedId: false, folderBound: true, nativeFork: 'none' },
+  sessionFor: (env) => env?.kind === 'cloud'
+    ? { preassignedId: false, folderBound: false, nativeFork: 'none' }
+    : { preassignedId: false, folderBound: true, nativeFork: 'none' },
   // Its first start unpacks itself, and a first sign-in waits up to five minutes on the browser.
   startTimeoutMs: 360_000,
   mcpApproval: 'antumi',
@@ -127,6 +157,15 @@ export const antigravity: AgentAdapter = {
     mcp: (server) => server,
     // Catalog probes are passive and must not opt in to the Windows browser.
     prepare: async (stage, _mcp, launch) => {
+      if (launch.executionEnvironment?.kind === 'cloud') {
+        const info = await requireAgyCliInfo()
+        if (!info.supportsRemoteAgent) throw new Rejection('antigravity-cloud-unsupported', '当前版本的 agy CLI 不支持 --remote-agent，请升级 agy 后重试')
+        const home = launch.account?.env.GEMINI_HOME
+        await syncForAntigravityBackendSwitch(home, 'agy-cli')
+        await ensureOAuthSettings('agy-cli', home)
+        const resolved = antigravityCloudCommand(launch, info.path)
+        return { env: { ...antigravityBrowserEnv(), ...resolved.env } }
+      }
       if (launch.provider) return prepareAntigravityProvider({ stage, launch, requireCli: requireAgyCliInfo })
       const backend: AntigravityBackend = launch.backend === 'agy-cli' ? 'agy-cli' : 'managed-acp'
       const home = launch.account?.env.GEMINI_HOME

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { AgentKind, AgentProfile, BACKGROUND_ASSISTANT_PREFIX, ChatContextUse, ChatServiceTierId, Conversation, ConversationChannel, ConversationMessage, ConversationStage, ProviderRoute, TaskSource, type AgentTold, type RenewalReason, UNNAMED_CONVERSATION } from '@antumi/protocol'
+import { AgentKind, AgentProfile, BACKGROUND_ASSISTANT_PREFIX, ChatContextUse, ChatServiceTierId, Conversation, ConversationChannel, ConversationMessage, ConversationStage, ExecutionEnvironment, ProviderRoute, TaskSource, type AgentTold, type RenewalReason, UNNAMED_CONVERSATION } from '@antumi/protocol'
 import { isSqliteBusy } from './sqlite-busy'
 
 const lastEnded = (column: string) => `(SELECT ${column} FROM conversation_stages
@@ -22,6 +22,7 @@ const SELECT = `SELECT id, title, title_locked AS titleLocked, agent, workspace_
   agent_profile AS profile, parent_conversation_id AS parentConversationId, agent_call_id AS agentCallId,
   model_provider AS modelProvider, auto_investigation_id AS autoInvestigationId, channel,
   coding_rules_disabled AS codingRulesDisabled, coding_rule_ids AS codingRuleIds, plugin_id AS plugin,
+  execution_environment AS executionEnvironment,
   (SELECT context_usage FROM conversation_stages WHERE conversation_id = conversations.id ORDER BY started_at DESC, rowid DESC LIMIT 1) AS context
   FROM conversations`
 const STAGE_SELECT = `SELECT id, conversation_id AS conversationId, agent, provider_session_id AS providerSessionId,
@@ -76,15 +77,17 @@ function parsedJson<T>(raw: unknown, schema: z.ZodType<T>): T | null {
 }
 
 function conversation(row: Record<string, unknown>): Conversation {
-  const { lastExitCode, lastExitAt, codingRulesDisabled, codingRuleIds, plugin, ...rest } = row
+  const { lastExitCode, lastExitAt, codingRulesDisabled, codingRuleIds, plugin, executionEnvironment, ...rest } = row
   const references: unknown = JSON.parse(String(row.referencePaths ?? '[]'))
   const selectedRuleIds = parsedJson(codingRuleIds, z.array(z.string().uuid()))
+  const parsedEnvironment = parsedJson(executionEnvironment, ExecutionEnvironment)
   return Conversation.parse({ ...rest, context: parsedJson(row.context, ChatContextUse), profile: parsedJson(row.profile, AgentProfile), source: source(row.source), channel: parsedJson(row.channel, ConversationChannel), projectPaths: JSON.parse(String(row.projectPaths)),
     projectGroupPath: row.projectGroupPath ?? undefined, referencePaths: Array.isArray(references) && references.length ? references : undefined,
     titleLocked: Boolean(row.titleLocked), managedWorkspace: Boolean(row.managedWorkspace), planOnly: Boolean(row.planOnly), workspaceReadOnly: Boolean(row.workspaceReadOnly), readOnlyByInstruction: Boolean(row.readOnlyByInstruction),
     ...(codingRulesDisabled ? { codingRulesDisabled: true } : {}),
     ...(selectedRuleIds ? { codingRuleIds: selectedRuleIds } : {}),
     ...(typeof plugin === 'string' ? { plugin } : {}),
+    ...(parsedEnvironment && parsedEnvironment.kind !== 'local' ? { executionEnvironment: parsedEnvironment } : {}),
     lastExit: lastExitAt === null ? null : { code: lastExitCode, at: lastExitAt } })
 }
 // An unreadable route is kept as an unknown provider's rather than as the agent's own account, so
@@ -190,6 +193,11 @@ export class ConversationStore {
   // The plugin that opened it (Conversation.plugin), set once as it is made.
   setPlugin(id: string, plugin: string): void {
     this.db.prepare('UPDATE conversations SET plugin_id = ? WHERE id = ?').run(plugin, id)
+  }
+
+  setExecutionEnvironment(id: string, env: ExecutionEnvironment | null): void {
+    const serialized = env && env.kind !== 'local' ? JSON.stringify(env) : null
+    this.db.prepare('UPDATE conversations SET execution_environment = ? WHERE id = ?').run(serialized, id)
   }
 
   setCodingRulesDisabled(id: string, disabled: boolean): void {

@@ -1,4 +1,4 @@
-import type { AccountCheckin, AgentAuthentication, AgentCliInstallation, AgentKind, ChatCatalog, ChatModel, ChatModelRequest, ChatPermissionMode, EnvironmentCheck, FileRewind, KnowledgeBase } from '@antumi/protocol'
+import type { AccountCheckin, AgentAuthentication, AgentCliInstallation, AgentKind, ChatCatalog, ChatModel, ChatModelRequest, ChatPermissionMode, EnvironmentCheck, ExecutionEnvironment, FileRewind, KnowledgeBase } from '@antumi/protocol'
 import type { AccountAuthCommand, AgentCommand, AgentMcpServer, McpServer } from '../agent-command'
 import type { ChatDriver, ChatPreferences, ChatStageOptions } from '../chat-driver'
 import type { ResetCreditUse, UsageSource } from '../usage-source'
@@ -14,6 +14,8 @@ import type { BrowserSignInFlow } from './browser-sign-in'
 export type AgentLaunch = {
   // The runtime backend selected for this stage.
   backend?: string | null
+  // Per-conversation execution environment (local when omitted).
+  executionEnvironment?: ExecutionEnvironment | null
   instructions?: string
   providerSessionId: string | null
   resume: boolean
@@ -256,10 +258,14 @@ export interface AgentAdapter {
   chooseBackend?(choice: string): void
   createDriver(stageId: string, options: ChatStageOptions): ChatDriver
   command(launch: AgentLaunch): AgentCommand
+  // Clean remote CLI command for per-conversation SSH stages (without local paths or local MCP).
+  sshCommand?(launch: AgentLaunch): AgentCommand
   // Antumi's modes it can start in; a start asking another is refused before anything runs.
   readonly permissionModes: readonly string[]
-  // Backend-specific modes; without this hook, permissionModes applies.
-  permissionModesFor?(backend?: string | null, onProvider?: boolean): readonly string[]
+  // Backend- and environment-specific modes; without this hook, permissionModes applies.
+  permissionModesFor?(backend?: string | null, onProvider?: boolean, env?: ExecutionEnvironment | null): readonly string[]
+  // Environment-specific session rules; without this hook, `session` applies.
+  sessionFor?(env?: ExecutionEnvironment | null): AgentAdapter['session']
   // Permission modes that require restarting the process (with session resume) to enter or leave.
   restartForModes?(backend?: string | null): readonly ChatPermissionMode[]
   // True when each account keeps isolated provider session storage so another account cannot resume its sessionId.

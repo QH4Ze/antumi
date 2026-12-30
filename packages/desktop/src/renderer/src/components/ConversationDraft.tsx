@@ -3,7 +3,7 @@ import { mergeComposerImages } from '../browser-context'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { getLanguage, t, tr } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { accountsSupported, activeAccount, agentDescriptor, isAuthoritativeCatalog, permissionModesForClient, restorePermissionMode, agentMode, offersServiceTier, agentSupportsReadOnly, ChatPermissionMode, heldMode, needsCatalogForMode, quotaVerdict, resolveDefaultPermissionMode, RPC_ERROR, RpcError, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
+import { accountsSupported, activeAccount, agentCloudEnvironment, agentDescriptor, agentSupportsEnvironment, isAuthoritativeCatalog, isLocalEnvironment, permissionModesForClient, restorePermissionMode, agentMode, offersServiceTier, agentSupportsReadOnly, ChatPermissionMode, heldMode, needsCatalogForMode, quotaVerdict, resolveDefaultPermissionMode, RPC_ERROR, RpcError, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration, type ExecutionEnvironment } from '@antumi/protocol'
 import { retryChatSettings, retryEnvironment, useCodingRulesEnabled, startupDeadline, useReadsByInstruction, reusableAgentAccount, reusableAgentProfile, selectConversation, useChatImageLimit, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useProductHelpEnabled, useSourceInvestigateSupported, useStartBranchSupported, useHostKey, usePerform } from '../core-store'
 import { type DraftCarry, closeConversationDraft, showError, switchDraftMode, useWindow } from '../window-store'
 import { openHostSettings } from '../front-host'
@@ -43,7 +43,8 @@ import { messageReferences, writeMentionedText } from '../chat-mentions'
 import { defaultStartMode, effortLabel, effortOption, globalPermissionModeLabel, modeDescription, modeIcon, modeLabel, modeOptions, modeTone, serviceTierOptions, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatPicker, modelMeta } from './ChatPicker'
 import { ModelRoutePicker } from './ModelRoutePicker'
-import { AgentIcon, CloseIcon, EnterIcon, ExternalIcon, ShieldCheckIcon } from './icons'
+import { AgentIcon, CloseIcon, EnterIcon, ExternalIcon, FolderIcon, ShieldCheckIcon } from './icons'
+import { ExecutionEnvironmentPicker, SshFolderDialog } from './ExecutionEnvironmentPicker'
 import { SourceMark } from './SourceMark'
 import { ProjectPicker, projectNames } from './ProjectPicker'
 import { DraftBranchPicker, useProjectBranches } from './DraftBranchPicker'
@@ -194,18 +195,39 @@ export function ConversationDraft() {
   const rpc = useCore((s) => s.rpc)
   const [slowCatalog, setSlowCatalog] = useState<{ key: string; rpc: NonNullable<typeof rpc> } | null>(null)
   const deferStart = rpc?.features.includes('deferred-conversation-start') ?? false
+  const executionEnvSupported = rpc?.features.includes('execution-environment') ?? false
+  const draftEnvironments = useHostPreferences((s) => s.draftEnvironments)
+  const [pickedEnv, setPickedEnv] = useState<ExecutionEnvironment | null>(() => initial ? (initial.executionEnvironment ?? { kind: 'local' }) : null)
+  const [sshFolderOpen, setSshFolderOpen] = useState(false)
+  const executionEnv: ExecutionEnvironment = useMemo(() => {
+    if (!executionEnvSupported || profile || issue || helpDraft || !agent) return { kind: 'local' }
+    if (pickedEnv !== null) {
+      return pickedEnv.kind === 'local' || agentSupportsEnvironment(agent, pickedEnv.kind) ? pickedEnv : { kind: 'local' }
+    }
+    const rememberedEnv = draftEnvironments[agent]
+    if (rememberedEnv && rememberedEnv.kind !== 'local' && agentSupportsEnvironment(agent, rememberedEnv.kind)) return rememberedEnv
+    return { kind: 'local' }
+  }, [executionEnvSupported, profile, issue, helpDraft, agent, pickedEnv, draftEnvironments])
+  const isLocalEnv = isLocalEnvironment(executionEnv)
+  const isSshEnv = executionEnv.kind === 'ssh'
+  const isCloudEnv = executionEnv.kind === 'cloud'
+  const cloudSpec = agent && isCloudEnv ? agentCloudEnvironment(agent) : null
+  const setExecutionEnv = (next: ExecutionEnvironment) => {
+    setPickedEnv(next)
+    if (agent) setHostPreference(host, 'draftEnvironments', { ...useHostPreferences.of(host).getState().draftEnvironments, [agent]: next })
+  }
   const optionsSupported = useChatOptionsSupported()
   const readsByInstruction = useReadsByInstruction()
   const chatImagesSupported = useChatImagesSupported()
-  const imagesSupported = chatImagesSupported && (!issue || (rpc?.features.includes('source-investigate-images') ?? false))
-  const mentionsSupported = useFileMentionsSupported()
-  const pastedTextSupported = usePastedTextSupported()
+  const imagesSupported = chatImagesSupported && !isCloudEnv && !(isSshEnv && agent === 'codex') && (!issue || (rpc?.features.includes('source-investigate-images') ?? false))
+  const mentionsSupported = useFileMentionsSupported() && !isSshEnv
+  const pastedTextSupported = usePastedTextSupported() && isLocalEnv
   // The primary project's branch: where its worktree starts, or what it is switched to; null keeps
   // the one checked out. Picked again for each primary.
-  const startBranchSupported = useStartBranchSupported()
+  const startBranchSupported = useStartBranchSupported() && isLocalEnv
   // A worktree needs git and every project to be a git repo: the box stays, disabled, saying so.
   const gitShortfall = useGitShortfall(projectPaths).shortfall
-  const worktreesSupported = useConversationWorktreesSupported()
+  const worktreesSupported = useConversationWorktreesSupported() && isLocalEnv
   const worktreeShown = worktreesSupported && projectPaths.length > 0
   const worktreeOffered = worktreeShown && gitShortfall === null
   const inWorktree = worktree && worktreeOffered
@@ -237,14 +259,15 @@ export function ConversationDraft() {
   const usageDisplay = usePreferences((s) => s.usageDisplay)
   const now = useNow(60_000)
 
+  const effectiveProviderId = isLocalEnv ? providerId : null
   const provider = providerOf(agent)
   // The create request names this route even before its display metadata arrives.
-  const onProvider = Boolean(providerId && rpc?.features.includes('model-providers'))
-  const catalogAccount = agent && !providerId && accounts && accountsSupported(agent) ? pickedAccount ?? activeAccount(accounts, agent) : null
-  const key = agent && providerId && !provider ? `${agent}|${providerId}|missing` : agent ? catalogKey(agent, provider, catalogAccount) : null
+  const onProvider = Boolean(effectiveProviderId && rpc?.features.includes('model-providers'))
+  const catalogAccount = agent && !effectiveProviderId && !isSshEnv && accounts && accountsSupported(agent) ? pickedAccount ?? activeAccount(accounts, agent) : null
+  const key = isSshEnv ? null : agent && effectiveProviderId && !provider ? `${agent}|${effectiveProviderId}|missing` : agent ? catalogKey(agent, effectiveProviderId ? provider : null, catalogAccount) : null
   const catalogResult = key ? catalogs[key] : null
   useEffect(function readCatalog() {
-    if (!agent || !key || !rpc || !optionsSupported || (catalogResult !== undefined && catalogResult !== 'retrying')) return
+    if (isSshEnv || !agent || !key || !rpc || !optionsSupported || (catalogResult !== undefined && catalogResult !== 'retrying')) return
     let current = true
     setSlowCatalog(null)
     const slow = setTimeout(() => setSlowCatalog({ key, rpc }), 15_000)
@@ -253,7 +276,7 @@ export function ConversationDraft() {
       if (current) setCatalogs((known) => ({ ...known, [key]: catalog }))
     }
     // Asking again can reuse a probe that is still running on core.
-    const request = rpc.call('conversations.chatCatalog', { agent, ...(providerId ? { modelProvider: providerId } : catalogAccount ? { account: catalogAccount } : {}) })
+    const request = rpc.call('conversations.chatCatalog', { agent, ...(effectiveProviderId ? { modelProvider: effectiveProviderId } : catalogAccount ? { account: catalogAccount } : {}) })
     // Core's catalog probe can take 20 seconds plus process cleanup.
     void startupDeadline(request, 'chat catalog timed out', 30_000)
       .then(settle, (error: unknown) => settle(error instanceof RpcError && error.code === RPC_ERROR.methodNotFound ? 'unsupported' : 'failed'))
@@ -261,7 +284,7 @@ export function ConversationDraft() {
       current = false
       clearTimeout(slow)
     }
-  }, [agent, key, providerId, catalogAccount, rpc, optionsSupported, catalogResult])
+  }, [isSshEnv, agent, key, effectiveProviderId, catalogAccount, rpc, optionsSupported, catalogResult])
 
   const catalogFailed = catalogResult === 'failed' || (key !== null && catalogResult === null)
   const catalog = catalogResult === 'retrying' ? undefined : typeof catalogResult === 'string' ? null : catalogResult
@@ -303,7 +326,13 @@ export function ConversationDraft() {
   const unlistedModel = modelId && catalog && !model ? modelId : null
   // A mode the model or settings no longer allow falls back to that agent's available default.
   const activeBackend = useAgentBackend(agent, onProvider)
-  const offeredModes = agent ? draftModes(agent, model, activeBackend, onProvider, rpc?.features ?? []) : []
+  const cloudPermissionModes = cloudSpec ? cloudSpec.permissionModes : null
+  const offeredModes = agent
+    ? cloudPermissionModes !== null
+      ? [...cloudPermissionModes]
+      : draftModes(agent, model, isSshEnv && agent === 'antigravity' ? 'agy-cli' : activeBackend, onProvider, rpc?.features ?? [])
+    : []
+  const permissionPickerShown = Boolean(agent && optionsSupported && (cloudPermissionModes === null || cloudPermissionModes.length > 0))
   const investigationModes = useHostPreferences((s) => s.investigationModes)
   const reading = agent && issue ? investigationMode(agent, offeredModes, investigationModes[agent]) : null
   const globalDefaultPermission = useCore((s) => s.chatSettings?.defaultPermissionMode)
@@ -313,20 +342,20 @@ export function ConversationDraft() {
   const explicitMode = moved && told.mode && pickedMode && !offeredModes.includes(pickedMode) ? undefined : pickedMode
   const usesDefaultPermission = optionsSupported && !issue && !initial && explicitMode === undefined &&
     profile?.capability !== 'readOnly' && !(profile && heldMode(profile, offeredModes))
-  const waitingForPermission = Boolean(agent && usesDefaultPermission &&
+  const waitingForPermission = Boolean(permissionPickerShown && agent && usesDefaultPermission &&
     (chatSettingsStatus === 'loading' || chatSettingsStatus === 'failed'))
   const environmentLoaded = useCore((s) => s.environment !== null)
   const environmentLoadFailed = useCore((s) => s.environmentLoadFailed)
   const profileMode = profile && (profile.capability !== 'readOnly' || readsByInstruction) ? agentMode(profile) : null
   const preferredMode = profileMode ?? (usesDefaultPermission ? globalDefaultPermission ?? remembered?.mode : undefined)
-  const needsBackend = optionsSupported && explicitMode === undefined && !onProvider && rpc?.features.includes('environment') &&
+  const needsBackend = isLocalEnv && optionsSupported && explicitMode === undefined && !onProvider && rpc?.features.includes('environment') &&
     agent !== null && preferredMode != null && modeNeedsBackend(agent, preferredMode)
   const waitingForBackend = needsBackend && !environmentLoaded
-  const catalogLoading = Boolean(agent && optionsSupported && catalog === undefined)
+  const catalogLoading = Boolean(!isSshEnv && agent && optionsSupported && catalog === undefined)
   const catalogIsSlow = catalogLoading && slowCatalog?.key === key && slowCatalog?.rpc === rpc
-  const needsPermissionCatalog = Boolean(agent && usesDefaultPermission && needsCatalogForMode(agent, globalDefaultPermission, activeBackend, onProvider))
+  const needsPermissionCatalog = Boolean(isLocalEnv && agent && usesDefaultPermission && needsCatalogForMode(agent, globalDefaultPermission, activeBackend, onProvider))
   const waitingForPermissionCatalog = needsPermissionCatalog && (catalogLoading || catalogFailed)
-  const waitingForCatalog = waitingForPermissionCatalog || (catalogLoading && Boolean(initial || moved))
+  const waitingForCatalog = !isSshEnv && (waitingForPermissionCatalog || (catalogLoading && Boolean(initial || moved)))
   const { mode, fallbackFrom } = waitingForPermission || waitingForBackend || waitingForPermissionCatalog ? { mode: null, fallbackFrom: null } : resolveDraftPermissionMode({
     agent,
     offeredModes,
@@ -385,8 +414,10 @@ export function ConversationDraft() {
   const writtenMessage = agent ? writeMentionedText(value, agent) : { text, references: [] }
   const written = writtenMessage.text
 
+  const agentInstalledLocally = Boolean(agent && installed.includes(agent))
+  const localInstallMissing = Boolean(agent && !agentInstalledLocally && !isSshEnv)
   // Until the branches are in, a start would leave out the one picked.
-  const canSend = !((branch ?? wantedBranch) && branches.loading) && (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
+  const canSend = !((branch ?? wantedBranch) && branches.loading) && (!helpDraft || helpEnabled) && rpc !== null && agent !== null && !localInstallMissing && !busy && !voice.active && !waitingForPermission && !waitingForBackend && !waitingForCatalog && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
   // The model a start would run, as quota windows name models; unknown until its catalog is in.
   const modelFor = (kind: AgentKind) => {
     const found = kind === agent ? catalog : catalogs[catalogKey(kind, providerOf(kind), accounts && accountsSupported(kind) ? activeAccount(accounts, kind) : null)]
@@ -427,13 +458,18 @@ export function ConversationDraft() {
   const groupBlocked = issue ? t('DraftModeSwitch.issueBlocks') : null
 
   const chosen = {
-    ...(optionsSupported ? { permissionMode: mode ?? undefined, ...(selectedModel ? { model: selectedModel } : {}), ...(selectedEffort ? { effort: selectedEffort } : {}) } : {}),
-    ...(providerId ? { modelProvider: providerId } : {}),
-    ...(pickedAccount ? { account: pickedAccount } : {}),
-    ...(profile ? { profileId: profile.id } : {})
+    ...(optionsSupported ? {
+      ...(permissionPickerShown && mode ? { permissionMode: mode } : {}),
+      ...(!isSshEnv && selectedModel ? { model: selectedModel } : {}),
+      ...(!isSshEnv && selectedEffort ? { effort: selectedEffort } : {})
+    } : {}),
+    ...(effectiveProviderId ? { modelProvider: effectiveProviderId } : {}),
+    ...(!isSshEnv && pickedAccount ? { account: pickedAccount } : {}),
+    ...(profile ? { profileId: profile.id } : {}),
+    ...(executionEnv.kind !== 'local' ? { executionEnvironment: executionEnv } : {})
   }
   // A start on a provider spends its plan, not the agent's own quota.
-  const quotaAllows = (kind: AgentKind) => providerId ? true : confirmQuota(host, kind, modelFor(kind), pickedAccount)
+  const quotaAllows = (kind: AgentKind) => isSshEnv || effectiveProviderId ? true : confirmQuota(host, kind, modelFor(kind), pickedAccount)
   const canSubmit = (connection: typeof rpc) => {
     const current = coreOf(host).getState()
     const w = useWindow.getState()
@@ -450,7 +486,9 @@ export function ConversationDraft() {
     }
     return true
   }
-  const where = { projectPaths, ...(inWorktree ? { worktree: true } : {}), ...(startBranch ? { branch: startBranch } : {}) }
+  const where = isSshEnv
+    ? { projectPaths: [] as string[] }
+    : { projectPaths, ...(inWorktree ? { worktree: true } : {}), ...(startBranch ? { branch: startBranch } : {}) }
   // The page is how a chat start begins, as settings choose; a terminal start has its dialog.
   const create = async () => {
     if (!agent || !await quotaAllows(agent)) return null
@@ -529,13 +567,20 @@ export function ConversationDraft() {
     setAgent(kind)
     setProviderId(useHostPreferences.of(host).getState().defaultProviders[kind] ?? null)
     setPicks({})
+    const nextEnv = useHostPreferences.of(host).getState().draftEnvironments[kind]
+    setPickedEnv(nextEnv && agentSupportsEnvironment(kind, nextEnv.kind) ? nextEnv : { kind: 'local' })
   }
-  const agentNote = (kind: AgentKind) => providerOf(kind)?.name ?? ([
+  const agentNote = (kind: AgentKind) => !installed.includes(kind) ? t('ExecutionEnvironment.sshOnlyHint') : providerOf(kind)?.name ?? ([
     recommendation?.agent === kind ? t('AgentPicker.recommended') : null,
     quotaText(quotaVerdict(usage?.[kind], now, modelFor(kind)), usageDisplay, now)
   ].filter(Boolean).join(' · ') || null)
-  const agentChoices = profile ? [profile.agent] : agent && !installed.includes(agent) ? [agent, ...installed] : installed
+  const sshExtraAgents: AgentKind[] = executionEnvSupported && !profile && !issue && !helpDraft
+    ? (['claude', 'codex', 'antigravity'] as const).filter((kind) => agentSupportsEnvironment(kind, 'ssh') && !installed.includes(kind))
+    : []
+  const baseChoices = [...installed, ...sshExtraAgents]
+  const agentChoices = profile ? [profile.agent] : agent && !baseChoices.includes(agent) ? [agent, ...baseChoices] : baseChoices
   const agentCards = (): DraftAgentCard[] => agentChoices.map((kind) => {
+    const sshOnly = !installed.includes(kind)
     const provider = providerOf(kind)
     const verdict = quotaVerdict(usage?.[kind], now, modelFor(kind))
     return {
@@ -543,23 +588,23 @@ export function ConversationDraft() {
       name: agentShortLabel(kind),
       fullName: agentLabel(kind),
       icon: <AgentIcon agent={kind} />,
-      recommended: !provider && recommendation?.agent === kind,
-      tag: provider ? provider.name : quotaTag(verdict, usageDisplay),
-      level: provider ? 'normal' : quotaLevel(verdict),
-      note: provider ? provider.name : quotaText(verdict, usageDisplay, now)
+      recommended: !sshOnly && !provider && recommendation?.agent === kind,
+      tag: sshOnly ? 'SSH' : provider ? provider.name : quotaTag(verdict, usageDisplay),
+      level: sshOnly || provider ? 'normal' : quotaLevel(verdict),
+      note: sshOnly ? t('ExecutionEnvironment.sshOnlyHint') : provider ? provider.name : quotaText(verdict, usageDisplay, now)
     }
   })
   const accountReadings = useCore((s) => s.accountUsage)
-  const accountChoice = agent && !providerId && rpc?.features.includes('conversation-accounts') && accounts && accountsSupported(agent)
+  const accountChoice = agent && !effectiveProviderId && !isSshEnv && rpc?.features.includes('conversation-accounts') && accounts && accountsSupported(agent)
     ? accountPickerOptions(accounts, agent, pickedAccount, at, { usage: accountReadings, display: usageDisplay, now }) : null
-  const served = agent ? servingProviders(providers, agent) : []
-  const takesProviders = Boolean(agent && agentDescriptor(agent).capabilities.modelProviders.length > 0 && (served.length > 0 || providerId))
-  const missingProvider = Boolean(providerId && !served.some((each) => each.id === providerId))
+  const served = agent && isLocalEnv ? servingProviders(providers, agent) : []
+  const takesProviders = Boolean(isLocalEnv && agent && agentDescriptor(agent).capabilities.modelProviders.length > 0 && (served.length > 0 || effectiveProviderId))
+  const missingProvider = Boolean(effectiveProviderId && !served.some((each) => each.id === effectiveProviderId))
   // A profile's provider shows but stays its own; with none, only its agent's accounts are picked here.
-  const routeProviders = !agent ? []
-    : profile ? (providerId ? providerOptions(agent, served, providerId, at) : accountChoice ? providerOptions(agent, [], null, at) : [])
-      : takesProviders || accountChoice ? providerOptions(agent, takesProviders ? served : [], providerId, at) : []
-  const routeModels = optionsSupported && catalog ? [
+  const routeProviders = !agent || isSshEnv ? []
+    : profile ? (effectiveProviderId ? providerOptions(agent, served, effectiveProviderId, at) : accountChoice ? providerOptions(agent, [], null, at) : [])
+      : takesProviders || accountChoice ? providerOptions(agent, takesProviders ? served : [], effectiveProviderId, at) : []
+  const routeModels = !isSshEnv && optionsSupported && catalog ? [
     ...(unlistedModel ? [{ value: unlistedModel, label: unlistedModel, description: t('AgentModelPicker.unlisted'), efforts: effort ? [{ value: effort, label: effortLabel(effort) }] : [] }] : []),
     ...catalog.models.map((each) => {
       const tiers = agent && !profile ? serviceTierOptions(tiersSupported, agent, Boolean(providerId), each) : null
@@ -744,9 +789,31 @@ export function ConversationDraft() {
           <div className="chat-dock">
             <div className="chat-dock-header chat-draft-projects">
               <HostPicker value={host} onChange={(next) => { if (next) void setHost(next) }} label={t('BackendLocation.title')} upOnly placement="above" disabled={busy || Boolean(issue)} title={issue ? t('HostChoice.fixedByIssue', { host: hostName(host) }) : undefined} />
-              <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={(paths) => { touch('projects'); setProjectPaths(paths) }} locked={busy} wanted={projectWanted} />
+              {executionEnvSupported && !profile && !issue && !helpDraft && agent && (
+                <ExecutionEnvironmentPicker
+                  agent={agent}
+                  account={pickedAccount}
+                  value={executionEnv}
+                  disabled={busy}
+                  onChange={setExecutionEnv}
+                />
+              )}
+              {isSshEnv && executionEnv.kind === 'ssh' ? (
+                <button
+                  type="button"
+                  className="env-remote-dir-btn"
+                  disabled={busy}
+                  title={executionEnv.remotePath || '~'}
+                  onClick={() => setSshFolderOpen(true)}
+                >
+                  <FolderIcon />
+                  <span>{executionEnv.remotePath || '~'}</span>
+                </button>
+              ) : (
+                <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={(paths) => { touch('projects'); setProjectPaths(paths) }} locked={busy} wanted={projectWanted} />
+              )}
               {moved?.projects && told.projects && <ProjectsHint was={moved.projects} all={projectPaths.length === 0} />}
-              {branches.options?.git && (
+              {isLocalEnv && branches.options?.git && (
                 <DraftBranchPicker
                   options={branches.options}
                   picked={startBranch}
@@ -767,7 +834,7 @@ export function ConversationDraft() {
                 >{tr('ConversationDraft.newWorktree', { value1: <input type="checkbox" checked={inWorktree} disabled={busy || !worktreeOffered} onChange={(event) => setWorktree(event.target.checked)} /> })}</label>
               )}
               {worktreeShown && gitShortfall && <span className="chat-draft-worktree-note">{worktreeBlockerText(gitShortfall)}</span>}
-              {!issue && (
+              {!issue && isLocalEnv && (
                 <DraftRulesControl
                   agent={agent}
                   projectPaths={projectPaths}
@@ -780,6 +847,17 @@ export function ConversationDraft() {
               {moved?.rules === 'picked' && told.rules && rulesEnabled && <ChangedHint now={t('HostChoice.defaultRules')} was={t('HostChoice.theseRules')} />}
               {!issue && !helpDraft && <OccasionOrnament festival={festival} />}
             </div>
+            {sshFolderOpen && executionEnv.kind === 'ssh' && (
+              <SshFolderDialog
+                host={executionEnv.host}
+                initialPath={executionEnv.remotePath}
+                onPick={(remotePath) => {
+                  setExecutionEnv({ ...executionEnv, remotePath })
+                  setSshFolderOpen(false)
+                }}
+                onClose={() => setSshFolderOpen(false)}
+              />
+            )}
             <div
               className="chat-input-card"
               data-tour-target="composer"
@@ -821,9 +899,9 @@ export function ConversationDraft() {
                 {agent && <PluginButtons place="composer" composer={null} side="top" />}
                 {route}
                 {routeNow && moved?.route && <ChangedHint now={routeNow} was={moved.route.was} />}
-                {agent && optionsSupported && catalogResult === null && !provider && <ModelsUnavailableNote agent={agent} />}
+                {agent && optionsSupported && !isSshEnv && catalogResult === null && !effectiveProviderId && <ModelsUnavailableNote agent={agent} />}
                 <span className="chat-dock-spacer" />
-                {agent && optionsSupported && (
+                {permissionPickerShown && agent && (
                   <ChatPicker
                     label={t('ChatHandoff.permissionMode')}
                     buttonIcon={modeIcon(mode) ?? <ShieldCheckIcon />}

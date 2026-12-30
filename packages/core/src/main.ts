@@ -152,6 +152,7 @@ import { harmonyPushSender, readHarmonyPushAccount } from './harmony-push'
 import { gitTopLevel } from './workspace'
 import { ChannelStore } from './channel-store'
 import { ChannelService } from './channel-service'
+import { ExecutionEnvironmentService } from './environment-service'
 import { CHANNEL_TOOL_NAMES } from './channel-tools'
 import { AttachmentSweeper } from './attachment-sweep'
 import { claimCoreHome } from './core-home-lock'
@@ -188,6 +189,11 @@ const milestones = new MilestoneStore(paths.database, databaseBefore?.birthtimeM
 const projects = new ProjectRegistry(paths.database)
 const gitFavorites = new GitFavoriteStore(paths.database)
 const pullRequestStore = new PullRequestStore(paths.database)
+const executionEnvironments = new ExecutionEnvironmentService({
+  sshHostsFile: paths.sshHosts,
+  cloudEnvironmentsFile: paths.cloudEnvironments,
+  sshControlDir: paths.sshControl
+})
 const daemon = new DaemonClient(paths.daemonSocket)
 const conversationsStore = new ConversationStore(paths.database)
 const runs = new AgentRunStore(paths.database)
@@ -422,6 +428,7 @@ const conversations = new ConversationService(
 )
 const sessionImports = new SessionImports(conversationsStore, conversations, paths.home, undefined, undefined, attachments)
 conversations.setImportHooks({ before: (id, agent, nativeId) => sessionImports.beforeResume(id, agent, nativeId), after: (id) => sessionImports.afterResume(id) })
+conversations.setExecutionEnvironments(executionEnvironments)
 
 
 const browserHistory = new BrowserHistoryStore(paths.database, () => server?.broadcast('browserHistory.changed', {}))
@@ -1787,7 +1794,7 @@ server = await startRpcServer({
     { store: pullRequestStore, changed: (taskId, links) => {
       server?.connections.forEach((connection) => connection.notify('pullRequests.changed', { taskId, links: linksFor(connection, links) }))
       if (service.find(taskId)) pluginSystem?.pullRequestsChanged(taskId, links)
-    }, ready: (service, watcher) => { pullRequests.current = service; pullRequests.watcher = watcher }, followed: (id, taskId) => Boolean(sourceInvestigations?.managed(id)) || (taskId !== null && Boolean(sourceFixes?.followsPulls(taskId))) }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web, undefined, hostId, devices, milestones)
+    }, ready: (service, watcher) => { pullRequests.current = service; pullRequests.watcher = watcher }, followed: (id, taskId) => Boolean(sourceInvestigations?.managed(id)) || (taskId !== null && Boolean(sourceFixes?.followsPulls(taskId))) }, browserSites, mobile, channels, squadCalls, writeback, agentProxy, wechat, memories, danmakuCorpus, workbuddy.plugins, discussionPresets, taskCalls, codingRules, configTransfer, { ...pluginRpc, tools: pluginTools }, webhooks, web, undefined, hostId, devices, milestones, executionEnvironments)
 })
 await writeCoreEndpoint({ port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version })
 console.log(`[antumi-core] pid ${process.pid} published endpoint after ${process.uptime().toFixed(1)}s`)

@@ -1,5 +1,5 @@
 import { getActiveAgentProxy, applyActiveAgentProxy, blankProxyUnset, refreshActiveAgentProxy } from './agent-proxy'
-import type { AgentDefaultModel, BeforeToolKind, ChatCommand, ChatReference, AgentProfile, FileRewind, ModelProvider, PluginView, ProviderRoute, ReadOnlyShell, SkillRef, WorkFailureNotice } from '@antumi/protocol'
+import type { AgentDefaultModel, BeforeToolKind, ChatCommand, ChatReference, AgentProfile, ExecutionEnvironment, FileRewind, ModelProvider, PluginView, ProviderRoute, ReadOnlyShell, SkillRef, WorkFailureNotice } from '@antumi/protocol'
 import { agentCliAccess } from './agent-cli-access'
 import { limitChatPage } from './chat-page-limit'
 import { createHash, randomUUID } from 'node:crypto'
@@ -7,8 +7,8 @@ import { z } from 'zod'
 import { lstat, mkdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { CORE_FEATURES, chatImageLimit, MAX_CHAT_IMAGES_BYTES, pullRequestNoteText, type PullRequestNote, ASK_USER_TOOL, WAKE_NOTE, WAKE_TOOL, mayWake, leftOpen, type LeftOpen, type Wake, type WakeInput, type UserQuestionsInput, type Proposal, type EditedProposal, mayAskUser, isUserQuestion, splitUserQuestionNote, routineRunNoticeText, splitRoutineRunsNote, withoutRoutineRunsNote, withoutUserQuestionNote, type RoutineRunNote, accountsSupported, isAgentKind, isAuthoritativeCatalog, keptServiceTier, offersServiceTier, DEFAULT_AGENT_CONCURRENCY, hasReadOnlyFence, readOnlyManaged, workspaceReadOnlyFor, ownEntry, channelPlatform, coordinates, coordinating, agentMode, answersAttended, delegatesUnattended, heldMode, isHome, followedModel, agentMaybeLost, agentOutdated, agentTold, openedWith, tellsRole, agentUpdateMessage, hasAgentUpdateNote, withoutAgentUpdateNote, withoutMessageNotes, scheduledRunMessage, RENEWED_HOME_NOTE, renewedHomeMessage, hasRenewedHomeNote, hasWorkNote, withoutWorkNote, workNoteMessage, hasMemoryUpdateNote, withoutMemoryUpdateNote, memoryUpdateMessage, type KnownMemory, type MemoryChanges, branchSwitchMessage, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, checkMoveConversationProject, conversationProject, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, ChatPermissionMode, needsCatalogForMode, startModes, unattendedPermission, agentBypassMode, restorePermissionMode, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
-import type { DaemonEvent, SessionInfo } from '@antumi/protocol/node'
+import { CORE_FEATURES, chatImageLimit, MAX_CHAT_IMAGES_BYTES, pullRequestNoteText, type PullRequestNote, ASK_USER_TOOL, WAKE_NOTE, WAKE_TOOL, mayWake, leftOpen, type LeftOpen, type Wake, type WakeInput, type UserQuestionsInput, type Proposal, type EditedProposal, mayAskUser, isUserQuestion, splitUserQuestionNote, routineRunNoticeText, splitRoutineRunsNote, withoutRoutineRunsNote, withoutUserQuestionNote, type RoutineRunNote, accountsSupported, agentCloudEnvironment, agentSupportsEnvironment, isAgentKind, isAuthoritativeCatalog, isLocalEnvironment, keptServiceTier, offersServiceTier, DEFAULT_AGENT_CONCURRENCY, hasReadOnlyFence, readOnlyManaged, workspaceReadOnlyFor, ownEntry, channelPlatform, coordinates, coordinating, agentMode, answersAttended, delegatesUnattended, heldMode, isHome, followedModel, agentMaybeLost, agentOutdated, agentTold, openedWith, tellsRole, agentUpdateMessage, hasAgentUpdateNote, withoutAgentUpdateNote, withoutMessageNotes, scheduledRunMessage, RENEWED_HOME_NOTE, renewedHomeMessage, hasRenewedHomeNote, hasWorkNote, withoutWorkNote, workNoteMessage, hasMemoryUpdateNote, withoutMemoryUpdateNote, memoryUpdateMessage, type KnownMemory, type MemoryChanges, branchSwitchMessage, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, checkMoveConversationProject, conversationProject, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, ChatPermissionMode, needsCatalogForMode, startModes, unattendedPermission, agentBypassMode, restorePermissionMode, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
+import { nodeSshHost, prepareSsh, remoteCommandInDir, sshArgs, validSshDestination, type DaemonEvent, type SessionInfo } from '@antumi/protocol/node'
 import { type AntumiToolGroup, AGENT_CALL_TOOLS, ALLOW_SITE_ALWAYS, BACKGROUND_ASSISTANT_PREFIX, CHANNEL_MCP_SERVER_NAME, MEMORY_NOTE_TOOL, SQUAD_CALL_TOOLS, canReuseConversation, conversationAsking, conversationWaiting, forChannels, isLocked, DEFAULT_ACCOUNT, plainTeamMentions, UNNAMED_CONVERSATION, type ConversationChannel, type ConversationConfiguration, type TaskLaunchOptions } from '@antumi/protocol'
 import { channelPrompt, openChannelNote } from './channel-prompt'
 import type { RunMeasure } from './agent-run-store'
@@ -38,6 +38,7 @@ import type { PluginBeforeTool, ToolVerdict } from './plugin-before-tool'
 import { approvalToolCall, pluginDenial, toolCallFacts } from './plugin-tool-call'
 import type { PluginToolUse } from './plugin-tools'
 import { chatCommand } from './conversation-command'
+import type { ExecutionEnvironmentService } from './environment-service'
 import { foldersInUse, launchDir, launchLeftovers, launchRoot, removeLaunch, type StageRef } from './stage-launch'
 import { searchMessage, searchSnippet } from './conversation-search'
 import { buildHandoff } from './conversation-handoff'
@@ -695,6 +696,8 @@ export class ConversationService {
 
   setTitleNaming(mode: NonNullable<ChatSettings['titleNaming']>): void { this.titles.setMode(mode) }
   setTitleGenerator(generate: TitleGenerator): void { this.titles.setGenerator(generate) }
+  private executionEnvironments?: ExecutionEnvironmentService
+  setExecutionEnvironments(service: ExecutionEnvironmentService): void { this.executionEnvironments = service }
   setHandedText(read: HandedText): void { this.titles.setHandedText(read) }
 
   // Read at each start too.
@@ -1262,6 +1265,7 @@ export class ConversationService {
       ...(account ? { account } : {}),
       ...(conversation.codingRulesDisabled ? { codingRulesDisabled: true } : {}),
       ...(conversation.codingRuleIds ? { codingRuleIds: [...conversation.codingRuleIds] } : {}),
+      ...(conversation.executionEnvironment ? { executionEnvironment: conversation.executionEnvironment } : {}),
       permissionMode: live ? state.permissionMode : next?.permissionMode ?? state?.permissionMode ?? null,
       model: providerChanged ? profile?.model ?? null : live ? state.model : next?.model ?? state?.model ?? null,
       effort: providerChanged ? profile?.effort ?? null : live ? state.effort : next?.effort ?? (next?.model && next.model !== state?.model ? null : state?.effort ?? null)
@@ -1277,13 +1281,16 @@ export class ConversationService {
     agent: AgentKind,
     projectPaths: readonly string[],
     allowBypass?: boolean,
-    start: { permissionMode?: string; model?: string; effort?: string; serviceTier?: string; worktree?: boolean; branch?: string; deferStart?: boolean; deferWorkspace?: boolean; helperOf?: string; helperContext?: boolean; modelProvider?: string; profile?: AgentProfile; parentId?: string; callId?: string; readOnly?: boolean; readOnlyByInstruction?: boolean; referencePaths?: readonly string[]; unlisted?: boolean; investigation?: { source: TaskSource; title: string; automaticId?: string } ; channel?: ConversationChannel; title?: string; work?: string; account?: string; projectGroupPath?: string; codingRulesDisabled?: boolean; codingRuleIds?: readonly string[]; plugin?: string } = {},
+    start: { permissionMode?: string; model?: string; effort?: string; serviceTier?: string; worktree?: boolean; branch?: string; deferStart?: boolean; deferWorkspace?: boolean; helperOf?: string; helperContext?: boolean; modelProvider?: string; profile?: AgentProfile; parentId?: string; callId?: string; readOnly?: boolean; readOnlyByInstruction?: boolean; referencePaths?: readonly string[]; unlisted?: boolean; investigation?: { source: TaskSource; title: string; automaticId?: string } ; channel?: ConversationChannel; title?: string; work?: string; account?: string; projectGroupPath?: string; codingRulesDisabled?: boolean; codingRuleIds?: readonly string[]; plugin?: string; executionEnvironment?: ExecutionEnvironment } = {},
     routine: { id: string; title: string } | null = null,
     id: string = randomUUID(),
     discussion: { id: string; title: string } | null = null,
     squad: { runId: string; readOnly: boolean; referencePaths?: readonly string[] } | null = null
   ): Promise<Conversation> {
     if (start.helperOf) {
+      if (start.executionEnvironment && start.executionEnvironment.kind !== 'local') {
+        throw new Rejection('invalid-params', '小助手不支持云端或 SSH 运行环境')
+      }
       const parent = this.get(start.helperOf)
       if (this.retiring.has(parent.id) || !canHaveHelper(parent) || routine || discussion || squad || start.worktree || start.branch) throw new Rejection('invalid-params', '这个会话不能创建小助手')
       const permissionMode = start.permissionMode ?? 'ask'
@@ -1310,6 +1317,22 @@ export class ConversationService {
     // Locked down, it works in a folder of its own with nothing in it: what it may read, it reads through tools.
     const locked = isLocked(start)
     if (locked && (projectPaths.length || start.worktree || start.branch || routine || discussion || squad)) throw new Rejection('invalid-params', 'a channel conversation has no projects')
+    const executionEnv = start.executionEnvironment && start.executionEnvironment.kind !== 'local' ? start.executionEnvironment : null
+    if (executionEnv) {
+      if (!agentSupportsEnvironment(agent, executionEnv.kind)) {
+        throw new Rejection('invalid-params', `${agentDescriptor(agent).label} 暂不支持${executionEnv.kind === 'cloud' ? '云端' : ' SSH '}运行环境`)
+      }
+      if (start.worktree || start.branch || routine || discussion || squad || start.profile || start.investigation || start.channel || start.helperOf || start.parentId || start.callId) {
+        throw new Rejection('invalid-params', '云端和 SSH 会话暂不支持与该会话类型或 Worktree / 分支切换组合')
+      }
+      if (executionEnv.kind === 'ssh') {
+        if (!validSshDestination(executionEnv.host)) throw new Rejection('invalid-params', 'SSH 主机格式无效')
+        if (start.modelProvider || start.account) throw new Rejection('invalid-params', '单会话 SSH 直接使用远端主机认证，不支持指定本机账号或模型服务商')
+      }
+      if (executionEnv.kind === 'cloud' && agentCloudEnvironment(agent)?.requiresNativeAccount && start.modelProvider) {
+        throw new Rejection('invalid-params', '云端运行需使用官方账号，不支持第三方模型服务商')
+      }
+    }
     const { permissionMode, model, effort, serviceTier, worktree = false, branch } = start
     const worktreesRoot = worktree ? this.worktreesRoot : null
     if (worktree && (!worktreesRoot || projectPaths.length === 0)) throw new Rejection('missing-repo', 'a worktree needs a project to lay out')
@@ -1324,11 +1347,12 @@ export class ConversationService {
     const deferredWorkspace = Boolean(start.deferStart && start.deferWorkspace)
     if (serviceTier && !agentDescriptor(agent).capabilities.serviceTiers) throw noServiceTier(agent)
     if (start.account) this.requireAccount(agent, start.account, start.modelProvider ?? null)
-    const account = start.modelProvider ? undefined : start.account ?? this.catalogAccount(agent)
-    if (!deferredWorkspace || (serviceTier && start.modelProvider)) await this.validateStartOptions(agent, { permissionMode, model, effort, serviceTier }, start.modelProvider, account)
+    const account = executionEnv?.kind === 'ssh' || start.modelProvider ? undefined : start.account ?? this.catalogAccount(agent)
+    if (!deferredWorkspace || (serviceTier && start.modelProvider)) await this.validateStartOptions(agent, { permissionMode, model, effort, serviceTier }, start.modelProvider, account, executionEnv)
+    const effectiveProjectPaths = executionEnv?.kind === 'ssh' ? [] : projectPaths
     const resolved = deferredWorkspace
-      ? { projects: projectPaths.map(normalizeRepoPath), picked: projectPaths.map(normalizeRepoPath) }
-      : await resolveProjects(projectPaths)
+      ? { projects: effectiveProjectPaths.map(normalizeRepoPath), picked: effectiveProjectPaths.map(normalizeRepoPath) }
+      : await resolveProjects(effectiveProjectPaths)
     const { picked } = resolved
     const primary = resolved.projects[0]
     if (branch && !primary) throw new Rejection('missing-repo', 'a branch needs a project')
@@ -1372,6 +1396,7 @@ export class ConversationService {
     if (start.codingRulesDisabled) this.store.setCodingRulesDisabled(id, true)
     if (start.codingRuleIds) this.store.setCodingRuleIds(id, start.codingRuleIds)
     if (start.plugin) this.store.setPlugin(id, start.plugin)
+    if (executionEnv) this.store.setExecutionEnvironment(id, executionEnv)
     // Named once, by who opened it: no agent is asked to title it.
     if (start.title) this.store.update(id, { title: start.title, titleLocked: true })
     // Its first message opens with Antumi's instructions, which are no name for it.
@@ -1532,14 +1557,21 @@ export class ConversationService {
     return models.find((each) => each.isDefault)
   }
 
-  async validateStartOptions(agent: AgentKind, options: { permissionMode?: string; model?: string | null; effort?: string | null; serviceTier?: string | null; requirePermissionMode?: boolean }, providerId?: string, account?: string): Promise<void> {
+  async validateStartOptions(agent: AgentKind, options: { permissionMode?: string; model?: string | null; effort?: string | null; serviceTier?: string | null; requirePermissionMode?: boolean }, providerId?: string, account?: string, executionEnvironment?: ExecutionEnvironment | null): Promise<void> {
     const { permissionMode, model, effort, serviceTier } = options
     const adapter = adapterOf(agent)
+    if (executionEnvironment?.kind === 'ssh') {
+      const allowedModes = adapter.permissionModesFor?.(agent === 'antigravity' ? 'agy-cli' : null, false, executionEnvironment) ?? adapter.permissionModes
+      if (permissionMode && !allowedModes.includes(restorePermissionMode(agent, permissionMode))) {
+        throw new Rejection('chat-option-invalid', `${agent} has no permission mode ${permissionMode}`)
+      }
+      return
+    }
     const configured = providerId ? this.providers?.get(providerId) : null
     const onProvider = Boolean(configured && providerEndpoint(configured, agent))
-    const backend = await adapter.resolveBackend?.(onProvider)
-    const allowedModes = adapter.permissionModesFor?.(backend, onProvider) ?? adapter.permissionModes
-    if (permissionMode && !allowedModes.includes(restorePermissionMode(agent, permissionMode))) {
+    const backend = executionEnvironment?.kind === 'cloud' ? (agent === 'antigravity' ? 'agy-cli' : null) : await adapter.resolveBackend?.(onProvider)
+    const allowedModes = adapter.permissionModesFor?.(backend, onProvider, executionEnvironment) ?? adapter.permissionModes
+    if (permissionMode && (executionEnvironment?.kind !== 'cloud' || allowedModes.length > 0) && !allowedModes.includes(restorePermissionMode(agent, permissionMode))) {
       throw new Rejection('chat-option-invalid', `${agent} has no permission mode ${permissionMode}`)
     }
     if (serviceTier && (!agentDescriptor(agent).capabilities.serviceTiers || (providerId && !onProvider))) {
@@ -1907,10 +1939,14 @@ export class ConversationService {
     if (isHelper(current)) throw new Rejection('invalid-params', '小助手不能移交')
     if (current.squadRunId || current.parentConversationId) throw new Rejection('squad-managed')
     if (current.discussionId) throw new Rejection('discussion-member', 'a group chat member keeps its agent')
+    if (current.executionEnvironment?.kind === 'cloud') throw new Rejection('invalid-params', '云端会话不支持在原会话内切换 Agent')
+    if (current.executionEnvironment?.kind === 'ssh' && !agentSupportsEnvironment(agent, 'ssh')) {
+      throw new Rejection('invalid-params', `${agentDescriptor(agent).label} 暂不支持单会话 SSH`)
+    }
     if (agent === current.agent) throw new Rejection('conversation-same-agent')
-    const provider = this.handoffProvider(current, agent, choice.modelProvider)
-    if (choice.account) this.requireAccount(agent, choice.account, provider ?? null)
-    await this.validateStartOptions(agent, choice, provider, choice.account === undefined ? this.keptAccount(id, agent) : choice.account ?? undefined)
+    const provider = current.executionEnvironment?.kind === 'ssh' ? undefined : this.handoffProvider(current, agent, choice.modelProvider)
+    if (choice.account && current.executionEnvironment?.kind !== 'ssh') this.requireAccount(agent, choice.account, provider ?? null)
+    await this.validateStartOptions(agent, choice, provider, choice.account === undefined ? this.keptAccount(id, agent) : choice.account ?? undefined, current.executionEnvironment)
     if (allowBypass !== undefined) this.store.setChatOptions(id, { allowBypass })
     if (this.launching.has(id)) throw new Rejection('conversation-running')
     if (current.sessionId && !stopRunning && !this.chats.idle(id)) throw new Rejection('conversation-running')
@@ -2191,6 +2227,7 @@ export class ConversationService {
   async fork(sourceId: string, stageId: string, itemId: string): Promise<Conversation> {
     const source = this.own(sourceId)
     if (isHelper(source)) throw new Rejection('invalid-params', '小助手不能 fork')
+    if (!isLocalEnvironment(source.executionEnvironment)) throw new Rejection('invalid-params', '云端和 SSH 会话暂不支持创建分支会话')
     if (source.squadRunId || source.parentConversationId) throw new Rejection('squad-managed')
     const point = this.cutPoint(source, stageId, itemId)
     const { stages, index, cutStage, cutAt, fork, agent } = point
@@ -2254,6 +2291,7 @@ export class ConversationService {
   private rewindPoint(id: string, stageId: string, itemId: string) {
     const conversation = this.own(id)
     if (isHelper(conversation) || conversation.channel) throw new Rejection('invalid-params', '这类会话不能编辑消息')
+    if (!isLocalEnvironment(conversation.executionEnvironment)) throw new Rejection('rewind-unsupported', '云端和 SSH 会话不支持编辑回退消息')
     if (conversation.squadRunId || conversation.parentConversationId) throw new Rejection('squad-managed')
     const point = this.cutPoint(conversation, stageId, itemId)
     const { before, cutStage, stages, fork, agent, earlier } = point
@@ -2665,28 +2703,35 @@ export class ConversationService {
     const { id } = current
     // Launch with the profile, then save it once the new stage can take a message.
     if (launch.profile) current = { ...current, profile: launch.profile, parentConversationId: null, agentCallId: null }
-    const decision = this.routeFor(current, agent, launch.rerouted)
+    const executionEnv = current.executionEnvironment ?? null
+    const isSsh = executionEnv?.kind === 'ssh'
+    const isCloud = executionEnv?.kind === 'cloud'
+    const decision = isSsh ? { kind: 'account' as const } : this.routeFor(current, agent, launch.rerouted)
     if (decision.kind === 'unavailable') throw new Rejection('model-provider-unavailable', decision.message)
     const route = decision.kind === 'provider' ? decision.route : null
     const latest = this.store.latestStage(id, agent)
     const previous = launch.fresh ? null : latest
-    const isolatedHistory = latest ? Boolean(latest.isolatedHistory) : this.newIsolatedHistory(current, agent)
+    const isolatedHistory = isSsh || isCloud ? false : (latest ? Boolean(latest.isolatedHistory) : this.newIsolatedHistory(current, agent))
     // A session named before launch may never have been saved, one bound to its folder is left
     // behind by a move, and one opened on another route would reach another account: in each case
     // the agent starts afresh from a handoff.
     const adapter = adapterOf(agent)
-    const { session } = adapter
+    const session = adapter.sessionFor?.(executionEnv) ?? adapter.session
     const prevBackend = previous ? (previous.backend ?? agentDescriptor(agent).legacyBackend ?? null) : null
     // Global runtime preference applies to new conversations (and fresh stages); an existing
     // conversation stays on its previous stage's backend unless an explicit override is passed.
-    const backend = launch.backend !== undefined
-      ? launch.backend
-      : (sameRoute(previous?.route, route) ? prevBackend : null) ?? ((await adapter.resolveBackend?.(decision.kind === 'provider')) ?? null)
+    const backend = isSsh || isCloud
+      ? (agent === 'antigravity' ? 'agy-cli' : null)
+      : launch.backend !== undefined
+        ? launch.backend
+        : (sameRoute(previous?.route, route) ? prevBackend : null) ?? ((await adapter.resolveBackend?.(decision.kind === 'provider')) ?? null)
     const nextBackend = backend ?? agentDescriptor(agent).legacyBackend ?? null
-    const accountChoice = launch.account !== undefined
-      ? (launch.account && this.accounts?.exists(agent, launch.account) ? launch.account : undefined)
-      : this.keptAccount(current.id, agent)
-    const account = route ? null : await this.accounts?.launch(agent, accountChoice) ?? null
+    const accountChoice = isSsh
+      ? undefined
+      : launch.account !== undefined
+        ? (launch.account && this.accounts?.exists(agent, launch.account) ? launch.account : undefined)
+        : this.keptAccount(current.id, agent)
+    const account = isSsh || route ? null : await this.accounts?.launch(agent, accountChoice) ?? null
     const sameBackend = !previous || prevBackend === nextBackend
     const sameAccount = !previous || (!(isolatedHistory && agentDescriptor(agent).capabilities.isolatedHistory === 'account') && !adapter.accountScopedSessions?.(nextBackend)) || (previous.account ?? null) === (account?.id ?? null)
     const movedWorkspace = previous?.workspacePath != null && previous.workspacePath !== current.workspacePath
@@ -2719,28 +2764,36 @@ export class ConversationService {
     const memberWaits = handoff && launch.handoffWithNext === true
     const stageId = randomUUID()
     let handoffPath: string | null = null
+    let inlineHandoff: string | null = null
     this.openedInHandoff.delete(id)
     if (needsHandoff && launch.opening) {
       note = note ? `${note}\n\n${launch.opening.text}` : launch.opening.text
       this.openedInHandoff.add(id)
     }
     if (needsHandoff) {
-      const directory = path.join(this.sessionsRoot, id, 'handoffs')
-      await mkdir(directory, { recursive: true, mode: 0o700 })
-      handoffPath = path.join(directory, `${leaderWaits || memberWaits ? stageId : randomUUID()}.md`)
       const workspaceNote = movedWorkspace ? `这条会话的项目目录已更改，请在当前项目目录继续工作。旧文件仍在原工作目录：${previous.workspacePath}` : ''
-      await writeFile(handoffPath, buildHandoff(current, messages, [workspaceNote, note].filter(Boolean).join('\n\n'), current.agent, agent), { mode: 0o600 })
+      const content = buildHandoff(current, messages, [workspaceNote, note].filter(Boolean).join('\n\n'), current.agent, agent)
+      if (!isLocalEnvironment(executionEnv)) {
+        inlineHandoff = content
+      } else {
+        const directory = path.join(this.sessionsRoot, id, 'handoffs')
+        await mkdir(directory, { recursive: true, mode: 0o700 })
+        handoffPath = path.join(directory, `${leaderWaits || memberWaits ? stageId : randomUUID()}.md`)
+        await writeFile(handoffPath, content, { mode: 0o600 })
+      }
     }
     if (launch.brief) handoffPath = launch.brief
     const stage = this.store.startStage(id, agent, providerSessionId, this.store.maxSequence(id), stageId, launch.planOnly ?? false, route, account?.id ?? null, backend, null, isolatedHistory)
     if (saved) await this.importHooks?.before(id, agent, saved)
     const provider = decision.kind === 'provider' ? providerLaunch(decision.route, decision.apiKey) : undefined
-    const transfer = handoffPath === null || renewalWaits ? null : { path: handoffPath, note, references: launch.references, images: launch.images, ref: launch.ref, deferred: launch.deferOpening || leaderWaits || memberWaits }
+    const transfer = (handoffPath === null && inlineHandoff === null) || renewalWaits
+      ? null
+      : { path: handoffPath, inline: inlineHandoff, note, references: launch.references, images: launch.images, ref: launch.ref, deferred: launch.deferOpening || leaderWaits || memberWaits }
     const started = await this.startChat(current, stage, saved !== null, transfer, launch.readable ?? [], null, provider, account, launch.beforeStart)
-    if ((leaderWaits || memberWaits) && transfer) this.renewalHandoffs.set(id, handoffMessage.bind(null, transfer.path))
+    if ((leaderWaits || memberWaits) && transfer?.path) this.renewalHandoffs.set(id, handoffMessage.bind(null, transfer.path))
     const live = launch.notice ? this.store.activeStage(id) : null
     if (live && launch.notice) this.chats.updateNotice(this.chatStage(this.get(id), live), { dir: 'note', at: Date.now(), level: 'warning', id: `handoff:${live.id}`, text: launch.notice })
-    if (transfer?.deferred && launch.opening) {
+    if (transfer?.deferred && launch.opening && transfer.path) {
       this.deferredOpenings.set(id, { text: handoffMessage(transfer.path, note), imageIds: [...launch.opening.imageIds], handoffPath: transfer.path })
     }
     if (launch.profile) this.store.setProfile(id, launch.profile)
@@ -2796,8 +2849,8 @@ export class ConversationService {
     current: Conversation,
     stage: ConversationStage,
     resume: boolean,
-    // The file a new agent reads first, and what the user added for it.
-    handoff: { path: string; note: string; references?: ChatReference[]; images?: readonly ChatImage[]; ref?: string; deferred?: boolean } | null,
+    // The file a new agent reads first (or inline summary for non-local environments), and what the user added for it.
+    handoff: { path: string | null; inline?: string | null; note: string; references?: ChatReference[]; images?: readonly ChatImage[]; ref?: string; deferred?: boolean } | null,
     readable: readonly string[],
     forkAt: string | null = null,
     // The model provider the stage runs on, with its key; the stage's route says which.
@@ -2872,9 +2925,26 @@ export class ConversationService {
     const configuredModel = configuredDefault?.model
     const catalog = configuredModel ? await this.chatCatalog(agent, undefined, false, stage.account ?? undefined).catch(() => null) : null
     const effectiveDefault = configuredDefault && (!isAuthoritativeCatalog(catalog) || catalog!.models.some((model) => model.id === configuredModel)) ? configuredDefault : null
+    const executionEnv = current.executionEnvironment ?? null
+    const isSsh = executionEnv?.kind === 'ssh'
+    const isCloud = executionEnv?.kind === 'cloud'
+    let effectiveRemoteCwd = isSsh ? (executionEnv.remotePath ?? '~') : null
+    if (isSsh && (!executionEnv.remotePath || executionEnv.remotePath === '~' || executionEnv.remotePath.startsWith('~/')) && this.executionEnvironments) {
+      const resolvedHome = await this.executionEnvironments.resolveSshHome(executionEnv.host)
+      if (resolvedHome) {
+        const cleanHome = resolvedHome.replace(/\/+$/, '') || '/'
+        effectiveRemoteCwd = executionEnv.remotePath?.startsWith('~/')
+          ? `${cleanHome === '/' ? '' : cleanHome}/${executionEnv.remotePath.slice(2)}`
+          : cleanHome
+        const nextEnv: ExecutionEnvironment = { ...executionEnv, remotePath: effectiveRemoteCwd }
+        this.store.setExecutionEnvironment(id, nextEnv)
+        current = { ...current, executionEnvironment: nextEnv }
+      }
+    }
     const { options } = this.chatStage(current, stage, forkAt, knowledgeBase, userMcp, skills, effectiveDefault)
-    const { launch, skipsProjectConfig } = adapterOf(agent)
-    const recovery = locked ? undefined : launch?.recovery
+    const adapter = adapterOf(agent)
+    const { launch, skipsProjectConfig } = adapter
+    const recovery = locked || isSsh ? undefined : launch?.recovery
     const agentStage = this.agentStage(current, stage)
     const pastedText = this.attachments.pastedTextDir(id)
     const referencePaths = [...current.referencePaths ?? [], ...(current.discussionId ? [pastedText] : [])]
@@ -2895,6 +2965,35 @@ export class ConversationService {
       lockdown: { tools: locked.tools(id) },
       ...nativeMemory,
       ...(provider ? { provider } : {}),
+      ...(account?.env ? { account: { id: account.id, env: account.env } } : {})
+    } : isSsh ? {
+      ...(stage.backend ? { backend: stage.backend } : {}),
+      executionEnvironment: current.executionEnvironment ?? null,
+      instructions: this.roleInstructions(current, agent, undefined, stage.id),
+      providerSessionId: stage.providerSessionId,
+      resume,
+      handoffPath: null,
+      cwd: effectiveRemoteCwd ?? options.cwd,
+      extraProjects: [],
+      preferred: options.preferred,
+      allowBypass: options.allowBypass,
+      todos: false,
+      stepProgress: false,
+      ...nativeMemory
+    } : isCloud ? {
+      ...(stage.backend ? { backend: stage.backend } : {}),
+      executionEnvironment: current.executionEnvironment ?? null,
+      instructions: this.roleInstructions(current, agent, undefined, stage.id),
+      providerSessionId: stage.providerSessionId,
+      resume,
+      handoffPath: null,
+      cwd: options.cwd,
+      extraProjects: [],
+      preferred: options.preferred,
+      allowBypass: options.allowBypass,
+      todos: false,
+      stepProgress: false,
+      ...nativeMemory,
       ...(account?.env ? { account: { id: account.id, env: account.env } } : {})
     } : {
       ...(stage.backend ? { backend: stage.backend } : {}),
@@ -2930,7 +3029,18 @@ export class ConversationService {
       ...(provider ? { provider } : {}),
       ...(account?.env ? { account: { id: account.id, env: account.env } } : {})
     }
-    const command = adapterOf(agent).command(agentLaunch)
+    let command = isSsh
+      ? (adapter.sshCommand ? adapter.sshCommand(agentLaunch) : adapter.command(agentLaunch))
+      : adapter.command(agentLaunch)
+    if (isSsh && executionEnv?.kind === 'ssh') {
+      const sshHost = this.executionEnvironments?.sshHost ?? nodeSshHost(null)
+      const sshFile = prepareSsh(sshHost)
+      if (!sshFile) throw new Rejection('ssh-unavailable', '当前系统未检测到 ssh 客户端')
+      command = {
+        command: sshFile,
+        args: sshArgs(sshHost, executionEnv.host, remoteCommandInDir(effectiveRemoteCwd ?? undefined, [command.command, ...command.args], command.env))
+      }
+    }
     const launched: StageRef = { sessionsRoot: this.sessionsRoot, conversationId: id, stageId: stage.id }
     // How far the launch got, for the report should it fail.
     const attempt: StartAttempt = { command, env: null, unsetEnv: [], spawnedAt: null, preferred: options.preferred, backend: stage.backend ?? null }
@@ -2944,7 +3054,7 @@ export class ConversationService {
       const corePath: Record<string, string> = process.platform !== 'win32' && process.env.PATH ? { PATH: process.env.PATH } : {}
       let env: Record<string, string> = { ...corePath, ...command.env }
       let unsetEnv = [...(command.unsetEnv ?? [])]
-      if (launch) {
+      if (launch && !isSsh) {
         const prepared = recovery && recoveryFailure
           ? await recovery.prepare(agentStage, agentLaunch, recoveryFailure)
           : await launch.prepare(agentStage, options.mcp, agentLaunch)
@@ -3021,7 +3131,7 @@ export class ConversationService {
       try {
         await this.chats.open(opened, sessionId, 0, true)
         checkingReady = true
-        await launch?.ready(agentStage, opening.abort.signal)
+        if (!isSsh) await launch?.ready(agentStage, opening.abort.signal)
         checkingReady = false
       } finally {
         // Authentication can finish just as stop arrives. Honour a confirmed stop before any
@@ -3039,7 +3149,7 @@ export class ConversationService {
       if (skillsNotice) this.chats.updateNotice(opened, { dir: 'note', at: Date.now(), level: 'warning', id: `skills:${stage.id}`, text: skillsNotice })
       this.store.markLaunchPending(stage.id, null)
       if (handoff && !handoff.deferred) {
-        const message = handoffMessage(handoff.path, handoff.note)
+        const message = handoff.inline ?? (handoff.path ? handoffMessage(handoff.path, handoff.note) : handoff.note)
         await this.chats.send(id, message, handoff.images ?? [], false, false, handoff.ref, chatReferencesFor(handoff.note, message, handoff.references))
       }
     } catch (error) {
@@ -3315,7 +3425,9 @@ export class ConversationService {
     const protectedReferences = agentDescriptor(stage.agent).bypassWithReferences === false &&
       Boolean(conversation.discussionId || conversation.referencePaths?.length || knowledgeBase?.write === false)
     const allowBypass = !locked && !stage.planOnly && !fenced && !protectedReferences && (chosen.allowBypass ?? false)
-    const permissionModes = adapter.permissionModesFor?.(stage.backend, Boolean(stage.route)) ?? adapter.permissionModes
+    const executionEnv = conversation.executionEnvironment ?? null
+    const nonLocal = !isLocalEnvironment(executionEnv)
+    const permissionModes = adapter.permissionModesFor?.(stage.backend, Boolean(stage.route), executionEnv) ?? adapter.permissionModes
     const descriptor = agentDescriptor(stage.agent)
     const nativeAuto = permissionMode === 'auto' && descriptor.runtimeAutoMode
     if ((permissionMode === agentBypassMode(stage.agent) || nativeAuto) &&
@@ -3354,17 +3466,18 @@ export class ConversationService {
       ...(stage.route ? { route: { providerId: stage.route.providerId, baseUrl: stage.route.baseUrl } } : {}),
       options: {
         ...(stage.backend ? { backend: stage.backend } : {}),
+        ...(executionEnv ? { executionEnvironment: executionEnv } : {}),
         ...(locked ? { lockdown: true } : {}),
         ...(this.withoutNativeMemory(conversation) ? { nativeMemory: 'off' as const } : {}),
         // Replaying a finished stage never sends startup instructions.
         instructions: stage.endedAt != null ? undefined : locked ? channelPrompt(conversation.profile, this.channelTools?.instructions?.(conversation.id), channelPlatform(locked.platform).features.tasks !== false) : this.roleInstructions(conversation, stage.agent, undefined, stage.id),
-        cwd: stage.workspacePath ?? conversation.workspacePath,
-        ...(mcp ? { mcp: launch ? launch.mcp(mcp, this.agentStage(conversation, stage)) : mcp } : {}),
-        extraDirs: [
+        cwd: executionEnv?.kind === 'ssh' ? (executionEnv.remotePath ?? '~') : (stage.workspacePath ?? conversation.workspacePath),
+        ...(!nonLocal && mcp ? { mcp: launch ? launch.mcp(mcp, this.agentStage(conversation, stage)) : mcp } : {}),
+        extraDirs: nonLocal ? [] : [
           ...(stage.workspacePath && stage.workspacePath !== conversation.workspacePath ? [] : conversation.projectPaths.slice(1)),
           ...(!locked && this.mcp ? [this.previewRoot(conversation.id).path] : [])
         ],
-        ...(conversation.referencePaths?.length ? { references: conversation.referencePaths } : {}),
+        ...(!nonLocal && conversation.referencePaths?.length ? { references: conversation.referencePaths } : {}),
         resume: stage.providerSessionId,
         fork: forkAt,
         // Both constraints survive a restart; coordination is not task planning.
@@ -3375,10 +3488,10 @@ export class ConversationService {
         ...(this.beforeTool?.size && stage.endedAt == null ? { watchedTools: this.beforeTool.kinds(conversation) } : {}),
         preferred: { permissionMode, ...remembered.preferred },
         keepImage: (data) => this.keepImage(data),
-        todos: this.userTodos && !conversation.discussionId && !conversation.parentConversationId && !locked,
-        ...(knowledgeBase ? { knowledgeBase } : {}),
-        ...(userMcp.length ? { userMcp } : {}),
-        ...(skills ? { skills } : {}),
+        todos: !nonLocal && this.userTodos && !conversation.discussionId && !conversation.parentConversationId && !locked,
+        ...(!nonLocal && knowledgeBase ? { knowledgeBase } : {}),
+        ...(!nonLocal && userMcp.length ? { userMcp } : {}),
+        ...(!nonLocal && skills ? { skills } : {}),
         ...(onProvider ? { providerModels: onProvider } : {})
       }
     }

@@ -33,8 +33,9 @@ import { TitleEditor } from './TitleEditor'
 import { useOpenTodoCount, useTodosShown } from '../conversation-todos'
 import { CONVERSATION_DRAG_TYPE, draggedConversation } from '../conversation-drag'
 import type { ConversationPane } from './conversation-pane'
-import { canReuseConversation, type AgentKind, type Conversation } from '@antumi/protocol'
+import { canReuseConversation, isLocalEnvironment, type AgentKind, type Conversation } from '@antumi/protocol'
 import { PluginBadges } from './PluginBadges'
+import { ExecutionEnvironmentBadge } from './ExecutionEnvironmentPicker'
 import { coreOf } from '../hosts'
 
 // Where a fork came from: a way back while the source is still here.
@@ -160,10 +161,15 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
             : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: conversation.title })} disabled={busy || outOfReach} onClick={() => setRenaming(true)}>{conversation.title}</button>}
         </div>
         <span className="muted">{agentLabel(conversation.agent)}</span>
+        <ExecutionEnvironmentBadge environment={conversation.executionEnvironment} />
         <RouteBadge conversation={conversation} />
-        <span className="muted" title={conversation.projectPaths.join('\n') || conversation.workspacePath}>{primaryProjectName(host, conversation.projectPaths)}</span>
+        {conversation.executionEnvironment?.kind !== 'ssh' && (
+          <span className="muted" title={conversation.projectPaths.join('\n') || conversation.workspacePath}>{primaryProjectName(host, conversation.projectPaths)}</span>
+        )}
         <RowHostMark />
-        <BranchStatus target={{ kind: 'conversation', id }} updatedAt={conversation.updatedAt} />
+        {isLocalEnvironment(conversation.executionEnvironment) && (
+          <BranchStatus target={{ kind: 'conversation', id }} updatedAt={conversation.updatedAt} />
+        )}
         <ChatRulesChip conversation={conversation} onOpen={showConversationRules} />
         {/* Idle is said by the ring before the title. */}
         {!state.idle && <span className={state.failed ? 'conversation-exit-failed' : 'muted'} title={state.detail ?? undefined}>{state.label}</span>}
@@ -212,7 +218,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     </header>
     <OutOfReachNotice blank={blank} />
     <div className="terminal-body">
-      <ConversationChat conversation={conversation} onHandoff={conversation.discussionId || conversation.parentConversationId || conversation.profile || conversation.helperOf ? undefined : openHandoff} />
+      <ConversationChat conversation={conversation} onHandoff={conversation.discussionId || conversation.parentConversationId || conversation.profile || conversation.helperOf || conversation.executionEnvironment?.kind === 'cloud' ? undefined : openHandoff} />
     </div>
     {handoffOpen && routine && <ConversationHandoffDialog conversation={conversation} routine={routine} onClose={() => setHandoffOpen(false)} />}
     {dropping && <div className="split-drop" aria-hidden="true"><SplitIcon /><strong>{t('ConversationView.releaseToOpenInARightSplitPane')}</strong></div>}

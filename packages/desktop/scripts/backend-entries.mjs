@@ -24,5 +24,7 @@ export const BACKEND_ENTRIES = [
   // SenseTime Raccoon's bridge to box-agent-acp, likewise (raccoon-bridge-command.ts).
   ['raccoon-bridge', 'packages/core/src/raccoon-bridge-main.ts'],
   // Antigravity's local Gemini compatibility relay, which a provider stage runs (gemini-relay-command.ts).
-  ['gemini-relay', 'packages/core/src/gemini-relay-main.ts']
+  ['gemini-relay', 'packages/core/src/gemini-relay-main.ts'],
+  // Unified cloud CLI bridge for Claude Code, Codex, and Antigravity cloud sessions (cloud-bridge-command.ts).
+  ['cloud-bridge', 'packages/core/src/cloud-bridge-main.ts']
 ]

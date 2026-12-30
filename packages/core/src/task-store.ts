@@ -802,7 +802,8 @@ export const MIGRATIONS = [
   `CREATE INDEX IF NOT EXISTS conversation_stages_provider_session ON conversation_stages(provider_session_id) WHERE provider_session_id IS NOT NULL;
    CREATE INDEX IF NOT EXISTS conversations_parent ON conversations(parent_conversation_id) WHERE parent_conversation_id IS NOT NULL;
    CREATE INDEX IF NOT EXISTS conversations_routine ON conversations(routine_id) WHERE routine_id IS NOT NULL;
-   CREATE INDEX IF NOT EXISTS chat_turns_ended ON chat_turns(ended_at) WHERE task_id IS NULL;`
+   CREATE INDEX IF NOT EXISTS chat_turns_ended ON chat_turns(ended_at) WHERE task_id IS NULL;`,
+  `ALTER TABLE conversations ADD COLUMN execution_environment TEXT;`
 ]
 
 

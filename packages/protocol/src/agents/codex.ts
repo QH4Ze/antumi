@@ -40,6 +40,7 @@ export const codex: AgentDescriptor = {
   readOnlyMode: 'readOnly',
   // skills: the bundle's folder goes in as an extra skills root over app-server (skills/extraRoots/set).
   capabilities: { isolatedHistory: 'account', unattended: true, usageRanking: true, bypass: true, autoMode: false, chatImages: 100, pathMentions: false, optionsWhileBusy: true, skills: true, userMcp: true, modelProviders: ['openai-responses'], accounts: true, serviceTiers: true, lockdown: { images: true }, managedSteer: true, backgroundWake: true, turnMetrics: { tps: true } },
+  environments: { cloud: { targetKind: 'environment', placeholder: 'env_...', requiresNativeAccount: true, permissionModes: [] }, ssh: true },
   environment: {
     role: '聊天界面以 `codex app-server` 运行它；没装也可以使用其他 Agent。',
     install: 'npm install -g @openai/codex',

@@ -23,6 +23,7 @@ import { conversationActivity, type TeamStatus } from '../work-activity'
 import { ProfileAvatar } from './AgentAvatar'
 import { ChannelOrigin } from './ChannelOrigin'
 import { ContextUsage } from './ContextUsage'
+import { ExecutionEnvironmentBadge } from './ExecutionEnvironmentPicker'
 import { archiveConversation, conversationPlacing, pinConversation, renameConversation, RowQuickActions, type RowQuickAction } from './ConversationActions'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
 import type { useConversationPeek } from './ConversationPeek'
@@ -189,6 +190,7 @@ function ConversationMeta({ conversation, pull, heading = 'none', origin = null 
         ? <span className="conversation-agent" role="img" aria-label={conversation.profile.name} title={conversation.profile.name}><ProfileAvatar profile={conversation.profile} /></span>
         : (conversation.profile || conversation.source) && <span className="conversation-agent" role="img" aria-label={agent} title={agent}><AgentIcon agent={conversation.agent} /></span>)}
       {projects !== null && <><span className="conversation-projects">{marked && heading !== 'project' && paths[0] && <ProjectIcon path={paths[0]} />}{projects}</span>{' · '}</>}
+      <ExecutionEnvironmentBadge environment={conversation.executionEnvironment} compact />
       <span className="conversation-live" data-state={activity?.state}>{state}</span>
     </>
   )

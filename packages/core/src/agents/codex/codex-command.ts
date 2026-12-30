@@ -1,5 +1,6 @@
 import { RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
 import type { AgentCommand, AgentMcpServer } from '../../agent-command'
+import { cloudBridgeCommand } from '../../cloud-bridge-command'
 import { startNote } from '../../agent-prompt'
 import type { AgentLaunch } from '../agent-adapter'
 import { codexProviderLaunch } from './codex-provider'
@@ -37,11 +38,41 @@ function codexServer(server: AgentMcpServer): string {
     : `{url=${JSON.stringify(server.url)}}`
 }
 
+// Codex over SSH: clean remote `codex app-server` without local paths, local MCP servers or local account homes.
+export function codexSshCommand(launch: AgentLaunch): AgentCommand {
+  const note = startNote({ instructions: launch.instructions, todos: false })
+  return {
+    command: 'codex',
+    args: [
+      'app-server',
+      ...(note ? ['-c', `developer_instructions=${JSON.stringify(note)}`] : []),
+      ...(launch.nativeMemory === 'off' ? NO_CODEX_MEMORIES : [])
+    ]
+  }
+}
+
+export function codexCloudCommand(launch: AgentLaunch, executable = 'codex'): AgentCommand {
+  const env = launch.executionEnvironment
+  const environmentId = env?.kind === 'cloud' ? env.environmentId ?? null : null
+  const note = startNote({ instructions: launch.instructions, todos: false })
+  const extraEnv = { ...codexThreadEnv(), ...(launch.account?.env ?? {}) }
+  return cloudBridgeCommand({
+    kind: 'codex',
+    executable,
+    environmentId,
+    resume: launch.resume ? launch.providerSessionId : null,
+    model: launch.preferred?.model ?? null,
+    effort: launch.preferred?.effort ?? null,
+    instructions: note || null
+  }, Object.keys(extraEnv).length ? extraEnv : undefined)
+}
+
 // app-server takes the thread, sandbox and extra roots over the protocol instead; Antumi's MCP
 // server goes in as a config override, as does the start note (the user's vault itself is a
 // writable root of each turn, see CodexAppServer). A JSON string is a TOML basic string. A skills
 // bundle (AgentLaunch.skills) goes over the protocol too, as an extra skills root (CodexAppServer).
 export function codexCommand(launch: AgentLaunch): AgentCommand {
+  if (launch.executionEnvironment?.kind === 'cloud') return codexCloudCommand(launch)
   if (launch.lockdown) return lockedCodexCommand(launch, launch.lockdown)
   const { mcp, userMcp = [], knowledgeBase, instructions, todos = true, provider, preferred, account } = launch
   // Said only beside other words of Antumi's: alone it would take the place of the user's own

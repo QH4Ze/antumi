@@ -87,7 +87,7 @@ export async function ensureOAuthSettingsUnlocked(backend: AntigravityBackend, h
   if (auth.type === 'oauth-personal') return
   await writePrivateJsonAtomic(file, { ...existing, auth: { ...auth, type: 'oauth-personal' } })
 }
-export type AgyCliInfo = { path: string; version: string | null; supportsAcp: boolean; supportsBypass: boolean }
+export type AgyCliInfo = { path: string; version: string | null; supportsAcp: boolean; supportsBypass: boolean; supportsRemoteAgent?: boolean }
 const probes = new Map<string, AgyCliInfo>()
 const pendingProbes = new Map<string, Promise<AgyCliInfo>>()
 // A probe that found neither a version nor ACP is kept this long, so a cold start is not retried on every check.
@@ -134,12 +134,13 @@ export async function detectAgyCli(pathEnv = process.env.PATH ?? '', platform = 
           } catch { return '' }
         }
         const version = parseCliVersion(await probe(['--version']))
-        const help = await probe(['acp', '--help'])
+        const [help, topHelp] = await Promise.all([probe(['acp', '--help']), probe(['--help'])])
         const result = {
           path: candidate,
           version,
           supportsAcp: help.includes('--stdio') && help.includes('--gemini-dir'),
-          supportsBypass: help.includes('--dangerously-skip-permissions')
+          supportsBypass: help.includes('--dangerously-skip-permissions'),
+          supportsRemoteAgent: topHelp.includes('--remote-agent') && topHelp.includes('--output-format')
         }
         if (version !== null || result.supportsAcp) {
           probes.set(key, result)
@@ -184,6 +185,10 @@ export const agyCliCommand = (executable: string, home?: string, login = false, 
   args: ['acp', login ? '--login' : '--stdio', '--gemini-dir', effectiveGeminiHome(home), '--app-data-dir', AGY_CLI_APP_DATA_DIR, ...(!login && bypass ? ['--dangerously-skip-permissions'] : [])],
   env: agyCliEnv(home),
   unsetEnv: [...ANTIGRAVITY_STRIPPED_ENV]
+})
+export const agySshCommand = (bypass = false): AgentCommand => ({
+  command: 'agy',
+  args: ['acp', '--stdio', ...(bypass ? ['--dangerously-skip-permissions'] : [])]
 })
 export async function detectAntigravityRuntime(pathEnv: string, platform: NodeJS.Platform): Promise<AgentDetection> {
   const { mode, active, available, agy, managed } = await resolveAntigravityRuntime(getAntigravityRuntimeMode(), pathEnv, platform)

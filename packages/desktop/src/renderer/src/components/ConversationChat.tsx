@@ -10,7 +10,7 @@ import { keepList, keepMap, keepSet, useKept } from '../kept-value'
 import { replyExcerpt } from '../sent-messages'
 import { focusChatInput } from '../helper-conversations'
 import { Fragment, createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { heldReplies, agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocked, isPlanApproval, proposalOf, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type ChatTodo, type Conversation, type ConversationStage } from '@antumi/protocol'
+import { heldReplies, agentDescriptor, antigravityProviderError, BACKGROUND_ASSISTANT_PREFIX, canForkConversation, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isLocalEnvironment, isLocked, isPlanApproval, proposalOf, isPreviewTool, chatReferencesIn, parseHandoffMessage, scheduledRunIn, toolImagePath, type AgentKind, type ChatItem, type ChatTodo, type Conversation, type ConversationStage } from '@antumi/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
 import { chatBlocks, chatPageCursor, olderChatParams, disclosuresOfTools, finalReplies, foldHolding, itemKey, keepBlocks, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
@@ -966,9 +966,9 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   const width = usePreferences((s) => s.chatWidth)
   const typeface = useChatTypeface()
   const view = useRef<HTMLDivElement>(null)
-  const forkSupported = useCore((s) => s.rpc?.features.includes('conversation-fork') ?? false)
+  const forkSupported = useCore((s) => s.rpc?.features.includes('conversation-fork') ?? false) && canForkConversation(conversation)
   const fork = useCallback((item: ChatItem) => void forkConversation(conversation.id, item), [conversation.id])
-  const rewindSupported = useCore((s) => s.rpc?.features.includes('conversation-rewind') ?? false)
+  const rewindSupported = useCore((s) => s.rpc?.features.includes('conversation-rewind') ?? false) && isLocalEnvironment(conversation.executionEnvironment)
   const edit = useCallback((item: UserItem) => void editMessage(conversation.id, item), [conversation.id])
   const own = useMemo(() => conversationSurface(conversation, onHandoff ?? null, forkSupported ? fork : null, forkSupported && rewindSupported ? edit : null), [conversation, onHandoff, forkSupported, fork, rewindSupported, edit, getLanguage()])
   const shown = surface ?? own

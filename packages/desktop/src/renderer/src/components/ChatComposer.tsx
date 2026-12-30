@@ -32,6 +32,7 @@ import { useChatCommandMenu } from './ChatCommandMenu'
 import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
 import { ChatOptionsBar, switchesProvider, type RepairPermission } from './ChatOptionsBar'
+import { ExecutionEnvironmentBadge } from './ExecutionEnvironmentPicker'
 import { RouteBadge } from './RouteBadge'
 import { useComposerHandoff } from './ChatHandoff'
 import { ArrowUpIcon, ArrowDownIcon, ChevronDownIcon, ClockIcon, CloseIcon, EnterIcon, PencilIcon, StopIcon } from './icons'
@@ -437,14 +438,18 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, varian
   // a newer one takes the user's, telling the agent to keep its hands off the files.
   const memberEditing = Boolean(conversation.delegation?.writing)
   const delegationChat = useCore((state) => state.rpc?.features.includes('delegation-chat') ?? false)
-  const imagesSupported = useChatImagesSupported()
+  const executionEnv = conversation.executionEnvironment ?? null
+  const isLocalEnv = !executionEnv || executionEnv.kind === 'local'
+  const isSshEnv = executionEnv?.kind === 'ssh'
+  const isCloudEnv = executionEnv?.kind === 'cloud'
+  const imagesSupported = useChatImagesSupported() && !isCloudEnv && !(isSshEnv && conversation.agent === 'codex')
   const deliveryRefsSupported = useCore((state) => !state.rpc || state.rpc.features.includes('deferred-conversation-start'))
   const optionsSupported = useChatOptionsSupported()
   const providerSwitchable = useCore((s) => switchesProvider(conversation, s.rpc?.features ?? []))
   const schedulesSupported = useSchedulesSupported()
   const scheduleImagesSupported = useScheduleImagesSupported()
-  const mentionsSupported = useFileMentionsSupported()
-  const pastedTextSupported = usePastedTextSupported()
+  const mentionsSupported = useFileMentionsSupported() && !isSshEnv
+  const pastedTextSupported = usePastedTextSupported() && isLocalEnv
   const running = conversation.sessionId !== null
   const switchingPermission = usePermissionSwitching(id) !== null
   // An older core reports only the first waiting message, without a ref to act on it by.
@@ -864,6 +869,7 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, varian
         {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={inputReadOnly} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined}
           more={compact || editing ? undefined : (close) => <PluginAddMenuItems target={{ kind: 'conversation', id }} composer={id} onClose={close} />} />}
         {full && !editing && <PluginButtons place="composer" target={{ kind: 'conversation', id }} composer={id} side="top" />}
+        {!compact && !editing && <ExecutionEnvironmentBadge environment={conversation.executionEnvironment} compact />}
         {!compact && !(full && handoff.target) && !optionsBar && <RouteBadge conversation={conversation} locked={Boolean(conversation.profile || conversation.helperOf || conversation.squadRunId || conversation.discussionId)} tooltipSide="top" />}
         {/* One route menu for the agent at work and the one taking over, so picking an agent keeps
             it open. Only a handoff under way holds it: a send's busy moment would make it blink. */}

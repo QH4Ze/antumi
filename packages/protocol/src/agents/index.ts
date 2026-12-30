@@ -1,6 +1,7 @@
 import type { UiLocale } from '../localization'
 import { AGENT_KINDS, type AgentKind } from '../agent'
 import { ChatPermissionMode } from '../chat'
+import type { ExecutionEnvironmentKind } from '../execution-environment'
 import { DEFAULT_CHAT_IMAGES, UNMEASURED_CHAT_IMAGES } from '../attachments'
 import type { AgentDescriptor, AgentModeText } from './agent-descriptor'
 import { claude } from './claude'
@@ -66,4 +67,14 @@ export function agentsUsingCli(kind: AgentKind): readonly AgentKind[] {
 export function agentModeText(kind: AgentKind, mode: string, locale: UiLocale = 'zh-CN'): AgentModeText | undefined {
   const known = ChatPermissionMode.safeParse(mode)
   return known.success ? agentDescriptor(kind, locale).modes[known.data] : undefined
+}
+
+export function agentSupportsEnvironment(kind: AgentKind, envKind: ExecutionEnvironmentKind): boolean {
+  if (envKind === 'local') return true
+  const envs = AGENT_DESCRIPTORS[kind].environments
+  return envKind === 'cloud' ? Boolean(envs?.cloud) : Boolean(envs?.ssh)
+}
+
+export function agentCloudEnvironment(kind: AgentKind) {
+  return AGENT_DESCRIPTORS[kind].environments?.cloud ?? null
 }

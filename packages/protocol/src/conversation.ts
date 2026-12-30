@@ -4,6 +4,7 @@ import { AgentProfile } from './agent-profile'
 import { ChatContextUse, ChatDecision, ChatTurnActivity, ChatTurnState } from './chat'
 import { ConversationRoute, ModelProviderId, ProviderRoute } from './model-provider'
 import { ConversationChannel, isLocked } from './channel'
+import { ExecutionEnvironment, isLocalEnvironment } from './execution-environment'
 import { TaskSource } from './source'
 import { AgentKind } from './task'
 
@@ -186,7 +187,9 @@ export const Conversation = z.object({
   // Optional per-conversation rule subset selected at creation time; null/omitted uses default auto-matching.
   codingRuleIds: z.array(z.string().uuid()).max(100).nullable().optional(),
   // The plugin that opened it (a plugin's id); absent when the user or Antumi did, and from older cores.
-  plugin: z.string().max(120).optional()
+  plugin: z.string().max(120).optional(),
+  // Per-conversation execution environment (local when omitted). Older cores leave it out.
+  executionEnvironment: ExecutionEnvironment.nullable().optional()
 })
 export type Conversation= z.infer<typeof Conversation>
 
@@ -214,7 +217,7 @@ export function readOnlyManaged(conversation: Pick<Conversation, 'workspaceReadO
 }
 
 // A fresh conversation's settings, without any session, history or task ownership.
-export const ConversationConfiguration = Conversation.pick({ agent: true, projectPaths: true, modelProvider: true, codingRulesDisabled: true, codingRuleIds: true }).extend({
+export const ConversationConfiguration = Conversation.pick({ agent: true, projectPaths: true, modelProvider: true, codingRulesDisabled: true, codingRuleIds: true, executionEnvironment: true }).extend({
   profileId: z.string().uuid().nullable().optional(),
   account: AgentAccountId.nullable().optional(),
   permissionMode: z.string().nullable(),
@@ -228,7 +231,7 @@ export function canReuseConversation(conversation: Conversation): boolean {
 }
 
 export function canAddConversationProject(conversation: Conversation): boolean {
-  return canReuseConversation(conversation) && conversation.archivedAt == null &&
+  return canReuseConversation(conversation) && isLocalEnvironment(conversation.executionEnvironment) && conversation.archivedAt == null &&
     conversation.managedWorkspace && conversation.projectPaths.length === 0 && !conversation.preparing
 }
 
@@ -372,6 +375,7 @@ export type MoveConversationProjectBlocker =
   | 'squad-managed'
   | 'channel-managed'
   | 'profile-managed'
+  | 'non-local-environment'
   | 'conversation-archived'
   | 'conversation-running'
   | 'chat-busy'
@@ -381,13 +385,14 @@ export type MoveConversationProjectBlocker =
 // chat's member and a saved agent's conversation have their project elsewhere. The core checks
 // worktree copies, which the conversation record cannot tell.
 export function checkMoveConversationProject(
-  conversation: Pick<Conversation, 'taskId' | 'discussionId' | 'squadRunId' | 'routineId' | 'parentConversationId' | 'helperOf' | 'channel' | 'profile' | 'managedWorkspace' | 'archivedAt' | 'sessionId' | 'chat' | 'starting' | 'preparing'>
+  conversation: Pick<Conversation, 'taskId' | 'discussionId' | 'squadRunId' | 'routineId' | 'parentConversationId' | 'helperOf' | 'channel' | 'profile' | 'executionEnvironment' | 'managedWorkspace' | 'archivedAt' | 'sessionId' | 'chat' | 'starting' | 'preparing'>
 ): MoveConversationProjectBlocker | null {
   if (conversation.taskId) return 'task-conversation'
   if (conversation.discussionId) return 'discussion-member'
   if (conversation.squadRunId || conversation.routineId || conversation.parentConversationId || conversation.helperOf) return 'squad-managed'
   if (conversation.channel) return 'channel-managed'
   if (conversation.profile) return 'profile-managed'
+  if (!isLocalEnvironment(conversation.executionEnvironment)) return 'non-local-environment'
   if (conversation.archivedAt != null) return 'conversation-archived'
   if (conversation.starting || conversation.preparing) return 'conversation-running'
   return checkSwitchBranch(conversation)
@@ -404,5 +409,9 @@ export function helperAllowsMode(mode: string): boolean {
 
 // An open platform conversation may have one: the helper is the owner's, in Antumi only.
 export function canHaveHelper(conversation: Conversation): boolean {
-  return !isHelper(conversation) && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !isLocked(conversation) && conversation.archivedAt == null
+  return !isHelper(conversation) && isLocalEnvironment(conversation.executionEnvironment) && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !isLocked(conversation) && conversation.archivedAt == null
+}
+
+export function canForkConversation(conversation: Pick<Conversation, 'executionEnvironment'>): boolean {
+  return isLocalEnvironment(conversation.executionEnvironment)
 }

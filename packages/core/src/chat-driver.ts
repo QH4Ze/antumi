@@ -1,4 +1,4 @@
-import { hasLeadingChatReference, parseQuotes, type BeforeToolKind, type ChatReference, type ChatQueued, type FileRewind, type ChatDecision, type ChatImage, type ChatItem, type ChatModel, type ChatModelRequest, type ChatOption, type ChatPermissionMode, type ChatTurnActivity, type KnowledgeBase } from '@antumi/protocol'
+import { hasLeadingChatReference, parseQuotes, type BeforeToolKind, type ChatReference, type ChatQueued, type ExecutionEnvironment, type FileRewind, type ChatDecision, type ChatImage, type ChatItem, type ChatModel, type ChatModelRequest, type ChatOption, type ChatPermissionMode, type ChatTurnActivity, type KnowledgeBase } from '@antumi/protocol'
 import type { AttachmentFile } from './attachment-store'
 import type { ChatItems } from './chat-items'
 import type { UsageReport } from './usage-source'
@@ -93,6 +93,8 @@ export const WHOLE_SESSION_FORK = 'whole-session'
 export type ChatStageOptions = {
   // The runtime backend selected for this stage.
   backend?: string | null
+  // Per-conversation execution environment (local when omitted).
+  executionEnvironment?: ExecutionEnvironment | null
   // An external asker's conversation: only the channel tools, with no local environment access.
   lockdown?: boolean
   // Running as an agent, without the memory its CLI keeps by itself (AgentLaunch.nativeMemory): for a
