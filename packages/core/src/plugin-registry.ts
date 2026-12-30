@@ -518,8 +518,11 @@ export class PluginRegistry {
       const next = { ...this.registry, plugins: this.registry.plugins.filter((plugin) => plugin.manifest.id !== id), departed: { ...this.registry.departed, [id]: record.origin }, departedSites: { ...this.registry.departedSites, [id]: record.manifest.browserSites ?? [] } }
       await this.save(next)
       this.registry = next
-      this.loaded.get(id)?.process?.stop()
+      const process = this.loaded.get(id)?.process
+      process?.stop()
       this.loaded.delete(id)
+      // One that stays is given time to tidy up, and must not write where its data is being deleted.
+      if (record.manifest.contributes.background) await process?.ended()
       this.problems.delete(id)
       this.icons.delete(id)
       this.runs.forget(id)

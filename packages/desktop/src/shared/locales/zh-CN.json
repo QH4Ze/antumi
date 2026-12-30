@@ -9044,6 +9044,9 @@
     "mention": "@ 引用",
     "tool": "工具",
     "beforeTool": "操作前询问",
+    "background": "一直运行的后台",
+    "memory": "内存 {size} MB",
+    "since": "{time} 启动",
     "quota": "读取额度",
     "checkinInspect": "查询签到",
     "checkinClaim": "提交签到",
@@ -9192,6 +9195,17 @@
     "nameWithId": "{name}（{id}）",
     "paused": "记忆库已暂停：连续失败多次，Antumi 不再向它询问。最近一次错误：{error}",
     "resumed": "已恢复记忆库"
+  },
+  "PluginBackground": {
+    "added": "一直运行的后台：插件启用期间，它会一直在后台运行",
+    "stays": "启用期间一直在后台运行（{label}）",
+    "running": "后台运行中",
+    "restarting": "它的后台进程退出了，稍后会自动重启。最近一次错误：{error}",
+    "waiting": "它的后台还没有启动：最多 {count} 个插件同时一直运行，停用其中一个后会自动启动。",
+    "paused": "它的后台已停下：连续退出多次。最近一次错误：{error}",
+    "start": "重新启动",
+    "installTitle": "「{name}」会一直在后台运行",
+    "installBody": "插件启用期间，它的后台进程一直开着，占用一些内存；停用或卸载插件、退出 Antumi 后台时停止。"
   },
   "PluginBeforeTool": {
     "when": "智能体{actions}前会先问它，它可以拦下（{label}）",

@@ -2,15 +2,15 @@
 
 用户在多个项目和会话之间切换，回来时要能一眼看出**我在哪里、谁在工作、什么在等我**。进入会话后，让回复、代码和 diff 成为阅读重点。
 
-这里约定跨页面的设计规则。改具体界面时，先看对应的专项规范。颜色、字体、圆角和宽度令牌以 [styles.css](packages/desktop/src/renderer/src/styles.css) 的 `:root` 和各配色块为准。
+这里约定跨页面的设计规则。改具体界面时，先看对应的专项规范。颜色、字体、圆角和宽度令牌以 [styles.css](../packages/desktop/src/renderer/src/styles.css) 的 `:root` 和各配色块为准。
 
 | 改动范围 | 专项规范 |
 |---|---|
-| 配色、渐变背景、字体、Markdown、页面布局 | [配色、阅读与布局](docs/design/appearance.md) |
-| 项目、智能体头像、状态环、委派、图表、外部图标 | [身份、状态与数据](docs/design/identity.md) |
-| 输入框、消息、工具、文件、后台任务、分屏 | [会话、文件与分屏](docs/design/chat.md) |
-| 导航、会话列表、任务卡片和页头、收件箱 | [侧栏、任务与收件箱](docs/design/workspace.md) |
-| 按钮、选择器、主机标记、说明、导览 | [控件与功能导览](docs/design/controls.md) |
+| 配色、渐变背景、字体、Markdown、页面布局 | [配色、阅读与布局](design/appearance.md) |
+| 项目、智能体头像、状态环、委派、图表、外部图标 | [身份、状态与数据](design/identity.md) |
+| 输入框、消息、工具、文件、后台任务、分屏 | [会话、文件与分屏](design/chat.md) |
+| 导航、会话列表、任务卡片和页头、收件箱 | [侧栏、任务与收件箱](design/workspace.md) |
+| 按钮、选择器、主机标记、说明、导览 | [控件与功能导览](design/controls.md) |
 
 ## 颜色
 
@@ -71,7 +71,7 @@
 - 一个视图至多一个实色主动作。主按钮用 `--accent` 和 `--accent-text`，同一动作的分段菜单算一个。次要动作用默认按钮，工具栏的轻量操作用 `ghost`。
 - 少量选项需要并排比较时用 `Segmented`。行内、表单、带说明或搜索的选择用 `ChatPicker` 及现有专用选择器。桌面界面不另造下拉菜单，不使用原生 `select` 或 `datalist`。
 - 字段说明放在可悬停和聚焦的 `InfoTip`。报错和空状态直接显示。高风险操作在确认时再次说明后果。
-- 界面写 **Agent**、**子 Agent**，与中文之间留空格。文案遵循[国际化规范](docs/I18N.md)。
+- 界面写 **Agent**、**子 Agent**，与中文之间留空格。文案遵循[国际化规范](I18N.md)。
 
 ## 焦点与动效
 

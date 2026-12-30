@@ -9044,6 +9044,9 @@
     "mention": "Referência @",
     "tool": "Ferramenta",
     "beforeTool": "Consulta antes de agir",
+    "background": "Processo em segundo plano",
+    "memory": "{size} MB de memória",
+    "since": "iniciado {time}",
     "quota": "Ler cota",
     "checkinInspect": "Consultar check-in",
     "checkinClaim": "Fazer check-in",
@@ -9192,6 +9195,17 @@
     "nameWithId": "{name} ({id})",
     "paused": "Memória pausada: falhou várias vezes seguidas, então o Antumi parou de consultá-la. Último erro: {error}",
     "resumed": "Memória retomada"
+  },
+  "PluginBackground": {
+    "added": "Um processo em segundo plano: continua em execução enquanto o plugin está ativado",
+    "stays": "Continua em execução em segundo plano enquanto está ativado ({label})",
+    "running": "Em execução em segundo plano",
+    "restarting": "O processo em segundo plano terminou e será reiniciado em breve. Último erro: {error}",
+    "waiting": "O processo em segundo plano não foi iniciado: no máximo {count} plugins mantêm um em execução ao mesmo tempo. Ele começa quando outro for desativado.",
+    "paused": "O processo em segundo plano está parado: terminou várias vezes seguidas. Último erro: {error}",
+    "start": "Reiniciar",
+    "installTitle": "“{name}” continua em execução em segundo plano",
+    "installBody": "Enquanto o plugin está ativado, o processo dele fica aberto e usa um pouco de memória. Ele para quando você desativa ou desinstala o plugin, ou quando o backend do Antumi é encerrado."
   },
   "PluginBeforeTool": {
     "when": "Consultado antes de um agente {actions}, e pode impedir ({label})",
