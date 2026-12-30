@@ -455,6 +455,7 @@ type RevealKeyboardMove = (target: string, through: number) => void
 
 // The conversations, group chats and started tasks of every host, in one list.
 export const ConversationList = memo(function ConversationList() {
+  // t() reads the language outside React, and memo keeps App's redraw from reaching this.
   useLocale((s) => s.language)
   const now = useMinute()
   const several = useSeveralHosts()

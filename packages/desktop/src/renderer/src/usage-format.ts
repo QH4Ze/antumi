@@ -10,6 +10,7 @@ export function useNow(intervalMs: number, enabled = true): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!enabled) return
+    // The time stood still while this was off; just mounted, it is current and draws nothing again.
     setNow((previous) => (Date.now() - previous >= 1000 ? Date.now() : previous))
     const timer = setInterval(() => setNow(Date.now()), intervalMs)
     return () => clearInterval(timer)
