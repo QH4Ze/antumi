@@ -202,23 +202,23 @@ export class GitHubClient implements PullRequestHost {
   }
 
   async pull(repo: PullRequestRepo, number: number): Promise<HostPull> {
-    return pullOf(Pull.parse(await this.call(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls/${number}`)))
+    return pullOf(Pull.parse(await this.call(repo, 'GET', `${repoPath(repo)}/pulls/${number}`)))
   }
 
   // Every pull request whose head is the branch in this repo (not a fork's), open or not, newest first.
   async pullsByHead(repo: PullRequestRepo, branch: string): Promise<HostPull[]> {
     const query = new URLSearchParams({ head: `${repo.owner}:${branch}`, state: 'all', sort: 'updated', direction: 'desc', per_page: '10' })
-    return z.array(Pull).parse(await this.call(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls?${query}`)).map(pullOf)
+    return z.array(Pull).parse(await this.call(repo, 'GET', `${repoPath(repo)}/pulls?${query}`)).map(pullOf)
   }
 
   async createPull(repo: PullRequestRepo, fields: { title: string; body: string; head: string; base: string; draft: boolean }): Promise<HostPull> {
-    return pullOf(Pull.parse(await this.call(repo, 'POST', `/repos/${repo.owner}/${repo.name}/pulls`, fields)))
+    return pullOf(Pull.parse(await this.call(repo, 'POST', `${repoPath(repo)}/pulls`, fields)))
   }
 
   // Check runs and the older commit statuses on a commit, as one list.
   async checks(repo: PullRequestRepo, pull: string | Pick<HostPull, 'headSha'>): Promise<PullRequestCheck[]> {
     const sha = typeof pull === 'string' ? pull : pull.headSha
-    const path = `/repos/${repo.owner}/${repo.name}/commits/${sha}`
+    const path = `${repoPath(repo)}/commits/${encodeURIComponent(sha)}`
     const [runs, statuses] = await Promise.all([
       this.call(repo, 'GET', `${path}/check-runs?per_page=${PAGE}`).then((data) => CheckRuns.parse(data).check_runs),
       this.call(repo, 'GET', `${path}/status?per_page=${PAGE}`).then((data) => CombinedStatus.parse(data).statuses)
@@ -230,7 +230,7 @@ export class GitHubClient implements PullRequestHost {
   }
 
   async reviews(repo: PullRequestRepo, number: number): Promise<PullRequestReview[]> {
-    const data = z.array(Review).parse(await this.call(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls/${number}/reviews?per_page=${PAGE}`))
+    const data = z.array(Review).parse(await this.call(repo, 'GET', `${repoPath(repo)}/pulls/${number}/reviews?per_page=${PAGE}`))
     return data.flatMap((review) => {
       const state = review.state === 'APPROVED' ? 'approved' : review.state === 'CHANGES_REQUESTED' ? 'changes_requested' : review.state === 'COMMENTED' ? 'commented' : null
       return state ? [{ id: `review:${review.id}`, author: review.user?.login ?? '', state, body: review.body ?? '', submittedAt: at(review.submitted_at) ?? 0, ...standingOf(review), ...botOf(review.user) }] : []
@@ -240,7 +240,7 @@ export class GitHubClient implements PullRequestHost {
   // Comments on the diff, then on the conversation; whether a diff thread is resolved is not in
   // REST, so it stays unknown.
   async comments(repo: PullRequestRepo, number: number): Promise<PullRequestComment[]> {
-    const base = `/repos/${repo.owner}/${repo.name}`
+    const base = repoPath(repo)
     const [onDiff, onIssue] = await Promise.all([
       this.call(repo, 'GET', `${base}/pulls/${number}/comments?per_page=${PAGE}`).then((data) => z.array(ReviewComment).parse(data)),
       this.call(repo, 'GET', `${base}/issues/${number}/comments?per_page=${PAGE}`).then((data) => z.array(IssueComment).parse(data))
@@ -262,7 +262,7 @@ export class GitHubClient implements PullRequestHost {
     if (this.now() < limited) return null
     let response: Response
     try {
-      response = await this.fetch(`${API}/repos/${repo.owner}/${repo.name}/actions/jobs/${jobId}/logs`, {
+      response = await this.fetch(`${API}${repoPath(repo)}/actions/jobs/${jobId}/logs`, {
         method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${credential.token}`, 'x-github-api-version': '2022-11-28', 'user-agent': 'Antumi' }
       })
@@ -284,7 +284,7 @@ export class GitHubClient implements PullRequestHost {
 
   // Merges only while the head is still `sha`; GitHub refuses (409) when it moved.
   async merge(repo: PullRequestRepo, number: number, method: PullRequestMergeMethod, sha: string): Promise<void> {
-    await this.call(repo, 'PUT', `/repos/${repo.owner}/${repo.name}/pulls/${number}/merge`, { merge_method: method, sha })
+    await this.call(repo, 'PUT', `${repoPath(repo)}/pulls/${number}/merge`, { merge_method: method, sha })
   }
 
   private async resolve(): Promise<Credential[]> {
@@ -326,7 +326,7 @@ export class GitHubClient implements PullRequestHost {
     let failure: unknown = null
     for (const credential of ordered) {
       try {
-        const data = Repository.parse(await this.json(credential, 'GET', `/repos/${repo.owner}/${repo.name}`))
+        const data = Repository.parse(await this.json(credential, 'GET', repoPath(repo)))
         const found = { credential, defaultBranch: data.default_branch }
         if (data.permissions?.push) return this.keepChoice(repo, found)
         readable ??= found
@@ -405,6 +405,7 @@ export class GitHubClient implements PullRequestHost {
 }
 
 const repoKey = (repo: PullRequestRepo) => `${repo.owner}/${repo.name}`.toLowerCase()
+const repoPath = (repo: PullRequestRepo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
 
 // Where GitHub keeps Actions logs; a redirect anywhere else is not followed.
 const LOG_HOSTS = ['.blob.core.windows.net', '.actions.githubusercontent.com']

@@ -74,10 +74,10 @@ function WaiterRequest({ waiter, conversation }: { waiter: Waiter & { conversati
 // several wait, so nothing needs their own conversations opened to be answered.
 export function AgentRequests({ waiting, label }: { waiting: readonly Waiter[]; label: string }) {
   const host = useHostKey()
-  const conversations = useCore((s) => s.conversations)
   const [picked, setPicked] = useState<string | null>(null)
   const shown = waiting.find((waiter) => waiter.id === picked) ?? waiting[0]
-  const conversation = shown?.conversationId ? conversations[shown.conversationId] : undefined
+  const shownConversationId = shown?.conversationId ?? null
+  const conversation = useCore((s) => (shownConversationId ? s.conversations[shownConversationId] : undefined))
   // Their conversations are out of the list, so one may not be here yet.
   useEffect(() => {
     if (shown?.conversationId && !conversation) void loadConversation(host, shown.conversationId)

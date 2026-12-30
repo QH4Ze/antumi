@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeRaw from 'rehype-raw'
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import { rehypeMath, remarkChatHtml, remarkMathSyntax, remarkPlugins } from '../markdown-syntax'
 import { codeBlockOf, type HastElement } from '../markdown-code-block'
 import { remarkChatLinks } from '../markdown-links'
@@ -166,7 +167,27 @@ function ReplyImage({ src, alt }: { src?: string; alt?: string }) {
   return <>{alt}</>
 }
 
-const streamingRehypePlugins = [rehypeRaw, rehypeMath]
+// A second check behind remarkChatHtml, on the parsed HTML: only known tags and attributes are drawn.
+const chatSchema: typeof defaultSchema = {
+  ...defaultSchema,
+  // remark-rehype has already prefixed footnote ids.
+  clobberPrefix: '',
+  // Links and images go through urlTransform afterwards, which also knows Antumi's own links and file paths.
+  protocols: { ...defaultSchema.protocols, href: [], src: [] },
+  attributes: {
+    ...defaultSchema.attributes,
+    a: [
+      // Only the first className rule of a tag counts.
+      ['className', 'data-footnote-backref', 'chat-web-link', 'chat-link-standalone', 'chat-link-space-before', 'chat-link-space-after'],
+      ...(defaultSchema.attributes?.a ?? [])
+    ],
+    blockquote: [['className', 'chat-alert'], ['dataAlert', 'note', 'tip', 'important', 'warning', 'caution']],
+    code: [['className', /^language-./, 'math-inline', 'math-display']]
+  }
+}
+const sanitizeChat = () => rehypeSanitize(chatSchema)
+
+export const streamingRehypePlugins = [rehypeRaw, sanitizeChat, rehypeMath]
 const rehypePlugins = [...streamingRehypePlugins, rehypeHighlight]
 const chatRemarkPlugins = [...remarkPlugins, remarkMathSyntax, remarkChatHtml, remarkChatLinks]
 

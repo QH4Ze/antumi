@@ -61,7 +61,8 @@ describe('a conversation on an Antumi provider', () => {
     expect(config).not.toContain('multiplex_profiles')
     expect(await readFile(path.join(home, '.env'), 'utf8')).toBe('USER_KEY=1\n')
     expect(await readFile(path.join(home, 'SOUL.md'), 'utf8')).toBe('soul')
-    expect(Number((await stat(path.join(home, '.env'))).mode & 0o777)).toBe(0o600)
+    // Windows reports the read-only bit, not POSIX owner/group permissions.
+    if (process.platform !== 'win32') expect((await stat(path.join(home, '.env'))).mode & 0o777).toBe(0o600)
     // The memory is the conversation's own, so it is carried in and written in place: what it writes
     // never lands in the user's home, where it would turn up in their next conversation.
     expect((await stat(path.join(home, 'memories'))).isDirectory()).toBe(true)
@@ -69,7 +70,9 @@ describe('a conversation on an Antumi provider', () => {
     // Runtimes and model catalogs are borrowed, not copied: reinstalling or refetching them per
     // conversation would cost gigabytes and about a minute.
     expect((await lstat(path.join(home, 'installs'))).isSymbolicLink()).toBe(true)
-    expect((await lstat(path.join(home, 'models_dev_cache.json'))).isSymbolicLink()).toBe(true)
+    const cache = path.join(home, 'models_dev_cache.json')
+    if (process.platform !== 'win32') expect((await lstat(cache)).isSymbolicLink()).toBe(true)
+    expect(await readFile(cache, 'utf8')).toBe('{}')
   })
 
   it('writes the memory where the conversation keeps it, never into the user’s home', async () => {

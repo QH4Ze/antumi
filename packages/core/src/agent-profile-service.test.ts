@@ -33,6 +33,7 @@ describe('reusable agent roles and delegated work', () => {
   let store: AgentProfileStore
   let profiles: AgentProfileService
   let delivery: DelegationDeliveryService
+  let workNotes: WorkNotes | undefined
   const bindDelivery = () => {
     delivery = new DelegationDeliveryService(path.join(root, 'antumi.db'), chats)
     delivery.register(profiles.deliverySource()); delivery.register(profiles.questionSource()); delivery.tick()
@@ -88,6 +89,8 @@ describe('reusable agent roles and delegated work', () => {
   })
   afterEach(async () => {
     await delivery.close(); await profiles.close(); projects.close(); conversations.close(); tasks.close()
+    workNotes?.close()
+    workNotes = undefined
     rmSync(root, { recursive: true, force: true })
   })
   it.each(['active', 'archived'])('deletes an %s profile and its memory while preserving the chat snapshot and releasing the name', async (status) => {
@@ -2104,9 +2107,8 @@ describe('reusable agent roles and delegated work', () => {
     })
 
     it('is named to its caller once while lately done, and not once its conversation is put away', async () => {
-      const notes = new WorkNotes(path.join(root, 'antumi.db'), (id) => handedOutItems({ calls: profiles.calls(id), recent: profiles.recentlyDone(id) }))
-      onTestFinished(() => notes.close())
-      chats.setWorkNotes(notes)
+      workNotes = new WorkNotes(path.join(root, 'antumi.db'), (id) => handedOutItems({ calls: profiles.calls(id), recent: profiles.recentlyDone(id) }))
+      chats.setWorkNotes(workNotes)
       const call = await finished(reviewer.id, 'Review it')
       const naming = () => daemon.writes.filter((write) => JSON.stringify(write).includes(`Reviewer：Review it（callId ${call.id}）`)).length
       expect(profiles.recentlyDone(parentId).map((each) => each.id)).toEqual([call.id])

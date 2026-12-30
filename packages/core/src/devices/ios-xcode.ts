@@ -1,5 +1,5 @@
 import { access, constants, readlink } from 'node:fs/promises'
-import path from 'node:path'
+import path from 'node:path/posix'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { DeviceState } from '@antumi/protocol'
 import { commandFailure } from './android-adb'

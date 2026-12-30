@@ -1,3 +1,4 @@
+import type { Task } from '@antumi/protocol'
 import { localized, t, tr, useLocale } from '../i18n'
 import { failedUnseen } from '@antumi/protocol'
 import { useEffect, useRef, useState } from 'react'
@@ -463,12 +464,14 @@ function AwakeButton() {
   )
 }
 
+const EMPTY_TASKS: Record<string, Task> = {}
+
 // How many worktrees Antumi has laid out and what they take, and how many could go: they are never
 // removed of Antumi's own accord, so this is where the user sees them pile up.
 function WorktreeButton() {
   const supported = useWorktreesSupported()
   const list = useWorktrees((s) => s.list)
-  const tasks = useCore((s) => s.tasks)
+  const tasks = useCore((s) => (supported && list && list.length > 0 ? s.tasks : EMPTY_TASKS))
   const open = useWindow((s) => s.worktreesOpen && !s.marketOpen)
   if (!supported || !list || list.length === 0) return null
   const { count, bytes, cleanable } = worktreeSummary(worktreeRows(list, tasks))

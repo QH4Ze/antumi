@@ -663,7 +663,7 @@ const ChatAgent = createContext<ChatAgents>({ current: { agent: 'claude', model:
 // Opens the agent's turn under the user's message: its icon and name, the model it runs and how
 // hard it reasons, and when the message it answers came in. While that turn runs, a ring turns around the icon; one waiting
 // on the user holds it still, in the colour of the request.
-function TurnHead({ at, stageId, live }: { at: number; stageId: string; live: 'running' | 'awaiting' | null }) {
+const TurnHead = memo(function TurnHead({ at, stageId, live }: { at: number; stageId: string; live: 'running' | 'awaiting' | null }) {
   const { current, byStage, latest } = useContext(ChatAgent)
   const { agent, model, effort, provider, account, profile } = (stageId !== latest && byStage.get(stageId)) || current
   const saved = useSavedProfile(profile?.id)
@@ -680,7 +680,7 @@ function TurnHead({ at, stageId, live }: { at: number; stageId: string; live: 'r
       <MessageTime at={at} />
     </div>
   )
-}
+})
 
 // The user's message a block is, if it is one: the head goes under it.
 function userItem(block: ChatBlock): Extract<ChatItem, { kind: 'user' }> | null {
@@ -731,7 +731,10 @@ const TurnFold = memo(function TurnFold({ foldKey, conversationId, turn, blocks,
         </button>
         {open && (
           <div className="chat-fold-body">
-            {blocks.map((block, index) => <ActivityBlock key={block.key} conversationId={conversationId} block={block} next={blocks[index + 1]} task={task} replies={replies} />)}
+            {blocks.map((block, index) => {
+              const next = blocks[index + 1]
+              return <ActivityBlock key={block.key} conversationId={conversationId} block={block} connected={Boolean(activityOf(block) && next && activityOf(next))} task={task} replies={replies} />
+            })}
           </div>
         )}
       </div>
@@ -855,9 +858,8 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
   )
 }
 
-const ActivityBlock = memo(function ActivityBlock({ next, ...props }: Parameters<typeof Block>[0] & { next: ChatBlock | undefined }) {
-  const activity = activityOf(props.block)
-  return <ChatActivityStep activity={activity} connected={Boolean(activity && next && activityOf(next))}><Block {...props} /></ChatActivityStep>
+const ActivityBlock = memo(function ActivityBlock({ connected, ...props }: Parameters<typeof Block>[0] & { connected: boolean }) {
+  return <ChatActivityStep activity={activityOf(props.block)} connected={connected}><Block {...props} /></ChatActivityStep>
 })
 
 // `fresh` is a block that arrived while the chat was open: it enters with a motion.
@@ -1487,7 +1489,8 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
             const head = sentAt !== null && (next ? userAt(next) === null : live !== null)
             const stageId = activityStageId(block)
             const former = stageId ? formerScopes.get(stageId) : undefined
-            const activity = <ActivityBlock conversationId={id} block={block} next={next} task={Boolean(conversation.taskId)} replies={replies} fresh={entering} />
+            const connected = Boolean(activityOf(block) && next && activityOf(next))
+            const activity = <ActivityBlock conversationId={id} block={block} connected={connected} task={Boolean(conversation.taskId)} replies={replies} fresh={entering} />
             return (
               <Fragment key={block.key}>
                 {block.key === repairOpening && repairActions}

@@ -5,7 +5,7 @@ import { getLanguage, t, tr } from '../i18n'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject, type HTMLAttributes } from 'react'
 import type { EditorView } from '@codemirror/view'
 import { agentDescriptor, forChannels, canDelegate, takesWork, PluginMentionResolved, PluginMentionResults } from '@antumi/protocol'
-import type { AgentKind, AgentProfile, DelegationTarget, SquadCallTarget, PluginMentionItem, ProjectFileMatch, RpcParams } from '@antumi/protocol'
+import type { AgentKind, AgentProfile, Conversation, DelegationTarget, SquadCallTarget, PluginMentionItem, ProjectFileMatch, RpcParams } from '@antumi/protocol'
 import { ALL_GROUPS, type GroupFilter } from '../agent-groups'
 import { useCore, useFileMentionsSupported } from '../core-store'
 import { attachPluginText } from '../composer-files'
@@ -43,6 +43,7 @@ type PluginPick = { tab: PluginMentionTab; item: PluginMentionItem }
 type MentionEntry = { key: string; group: MentionGroup; plugin?: PluginPick; target: MentionTarget | null; name: string; detail: string; opens: string | null; icon: ReactNode; disabled?: boolean; section?: string; badge?: string }
 type MentionSectionGroup = { id: string; label: string; rows: { entry: MentionEntry; index: number }[] }
 const NO_FILES: readonly ProjectFileMatch[] = []
+const EMPTY_CONVERSATIONS: Record<string, Conversation> = {}
 const NO_TARGETS: readonly DelegationTarget[] = []
 const NO_TEAMS: readonly SquadCallTarget[] = []
 
@@ -132,15 +133,14 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   const [agentGroupFilter, setAgentGroupFilter] = useState<GroupFilter>(ALL_GROUPS)
   const fileMentions = useFileMentionsSupported()
   const rpc = useCore((s) => s.rpc)
-  const conversations = useCore((s) => s.conversations)
   const readHistory = useCore((s) => s.chatSettings?.readHistory === true)
   const references = Boolean(rpc?.features.includes('conversation-references') && readHistory)
   const profiles = useCore((s) => s.agentProfiles)
   const agentGroups = useCore((s) => s.agentGroups)
   const conversation = useCore((s) => conversationId ? s.conversations[conversationId] : null)
-  const tasks = useCore((state) => state.tasks)
+  const inSquadTask = useCore((state) => Boolean(conversation?.taskId && state.tasks[conversation.taskId]?.squadId))
   const draftSupported = Boolean(draft && agent && agentDescriptor(agent).capabilities.antumiMcp !== false && rpc?.features.includes('draft-mention-targets'))
-  const eligible = conversation ? canDelegate(conversation, Boolean(conversation.taskId && tasks[conversation.taskId]?.squadId), conversation.profile ? profiles[conversation.profile.id] ?? null : null) : draftSupported
+  const eligible = conversation ? canDelegate(conversation, inSquadTask, conversation.profile ? profiles[conversation.profile.id] ?? null : null) : draftSupported
   const delegates = Boolean(rpc?.features.includes('agent-profiles') && eligible)
   const teamsSupported = Boolean(rpc?.features.includes('squad-calls') && eligible)
   const directSupported = delegates && Boolean(rpc?.features.includes('direct-agent-calls'))
@@ -171,8 +171,6 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   )
   // What core says of whom it can delegate to: their quota, and the agents called as they are.
   const display = usePreferences((s) => s.usageDisplay)
-  const now = useNow(60_000)
-  const quotaOf = (target: DelegationTarget | undefined) => target ? delegationQuotaText(target.quota, display, now) : null
   // Less those the user turned off and any a profile already goes by.
   const direct = useMemo(
     () => targets.filter((entry) => entry.profileId === null && !disabledAgents.includes(entry.agent)
@@ -200,6 +198,10 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
       : mentionQuery(text, Math.min(caret, text.length), value.mentions))
     : null
   const query = range?.query ?? null
+  // Only subscribe to the conversation map and minute clock while the mention menu is open.
+  const conversations = useCore((s) => (query !== null && references ? s.conversations : EMPTY_CONVERSATIONS))
+  const now = useNow(60_000, query !== null)
+  const quotaOf = (target: DelegationTarget | undefined) => target ? delegationQuotaText(target.quota, display, now) : null
   const rootsKey = roots.join('\0')
   const [fileResult, setFileResult] = useState<{ query: string; roots: string; matches: ProjectFileMatch[] } | null>(null)
   const files = fileResult?.query === query && fileResult.roots === rootsKey ? fileResult.matches : NO_FILES

@@ -93,16 +93,19 @@ describe('Antumi extension for Pi', () => {
   })
 
   it.each(['plan', 'readOnly'] as const)('enforces read-only tools in %s mode', async (mode) => {
-    const { blocked } = await load({ ...CONFIG, mode, workDirs: ['/tmp'] })
+    const root = process.platform === 'win32' ? 'C:/tmp' : '/tmp'
+    const { blocked } = await load({ ...CONFIG, mode, workDirs: [root] })
     for (const tool of ['read', 'grep', 'find', 'ls', 'mcp__antumi__show_preview']) expect(await blocked(tool, { path: 'a' })).toBeNull()
     for (const command of [
-      'git log --oneline', 'git status', 'ls -la', 'rg TODO src', 'find . -name "*.ts"', 'cat ~/notes.md',
+      'git log --oneline', 'git status', 'ls', 'rg TODO src', 'find . -name "*.ts"', 'cat ~/notes.md',
       'rg -n "alpha|beta" README.md', 'grep -nE "(a|b)" "file name"', 'rg -in -e "a|b" src', 'rg foo src | head', 'find . -name "a|b"',
-      'rg foo', 'cd /tmp && ls', `git -C ${process.cwd()} log -1`,
+      'rg foo', `cd ${root} && ls`, `git -C "${process.cwd().split(path.sep).join('/')}" log -1`,
     ]) expect(await blocked('bash', { command })).toBeNull()
-    const singleQuoted = await blocked('bash', { command: "rg -n 'alpha|beta' README.md" })
-    if (process.platform === 'win32') expect(singleQuoted).toContain('只读命令')
-    else expect(singleQuoted).toBeNull()
+    for (const command of ['ls -la', "rg -n 'alpha|beta' README.md"]) {
+      const refusal = await blocked('bash', { command })
+      if (process.platform === 'win32') expect(refusal).toContain('只读命令')
+      else expect(refusal).toBeNull()
+    }
     for (const command of [
       'rm a', 'git branch new', 'find . -delete', 'rg "a|b" > out.txt', 'rg "a|b" < in.txt', 'rg "a|b"; rm x',
       'rg "a|$HOME"', 'rg "a|$(echo beta)"', 'rg "unterminated|pattern', 'rg "a|b" \\', 'rg "a|b"' + '\r' + 'echo hello', 'rg "a|b" --help',

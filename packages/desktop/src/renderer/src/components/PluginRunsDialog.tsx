@@ -42,9 +42,14 @@ export function PluginRunsDialog({ plugin, onClose }: { plugin: PluginInfo; onCl
 }
 
 export function PluginRunList({ log, plugin }: { log: PluginRunLog; plugin: PluginInfo }) {
-  const { totals, runs } = log
+  const { totals, runs, running } = log
   return <>
-    <p className="settings-note">{totals.runs === 0 ? t('PluginRuns.none') : t('PluginRuns.totals', { runs: totals.runs, failures: totals.failures, time: elapsedText(totals.durationMs) })} {t('PluginRuns.kept')}</p>
+    {running && <div className="plugin-running">
+      <div className="plugin-run"><span className="plugin-run-what">{t('PluginRuns.background')}</span><span className="plugin-tag">{t('PluginBackground.running')}</span>
+        <span className="plugin-run-when">{running.memoryBytes !== undefined && <>{t('PluginRuns.memory', { size: String(Math.round(running.memoryBytes / 1024 / 1024)) })} · </>}{t('PluginRuns.since', { time: messageTime(running.at) })}</span></div>
+      {running.output.length > 0 && <pre className="plugin-run-output" aria-label={t('PluginRuns.output')} tabIndex={0}>{running.output.join('\n')}</pre>}
+    </div>}
+    <p className="settings-note">{totals.runs === 0 ? !running && t('PluginRuns.none') : t('PluginRuns.totals', { runs: totals.runs, failures: totals.failures, time: elapsedText(totals.durationMs) })} {t('PluginRuns.kept')}</p>
     {runs.length > 0 && <ul className="plugin-runs">{runs.map((run, index) => <li key={`${run.at}-${runs.length - index}`}><Run run={run} plugin={plugin} /></li>)}</ul>}
   </>
 }

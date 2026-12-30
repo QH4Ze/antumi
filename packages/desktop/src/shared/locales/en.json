@@ -9044,6 +9044,9 @@
     "mention": "@ reference",
     "tool": "Tool",
     "beforeTool": "Check before acting",
+    "background": "Background process",
+    "memory": "{size} MB of memory",
+    "since": "started {time}",
     "quota": "Read quota",
     "checkinInspect": "Look up check-in",
     "checkinClaim": "Check in",
@@ -9192,6 +9195,17 @@
     "nameWithId": "{name} ({id})",
     "paused": "Memory store paused: it failed several times in a row, so Antumi stopped asking it. Last error: {error}",
     "resumed": "Memory store resumed"
+  },
+  "PluginBackground": {
+    "added": "A background process: it keeps running while the plugin is on",
+    "stays": "Keeps running in the background while it is on ({label})",
+    "running": "Running in the background",
+    "restarting": "Its background process ended and will restart shortly. Last error: {error}",
+    "waiting": "Its background process has not started: at most {count} plugins keep one running at a time. It starts once another is turned off.",
+    "paused": "Its background process is stopped: it ended several times in a row. Last error: {error}",
+    "start": "Restart",
+    "installTitle": "“{name}” keeps running in the background",
+    "installBody": "While the plugin is on, its process stays open and uses some memory. It stops when you turn off or uninstall the plugin, or when the Antumi backend quits."
   },
   "PluginBeforeTool": {
     "when": "Asked before an agent {actions}, and can stop it ({label})",
