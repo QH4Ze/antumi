@@ -67,6 +67,9 @@ type Deps = {
 }
 const BACKOFF = [60_000, 5 * 60_000, 15 * 60_000]
 const QUEUED = new Set(['queued', 'retry-wait'])
+// An issue may leave the source's list while still open (relabelled, the list cut short): how long
+// before it is read again to see whether it is done.
+const LEFT_READ_INTERVAL = 60 * 60_000
 const ACTIVE = new Set(['preparing', 'running'])
 const CONNECTION_BLOCKED = new Set(['source-auth-failed', 'source-not-configured', 'source-bad-query', 'source-invalid-settings'])
 const READ_ONLY_UNSUPPORTED = 'agent-read-only-unsupported'
@@ -127,6 +130,13 @@ export class SourceInvestigationService {
   private readonly resuming = new Set<string>()
   // Runs whose question is being looked at, so a pass does not deliver a reply twice.
   private readonly replying = new Set<string>()
+  // Runs whose task still only stands for the analysis, and those of them to look at for closing it.
+  private readonly placeholders = new Set<string>()
+  private readonly closeDue = new Set<string>()
+  // When an issue gone from its source's list was last read, by run.
+  private readonly leftRead = new Map<string, number>()
+  private closing = false
+  private closeAgain = false
   private readonly repairReplies = new Map<string, { ref: string; delivered: boolean; completed: boolean; draftId?: string }>()
   private startConfirmedRepair: ((id: string, draftId: string) => Promise<Task>) | undefined
 
@@ -206,7 +216,14 @@ export class SourceInvestigationService {
   }
   reconciled(): void {
     this.ready = true
-    for (const run of this.store.runs()) this.settleTask(run)
+    for (const run of this.store.runs()) {
+      this.settleTask(run)
+      if (run.conversationId && this.placeholder(run.id)) this.placeholders.add(run.id)
+    }
+    for (const { provider, instance } of this.store.settings()) {
+      const snapshot = this.deps.snapshot(provider, instance)
+      if (snapshot) this.noteDone(snapshot)
+    }
     void this.tick()
   }
   info(provider: string, instance: string): AutoInvestigationInfo {
@@ -302,6 +319,7 @@ export class SourceInvestigationService {
     this.announce(provider, instance)
   }
   accept(snapshot: InvestigationSnapshot): void {
+    this.noteDone(snapshot)
     const setting = this.store.setting(snapshot.provider, snapshot.instance)
     if (!setting?.config.enabled || !snapshot.healthy) return
     try {
@@ -418,6 +436,8 @@ export class SourceInvestigationService {
     this.deps.takeoverFix?.(id)
     const run = this.store.run(id)
     if (run) this.deps.questions?.cancel(run.id, reason ?? 'user-took-over')
+    // What the user has the agent do may finish the issue: looked at once its turn is over.
+    if (this.placeholders.has(id)) this.closeDue.add(id)
     if (run?.conversationId && run.status !== 'handed-over') {
       this.update(run, { status: 'handed-over', reason, message: null, canRetry: false, retryAt: null, stop: undefined })
       void this.tick()
@@ -594,6 +614,7 @@ export class SourceInvestigationService {
     }
     for (const run of this.store.active()) this.observe(run)
     this.advanceRepairReplies()
+    void this.closeTasks().catch((error: unknown) => console.error('[antumi-core] closing the tasks of finished issues failed:', error))
     if (this.store.active().length > 0) return
     if (this.store.uncertain().some((run) => this.deps.getConversation(run.id)?.chat?.turn === 'running')) return
     const settings = this.store.settings().filter((entry) => entry.config.enabled && entry.baselineReady)
@@ -924,6 +945,75 @@ export class SourceInvestigationService {
   reportSaved(id: string, outcome: SourceOutcome): void {
     const run = this.store.run(id)
     if (run) this.settleTask(run, outcome)
+    if (this.placeholders.has(id)) { this.closeDue.add(id); void this.tick() }
+  }
+  private placeholder(id: string): boolean {
+    const task = this.deps.investigationTask?.(id)
+    return !!task?.sourceInvestigationOnly && task.status === 'pending'
+  }
+  // Issues a refresh shows as done, or no longer lists, are worth a read: leaving the list alone
+  // says nothing. Goes with the source's own refresh, so nothing is polled for it.
+  private noteDone(snapshot: InvestigationSnapshot): void {
+    if (!snapshot.healthy) return
+    const listed = new Map(snapshot.issues.map((issue) => [issue.key, issue.statusCategory]))
+    for (const id of this.placeholders) {
+      const run = this.store.run(id)
+      if (!run || !this.placeholder(id)) { this.forgetTask(id); continue }
+      if (run.provider !== snapshot.provider || run.instance !== snapshot.instance || run.binding !== snapshot.binding) continue
+      const key = [run.key, ...run.aliases].find((each) => listed.has(each))
+      if (key !== undefined && listed.get(key) !== 'done') { this.leftRead.delete(id); continue }
+      const read = this.leftRead.get(id)
+      if (read !== undefined && this.now() - read < LEFT_READ_INTERVAL) continue
+      this.leftRead.set(id, this.now())
+      this.closeDue.add(id)
+    }
+    if (this.closeDue.size) void this.tick()
+  }
+  private forgetTask(id: string): void {
+    this.placeholders.delete(id)
+    this.closeDue.delete(id)
+    this.leftRead.delete(id)
+  }
+  // Closes the tasks whose issue is done, whatever the agent reported and whoever took the run
+  // over. One at a time: after an update there may be many, each read a process of its own.
+  private async closeTasks(): Promise<void> {
+    if (this.closing) { this.closeAgain = true; return }
+    this.closing = true
+    try {
+      do { this.closeAgain = false; await this.closeDueTasks() } while (this.closeAgain && !this.stopped)
+    } finally { this.closing = false }
+  }
+  private async closeDueTasks(): Promise<void> {
+    for (const id of [...this.closeDue]) {
+      const run = this.store.run(id)
+      if (!run || !this.placeholder(id)) { this.forgetTask(id); continue }
+      // Left due: looked at again once its work is over.
+      if (this.unfinished(run)) continue
+      this.closeDue.delete(id)
+      const answered = (run.status === 'completed' || run.status === 'handed-over') && this.deps.reportOutcome?.(id) === 'answered'
+      const facts = answered ? null : await this.deps.checks?.facts(run)
+      if (this.stopped) return
+      if (!answered && facts?.statusCategory !== 'done') continue
+      const current = this.store.run(id)
+      if (!current || !this.placeholder(id)) continue
+      if (this.unfinished(current)) { this.closeDue.add(id); continue }
+      this.deps.finishTask?.(id, 'done')
+      this.forgetTask(id)
+      // Stopped as its pull request was merged: nothing is left to go on with.
+      if (current.status === 'waiting-user') this.update(current, { status: 'completed', reason: null, message: null, stop: undefined, interrupted: undefined })
+    }
+  }
+  // Work under way, or something for the user to decide, keeps the task as it is.
+  private unfinished(run: InvestigationRun): boolean {
+    if (QUEUED.has(run.status) || ACTIVE.has(run.status) || run.taskDraft || run.imagesPending || this.preparing.has(run.id) || this.repairReplies.has(run.id)) return true
+    // An issue closed under its analysis waits for the user to go on or not; a pull request's end is the review's.
+    if (run.status === 'waiting-user' && !(run.reason === SOURCE_RUN_STOPPED && run.stop?.cause === 'done' && this.isPullRequest(run))) return true
+    const conversation = this.deps.getConversation(run.id)
+    if (!conversation) return false
+    if (conversation.preparing && !conversation.preparing.error) return true
+    return !!conversation.starting || (conversation.sessionId !== null && !this.deps.idle(run.id)) || conversation.chat?.turn === 'awaiting'
+      || heldByRequest(conversation) || waitingOnDelegation(conversation) || !!conversation.delegation?.open
+      || !!this.deps.pendingDelivery?.(run.id) || (this.deps.leftOpen?.(run.id) ?? null) !== null
   }
 
   private settleTask(run: InvestigationRun, outcome?: SourceOutcome): void {
@@ -939,7 +1029,13 @@ export class SourceInvestigationService {
   private update(run: InvestigationRun, patch: Partial<InvestigationRun>): InvestigationRun {
     const next = { ...run, ...patch, updatedAt: this.now() }
     this.store.saveRun(next)
-    if (next.status !== run.status) this.settleTask(next)
+    if (next.status !== run.status) {
+      this.settleTask(next)
+      if (next.conversationId && !QUEUED.has(next.status)) {
+        this.placeholders.add(next.id)
+        if (!ACTIVE.has(next.status)) this.closeDue.add(next.id)
+      }
+    }
     this.announce(run.provider, run.instance, next)
     return next
   }

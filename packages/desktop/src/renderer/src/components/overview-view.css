@@ -88,6 +88,8 @@
 .overview-start > .chat-picker[data-size] { grid-area: agent; max-width: 220px; border: 0; background: transparent; color: var(--text); font-weight: 500; }
 .overview-start > .chat-picker[data-size]:hover:not(:disabled) { background: var(--fill); }
 .overview-start .agent-avatar { width: 20px; height: 20px; }
+/* The shared offset suits a small mark; one this tall has to come further down to sit level with the name. */
+.overview-start > .chat-picker .chat-picker-icon { vertical-align: -5px; }
 .overview-start-host { grid-area: host; }
 .overview-start-host:empty { display: none; }
 .overview-start > button[type='submit'] { grid-area: send; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-text); cursor: pointer; }

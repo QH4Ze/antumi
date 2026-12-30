@@ -4,7 +4,7 @@ import { Task, taskProject, taskStatusName } from '../model/task';
 import { Conversation } from '../model/conversation';
 import { AgentProfile } from '../model/agents';
 import { conversationStatus, requestText } from '../model/conversation-rows';
-import { FINISHED_SHOWN, PENDING_SHOWN, TaskAction, TaskRoute, TaskSections, allAccepted, taskActions, taskByline, taskProfile, taskProjects,
+import { FINISHED_SHOWN, PENDING_SHOWN, TaskAction, TaskRoute, TaskSections, allAccepted, boardStatus, taskActions, taskByline, taskProfile, taskProjects,
   taskSections } from '../model/task-board';
 import { say } from '../model/words';
 import { sessionFor } from '../common/SessionPage';
@@ -91,7 +91,7 @@ export struct TasksTab {
     const session = this.live();
     const key = `${this.version}|${this.project}`;
     if (this.cached === null || this.cachedAt !== key) {
-      this.cached = taskSections(Array.from(session.tasks.values()), this.narrowed());
+      this.cached = taskSections(Array.from(session.tasks.values()), this.narrowed(), session.conversations);
       this.cachedAt = key;
     }
     return this.cached;
@@ -108,8 +108,12 @@ export struct TasksTab {
   }
 
   private chatOf(task: Task): Conversation | null {
-    if (task.conversationId === null) return null;
-    return this.live().conversations.get(task.conversationId) ?? null;
+    const id = task.conversationId ?? task.sourceInvestigationConversationId ?? null;
+    return id === null ? null : this.live().conversations.get(id) ?? null;
+  }
+
+  private statusOf(task: Task): string {
+    return boardStatus(task, this.live().conversations);
   }
 
   // What a running task's chat is at: waiting on the user or its current step, else who and where.
@@ -137,7 +141,7 @@ export struct TasksTab {
   private rowKey(task: Task, index: number): string {
     const chat = this.chatOf(task);
     const profile = this.profileOf(task);
-    return `${index === 0}:${task.id}:${task.updatedAt}:${task.status}:${task.title}:${chat !== null ? `${chat.turn}:${chat.doing ?? ''}:${chat.updatedAt}` : ''}:${this.shown}` +
+    return `${index === 0}:${task.id}:${task.updatedAt}:${this.statusOf(task)}:${task.title}:${chat !== null ? `${chat.turn}:${chat.doing ?? ''}:${chat.updatedAt}` : ''}:${this.shown}` +
       `:${profile !== null ? `${profile.name}:${profile.updatedAt}` : ''}:${this.live().status}:${this.accepting.indexOf(task.id) >= 0}`;
   }
 
@@ -207,6 +211,13 @@ export struct TasksTab {
                 this.pathStack.pushPathByName('task', new TaskRoute(task.id, true));
               } })
             }
+            if (this.cardActions(task).indexOf('open') >= 0) {
+              SmallButton({ label: say('open_conversation'), onTap: () => {
+                tap();
+                const chat = this.chatOf(task);
+                if (chat !== null) this.pathStack.pushPathByName('chat', chat.id);
+              } })
+            }
             if (this.cardActions(task).indexOf('accept') >= 0) {
               SmallButton({
                 label: say('accept'), primary: true, busy: this.accepting.indexOf(task.id) >= 0, disabled: this.accepting.indexOf(task.id) >= 0,
@@ -228,7 +239,7 @@ export struct TasksTab {
     .width('100%')
     .stateStyles({ pressed: { .backgroundColor(this.colors.press) }, normal: { .backgroundColor(Color.Transparent) } })
     .accessibilityGroup(true)
-    .accessibilityText(`${task.title} · ${taskStatusName(task.status)}`)
+    .accessibilityText(`${task.title} · ${taskStatusName(this.statusOf(task))}`)
     .onClick(() => this.open(task))
   }
 
@@ -238,12 +249,12 @@ export struct TasksTab {
       RowDivider(first, ROW_STATUS_INSET, this.colors.border)
       Row({ space: 4 }) {
         Column() {
-          TaskGlyphView({ status: task.status })
+          TaskGlyphView({ status: this.statusOf(task) })
         }
         .width(24)
         .height(20)
         .justifyContent(FlexAlign.Center)
-        .alignSelf(task.status === 'running' ? ItemAlign.Start : ItemAlign.Center)
+        .alignSelf(this.statusOf(task) === 'running' ? ItemAlign.Start : ItemAlign.Center)
         Column({ space: 2 }) {
           Text(task.title)
             .fontSize(Type.rowTitle.size)
@@ -251,7 +262,7 @@ export struct TasksTab {
             .fontColor(task.status === 'abandoned' ? this.colors.textMuted : this.colors.text)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (task.status === 'running' && this.runningLine(task).text.length > 0) {
+          if (this.statusOf(task) === 'running' && this.runningLine(task).text.length > 0) {
             Text(this.runningLine(task).text)
               .fontSize(Type.rowSub.size)
               .lineHeight(Type.rowSub.line)
@@ -262,13 +273,13 @@ export struct TasksTab {
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
-        if (task.status === 'running' && task.agent !== null) {
+        if (this.statusOf(task) === 'running' && task.agent !== null) {
           RingedAvatar({
             agent: task.agent, faceId: this.faceId(task), mascot: this.mascot(task), color: this.faceColor(task), side: 24, status: this.ringOf(task),
             animate: this.shown
           })
             .margin({ left: Space.sm })
-        } else if (task.status !== 'running' && taskProject(task).length > 0) {
+        } else if (this.statusOf(task) !== 'running' && taskProject(task).length > 0) {
           Text(taskProject(task))
             .fontSize(Type.meta.size)
             .fontColor(this.colors.text3)
@@ -279,13 +290,13 @@ export struct TasksTab {
         }
       }
       .width('100%')
-      .constraintSize({ minHeight: task.status === 'running' ? 52 : 44 })
+      .constraintSize({ minHeight: this.statusOf(task) === 'running' ? 52 : 44 })
       .padding({ left: 12, right: 14, top: 8, bottom: 8 })
     }
     .width('100%')
     .stateStyles({ pressed: { .backgroundColor(this.colors.press) }, normal: { .backgroundColor(Color.Transparent) } })
     .accessibilityGroup(true)
-    .accessibilityText(`${task.title} · ${taskStatusName(task.status)}`)
+    .accessibilityText(`${task.title} · ${taskStatusName(this.statusOf(task))}`)
     .onClick(() => this.open(task))
   }
 

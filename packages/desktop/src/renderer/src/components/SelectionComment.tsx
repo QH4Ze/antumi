@@ -5,6 +5,7 @@ import { addQuote, useQuotes } from '../chat-quotes'
 import { SHORTCUT_PLATFORM } from '../keyboard-shortcuts'
 import { modalOverlayOpen } from '../panel-shortcuts'
 import { placeCommentBox } from '../plan-comment-place'
+import { pressedScrollbar } from '../scrollbar-press'
 import { selectedTextIn, type SelectedText } from '../text-selection'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 import { ChatIcon } from './icons'
@@ -157,6 +158,8 @@ export function SelectionComment({ conversationId, container, region, sourceOf, 
     const outside = (event: PointerEvent) => {
       // A right-click in the container closes it as its menu opens (see above), knowing the passage.
       if (event.button === 2 && event.target instanceof Node && container.current?.contains(event.target)) return
+      // Its scrollbar is a way of scrolling, which a box being written in stays through.
+      if (comment && pressedScrollbar(event, container.current)) return
       if (!(event.target instanceof Element && event.target.closest('.selection-comment-box'))) close()
     }
     const focusMoved = (event: FocusEvent) => {
