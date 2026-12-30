@@ -1,9 +1,10 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginManifest, PluginViewTarget } from '@antumi/protocol'
 import { backendService, pluginFixture } from './plugin-fixtures'
+import { PluginProcess } from './plugin-process'
 
 const SOURCES = [{ id: 'issues', label: 'Issues' }]
 
@@ -16,7 +17,7 @@ describe('`@` sources through a real plugin process', () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'antumi-plugin-mentions-'))
     backend = await backendService(root, { targets })
   })
-  afterEach(async () => { await backend.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
+  afterEach(async () => { vi.restoreAllMocks(); await backend.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
 
   const install = async (id: string, behavior: Record<string, unknown> = {}) => {
     const from = path.join(root, `input-${id}`)
@@ -71,5 +72,22 @@ describe('`@` sources through a real plugin process', () => {
     const started = Date.now()
     await expect(backend.plugins.mention(info.id, { source: 'issues', action: 'search', query: 'x' })).rejects.toMatchObject({ message: '插件调用超时' })
     expect(Date.now() - started).toBeLessThan(6000)
+  }, 10_000)
+
+  it('answers in time while a plugin is still being ended, which keeps its place until it is gone', async () => {
+    const info = await install('acme.stuck')
+    const gone: Array<() => void> = []
+    const call = vi.spyOn(PluginProcess.prototype, 'call').mockImplementation(() => new Promise((_, reject) => { gone.push(() => reject(new Error('ended'))) }))
+    const resolve = (item: string) => backend.plugins.mention(info.id, { source: 'issues', action: 'resolve', item })
+    const started = Date.now()
+    await Promise.all(['a', 'b'].map((item) => expect(resolve(item)).rejects.toMatchObject({ message: '插件调用超时' })))
+    expect(Date.now() - started).toBeLessThan(6000)
+    const third = expect(resolve('c')).rejects.toMatchObject({ message: 'ended' })
+    await new Promise((done) => setTimeout(done, 100))
+    expect(call).toHaveBeenCalledTimes(2)
+    gone[0]!()
+    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(3))
+    gone.forEach((end) => end())
+    await third
   }, 10_000)
 })
