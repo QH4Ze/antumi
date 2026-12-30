@@ -1,9 +1,10 @@
-import { container } from './test-dom'
+import { container, elements, handler } from './test-dom'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { changedFileTree } from './changed-file-tree'
 import { ChangedFiles } from './components/Inspector'
+import { setLocale } from './i18n'
 import { usePreferences } from './preferences'
 
 vi.mock('./changed-file-tree', { spy: true })
@@ -34,6 +35,40 @@ it('reuses the inspector tree until the files or view change', () => {
     expect(element.textContent).not.toContain('two.ts')
   } finally {
     act(() => root.unmount())
+    usePreferences.setState({ changedFilesView: previous })
+  }
+})
+
+it.each(['tree', 'list'] as const)('keeps the %s rows while the inspector is drawn again', (view) => {
+  const previous = usePreferences.getState().changedFilesView
+  const { node, element } = container()
+  const root = createRoot(element)
+  // Only a row reads a file's kind.
+  const row = vi.fn(() => 'untracked' as const)
+  const files = [{ path: 'src/one.ts', oldPath: null, get kind() { return row() }, additions: null, deletions: null }]
+  const draw = (onOpen: (file: string) => void) => act(() => {
+    root.render(createElement(ChangedFiles, { files, label: 'Changes', empty: 'Empty', onOpen }))
+  })
+  const button = () => elements(node, (each) => each.getAttribute('class') === 'changed-file')[0]!
+  try {
+    setLocale('en')
+    usePreferences.setState({ changedFilesView: view })
+    const earlier = vi.fn()
+    const latest = vi.fn()
+    draw(earlier)
+    expect(row).toHaveBeenCalled()
+    row.mockClear()
+    draw(latest)
+    expect(row).not.toHaveBeenCalled()
+    handler(button(), 'onClick')({})
+    expect(earlier).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledWith('src/one.ts')
+    const english = button().textContent
+    act(() => setLocale('zh-CN'))
+    expect(button().textContent).not.toBe(english)
+  } finally {
+    act(() => root.unmount())
+    setLocale('zh-CN')
     usePreferences.setState({ changedFilesView: previous })
   }
 })

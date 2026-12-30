@@ -1,5 +1,5 @@
-import { localized, t, tr } from '../i18n'
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { localized, t, tr, useLocale } from '../i18n'
+import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type ChangedFile, type Commit, type FileDiff, type FolderChanges, type RepoChanges, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { revealChatEdit } from '../window-store'
@@ -223,8 +223,10 @@ export function CommitList({ commits, label }: { commits: readonly Commit[]; lab
 // reads when there are none.
 export function ChangedFiles({ label, files, empty, onOpen }: { label: string; files: readonly ChangedFile[]; empty: string; onOpen: (file: string) => void }) {
   const view = usePreferences((p) => p.changedFilesView)
-  const totals = useMemo(() => changeLineTotals(files), [files])
-  const tree = useMemo(() => view === 'tree' && files.length ? changedFileTree(files) : null, [files, view])
+  // Callers pass a new onOpen each time; the rows keep one that calls the latest.
+  const latestOpen = useRef(onOpen)
+  latestOpen.current = onOpen
+  const open = useCallback((file: string) => latestOpen.current(file), [])
   if (files.length === 0) {
     return (
       <>
@@ -240,7 +242,7 @@ export function ChangedFiles({ label, files, empty, onOpen }: { label: string; f
         <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
         <span className="inspector-row-label">{label}</span>
         <span className="inspector-pill">{tr('Inspector.files', { value1: files.length })}</span>
-        <LineCounts className="inspector-row-counts" {...totals} />
+        <LineCounts className="inspector-row-counts" {...changeLineTotals(files)} />
         <button
           type="button"
           className="tool-button inspector-row-action"
@@ -255,10 +257,18 @@ export function ChangedFiles({ label, files, empty, onOpen }: { label: string; f
           {view === 'tree' ? <ListIcon /> : <TreeIcon />}
         </button>
       </summary>
-      {tree ? <FileTree nodes={tree} onOpen={onOpen} /> : <FileList files={files} onOpen={onOpen} />}
+      <ChangedFileRows files={files} view={view} onOpen={open} />
     </details>
   )
 }
+
+// Drawn again only for other files or the other view: dragging the panel's edge redraws the
+// inspector on every move, and the rows are nearly all of what that costs.
+const ChangedFileRows = memo(function ChangedFileRows({ files, view, onOpen }: { files: readonly ChangedFile[]; view: Preferences['changedFilesView']; onOpen: (file: string) => void }) {
+  // t() reads the language outside React, and memo keeps the inspector's redraw from reaching this.
+  useLocale((state) => state.language)
+  return view === 'tree' ? <FileTree nodes={changedFileTree(files)} onOpen={onOpen} /> : <FileList files={files} onOpen={onOpen} />
+})
 
 // Lines added and removed, in the colours the chat's change summary uses.
 function LineCounts({ className, added, removed }: { className: string; added: number; removed: number }) {
