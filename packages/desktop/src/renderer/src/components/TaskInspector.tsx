@@ -6,7 +6,7 @@ import { HelperPanel } from './HelperPanel'
 import { useHelper, useHelperSupported, withHelperTab } from '../helper-conversations'
 import { SquadWorkPanel } from './SquadWorkPanel'
 import { GitInspector } from './GitInspector'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { openTodoCount, type RepoChanges, type Task, type SquadRun } from '@antumi/protocol'
 import { pathShortener, type PlanItem } from '../chat-state'
 import { refreshConversationRuleSnapshots, useCodingRulesEnabled, useConversationRuleSnapshots, useCore } from '../core-store'
@@ -116,17 +116,20 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   const changes = useTaskChanges(task.id, task.updatedAt, refreshCount)
   const heads = useProjectHeads({ kind: 'task', id: task.id }, task.updatedAt, refreshCount)
   const fileCount = changes?.reduce((sum, repo) => sum + repo.files.length, 0) ?? 0
-  const visibleRepos = changes?.filter((repo) => repo.base) ?? []
-  const orderedFiles = selected
-    ? flattenInspectorChanges(visibleRepos.map((repo) => ({ project: repo.path, files: repo.files })), changedFilesView)
-    : []
-  const diffNavigation = selected
-    ? createDiffFileNavigation(
-        orderedFiles,
-        changedFileIndex(orderedFiles, selected, selectedFolder ?? selected.project),
-        (entry) => showInspectorFile('task', task.id, entry.project, entry.file)
-      )
-    : null
+  const viewingDiff = selected !== null
+  const orderedFiles = useMemo(() => {
+    if (!viewingDiff || !changes) return []
+    const visibleRepos = changes.filter((repo) => repo.base)
+    return flattenInspectorChanges(visibleRepos.map((repo) => ({ project: repo.path, files: repo.files })), changedFilesView)
+  }, [changes, changedFilesView, viewingDiff])
+  const diffNavigation = useMemo(() => {
+    if (!selected) return null
+    return createDiffFileNavigation(
+      orderedFiles,
+      changedFileIndex(orderedFiles, selected, selectedFolder ?? selected.project),
+      (entry) => showInspectorFile('task', task.id, entry.project, entry.file)
+    )
+  }, [orderedFiles, selected, selectedFolder, task.id])
   return (
     <InspectorPanel
       label={t('TaskInspector.taskInspector')}

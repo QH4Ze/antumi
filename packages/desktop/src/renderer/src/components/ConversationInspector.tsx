@@ -5,7 +5,7 @@ import { t } from '../i18n'
 import { HelperPanel } from './HelperPanel'
 import { useHelper, useHelperSupported, withHelperTab } from '../helper-conversations'
 import { GitInspector } from './GitInspector'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { openTodoCount, type Conversation, type FolderChanges } from '@antumi/protocol'
 import { pathShortener, usePlans } from '../chat-state'
 import { refreshConversationRuleSnapshots, useCodingRulesEnabled, useConversationRuleSnapshots, useCore } from '../core-store'
@@ -111,17 +111,20 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
   const changes = useFolderChanges(conversation.id, conversation.updatedAt, refreshCount)
   const heads = useProjectHeads({ kind: 'conversation', id: conversation.id }, conversation.updatedAt, refreshCount)
   const fileCount = changes?.reduce((sum, folder) => sum + folder.files.length, 0) ?? 0
-  const visibleFolders = changes?.filter((folder) => folder.head !== null || folder.files.length > 0) ?? []
-  const orderedFiles = selected
-    ? flattenInspectorChanges(visibleFolders.map((folder) => ({ project: folder.path, files: folder.files })), changedFilesView)
-    : []
-  const diffNavigation = selected
-    ? createDiffFileNavigation(
-        orderedFiles,
-        changedFileIndex(orderedFiles, selected, selected.project),
-        (entry) => showInspectorFile('conversation', conversation.id, entry.project, entry.file)
-      )
-    : null
+  const viewingDiff = selected !== null
+  const orderedFiles = useMemo(() => {
+    if (!viewingDiff || !changes) return []
+    const visibleFolders = changes.filter((folder) => folder.head !== null || folder.files.length > 0)
+    return flattenInspectorChanges(visibleFolders.map((folder) => ({ project: folder.path, files: folder.files })), changedFilesView)
+  }, [changes, changedFilesView, viewingDiff])
+  const diffNavigation = useMemo(() => {
+    if (!selected) return null
+    return createDiffFileNavigation(
+      orderedFiles,
+      changedFileIndex(orderedFiles, selected, selected.project),
+      (entry) => showInspectorFile('conversation', conversation.id, entry.project, entry.file)
+    )
+  }, [orderedFiles, selected, conversation.id])
   return (
     <InspectorPanel
       label={t('ConversationInspector.conversationInspector')}
