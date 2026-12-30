@@ -1,6 +1,6 @@
 import { holdsSquadResult } from '../attention'
 import { t, tr } from '../i18n'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { focusPaneInput, useCore, useHostKey } from '../core-store'
 import { setSchedulesOpen } from '../window-store'
 import { composerDraft } from '../composer-drafts'
@@ -41,11 +41,13 @@ type StateItem = Extract<ChatItem, { kind: 'state' }>
 // inspector with the files.
 function ChangesChip({ conversation, finishedCalls }: { conversation: Conversation; finishedCalls: number }) {
   const surface = useChatSurface()
-  const files = useChangedFiles(surface.changes, conversation.updatedAt, finishedCalls) ?? []
-  if (files.length === 0) return null
-  // New and binary files have no line counts; a row of only those would read +0 −0.
-  const counted = files.filter((file) => file.additions !== null && file.deletions !== null)
-  const totals = changeLineTotals(counted)
+  const files = useChangedFiles(surface.changes, conversation.updatedAt, finishedCalls)
+  const totals = useMemo(() => {
+    // New and binary files have no line counts; a row of only those would read +0 −0.
+    const counted = files?.filter((file) => file.additions !== null && file.deletions !== null)
+    return counted?.length ? changeLineTotals(counted) : null
+  }, [files])
+  if (!files?.length) return null
   return (
     <button
       type="button"
@@ -54,7 +56,7 @@ function ChangesChip({ conversation, finishedCalls }: { conversation: Conversati
       onClick={surface.showChanges}
     >
       <span>{tr('ChatDock.filesChanged', { value1: files.length })}</span>
-      {counted.length > 0 && (
+      {totals && (
         <span className="chat-diff-count mono">
           <span className="chat-diff-added">+{totals.added}</span>
           <span className="chat-diff-removed">−{totals.removed}</span>
