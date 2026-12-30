@@ -20,7 +20,7 @@ export function BrowserSidePanel({ windowed = false }: { windowed?: boolean }) {
   const tabs = useBrowserPanelTabs(scope)
   return (
     <aside className="side-panel browser-side-panel" aria-label={t('BrowserSidePanel.browser')} data-maximized={maximized || undefined}>
-      <header className="terminal-panel-header browser-side-header">
+      <header className="terminal-panel-header panel-tab-header">
         <RowHostMark />
         <BrowserTabStrip scope={scope} {...tabs} />
         <PanelWindowButton kind="browser" windowed={windowed} />

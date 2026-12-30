@@ -3182,6 +3182,8 @@
   "SupportSettings": {
     "title": "Support & feedback",
     "description": "Having trouble, sharing an idea or looking for other Antumi users?",
+    "website": "Website",
+    "copyEmail": "Copy email address {email}",
     "share": "Share Antumi",
     "shareDescription": "Preview and copy a message",
     "copyShare": "Copy share text",

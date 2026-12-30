@@ -3182,6 +3182,8 @@
   "SupportSettings": {
     "title": "支持与反馈",
     "description": "遇到问题、想提建议，或是想和大家聊聊 Antumi？",
+    "website": "官网",
+    "copyEmail": "复制邮箱 {email}",
     "share": "分享 Antumi",
     "shareDescription": "预览并复制分享文案",
     "copyShare": "复制分享文案",

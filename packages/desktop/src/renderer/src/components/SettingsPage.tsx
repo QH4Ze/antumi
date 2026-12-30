@@ -113,6 +113,7 @@ import { AppearanceSettings } from './AppearanceSettings'
 import { KeyboardShortcutSettings, matchingShortcuts } from './KeyboardShortcutSettings'
 import './settings-page.css'
 import { coreOf } from '../hosts'
+import { PROJECT_EMAIL } from '../project-contact'
 import type { HostKey } from '../../../shared/backend-location'
 
 function NativeNotificationRows() {
@@ -1104,7 +1105,7 @@ const SECTIONS: readonly Section[] = localized(() => ([
     group: t('ChatFontPicker.other'),
     title: t('SupportSettings.title'),
     description: t('SupportSettings.description'),
-    keywords: [t('SupportSettings.wechat'), t('SupportSettings.sponsor'), t('SupportSettings.openSponsor'), t('ContactAuthor.title'), t('ProjectStar.title'), t('SupportSettings.share'), t('SupportSettings.copyShare'), t('SettingsPage.projectWebsite'), t('SupportSettings.feedback'), t('SupportSettings.community'), 'star', 'GitHub', 'share', 'feedback', 'support', 'community', 'issues'],
+    keywords: [t('SupportSettings.wechat'), t('SupportSettings.sponsor'), t('SupportSettings.openSponsor'), t('ContactAuthor.title'), t('ProjectStar.title'), t('SupportSettings.share'), t('SupportSettings.copyShare'), t('SettingsPage.projectWebsite'), t('SupportSettings.website'), t('SupportSettings.copyEmail', { email: PROJECT_EMAIL }), t('SupportSettings.feedback'), t('SupportSettings.community'), 'star', 'GitHub', 'share', 'feedback', 'support', 'community', 'issues'],
     Icon: MegaphoneIcon,
     grouped: true,
     Body: SupportSettings

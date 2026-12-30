@@ -3029,6 +3029,8 @@ export interface MessageValues {
   "StorageSettings.automaticDescription": NoValues
   "SupportSettings.title": NoValues
   "SupportSettings.description": NoValues
+  "SupportSettings.website": NoValues
+  "SupportSettings.copyEmail": { email: unknown }
   "SupportSettings.share": NoValues
   "SupportSettings.shareDescription": NoValues
   "SupportSettings.copyShare": NoValues

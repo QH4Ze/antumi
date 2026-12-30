@@ -12,6 +12,7 @@ import { ALL_TABS, useBrowserTabs } from '../browser-state'
 import { formatBytes, worktreeRows, worktreeSummary } from '../worktree-groups'
 import { useWorktrees } from '../worktree-store'
 import { useShortcutLabel } from '../keyboard-shortcuts'
+import { projectWebsiteUrl } from '../project-contact'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useCompactToolbar } from '../toolbar-layout'
 import { useDevicesHere } from '../devices'
@@ -136,6 +137,9 @@ function HelpButton() {
           openConversationDraft(host, [], null, null, null, { text: '', projects: [], agent: helpAgent, model: null, productHelp: true })
         })} />}
         <MenuItem icon={<BookIcon />} label={t('GuideView.guide')} onSelect={() => select(openGuide)} />
+        <a className="menu-item menu-link" role="menuitem" href={projectWebsiteUrl()} target="_blank" rel="noreferrer" onClick={() => setAt(null)}>
+          <span className="menu-item-icon"><GlobeIcon /></span><span className="menu-item-title">{t('SupportSettings.website')}</span>
+        </a>
         <MenuItem icon={<SparkIcon />} label={t('FeatureTour.title')} onSelect={() => select(() => startFeatureTour(host))} />
         <MenuItem icon={<PulseIcon />} label={t('SetupGuide.title')} onSelect={() => select(openSetup)} />
         <MenuItem icon={<BoltIcon />} label={t('KeyboardShortcuts.title')} onSelect={() => select(() => setSettingsOpen(true, 'keyboard-shortcuts'))} />
@@ -176,7 +180,7 @@ function SupportButton() {
       </button>
       {at && <ContextMenu at={at} align="end" above trigger={trigger.current} label={t('SupportSettings.title')} onClose={closeMenu}>
         <MenuItem icon={<ChatIcon />} label={t('StatusBar.joinCommunity')} onSelect={() => { closeMenu(); setCommunityOpen(true) }} />
-        <a className="menu-item feedback-issue-link" role="menuitem" href={issueUrl} target="_blank" rel="noreferrer" onClick={closeMenu}>
+        <a className="menu-item menu-link" role="menuitem" href={issueUrl} target="_blank" rel="noreferrer" onClick={closeMenu}>
           <span className="menu-item-icon"><BugIcon /></span><span className="menu-item-title">{t('StatusBar.submitGitHubIssue')}</span>
         </a>
         <MenuItem icon={<CoffeeIcon />} label={t('SupportSettings.sponsor')} onSelect={() => { closeMenu(); setSponsorOpen(true) }} />

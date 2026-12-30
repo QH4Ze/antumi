@@ -521,33 +521,79 @@ body.stacked-panel-resizing * {
 .terminal-tab-strip {
   flex: 1;
   min-width: 0;
+  height: 34px;
   display: flex;
   align-items: center;
   gap: 2px;
 }
 
-.terminal-tabs {
+/* The tabs of the terminal and the browser. The open one is cut out of the header's bottom line and
+   flows into what it shows: the strip reaches down over that line, with room at its ends for the
+   tab's flared feet, which a scrolling box would clip. */
+/* A step darker than other dividers, or the tab's outline is lost on white. */
+.panel-tab-header { padding-bottom: 0; padding-left: 0; border-bottom-color: var(--border-2); }
+
+.panel-tabs {
   flex: 0 1 auto;
   min-width: 0;
+  height: 34px;
   display: flex;
+  align-self: flex-end;
+  align-items: flex-end;
   gap: 2px;
-  overflow-x: auto;
+  margin-bottom: -1px;
+  padding: 0 var(--radius);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--radius);
+}
+
+.panel-tabs::-webkit-scrollbar { display: none; }
+
+.panel-tab {
+  position: relative;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  padding-bottom: 2px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* The sticky surface: nearly solid over a wallpaper too, so the line does not show through. */
+.panel-tab[data-active] {
+  z-index: 1;
+  border-color: var(--border-2);
+  background: var(--surface-sticky);
+}
+
+.panel-tab[data-active]::before,
+.panel-tab[data-active]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--radius);
+  height: var(--radius);
+  pointer-events: none;
+}
+
+.panel-tab[data-active]::before {
+  left: calc(-1 * var(--radius));
+  background: radial-gradient(circle at 0 0, transparent calc(var(--radius) - 1.5px), var(--border-2) calc(var(--radius) - 1px) var(--radius), var(--surface-sticky) calc(var(--radius) + 0.5px));
+}
+
+.panel-tab[data-active]::after {
+  right: calc(-1 * var(--radius));
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--radius) - 1.5px), var(--border-2) calc(var(--radius) - 1px) var(--radius), var(--surface-sticky) calc(var(--radius) + 0.5px));
 }
 
 .terminal-tab-add {
   flex-shrink: 0;
-  margin-left: 2px;
 }
 
 .terminal-tab {
-  display: flex;
-  align-items: center;
   flex-shrink: 0;
-  border-radius: var(--radius-sm);
-}
-
-.terminal-tab[data-active] {
-  background: var(--surface-muted);
 }
 
 /* A tab an agent runs a command in: its icon before the command, and once it ends, a mark. */
@@ -567,7 +613,7 @@ body.stacked-panel-resizing * {
 
 .terminal-tab [role='tab'] {
   max-width: 160px;
-  padding: 4px 2px 4px 10px;
+  padding: 4px 2px 4px 8px;
   overflow: hidden;
   border: 0;
   background: transparent;
@@ -4349,7 +4395,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .statusbar .statusbar-feedback { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 24px; padding: 0 6px; }
 .statusbar .statusbar-feedback svg { width: 15px; height: 15px; }
 .statusbar .statusbar-feedback[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
-.feedback-issue-link { color: inherit; text-decoration: none; }
+.menu-link { color: inherit; text-decoration: none; }
 .feedback-community-dialog { width: min(420px, calc(100vw - 32px)); }
 .feedback-community-dialog .modal-body { gap: 12px; padding: 22px; }
 .feedback-community-description { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
@@ -11131,14 +11177,13 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* The browser panel: the strip of tabs as its top bar, the address, the page, a status line. The
    page is a native view main places over the stage; the stage marks where, and frames a tab held
    at a size of its own. */
-.browser-side-header { padding-left: 6px; }
 .browser-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.browser-tab-strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
-.browser-tabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.browser-tabs::-webkit-scrollbar { display: none; }
-.browser-tab { display: flex; align-items: center; flex: 0 1 180px; min-width: 64px; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
-.browser-tab:hover { background: var(--fill); }
-.browser-tab[data-active] { background: var(--surface-muted); color: var(--text); }
+.browser-tab-strip { flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 2px; }
+.browser-tab { flex: 0 1 180px; min-width: 64px; padding-right: 4px; color: var(--text-muted); }
+/* A pill behind the name, clear of the line a whole tab's fill would cover. */
+.browser-tab:not([data-active]) { isolation: isolate; }
+.browser-tab:not([data-active]):hover::before { content: ''; position: absolute; z-index: -1; inset: 3px 0 4px; border-radius: var(--radius-sm); background: var(--fill); }
+.browser-tab[data-active] { color: var(--text); }
 .browser-tab [role='tab'] { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 2px 0 8px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
 .browser-tab-close { flex-shrink: 0; }
 .browser-tab-icon { display: inline-flex; flex-shrink: 0; color: var(--text-3); }
@@ -11151,7 +11196,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .browser-tab-close { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: pointer; }
 .browser-tab-close svg { width: 11px; height: 11px; }
 .browser-tab-close:hover { background: var(--fill-2); color: var(--text); }
-.browser-tab-add { flex-shrink: 0; margin-left: 2px; }
+.browser-tab-add { flex-shrink: 0; }
 .browser-address { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 /* The native page covers anything drawn below the address bar. */
 .browser-address [data-tooltip]::after { top: auto; bottom: calc(100% + 6px); }
