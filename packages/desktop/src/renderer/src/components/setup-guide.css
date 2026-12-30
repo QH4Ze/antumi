@@ -10,29 +10,14 @@
   align-items: flex-end;
   pointer-events: none;
 }
-.setup-guide[data-blocked] { visibility: hidden; }
 .setup-guide-inner { display: flex; align-items: flex-end; gap: 12px; width: 100%; pointer-events: auto; }
-.setup-guide-pet { flex: 0 0 80px; width: 80px; height: 80px; }
 .setup-guide-speech { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1; max-height: min(62vh, 460px, calc(100dvh - 48px)); overflow: hidden; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius); box-shadow: var(--shadow-float); padding: 12px; font-size: 14px; line-height: 1.5; }
 .pet-speech-content { min-width: 0; flex: 1; }
-/* What a step says scrolls; its buttons, and the way out among them, stay in view. */
 .setup-guide-speech > .pet-speech-content { display: flex; flex-direction: column; align-self: stretch; min-height: 0; }
 .pet-speech-text { margin: 0; overflow-wrap: anywhere; }
 .setup-guide-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .setup-guide-heading > [role='status'] { font-weight: 500; }
-.setup-guide-position { margin-left: auto; font-size: 12px; color: var(--text-3); }
-.setup-guide-details { display: grid; justify-items: start; gap: 4px; min-height: 0; overflow-y: auto; color: var(--text-muted); }
-.setup-guide-details p { margin: 4px 0 0; overflow-wrap: anywhere; }
-.setup-guide-details > p:empty { display: none; }
 .setup-guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.setup-guide-actions > .setup-guide-exit { margin-left: auto; }
-/* Beside a conversation: at the top, where it covers neither the composer nor the latest reply. */
-.setup-guide[data-aside] { top: 56px; right: 16px; bottom: auto; left: auto; width: min(440px, calc(100vw - max(240px, 40vw) - 32px)); transform: none; }
-.setup-guide[data-aside] .pet-speech-content { flex-flow: row wrap; align-items: center; gap: 4px 12px; }
-.setup-guide[data-aside] .pet-speech-text { flex: 1 1 auto; }
-.setup-guide[data-aside] .setup-guide-actions { margin-top: 0; }
 @media (max-width: 600px) {
   .setup-guide { width: calc(100vw - 16px); }
-  .setup-guide-inner { gap: 4px; }
-  .setup-guide-pet { flex-basis: 48px; width: 48px; height: 48px; }
 }

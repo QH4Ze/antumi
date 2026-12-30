@@ -43,6 +43,7 @@ export const codex: AgentDescriptor = {
   environment: {
     role: '聊天界面以 `codex app-server` 运行它；没装也可以使用其他 Agent。',
     install: 'npm install -g @openai/codex',
+    signInCommand: 'codex login',
     signIn: '在终端里运行 codex login'
   },
   usageWhere: '在 Codex 的用量设置里使用',

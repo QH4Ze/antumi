@@ -425,7 +425,7 @@ const topics = await host.call('list', { channel: 'hot' })
 
 ```
 default-src 'none'; script-src antumi-plugin:; style-src antumi-plugin: 'unsafe-inline';
-img-src antumi-plugin: https: data: blob:; media-src antumi-plugin: https:;
+img-src antumi-plugin: https: data: blob:; media-src antumi-plugin: https: data: blob:;
 connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'
 ```
 
@@ -433,6 +433,7 @@ connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'
 
 - 脚本只能是外链的普通脚本（打包成 IIFE）。ES module 和内联脚本都不会执行。
 - 页面不能联网，数据都经后台取。图片可以直接用 https 地址。
+- 要播放用户电脑上的音视频，由后台分段读出来，页面拼成 `blob:` 地址再播放（插件接口 0.26.0 起）。
 - 没有 `localStorage`、cookie 和 IndexedDB，要留的数据用 `setState`。
 - 页面不能跳转，链接用 `open()`。
 - 焦点在页面里时，带 ⌘/Ctrl/Alt 的组合键和 F1–F12 由 SDK 转给应用，应用快捷键照常可用。

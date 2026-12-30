@@ -1,5 +1,5 @@
 import { localized, t, tr } from '../i18n'
-import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ALLOW_SITE_ALWAYS, isHostApproval, isTerminalRunTool, isUploadApproval, terminalToolKind, type ChatDecision, type ChatItem, type ChatPermissionMode, type ChatQuestion, type Conversation } from '@antumi/protocol'
 import { useMemberModeHint } from '../agent-call-mode'
 import { antumiToolPresentation, antumiToolTitle, type SavedAgents } from '../antumi-tool-presentation'
@@ -61,15 +61,24 @@ const RESOLUTION_TEXT: Record<NonNullable<ApprovalItem['resolution']>, string> =
   cancelled: t('ChatRequestCards.cancelled')
 }))
 
+// Told of an answer on its way and how it went, where the card stands outside a chat and what holds
+// it has its own to say of that.
+export type AnswerListener = { sending(): void; answered(decision: ChatDecision): void; failed(): void }
+export const AnswerListening = createContext<AnswerListener | null>(null)
+
 export function useResponder(conversationId: string, requestId: string) {
   const perform = usePerform()
+  const listener = useContext(AnswerListening)
   const [busy, setBusy] = useState(false)
   // Whether the answer went through.
   const respond = async (decision: ChatDecision, extra: { choice?: string; mode?: ChatPermissionMode; message?: string; answers?: Record<string, string[]>; shownInFull?: boolean } = {}): Promise<boolean> => {
     if (busy) return false
     setBusy(true)
+    listener?.sending()
     const done = await perform((rpc) => rpc.call('conversations.respond', { id: conversationId, requestId, decision, ...extra }))
     setBusy(false)
+    if (done !== null) listener?.answered(decision)
+    else listener?.failed()
     return done !== null
   }
   return { busy, respond }

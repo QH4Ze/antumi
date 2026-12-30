@@ -1,6 +1,6 @@
 import type { HostKey } from '../../../shared/backend-location'
 import { t, tr } from '../i18n'
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { MAX_TASK_REPOS, type TaskRepo, type ProjectChoice } from '@antumi/protocol'
 import { useCore, useHostKey, usePerform } from '../core-store'
 import { canPickFolder, pickFolder } from '../desktop-bridge'
@@ -9,6 +9,7 @@ import { Popover } from './Popover'
 import { ChevronDownIcon, FolderIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
 import { projectName } from '../project-names'
+import type { ProjectWanted } from '../project-wanted'
 import { availableProjects, useRecentProjectChoices, useProjectDescriptions } from '../project-choices'
 import { ProjectChoiceLabel, projectChoiceTitle } from './ProjectChoiceLabel'
 import { labelValue } from '../text-punctuation'
@@ -123,7 +124,8 @@ function ProjectMenu({
 type ProjectEntry = Pick<TaskRepo, 'path' | 'worktreePath'>
 
 // Controlled: shows `projects` and reports the new path list through `onChange`. With
-// `primaryLocked`, projects can still be added and removed but the first one stays first.
+// `primaryLocked`, projects can still be added and removed but the first one stays first. `wanted`
+// marks the button as the one thing left to do.
 export function ProjectPicker({
   projects,
   onChange,
@@ -131,7 +133,8 @@ export function ProjectPicker({
   primaryLocked = false,
   maxProjects = MAX_TASK_REPOS,
   compact = false,
-  dock
+  dock,
+  wanted
 }: {
   projects: readonly ProjectEntry[]
   onChange: (paths: string[]) => void
@@ -140,6 +143,7 @@ export function ProjectPicker({
   maxProjects?: number
   compact?: boolean
   dock?: { label: string; hint?: string }
+  wanted?: ProjectWanted
 }) {
   const host = useHostKey()
   const perform = usePerform()
@@ -172,6 +176,15 @@ export function ProjectPicker({
       add(picked)
     }
   }
+
+  // With nothing to list, the menu would only stand between the user and the folder.
+  const choose = () => wanted && recent.length === 0 && canPickFolder() ? void browse(recent) : setOpen(!open)
+  const asked = wanted?.asked ?? 0
+  const answered = useRef(asked)
+  useEffect(() => {
+    if (asked > answered.current && !open) choose()
+    answered.current = asked
+  }, [asked])
 
   const forget = async (projectPath: string) => {
     const removed = recent.filter((choice) => choice.path === projectPath || choice.source === projectPath)
@@ -232,12 +245,13 @@ export function ProjectPicker({
             className={dock ? 'chat-projects' : 'chip chip-add-button'}
             aria-haspopup="dialog"
             aria-expanded={open}
+            data-wanted={wanted ? true : undefined}
             disabled={locked}
-            onClick={() => setOpen(!open)}
+            onClick={choose}
           >
             {dock ? (
               <><FolderIcon /><span className="chat-projects-name">{dock.label}</span><ChevronDownIcon /></>
-            ) : compact && paths.length === 0 ? (
+            ) : compact && !wanted && paths.length === 0 ? (
               <>{tr('ProjectPicker.noProject_1431', { value1: <FolderIcon /> })}</>
             ) : t('ProjectPicker.addProject_1432')}
           </button>
@@ -254,6 +268,7 @@ export function ProjectPicker({
           )}
         </span>
       )}
+      {wanted && !open && <span className="project-wanted" role="status">{t('ProjectPicker.wanted')}</span>}
       {!dock && locked && projects.length === 0 && <span className="muted">{t('ProjectPicker.notSet')}</span>}
     </div>
   )

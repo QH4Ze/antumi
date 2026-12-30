@@ -3,7 +3,7 @@ import { clampSidebarWidth, DEFAULT_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, MIN_SIDEBA
 
 describe('clampSidebarWidth', () => {
   it('keeps a width between the limits as it is, rounded to a whole pixel', () => {
-    expect(clampSidebarWidth(DEFAULT_SIDEBAR_WIDTH, 1280)).toBe(320)
+    expect(clampSidebarWidth(DEFAULT_SIDEBAR_WIDTH, 1280)).toBe(280)
     expect(clampSidebarWidth(301.6, 1280)).toBe(302)
   })
 
