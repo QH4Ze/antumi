@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { createRpcClient, RpcRequest, type PluginInfo, type PluginInspection, type RpcConnection } from '@antumi/protocol'
 import { KeptDataChoice, PluginReview, updateAfterReview } from './PluginAccessConfirm'
+import { PluginAccessList } from './PluginAccessList'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -27,6 +28,13 @@ describe('PluginReview', () => {
 
   it('still names the servers a core from before gives only as contributions', () => {
     expect(drawn(inspection)).toContain('demo_docs')
+  })
+})
+
+describe('PluginAccessList', () => {
+  it('names the variables an update adds, even when it adds nothing else', () => {
+    const access = { antumi: [], network: [], files: [], processes: [], env: ['AWS_SECRET_ACCESS_KEY'] }
+    expect(renderToStaticMarkup(createElement(PluginAccessList, { access, added: true }))).toContain('AWS_SECRET_ACCESS_KEY')
   })
 })
 

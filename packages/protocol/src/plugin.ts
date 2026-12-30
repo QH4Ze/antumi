@@ -6,7 +6,7 @@ import { LoginNotice, LoginPrompt, SettingField, SourceId, SourceIssue, SourcePr
 import { TextTranslations, translationsOf } from './localization'
 import { WritebackRuleHints, WritebackType } from './source-writeback-rules'
 import { PluginBrowserRequest, PluginBrowserResult, PluginBrowserSite } from './plugin-browser'
-import { PluginAccess, PluginAccessAdded, readableAccess, readableAccessAdded } from './plugin-access'
+import { PluginAccess, PluginAccessAdded, PluginEnvNames, readableAccess, readableAccessAdded } from './plugin-access'
 import { ChatCommandFields } from './chat-commands'
 import { McpServerName } from './mcp'
 import { PluginSettingField, unlessProblem } from './plugin-settings'
@@ -161,7 +161,7 @@ export const PluginManifest = z.object({
   entry: z.object({ runtime: z.literal('node'), main: z.string().min(1).max(240) }).optional(),
   access: PluginAccess.optional(),
   browserSites: z.array(PluginBrowserSite).max(8).refine((sites) => new Set(sites.map((site) => site.id)).size === sites.length).optional(),
-  env: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32).default([])
+  env: PluginEnvNames.default([])
 }).superRefine((manifest, context) => {
   const { sources, pages, settings = [], events = [], schedules = [], commands = [], menus = {}, views = [], fileViewers = [], mentions = [], promptContext, memory, beforeTool, quotas = [], checkins = [], tools = [], mcpServers = [] } = manifest.contributes
   const coded = sources.length + pages.length + events.length + schedules.length + commands.length + views.length + mentions.length + quotas.length + (promptContext ? 1 : 0) + (memory ? 1 : 0) + (beforeTool ? 1 : 0)
@@ -264,7 +264,7 @@ export const PluginUpdate = z.object({
   latestVersion: PluginVersion.nullable(),
   checkedAt: z.number(),
   error: z.string().nullable(),
-  // What the available version asks for beyond the installed one (code and MCP servers included);
+  // What the available version asks for beyond the installed one (code, MCP servers and environment variables included);
   // updating to it needs the user's approval of it.
   accessAdded: readableAccessAdded.optional()
 })

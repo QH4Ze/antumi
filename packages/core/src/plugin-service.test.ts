@@ -829,6 +829,17 @@ describe('plugin installation and activation', () => {
     expect(plugins.list().find((plugin) => plugin.id === 'demo.pack')?.version).toBe('1.0.0')
   })
 
+  it('asks about the environment variables a version adds', async () => {
+    const from = path.join(root, 'input-env')
+    await pluginFixture(from, { extra: { env: ['TRACKER_TOKEN'] } })
+    await plugins.install({ kind: 'local', path: from })
+    await pluginFixture(from, { version: '1.1.0', extra: { env: ['TRACKER_TOKEN', 'AWS_SECRET_ACCESS_KEY'] } })
+    await expect(plugins.update('demo.source')).rejects.toMatchObject({ reason: 'plugin-access-widened', payload: { added: { ...none, env: ['AWS_SECRET_ACCESS_KEY'] } } })
+    await expect(plugins.update('demo.source', false, { id: 'demo.source', version: '1.1.0', added: none })).rejects.toMatchObject({ reason: 'plugin-access-widened' })
+    expect(plugins.list()[0]?.version).toBe('1.0.0')
+    expect(await plugins.update('demo.source', false, { id: 'demo.source', version: '1.1.0', added: { ...none, env: ['AWS_SECRET_ACCESS_KEY'] } })).toMatchObject({ version: '1.1.0' })
+  })
+
   it('installs only the package the user was shown', async () => {
     const zip = async (name: string, version: string, network: string[]) => {
       const directory = path.join(root, `${name}-files`)

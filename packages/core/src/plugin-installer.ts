@@ -503,7 +503,7 @@ export class PluginInstaller {
     if (changed) throw new Rejection(PACKAGE_CHANGED, `插件包已不是你确认时的 ${approval.id} ${approval.version}（现在是 ${manifest.id} ${manifest.version}），没有安装。请重新查看后再试`)
   }
 
-  // A version that adds to what the running one reaches (its access list, code, MCP servers) waits
+  // A version that adds to what the running one reaches (its access list, code, MCP servers, environment variables) waits
   // for the user to accept exactly that difference. A first install has nothing to compare with: the
   // client shows the whole list (plugins.inspect), which checkApproved holds the package to.
   private checkWidening(current: Installed | undefined, next: PluginManifest, consent: Consent): void {

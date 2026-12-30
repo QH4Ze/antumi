@@ -8182,6 +8182,7 @@ export interface MessageValues {
   "PluginAccess.widenedBody": { name: unknown }
   "PluginAccess.widenedSwitch": NoValues
   "PluginAccess.bringsHeading": NoValues
+  "PluginAccess.envHeading": NoValues
   "PluginAccess.addedCode": NoValues
   "PluginAccess.addedMcpRemote": { name: unknown; url: unknown }
   "PluginAccess.addedMcpScript": { name: unknown }

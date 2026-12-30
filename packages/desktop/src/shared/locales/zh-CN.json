@@ -8875,6 +8875,7 @@
     "widenedBody": "「{name}」的这个版本比现在的多要求了一些访问。不确认就继续用现在的版本。",
     "widenedSwitch": "允许并切换",
     "bringsHeading": "代码和 MCP 服务",
+    "envHeading": "它的后台能读到的环境变量",
     "addedCode": "开始含代码：Antumi 会运行它的后台或 MCP 脚本",
     "addedMcpRemote": "MCP 服务 {name}：智能体会把工具调用发到 {url}",
     "addedMcpScript": "MCP 服务 {name}：智能体会运行插件里的脚本",

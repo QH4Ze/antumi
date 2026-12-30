@@ -8875,6 +8875,7 @@
     "widenedBody": "Esta versão de “{name}” pede mais acesso que a atual. Sem a sua confirmação a versão atual permanece.",
     "widenedSwitch": "Permitir e mudar",
     "bringsHeading": "Código e servidores MCP",
+    "envHeading": "Variáveis de ambiente que o backend dele pode ler",
     "addedCode": "Agora contém código: Antumi executa seu backend ou MCP scripts",
     "addedMcpRemote": "MCP servidor {name}: agentes enviam chamadas de ferramenta para {url}",
     "addedMcpScript": "MCP servidor {name}: os agentes executam um script do plugin",

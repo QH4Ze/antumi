@@ -70,15 +70,19 @@ export function pluginHasCode(manifest: { entry?: unknown; contributes: { fileVi
   return manifest.entry !== undefined || (manifest.contributes.fileViewers ?? []).length > 0 || (manifest.contributes.mcpServers ?? []).some((server) => 'main' in server)
 }
 
+// The host's environment variables a plugin's backend is given; it gets no others.
+export const PluginEnvNames = z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32)
+
 // What a version adds over the installed one, as a client lists it: its access list's additions, and
-// what reaches as far without being on the list: code where there was none, and MCP servers, which
-// agents run (main) or send their tool calls to (url) whether or not access.network names the site.
+// what reaches as far without being on the list: code where there was none, MCP servers, which
+// agents run (main) or send their tool calls to (url) whether or not access.network names the site,
+// and environment variables, which often hold tokens.
 // tools: the record the plugin's own tools are listed under (contributes.tools). It is one of
 // mcpServers so a client from before them lists it and can approve it too.
 export const PluginAccessAdded = PluginAccess.extend({
   code: z.literal(true).optional(),
   mcpServers: z.array(z.object({ name: McpServerName, url: z.string().max(2048).optional(), tools: z.literal(true).optional() })).max(16).optional(),
-  env: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32).optional()
+  env: PluginEnvNames.optional()
 })
 export type PluginAccessAdded = z.infer<typeof PluginAccessAdded>
 export const readableAccessAdded = PluginAccessAdded.extend({ antumi: readableGrants })

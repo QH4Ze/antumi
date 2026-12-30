@@ -60,8 +60,8 @@ export function flagFor(id: string, version: string, flagged: readonly PluginFla
 
 // From the index alone: only the version it lists is ever offered, never a flagged one, one made for
 // other systems, nor one kept on disk (the user switched back from it, and the version menu has it).
-// The entry names no MCP servers, so what it adds is its access list and code; installing finds any
-// servers it adds.
+// The entry names no MCP servers or environment variables, so what it adds is its access list and
+// code; installing finds any of those it adds.
 export function marketUpdate(installed: Pick<PluginManifest, 'id' | 'version' | 'access' | 'entry' | 'contributes'>, kept: readonly string[], entry: PinnedPluginEntry, flagged: readonly PluginFlag[], now: number, platform?: PluginPlatform): PluginUpdate {
   const available = rcompare(entry.version, installed.version) < 0 && !kept.includes(entry.version) && !flagFor(entry.id, entry.version, flagged) && pluginRunsOn(entry.platforms, platform)
   const access = available ? accessAdded(installed.access, entry.access) : null
