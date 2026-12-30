@@ -50,7 +50,7 @@
 
 打开这个开关时，桌面端会先弹框说明两件事：执行默认全部放行（交给设过权限模式的智能体或团队时按它们的模式），事项的正文和评论会交给 Agent，包括别人写的。
 
-打开「自动开始执行」后，中枢判断需要改代码时调用 `source_task_create` 提交执行方案。它先用 `source_task_options` 查已登记项目、可用 Agent 和模型服务商，用 `source_task_catalog` 查模型和推理强度，再提交 `title`、`details`、`agent`、`repos[{path, reference?, startRef?}]`，以及可选的 `model`、`effort`、`modelProvider`、`dependsOn`。模型等为空表示执行 Agent 的默认值，不继承中枢的配置；权限不在参数里，任务按「预约运行的权限」（全局的无人值守模式）运行。开关授权自动启动。关闭时，该工具仅保存供用户确认的执行方案。
+打开「自动开始执行」后，中枢判断需要改代码时调用 `source_task_create` 提交执行方案。它先用 `source_task_options` 查已登记项目、可用 Agent 和模型服务商，用 `source_task_catalog` 查模型和推理强度，再提交 `title`、`details`、`agent`、`repos[{path, reference?, startRef?}]`，以及可选的 `model`、`effort`、`modelProvider`、`dependsOn`。模型等为空表示执行 Agent 的默认值，不继承中枢的配置；权限不在参数里，任务按无人值守运行的权限启动（默认全部放行）。开关授权自动启动。关闭时，该工具仅保存供用户确认的执行方案。
 
 中枢是智能体时，首条消息里列出它可以把任务交给的智能体：它自己（开发型时）和它能委派的智能体（`callableProfiles`），只列能接任务的（开发型、没归档、不是只接聊天平台、外部智能体支持无人值守）。方案里的 `profileId` 填其中一个，任务就交给它（`Task.profileId`）：用它自己的外部智能体、模型和模型服务商，方案里的 `model`、`effort`、`modelProvider` 不用。自动开始时和定时任务跑这个智能体一样：没设权限模式或设了全部放行就全部放行，设了别的模式就按那一档运行，要确认时停下等用户。没列出的、不能接任务的，方案被退回并写明原因，中枢改了再提交；裸的中枢不能填 `profileId`。不填 `profileId` 的方案照旧。
 
@@ -86,6 +86,14 @@ core 当场校验并更新任务，任何一步不过都把具体原因返回给
 - **记录。** 每一步写进只追加的表 `source_run_events(id, run_id, at, kind, detail)`：记下起点 `start-facts`、对账停下 `reconcile-stopped`、用户继续 `user-continued`，`detail` 里带阶段（`analysis` 或 `execution`）和当时的事实。旧 core 不读这张表。
 
 停止原因用可选字段 `stop { cause, assignee?, at }` 表达（分析记录和 `SourceFixInfo` 上各一个），不加状态值；旧客户端看到的是普通的等待用户和原因文字。能力标记 `source-run-reconcile`；`sources.autoInvestigation` 取一条运行，`sources.continueAutoInvestigation` 继续，两者都不开放给手机。
+
+## 占位任务收尾
+
+没进入执行的占位任务，除了分析报告 `answered` 时完成、失败或取消时废弃，还看事项的真实状态：现取到完成类状态（PR 合并或关闭都算）就标为已完成，不看报告，也不看用户是否接手。走 `finishInvestigationTask`，不写回写意图。
+
+- **什么时候看。** 分析结束，或用户接手后那一轮结束时，现取一次；之后跟着来源自己的同步：事项不在结果里了，或结果里已是完成类，再现取一次确认，同一事项一小时最多一次。不在结果里本身不算完成（可能改了标签，或结果被截断）。启动后的第一次同步用同一规则清理以前留下的。不另设轮询，一次只读一个。
+- **什么时候不动。** 回合在进行、委派没回来、在等回答或叫醒、有待确认的执行方案、读不到状态。普通事项在分析中被别人关闭而停下的，仍等用户点「继续」或接手。
+- PR 在分析中合并而停下的旧记录，收尾时一并转为 `completed`。
 
 ## 在事项上提问
 

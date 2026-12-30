@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import type { Discussion, DiscussionMember } from '@antumi/protocol'
 import { discussionRequests } from '../discussion-progress'
 import { openRequest } from '../open-request'
 import { holdConversation, unwatch, useSession, watch } from '../session'
-import { space, type, useTheme } from '../theme'
+import { space } from '../theme'
 import { ApprovalDock, approvalTool, ProjectRoots, QuestionDock } from './chat'
 import { MemberMark } from './discussion-members'
 import { Chip, Muted } from './ui'
@@ -44,7 +44,6 @@ export function DiscussionRequests({ waiting }: { waiting: readonly DiscussionMe
 }
 
 function MemberRequest({ member }: { member: DiscussionMember }) {
-  const theme = useTheme()
   const id = member.conversationId
   const conversation = useSession((s) => s.conversations[id])
   const items = useSession((s) => s.chats[id]?.items)
@@ -55,12 +54,7 @@ function MemberRequest({ member }: { member: DiscussionMember }) {
   }, [id])
   const request = useMemo(() => items ? openRequest(items) : null, [items])
   if (!conversation || !request) return <View style={styles.loading}><Muted center>…</Muted></View>
-  const who = (
-    <View style={styles.who}>
-      <MemberMark agent={member.agent} profileId={member.profileId} size={18} />
-      <Text style={[type.sectionLabel, styles.shrink, { color: theme.text }]} numberOfLines={1}>{member.name}</Text>
-    </View>
-  )
+  const who = { name: member.name, mark: <MemberMark agent={member.agent} profileId={member.profileId} size={18} /> }
   return (
     <ProjectRoots.Provider value={conversation.projectPaths}>
       {request.kind === 'approval'
@@ -71,9 +65,7 @@ function MemberRequest({ member }: { member: DiscussionMember }) {
 }
 
 const styles = StyleSheet.create({
-  shrink: { flexShrink: 1 },
   tabs: { flexGrow: 0, flexShrink: 0 },
   tabsContent: { gap: 6, paddingHorizontal: space.md, paddingBottom: space.sm },
-  loading: { paddingVertical: space.sm },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 6 }
+  loading: { paddingVertical: space.sm }
 })

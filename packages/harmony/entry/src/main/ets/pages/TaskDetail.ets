@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { Session } from '../session/session';
 import { Task, taskStatusName } from '../model/task';
-import { TaskAction, TaskRoute, taskActions, taskAssignee, taskMenu, taskProfile } from '../model/task-board';
+import { TaskAction, TaskRoute, boardStatus, isReviewTask, taskActions, taskAssignee, taskMenu, taskProfile } from '../model/task-board';
 import { startBlockerOf, startModeOf } from '../model/task-start';
 import { conversationStatus, stateWord } from '../model/conversation-rows';
 import { folderName } from '../model/conversation';
@@ -122,9 +122,13 @@ struct TaskPage {
     return say('execute_directly');
   }
 
+  private statusOf(task: Task): string {
+    return boardStatus(task, this.live().conversations);
+  }
+
   // Why a pending task does not start here; '' when it does, or when that is not news.
   private blockerText(task: Task): string {
-    if (task.status !== 'pending' || !this.operates()) return '';
+    if (task.status !== 'pending' || isReviewTask(task) || !this.operates()) return '';
     const blocker = startBlockerOf(task, this.live().tasks);
     if (blocker === 'missing-repo') return say('needs_repo');
     if (blocker === 'missing-agent') return say('needs_agent');
@@ -251,13 +255,13 @@ struct TaskPage {
   Tags(task: Task) {
     Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
       Row({ space: 6 }) {
-        TaskGlyphView({ status: task.status })
-        this.Tag(say('chip_status'), taskStatusName(task.status), false)
+        TaskGlyphView({ status: this.statusOf(task) })
+        this.Tag(say('chip_status'), taskStatusName(this.statusOf(task)), false)
       }
       .height(32)
       .padding({ left: 11, right: 11 })
       .borderRadius(Radius.pill)
-      .backgroundColor(this.statusSoft(task.status))
+      .backgroundColor(this.statusSoft(this.statusOf(task)))
       .accessibilityGroup(true)
       if (taskAssignee(task, this.live().agents).length > 0) {
         Row({ space: 6 }) {

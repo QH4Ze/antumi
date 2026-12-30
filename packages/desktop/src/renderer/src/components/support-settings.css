@@ -8,7 +8,11 @@
   background: linear-gradient(108deg, var(--accent-bg), color-mix(in srgb, var(--accent) 3%, transparent) 70%, var(--accent-bg));
 }
 .settings [data-section='support'] .settings-section-header h2 { font-size: 26px; letter-spacing: -0.02em; }
-.support-repo { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.support-header-links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; }
+.support-header-links .copy-button.copy-button-text { height: auto; padding: 0; gap: 6px; font: inherit; font-size: 13px; font-weight: 500; }
+.support-header-links .copy-button:not([data-copied]) { color: var(--accent); }
+.support-header-links .copy-button-text svg { width: 16px; height: 16px; }
+.support-repo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; }
 .support-repo:hover, .support-panels .link-button:hover { text-decoration: underline; }
 .support-repo svg, .support-panels :is(.button, .link-button) svg { width: 16px; height: 16px; }
 .support-art { position: absolute; bottom: 0; right: 12px; width: 340px; height: 164px; pointer-events: none; color: var(--accent); transform-origin: right bottom; }

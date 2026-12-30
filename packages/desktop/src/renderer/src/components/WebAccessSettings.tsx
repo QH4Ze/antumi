@@ -6,7 +6,7 @@ import { useCore, usePerform, useHostKey } from '../core-store'
 import { backendAccess } from '../desktop-bridge'
 import { t } from '../i18n'
 import { agoText } from '../labels'
-import { linkUsed, readOrigins, signInLinks, tunnelCommand, type SignInLink } from '../web-access'
+import { isHttp, linkUsed, readOrigins, signInLinks, tunnelCommand, type SignInLink } from '../web-access'
 import { lacksFiles, sendWebFiles, useWebFiles } from '../web-files'
 import type { NotificationAccess } from '../web/web-client'
 import { CopyButton } from './CopyButton'
@@ -69,11 +69,11 @@ export function WebAccessPanel({ status, onStatus }: { status: WebAccessStatus; 
         />
         {status.enabled && <StateRow status={status} elsewhere={where !== null} />}
         <PortRow status={status} onStatus={onStatus} />
-        <OriginsRow saved={status.origins} onStatus={onStatus} />
+        <OriginsRow saved={status.origins} lanOpen={status.lanProxy === true} onStatus={onStatus} />
         {status.lanProxy !== undefined && (
           <SettingsRow
             label={t('WebAccess.lanProxy')}
-            description={<>{t('WebAccess.lanProxyDescription', at)}<span className="web-access-warning">{t('WebAccess.lanProxyWarning', at)}</span></>}
+            description={<>{t('WebAccess.lanProxyDescription', at)}<span className="web-access-warning">{t('WebAccess.lanProxyWarning')}</span></>}
             control={(labelId) => <Toggle labelId={labelId} checked={status.lanProxy === true} onChange={(enabled) => void perform((rpc) => rpc.call('web.setLanProxy', { enabled })).then(onStatus)} />}
           />
         )}
@@ -132,19 +132,25 @@ function PortRow({ status, onStatus }: { status: WebAccessStatus; onStatus: SetS
   )
 }
 
-function OriginsRow({ saved, onStatus }: { saved: readonly string[]; onStatus: SetStatus }) {
+const ORIGIN_PROBLEM = { invalid: 'WebAccess.originInvalid', http: 'WebAccess.originHttp', 'http-outdated': 'WebAccess.originHttpOutdated' } as const
+
+function OriginsRow({ saved, lanOpen, onStatus }: { saved: readonly string[]; lanOpen: boolean; onStatus: SetStatus }) {
   const perform = usePerform()
+  const lanHttp = useCore((s) => s.rpc?.features.includes('web-lan-http') ?? true)
   const joined = saved.join(', ')
   const [draft, setDraft] = useState(joined)
   useEffect(() => setDraft(joined), [joined])
-  const { origins, problem } = readOrigins(draft)
+  const { origins, problem } = readOrigins(draft, lanHttp)
   const changed = origins.join(', ') !== joined
   return (
     <SettingsRow
       label={t('WebAccess.origins')}
       description={problem
-        ? <span className="mobile-field-error" role="alert">{problem.kind === 'invalid' ? t('WebAccess.originInvalid', { address: problem.address }) : t('WebAccess.originsTooMany', { max: WEB_ORIGINS_MAX })}</span>
-        : t('WebAccess.originsDescription')}
+        ? <span className="mobile-field-error" role="alert">{problem.kind === 'too-many' ? t('WebAccess.originsTooMany', { max: WEB_ORIGINS_MAX }) : t(ORIGIN_PROBLEM[problem.kind], { address: problem.address })}</span>
+        : <>
+            {t('WebAccess.originsDescription')}
+            {origins.some(isHttp) && <span className="web-access-warning">{t('WebAccess.originHttpWarning')}{!lanOpen && ` ${t('WebAccess.originHttpClosed')}`}</span>}
+          </>}
       control={(labelId) => (
         <form className="mobile-inline-form" onSubmit={(event) => {
           event.preventDefault()

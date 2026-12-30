@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createRpcClient, Task, type ListeningPort, type RpcConnection } from '@antumi/protocol'
-import { portGroups, portKey, portUrl, openPort } from './port-state'
+import { portGroups, portKey, portUrl, openPort, stopPorts, usePorts } from './port-state'
 import { showBrowserTab, toggleTerminalPanel } from './core-store'
 import { setPortsMaximized, showTerminal, toggleBrowserPanel, togglePortsPanel, useWindow } from './window-store'
+import { fakeCore } from './test-two-hosts'
 import { TEST_HOST, testCore } from './test-host'
 
 const port: ListeningPort = { sessionId: 'session', pid: 123, startedAt: 'start', port: 3000, address: '127.0.0.1', command: 'node', canStop: true, terminalId: null, conversationId: null, taskId: null, label: null, cwd: '/project' }
@@ -84,5 +85,33 @@ describe('port panel navigation', () => {
     // The page opens under the ports it came from.
     expect(useWindow.getState()).toMatchObject({ browserPanelOpen: true, portsPanelOpen: true, utilityPanelOrder: ['ports', 'browser'] })
     expect(useWindow.getState().error).toBeNull()
+  })
+})
+
+describe('stopping listening services', () => {
+  it('skips protected listeners, stops each process once and refreshes once even after a failure', async () => {
+    let calls = 0
+    const core = fakeCore({
+      'ports.stop': () => ++calls === 1 ? new Error('gone') : { ok: true },
+      'ports.list': () => ({ ports: [], problem: null })
+    })
+    testCore.setState({ rpc: core.rpc, connection: 'connected' })
+    const ports = [port, { ...port, port: 8080 }, { ...port, pid: 124, canStop: false }, { ...port, pid: 125 }]
+    await Promise.all([stopPorts(TEST_HOST, ports), stopPorts(TEST_HOST, ports)])
+    expect(core.methods()).toEqual(['ports.stop', 'ports.stop', 'ports.list'])
+    expect(core.params('ports.stop')).toMatchObject([{ pid: 123, startedAt: 'start' }, { pid: 125 }])
+    expect(usePorts.of(TEST_HOST).getState().stopping).toBe(false)
+  })
+
+  it('does not continue a batch on a replacement connection', async () => {
+    const replacement = fakeCore()
+    const core = fakeCore({ 'ports.stop': () => {
+      testCore.setState({ rpc: replacement.rpc })
+      return { ok: true }
+    } })
+    testCore.setState({ rpc: core.rpc, connection: 'connected' })
+    await stopPorts(TEST_HOST, [port, { ...port, pid: 125 }])
+    expect(core.methods()).toEqual(['ports.stop'])
+    expect(replacement.methods()).toEqual([])
   })
 })

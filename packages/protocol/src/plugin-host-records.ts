@@ -309,6 +309,13 @@ export const pluginDataMethods = {
     params: z.object({ id: Id, text: z.string().trim().min(1).max(PLUGIN_TEXT_LIMIT) }),
     result: pluginWriteResult({ ref: z.string().max(100) }), scope: 'conversations:send'
   },
+  // A conversation the plugin opened itself goes on with another agent, told what was said so far;
+  // text is the first message to it. Between turns only, and never a saved agent's or to one. It
+  // keeps the mode it is in where the agent has that. model: as conversations.create.
+  'conversations.handoff': {
+    params: z.object({ id: Id, agent: AgentKind, text: z.string().trim().min(1).max(PLUGIN_TEXT_LIMIT), model: Model.optional() }),
+    result: pluginWriteResult({ ref: z.string().max(100) }), scope: 'conversations:send'
+  },
   // The user's own archive, rename and stop. conversation: as it is after, only to a plugin that may
   // read conversations. Archiving refuses what the desktop would ask the user about first
   // (terminals-running, worktree-kept), and nothing takes a conversation back out.

@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { AgentKind, GitTarget, GitAction, GitResult, GitStatus, GitHistory, GitDetail, GitComparison, GitOutgoing, GitProject, FileDiff } from '@antumi/protocol'
+import type { AgentKind, GitTarget, GitAction, GitResult, GitStatus, GitHistory, GitDetail, GitComparison, GitOutgoing, GitProject, NestedRepositories, FileDiff } from '@antumi/protocol'
 import { checkGitOperation, PLAN_TOOLS } from '@antumi/protocol'
 import type { TaskService } from './task-service'
 import type { ConversationService } from './conversation-service'
@@ -12,6 +12,7 @@ import { checkoutKey, checkoutKeys, commitRef, committedDiff, conflictFiles, fil
 import { abortOperation, clearDirectRebase, continueOperation, parseTrack, pickCommit, rebaseBranch, updateBranch } from './git-update'
 import { outgoingCommits, pushBranch, trackBranch } from './git-push'
 import type { GitFavoriteStore } from './git-favorite-store'
+import { nestedRepositories } from './nested-repositories'
 import { gitWorkspaces, gitWorktreeFields, worktreeFieldPath } from './git-workspaces'
 
 // A remote the repository has, never one that reads as an option.
@@ -90,6 +91,10 @@ export class GitService {
       workspace.conversationIds.push(...conversations(checkout))
     }
     return { project: workspaces[0]?.path ?? directory, directory, workspaces }
+  }
+
+  async repositories(folder: string): Promise<NestedRepositories> {
+    return nestedRepositories(this.directory({ kind: 'project', project: folder }))
   }
 
   // A message waits a while for a git operation in its repository rather than failing at once: the

@@ -1,3 +1,4 @@
+import './insecure-page'
 import { WEB_BUILD_META } from './build-meta'
 import { createWebBridge } from './bridge'
 import { createGatewayApi } from './gateway-api'

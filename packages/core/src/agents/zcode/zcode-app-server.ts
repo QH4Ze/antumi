@@ -219,6 +219,8 @@ export class ZCodeAppServer implements ChatDriver {
   takeMessages(): StageMessage[] { const taken = this.messages; this.messages = []; return taken }
 
   explainFailure(stderr: string): string | null {
+    // ZCode logs this at every start, whatever stopped it.
+    if (stderr.trim() === 'ZCode Built-in skipped (not-due)') return this.failure()
     if (/unknown (option|command)|app-server/i.test(stderr) && /usage/i.test(stderr)) return '这个 ZCode 版本不支持 app-server，请升级 ZCode'
     if (/no (model|provider)|model access|login/i.test(stderr)) return '没有可用的模型：在终端运行 zcode login，或在 ZCode 里配置模型服务商'
     return null
@@ -726,6 +728,7 @@ export class ZCodeAppServer implements ChatDriver {
     this.requests.delete(id)
     if (frame.error) {
       const message = frame.error.message ?? '未知错误'
+      if (id === ID.create) { this.startError = `ZCode 没能新建会话：${message}`; return }
       if (id === ID.resume) {
         // A session just made is resumed for its models alone: refused, the chat goes on without them.
         if (!this.options.resume) {

@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ListTodo, Plus } from 'lucide-react-native'
-import { openRequestOf, type Conversation, type Task } from '@antumi/protocol'
+import { boardStatus, openRequestOf, workingReviews, type Conversation, type Task } from '@antumi/protocol'
 import { conversationStatus } from '../conversation-rows'
 import { MoreRow, ROW_STATUS_INSET, SmallButton, STATE_WORDS } from '../components/conversation-row'
 import { ProjectFilter } from '../components/project-filter'
@@ -36,7 +36,8 @@ export function TasksScreen() {
   const list = useMemo(() => Object.values(tasks), [tasks])
   const projects = useMemo(() => taskProjects(list, locale), [list])
   const { project, setProject } = useProjectFilter('tasks', projects)
-  const sections = useMemo(() => taskSections(list, project), [list, project])
+  const reviewing = useSession((s) => workingReviews(s.tasks, s.conversations))
+  const sections = useMemo(() => taskSections(list, project, new Set(reviewing.split(' '))), [list, project, reviewing])
   const review = sections.review.length
   const pending = pendingOpen ? sections.pending : sections.pending.slice(0, PENDING)
   const closedOnly = sections.finished.every((task) => task.status === 'done')
@@ -107,6 +108,7 @@ function ReviewCard({ task }: { task: Task }) {
         <View style={styles.cardActions}>
           {/* Sending back takes a sentence, written on the task's page. */}
           {actions.includes('sendBack') ? <SmallButton label={t('sendBack')} disabled={busy} onPress={() => { tap(); push({ name: 'task', id: task.id, sendBack: true }) }} /> : null}
+          {actions.includes('open') ? <SmallButton label={t('openConversation')} onPress={() => { tap(); if (task.sourceInvestigationConversationId) push({ name: 'chat', id: task.sourceInvestigationConversationId }) }} /> : null}
           {actions.includes('accept') ? <SmallButton label={t('accept')} primary busy={busy} disabled={busy} onPress={() => void accept()} /> : null}
         </View>
       ) : null}
@@ -125,19 +127,21 @@ function runningLine(chat: Conversation | undefined, byline: string): { text: st
 
 const TaskRow = memo(function TaskRow({ task }: { task: Task }) {
   const theme = useTheme()
-  const chat = useSession((s) => task.conversationId ? s.conversations[task.conversationId] : undefined)
+  const chatId = task.conversationId ?? task.sourceInvestigationConversationId
+  const chat = useSession((s) => chatId ? s.conversations[chatId] : undefined)
+  const shown = useSession((s) => boardStatus(task, new Set(workingReviews({ [task.id]: task }, s.conversations).split(' '))))
   const profiles = useSession((s) => s.agents)
   const face = useSavedFace(task.profileId)
-  const running = task.status === 'running'
+  const running = shown === 'running'
   const line = running ? runningLine(chat, taskByline(task, profiles)) : null
   const status = chat ? conversationStatus(chat) : null
   const project = taskProject(task)
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={[task.title, strings.status[task.status], line?.text].filter(Boolean).join(' · ')}
+    <Pressable accessibilityRole="button" accessibilityLabel={[task.title, strings.status[shown], line?.text].filter(Boolean).join(' · ')}
       onPress={() => { tap(); open(task) }}
       style={({ pressed }) => [styles.row, !line && styles.rowOne, { backgroundColor: pressed ? theme.press : theme.surface }]}>
       <RowDivider inset={ROW_STATUS_INSET} />
-      <View style={[styles.status, line && styles.statusTop]}><TaskGlyph status={task.status} /></View>
+      <View style={[styles.status, line && styles.statusTop]}><TaskGlyph status={shown} /></View>
       <View style={styles.main}>
         <Text style={[type.rowTitle, { color: task.status === 'abandoned' ? theme.textMuted : theme.text }]} numberOfLines={1}>{task.title}</Text>
         {line ? (

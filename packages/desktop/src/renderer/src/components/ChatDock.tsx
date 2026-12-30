@@ -9,7 +9,7 @@ import { approvesPlan, cancelSchedule, openRunsForConversation, runAction, sched
 import { helperAllowsMode, isHelper, isLocked, isPlanApproval, isWake, proposalName, proposalOf, type ChatItem, type Conversation, type ScheduledRun } from '@antumi/protocol'
 import { itemKey } from '../chat-state'
 import { toolLabel } from '../chat-tools'
-import { useChatSurface } from './chat-surface'
+import { useChatSurface, type ChatVariant } from './chat-surface'
 import { ArchivedBar } from './ArchivedBar'
 import { ChatComposer } from './ChatComposer'
 import type { RepairPermission } from './ChatOptionsBar'
@@ -110,7 +110,7 @@ export function PendingRequests({ conversation, pending, tools, modes, escapeToS
         ? proposal ? <ProposalCard key={itemKey(shown)} conversationId={conversation.id} item={shown} proposal={proposal} editable={editable} />
         : <ChatQuestionCard resultHeld={resultHeld} key={itemKey(shown)} conversationId={conversation.id} item={shown} escapeToSkip={escapeToSkip} autoFocus={autoFocus} />
         : isPlanApproval(shown)
-          ? <ChatPlanCard key={itemKey(shown)} conversationId={conversation.id} item={shown} modes={modes} />
+          ? <ChatPlanCard key={itemKey(shown)} conversationId={conversation.id} item={shown} modes={modes} escapeToStop={escapeToSkip} />
           : <ChatApprovalCard singleApproval={Boolean(conversation.helperOf)} key={itemKey(shown)} conversationId={conversation.id} item={shown} tool={shown.toolItemId ? tools.get(shown.toolItemId) : undefined} autoFocus={autoFocus} conversation={conversation} />}
     </div>
   )
@@ -155,8 +155,8 @@ function PaneReply({ conversationId, pane }: { conversationId: string; pane: Con
 }
 
 // Everything that waits on the user sits here, above the composer, so it cannot scroll out of view.
-export function ChatDock({ conversation, state, pending, tools, finishedCalls, onPrevious, onSendNow, repairPermission, compact = false, waiting: others = null }: {
-  compact?: boolean
+export function ChatDock({ conversation, state, pending, tools, finishedCalls, onPrevious, onSendNow, repairPermission, variant = 'full', waiting: others = null }: {
+  variant?: ChatVariant
   // What agents working for this chat wait on, answered here (AgentRequests).
   waiting?: ReactNode
   conversation: Conversation
@@ -196,7 +196,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   </div>
   return (
     <div className="chat-dock" inert={outOfReach || undefined}>
-      {!compact && <div className="chat-dock-header">
+      {variant === 'full' && <div className="chat-dock-header">
         <ChatProjects conversation={conversation} />
         {running && state && <ChatTodosChip todos={state.todos} />}
         <ConversationPullRequests conversation={conversation} />
@@ -211,12 +211,12 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
       <ChatSchedules runs={runs} planWaiting={planWaiting} />
       {!archived && <DelegationDeliveryWaiting conversation={conversation} />}
       {!archived && others}
-      {!archived && answerable.length > 0 && <PendingRequests editable escapeToSkip={waiting} autoFocus={waiting} conversation={conversation} pending={answerable} tools={tools} modes={(state?.permissionModes ?? []).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))} />}
+      {!archived && answerable.length > 0 && <PendingRequests editable escapeToSkip={waiting && variant !== 'dialog'} autoFocus={waiting} conversation={conversation} pending={answerable} tools={tools} modes={(state?.permissionModes ?? []).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))} />}
       {archived && <ArchivedBar kind="conversation" onRestore={() => archiveConversation(conversation.id, false)} />}
       {/* The composer stays mounted while a request or the archive takes its place, so a draft is not lost. */}
       {!delegated && (
         <div className="chat-dock-composer" hidden={composerHidden}>
-          <ChatComposer compact={compact} dockHidden={composerHidden} conversation={conversation} state={state} onSendNow={onSendNow} repairPermission={repairPermission} />
+          <ChatComposer variant={variant} dockHidden={composerHidden} conversation={conversation} state={state} onSendNow={onSendNow} repairPermission={repairPermission} />
         </div>
       )}
       {managed && !waiting && !archived && !resting && <ManagedComposer key={conversation.id} conversation={conversation} way={managed} state={state} />}

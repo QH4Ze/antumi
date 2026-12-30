@@ -1,4 +1,6 @@
 import { createContext, useContext, useState } from 'react'
+import type { TodoItem } from '@antumi/protocol'
+import type { HostKey } from '../../../shared/backend-location'
 import { addQuote } from '../chat-quotes'
 import { receiveTodos } from '../conversation-todos'
 import { selectConversation, selectTask, showView, useHostKey, usePerform } from '../core-store'
@@ -27,6 +29,20 @@ export function openTodos(entry: Pick<TodoEntry, 'taskId' | 'conversationId'>): 
   }
 }
 
+// How a line leaves for the chat it is about, where the page it is on has its own way out.
+export type TodoExits = {
+  // quote: what goes into that chat's input first, for its agent to take on.
+  open(target: Pick<TodoEntry, 'taskId' | 'conversationId'>, quote?: { text: string; note: string }): void
+  handOver(host: HostKey, conversationId: string, groupId: string, item: TodoItem): void
+}
+export const TodoExit = createContext<TodoExits>({
+  open: (target, quote) => {
+    if (quote) addQuote(target.conversationId, null, quote.text, quote.note)
+    openTodos(target)
+  },
+  handOver: (...to) => void handOver(...to)
+})
+
 // Items checked off on this visit to the overview, kept on show (done) until the user leaves it.
 export const KeepChecked = createContext<(itemId: string) => void>(() => {})
 
@@ -49,9 +65,10 @@ export function TodoLineView({ entry, line, batch = NO_BATCH, markOf = () => nul
   const perform = usePerform()
   const [busy, setBusy] = useState(false)
   const keep = useContext(KeepChecked)
+  const exit = useContext(TodoExit)
   const { done } = line.item
   const { conversationId } = line
-  const open = () => openTodos({ taskId: entry.taskId, conversationId })
+  const open = () => exit.open({ taskId: entry.taskId, conversationId })
   const itemKey = todoKey(conversationId, line.groupId, line.item.id)
   const picked = batch.active && !done && batch.selected.has(itemKey)
   const check = async () => {
@@ -73,15 +90,12 @@ export function TodoLineView({ entry, line, batch = NO_BATCH, markOf = () => nul
   const agentAction = !batch.active && canHandOver ? (
     <span className="overview-actions overview-secondary">
       <button type="button" className="button ghost" aria-label={labelValue(t('TodoMarks.handOver'), line.item.text)} data-tooltip={t('TodoMarks.handOverHint')}
-        onClick={() => void handOver(host, conversationId, line.groupId, line.item)}>{t('TodoMarks.handOver')}</button>
+        onClick={() => exit.handOver(host, conversationId, line.groupId, line.item)}>{t('TodoMarks.handOver')}</button>
     </span>
   ) : !batch.active && line.item.owner === 'agent' && !done && (
     <span className="overview-actions overview-secondary">
       <button type="button" className="button ghost" aria-label={t('OverviewView.assignToAgent_1297', { value1: line.item.text })} data-tooltip={t('OverviewView.openConversationAndPutThisInTheComposer')}
-        onClick={() => {
-          addQuote(conversationId, null, line.item.text, t('OverviewView.pleaseHandleThisToDoAndMarkIt'))
-          open()
-        }}>{t('OverviewView.assignToAgent')}</button>
+        onClick={() => exit.open({ taskId: entry.taskId, conversationId }, { text: line.item.text, note: t('OverviewView.pleaseHandleThisToDoAndMarkIt') })}>{t('OverviewView.assignToAgent')}</button>
     </span>
   )
   return (

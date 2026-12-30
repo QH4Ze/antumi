@@ -1,4 +1,4 @@
-import { checkCancel, checkChatResume, checkMove, type AgentProfile, type Task } from '@antumi/protocol'
+import { boardStatus, checkCancel, checkChatResume, checkMove, type AgentProfile, type Task } from '@antumi/protocol'
 import { agentName, folderName } from './labels'
 import { dependenciesOf, startBlockerOf } from './task-start'
 
@@ -29,14 +29,16 @@ export function taskByline(task: Pick<Task, 'agent' | 'profileId' | 'repos'>, pr
 }
 
 // What waits on the user first, then what is under way, then what is still to start; finished and
-// abandoned tasks fold together at the end. Each latest first.
-export function taskSections(tasks: readonly Task[], project: string | null): TaskSections {
+// abandoned tasks fold together at the end. Each latest first. working: the pull request reviews
+// whose agent is at work (protocol's review-task.ts).
+export function taskSections(tasks: readonly Task[], project: string | null, working: ReadonlySet<string> = new Set()): TaskSections {
   const sections: TaskSections = { review: [], running: [], pending: [], finished: [] }
   for (const task of [...tasks].sort((a, b) => b.updatedAt - a.updatedAt)) {
     if (project && taskProject(task) !== project) continue
-    if (task.status === 'review') sections.review.push(task)
-    else if (task.status === 'running') sections.running.push(task)
-    else if (task.status === 'pending') sections.pending.push(task)
+    const status = boardStatus(task, working)
+    if (status === 'review') sections.review.push(task)
+    else if (status === 'running') sections.running.push(task)
+    else if (status === 'pending') sections.pending.push(task)
     else sections.finished.push(task)
   }
   return sections

@@ -5,7 +5,7 @@
 
 // Less window than this (vp) left above the keyboard holds no card beside the composer.
 const FOLD_ROOM = 420
-// A question's scrolling body shows its kicker, the question and a first answer in this much (at
+// A question's scrolling body shows the question and a first answer in this much (at
 // the default text size); less, and it folds. An approval is held to more: see DockRoom.whole.
 export const BODY_ROOM = 104
 

@@ -30,6 +30,15 @@ describe('the task board', () => {
     expect(sections.finished.map((each) => each.status)).toEqual(['abandoned', 'done'])
   })
 
+  it('lists a pull request review by how far it is, an issue where it was', () => {
+    const source = (kind: string) => ({ provider: 'github', instance: 'default', name: 'GitHub', key: 'acme/demo#1', url: `https://github.com/acme/demo/${kind}/1` })
+    const analysed = (kind: string) => task({ repos: [], source: source(kind), sourceInvestigationOnly: true, sourceInvestigationConversationId: 'c' })
+    const [working, stopped, issue] = [analysed('pull'), analysed('pull'), analysed('issues')]
+    const sections = taskSections([working!, stopped!, issue!], null, new Set([working!.id]))
+    expect([sections.running, sections.review, sections.pending].map((each) => each.map(({ id }) => id))).toEqual([[working!.id], [stopped!.id], [issue!.id]])
+    expect(taskActions(stopped!, {}, true)).toEqual([{ action: 'open', primary: true }])
+  })
+
   it('narrows to the primary project, which the filter lists by folder name', () => {
     const other = { path: '/web', worktreePath: null, branch: null, startRef: null, start: null }
     const tasks = [task(), task({ repos: [other] }), task({ repos: [] })]
