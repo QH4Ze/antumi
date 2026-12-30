@@ -43,7 +43,8 @@ import type { HostKey } from '../../../shared/backend-location'
 import { openAgentProfile, useProfileEditor } from '../agent-profile-editor-state'
 import { ChatPicker } from './ChatPicker'
 
-export { createAgentProfile, editAgentProfile, openAgentProfile } from '../agent-profile-editor-state'
+export { createAgentProfile, editAgentProfile, openedAgentProfile, openAgentProfile } from '../agent-profile-editor-state'
+
 export function AgentsView() {
   const tabsId = useId()
   // A team opened again with what could not be saved, on a page its computer has not answered.

@@ -1,4 +1,5 @@
 import { useHostKey } from '../host-scope'
+import { noteProjectHeads } from '../gitless-projects'
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { ProjectHead } from '@antumi/protocol'
@@ -13,6 +14,7 @@ export type BranchTarget = { kind: 'task' | 'conversation'; id: string }
 // Asked again on open, when the window regains focus, whenever the task or conversation changes
 // (every agent turn and exit) and when the panel opens. An older core without the method shows nothing.
 export function useProjectHeads(target: BranchTarget, updatedAt: number, opened: number): ProjectHead[] {
+  const host = useHostKey()
   const gitRevision = useCore((state) => state.gitRevision)
   const rpc = useCore((state) => state.rpc)
   const key = `${target.kind}:${target.id}`
@@ -28,15 +30,15 @@ export function useProjectHeads(target: BranchTarget, updatedAt: number, opened:
     let current = true
     const { kind, id } = target
     const request = kind === 'task' ? rpc.call('tasks.branches', { id }) : rpc.call('conversations.branches', { id })
-    void request
-      .catch(() => [])
-      .then((found) => {
-        if (current) setHeads({ key, heads: found })
-      })
+    void request.then((found) => {
+      if (!current) return
+      setHeads({ key, heads: found })
+      noteProjectHeads(host, { kind, id }, found)
+    }, () => { if (current) setHeads({ key, heads: [] }) })
     return () => {
       current = false
     }
-  }, [rpc, key, updatedAt, focusCount, opened, gitRevision])
+  }, [rpc, host, key, updatedAt, focusCount, opened, gitRevision])
   return heads.key === key ? heads.heads : []
 }
 

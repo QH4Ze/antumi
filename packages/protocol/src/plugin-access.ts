@@ -70,18 +70,33 @@ export function pluginHasCode(manifest: { entry?: unknown; contributes: { fileVi
   return manifest.entry !== undefined || (manifest.contributes.fileViewers ?? []).length > 0 || (manifest.contributes.mcpServers ?? []).some((server) => 'main' in server)
 }
 
+// The host's environment variables a plugin's backend is given; it gets no others.
+export const PluginEnvNames = z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32)
+// Folders, the login name and the locale: every program reads these, and none holds a secret. Not
+// here: a proxy, whose address can carry a password, nor ANTUMI_ names, which any plugin can declare.
+const PLAIN_ENV: ReadonlySet<string> = new Set([
+  'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'TEMP', 'TMP',
+  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR',
+  'USERPROFILE', 'USERNAME', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES',
+  'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT'
+])
+// The variables worth telling the user about: asking about the rest teaches them to click through.
+export const notableEnv = (names: readonly string[]): string[] => names.filter((name) => !PLAIN_ENV.has(name))
+
 // What a version adds over the installed one, as a client lists it: its access list's additions, and
-// what reaches as far without being on the list: code where there was none, and MCP servers, which
-// agents run (main) or send their tool calls to (url) whether or not access.network names the site.
+// what reaches as far without being on the list: code where there was none, MCP servers, which
+// agents run (main) or send their tool calls to (url) whether or not access.network names the site,
+// and environment variables, which often hold tokens.
 // tools: the record the plugin's own tools are listed under (contributes.tools). It is one of
 // mcpServers so a client from before them lists it and can approve it too.
 export const PluginAccessAdded = PluginAccess.extend({
   code: z.literal(true).optional(),
-  mcpServers: z.array(z.object({ name: McpServerName, url: z.string().max(2048).optional(), tools: z.literal(true).optional() })).max(16).optional()
+  mcpServers: z.array(z.object({ name: McpServerName, url: z.string().max(2048).optional(), tools: z.literal(true).optional() })).max(16).optional(),
+  env: PluginEnvNames.optional()
 })
 export type PluginAccessAdded = z.infer<typeof PluginAccessAdded>
 export const readableAccessAdded = PluginAccessAdded.extend({ antumi: readableGrants })
-type Reaching = { id: string; access?: PluginAccess; entry?: unknown; contributes: { tools?: readonly unknown[]; fileViewers?: readonly unknown[]; mcpServers?: ReadonlyArray<{ name: string; main: string } | { name: string; url: string }> } }
+type Reaching = { id: string; access?: PluginAccess; entry?: unknown; env?: readonly string[]; contributes: { tools?: readonly unknown[]; fileViewers?: readonly unknown[]; mcpServers?: ReadonlyArray<{ name: string; main: string } | { name: string; url: string }> } }
 
 // A server counts as added unless the old version had one of that name reaching the same way, and
 // tools only when it had none: more of them, as in a server's own script, are the same reach.
@@ -91,15 +106,17 @@ export function pluginAccessAdded(before: Reaching, after: Reaching): PluginAcce
   const tools = (after.contributes.tools ?? []).length > 0 && (before.contributes.tools ?? []).length === 0
   const code = !pluginHasCode(before) && pluginHasCode(after)
   const access = accessAdded(before.access, after.access)
+  const env = notableEnv(after.env ?? []).filter((name) => !(before.env ?? []).includes(name))
   const added: PluginAccessAdded['mcpServers'] = [
     ...servers.map((server) => ({ name: server.name, ...('url' in server ? { url: server.url } : {}) })),
     ...(tools ? [{ name: pluginToolsRecordName(after.id), tools: true as const }] : [])
   ]
-  if (!access && !code && added.length === 0) return null
+  if (!access && !code && added.length === 0 && env.length === 0) return null
   return {
     ...(access ?? { antumi: [], network: [], files: [], processes: [] }),
     ...(code ? { code: true } : {}),
-    ...(added.length > 0 ? { mcpServers: added } : {})
+    ...(added.length > 0 ? { mcpServers: added } : {}),
+    ...(env.length > 0 ? { env } : {})
   }
 }
 
@@ -107,6 +124,7 @@ export function pluginAccessAdded(before: Reaching, after: Reaching): PluginAcce
 export function accessCovered(added: PluginAccessAdded, seen: PluginAccessAdded | undefined): boolean {
   if (accessAdded(seen, added)) return false
   if (added.code && !seen?.code) return false
+  if (!(added.env ?? []).every((name) => seen?.env?.includes(name))) return false
   return (added.mcpServers ?? []).every((server) => seen?.mcpServers?.some((each) => each.name === server.name && each.url === server.url))
 }
 

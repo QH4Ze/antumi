@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PluginConversation, PluginManifest, PLUGIN_TEXT_LIMIT, PLUGIN_TOOL_EXCERPT, type AgentProfile, type ChatItem, type Conversation } from '@antumi/protocol'
+import { agentDescriptor, handoffMessage, PluginConversation, PluginManifest, PLUGIN_TEXT_LIMIT, PLUGIN_TOOL_EXCERPT, type AgentProfile, type ChatItem, type Conversation } from '@antumi/protocol'
 import { itemsPage, pluginChatItem, pluginConversation, pluginConversationMethods, pluginSendBlocker, pluginStartMode, type PluginConversationDeps } from './plugin-conversations'
 import { PluginHost } from './plugin-host'
 import { PluginRateLimits } from './plugin-rate-limits'
@@ -38,6 +38,7 @@ function fakeChats(found: Conversation = conversation()) {
     rename: vi.fn(() => found),
     setArchived: vi.fn(async () => found),
     setOption: vi.fn(async () => {}),
+    handoff: vi.fn(async (..._args: Parameters<PluginConversationDeps['chats']['handoff']>) => { order.push('handoff'); return found }),
     startModesFor: vi.fn(async () => ['ask' as const, 'acceptEdits' as const, 'bypass' as const]),
     runScheduled: vi.fn(),
     markUnattended: vi.fn(),
@@ -49,14 +50,15 @@ function fakeChats(found: Conversation = conversation()) {
 function setup(found?: Conversation, settings: ReturnType<PluginConversationDeps['settings']> = {}, held: AgentProfile['delegationMode'] = null) {
   const { chats, order } = fakeChats(found)
   const origins = { recordMessage: vi.fn(() => { order.push('record') }), forgetMessage: vi.fn(), messagePlugin: vi.fn((_id: string, ref: string) => (ref === 'r1' ? 'acme.board' : null)) }
+  const readyTask = vi.fn(async (_taskId: string, _id: string) => { order.push('ready') })
   const host = new PluginHost()
   host.register(pluginConversationMethods({
     chats, origins, settings: () => settings, recentProjects: () => ['/code/app'], pickedFolders: (id) => id === 'acme.notes' ? ['/notes'] : [], limits: new PluginRateLimits(),
-    interrupt: async () => {}, archiveQuestion: async () => null,
+    readyTask, interrupt: async () => {}, archiveQuestion: async () => null,
     profiles: { saved: (id) => (id === profile.id ? profile : null), heldMode: async () => held }
   }))
   const call = (method: string, params: unknown, scopes = ['conversations:read', 'conversations:content', 'conversations:send'], id?: string) => host.call({ manifest: { ...manifest(scopes), ...(id ? { id } : {}) }, signal: AbortSignal.timeout(5000) }, method, params)
-  return { chats, order, origins, call }
+  return { chats, order, origins, readyTask, call }
 }
 
 describe('plugin conversations', () => {
@@ -105,6 +107,8 @@ describe('plugin conversations', () => {
     expect(mapped[0]).toMatchObject({ kind: 'user', truncated: true, images: 1, plugin: 'acme.board' })
     expect(mapped[0] && 'text' in mapped[0] && mapped[0].text.length).toBe(PLUGIN_TEXT_LIMIT)
     expect(mapped[1]).toEqual({ kind: 'user', id: 'u:mine', at: 1, text: 'mine', truncated: false, images: 0 })
+    // The words Antumi puts before what is said to an agent taking over are not the message's.
+    expect(pluginChatItem({ ...base, id: 'u:h', kind: 'user', text: handoffMessage('/tmp/handoff.md', 'go on'), images: [] }, plugin)).toMatchObject({ text: 'go on' })
     expect(mapped[2]).toBeNull()
     expect(mapped[3]).toEqual({ kind: 'assistant', id: 'a', at: 1, text: 'answer', truncated: false, streaming: true })
     expect(mapped[4]).toMatchObject({ kind: 'tool', name: 'Bash', summary: 'cat .env', status: 'done', truncated: true })
@@ -173,6 +177,53 @@ describe('plugin conversations', () => {
     // A mode in the params is no param of the method.
     expect(await call('conversations.send', { id: ID, text: 'x', permissionMode: 'bypass' })).toMatchObject({ result: { ok: true } })
     expect(chats.send).toHaveBeenLastCalledWith(ID, 'x', [], true, false, expect.any(String))
+  })
+
+  it('sends into a task\'s conversation once the task has readied it, and not where the task refuses', async () => {
+    const { chats, order, readyTask, call } = setup(conversation({ taskId: 't1' }))
+    expect(await call('conversations.send', { id: ID, text: 'checks failed' })).toMatchObject({ result: { ok: true } })
+    expect(readyTask).toHaveBeenCalledWith('t1', ID)
+    // Never continued as a conversation of its own would be.
+    expect(order).toEqual(['ready', 'attend', 'record', 'send'])
+    readyTask.mockRejectedValue(new Rejection('task-finished', 'done'))
+    expect(await call('conversations.send', { id: ID, text: 'x' })).toEqual({ result: { ok: false, reason: 'task-finished', message: 'done' } })
+    expect(await call('conversations.send', { id: ID, text: 'x' }, ['conversations:send'])).toMatchObject({ result: { ok: false, reason: 'conversation-unavailable' } })
+    expect(chats.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands a conversation it opened to another agent, in the mode the chat is in', async () => {
+    const own = (patch: Partial<Conversation> = {}, settings = {}) => setup(conversation({ plugin: 'acme.board', chatOptions: { permissionMode: 'acceptEdits', model: null, effort: null }, ...patch }), settings)
+    const { chats, order, origins, call } = own()
+    const sent = await call('conversations.handoff', { id: ID, agent: 'codex', text: 'go on', model: 'gpt-x' })
+    expect(sent).toEqual({ result: { ok: true, ref: expect.any(String) } })
+    expect(order).toEqual(['attend', 'record', 'handoff'])
+    const ref = origins.recordMessage.mock.calls[0]?.at(2)
+    // Never over a turn that runs, which the service refuses.
+    expect(chats.handoff).toHaveBeenCalledWith(ID, 'codex', 'go on', false, undefined, { permissionMode: 'acceptEdits', model: 'gpt-x', ref })
+    chats.handoff.mockRejectedValueOnce(new Rejection('conversation-running', 'at work'))
+    expect(await call('conversations.handoff', { id: ID, agent: 'codex', text: 'go on' })).toEqual({ result: { ok: false, reason: 'conversation-running', message: 'at work' } })
+    expect(origins.forgetMessage).toHaveBeenCalledTimes(1)
+    // A mode the next agent lacks gives way to that agent's own, not to a default that allows everything.
+    const planning = own({ chatOptions: { permissionMode: 'plan', model: null, effort: null } }, { defaultPermissionMode: 'bypass' })
+    await planning.call('conversations.handoff', { id: ID, agent: 'codex', text: 'go on' })
+    expect(planning.chats.handoff.mock.calls[0]?.at(5)).not.toMatchObject({ permissionMode: 'bypass' })
+    const reading = own({ workspaceReadOnly: true, readOnlyByInstruction: true })
+    await reading.call('conversations.handoff', { id: ID, agent: 'codex', text: 'go on' })
+    expect(reading.chats.handoff.mock.calls[0]?.at(5)).toMatchObject({ permissionMode: agentDescriptor('codex').readOnlyMode })
+  })
+
+  it.each([
+    { name: 'the user\'s own', patch: { plugin: undefined }, reason: 'conversation-unavailable' },
+    { name: 'another plugin\'s', patch: { plugin: 'other.plugin' }, reason: 'conversation-unavailable' },
+    { name: 'a saved agent\'s', patch: { profile }, reason: 'profile-managed' },
+    { name: 'a task\'s', patch: { taskId: 't1' }, reason: 'task-conversation' },
+    { name: 'one put away', patch: { archivedAt: 1 }, reason: 'conversation-archived' },
+    { name: 'one with that agent already', patch: { agent: 'codex' as const }, reason: 'conversation-same-agent' },
+    { name: 'one to an agent turned off', patch: {}, reason: 'agent-disabled', settings: { disabledAgents: ['codex' as const] } }
+  ])('hands over no conversation of $name', async ({ patch, reason, settings = {} }) => {
+    const { chats, call } = setup(conversation({ plugin: 'acme.board', ...patch }), settings)
+    expect(await call('conversations.handoff', { id: ID, agent: 'codex', text: 'go on' })).toMatchObject({ result: { ok: false, reason } })
+    expect(chats.handoff).not.toHaveBeenCalled()
   })
 
   it('forgets a message that never went, and refuses where the service does', async () => {

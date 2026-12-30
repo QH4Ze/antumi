@@ -20,8 +20,9 @@ import { CommandBlock } from './CommandBlock';
 // The request a chat waits on, as a card floating over the composer (the Android app's
 // ApprovalDock and QuestionDock): its kicker, what it asks in a body that scrolls once taller than
 // two fifths of the screen, and its answers pinned under the body. With the keyboard up the card
-// folds to one line when its body cannot show what it asks (model/dock-fold.ts); a tap on that line
-// puts the keyboard away (onUnfold), which opens the card again.
+// folds to one line when its body cannot show what it asks (model/dock-fold.ts); the user folds it by
+// its kicker, to read the chat behind it. A tap on that line opens it again and puts the keyboard away
+// (onUnfold). What was picked and typed stays in the card meanwhile.
 
 interface AnswerOption {
   key: string;
@@ -39,20 +40,6 @@ function session(context: UIContext): Session {
 function fontScale(context: UIContext): number {
   const host = context.getHostContext() as common.UIAbilityContext;
   return host.config.fontSizeScale ?? 1;
-}
-
-@Builder
-function WhoAsks(who: string, color: string) {
-  if (who.length > 0) {
-    Text(who)
-      .fontSize(Type.sectionLabel.size)
-      .lineHeight(Type.sectionLabel.line)
-      .fontWeight(Type.sectionLabel.weight)
-      .fontColor(color)
-      .maxLines(1)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
-      .layoutWeight(1)
-  }
 }
 
 @Component
@@ -73,7 +60,9 @@ export struct ApprovalCard {
   onUnfold: () => void = () => {};
   @State busy: string = '';
   @State planMode: string = '';
+  // Folded for lack of room, and by the user.
   @State folded: boolean = false;
+  @State putDown: boolean = false;
   private body: number | null = null;
   private content: number | null = null;
 
@@ -83,6 +72,11 @@ export struct ApprovalCard {
       body: this.body, content: this.content, folded: this.folded
     });
     if (next !== this.folded) this.folded = next;
+  }
+
+  private open(): void {
+    this.putDown = false;
+    this.onUnfold();
   }
 
   private isCommand(): boolean {
@@ -154,32 +148,17 @@ export struct ApprovalCard {
     this.busy = '';
   }
 
-  @Builder
-  Kicker() {
-    Row({ space: 6 }) {
-      SymbolGlyph($r('sys.symbol.checkmark_shield'))
-        .fontSize(14)
-        .fontColor([this.colors.waiting])
-      Text($r('app.string.needs_approval'))
-        .fontSize(Type.sectionLabel.size)
-        .lineHeight(Type.sectionLabel.line)
-        .fontWeight(Type.sectionLabel.weight)
-        .fontColor(this.colors.waiting)
-      WhoAsks(this.who, this.colors.text)
-    }
-    .width('100%')
-  }
-
   build() {
-    if (this.folded) {
-      FoldedCard({ approval: true, who: this.who, summary: this.title(), onOpen: () => this.onUnfold() })
+    if (this.folded || this.putDown) {
+      FoldedCard({ approval: true, who: this.who, summary: this.title(), onOpen: () => this.open() })
     } else {
       // A Flex, not a Column: only a Flex passes a squeeze on to the body, which then scrolls and
       // folds the card, where a Column cut the answers off its bottom.
       Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center, space: { main: LengthMetrics.vp(10) } }) {
+        CardKicker({ approval: true, who: this.who, onFold: () => { this.putDown = true; } })
+          .flexShrink(0)
         Scroll() {
           Column({ space: 10 }) {
-            this.Kicker()
             Text(this.title())
               .fontSize(Type.rowTitle.size)
               .lineHeight(Type.rowTitle.line)
@@ -330,7 +309,9 @@ export struct QuestionCard {
   @State picked: Map<string, string[]> = new Map<string, string[]>();
   @State typedText: Map<string, string> = new Map<string, string>();
   @State busy: boolean = false;
+  // Folded for lack of room, and by the user.
   @State folded: boolean = false;
+  @State putDown: boolean = false;
   private typing: boolean = false;
   private body: number | null = null;
   private content: number | null = null;
@@ -341,6 +322,18 @@ export struct QuestionCard {
       body: this.body, content: this.content, folded: this.folded
     });
     if (next !== this.folded) this.folded = next;
+  }
+
+  private open(): void {
+    this.putDown = false;
+    this.onUnfold();
+  }
+
+  // The field goes with the card and may never say it lost focus.
+  private putAway(): void {
+    if (this.typing) this.onUnfold();
+    this.typing = false;
+    this.putDown = true;
   }
 
   private questions(): QuestionEntry[] {
@@ -404,21 +397,12 @@ export struct QuestionCard {
   }
 
   build() {
-    if (this.folded) {
-      FoldedCard({ approval: false, who: this.who, summary: this.questions().length > 0 ? this.questions()[0].question : '', onOpen: () => this.onUnfold() })
+    if (this.folded || this.putDown) {
+      FoldedCard({ approval: false, who: this.who, summary: this.questions().length > 0 ? this.questions()[0].question : '', onOpen: () => this.open() })
     } else {
       Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center, space: { main: LengthMetrics.vp(10) } }) {
-        Row({ space: 6 }) {
-          StatusGlyph({ status: 'waiting', side: 14 })
-          Text($r('app.string.asks_you'))
-            .fontSize(Type.sectionLabel.size)
-            .lineHeight(Type.sectionLabel.line)
-            .fontWeight(Type.sectionLabel.weight)
-            .fontColor(this.colors.waiting)
-          WhoAsks(this.who, this.colors.text)
-        }
-        .width('100%')
-        .flexShrink(0)
+        CardKicker({ approval: false, who: this.who, onFold: () => this.putAway() })
+          .flexShrink(0)
         if (this.item.question !== null && this.item.question.async) {
           Text($r('app.string.async_question'))
             .fontSize(Type.meta.size)
@@ -539,6 +523,52 @@ export struct QuestionCard {
       .shadow({ radius: 20, color: this.colors.shadow, offsetY: 6 })
       .transition(dockIn())
     }
+  }
+}
+
+// What kind of request, and whose where the page is not its own chat. Tapped, the card folds.
+@Component
+struct CardKicker {
+  @StorageProp(PALETTE_KEY) colors: PaletteColors = currentColors();
+  @Prop approval: boolean = true;
+  @Prop who: string = '';
+  onFold: () => void = () => {};
+
+  build() {
+    Row({ space: 6 }) {
+      if (this.approval) {
+        SymbolGlyph($r('sys.symbol.checkmark_shield'))
+          .fontSize(14)
+          .fontColor([this.colors.waiting])
+      } else {
+        StatusGlyph({ status: 'waiting', side: 14 })
+      }
+      Text(this.approval ? $r('app.string.needs_approval') : $r('app.string.asks_you'))
+        .fontSize(Type.sectionLabel.size)
+        .lineHeight(Type.sectionLabel.line)
+        .fontWeight(Type.sectionLabel.weight)
+        .fontColor(this.colors.waiting)
+      Text(this.who)
+        .fontSize(Type.sectionLabel.size)
+        .lineHeight(Type.sectionLabel.line)
+        .fontWeight(Type.sectionLabel.weight)
+        .fontColor(this.colors.text)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+      SymbolGlyph($r('sys.symbol.chevron_down'))
+        .fontSize(16)
+        .fontColor([this.colors.text3])
+    }
+    .width('100%')
+    // The card's own padding above it takes the tap too.
+    .responseRegion({ x: 0, y: -14, width: '100%', height: 40 })
+    .accessibilityGroup(true)
+    .accessibilityDescription($r('app.string.collapse'))
+    .onClick(() => {
+      tap();
+      this.onFold();
+    })
   }
 }
 

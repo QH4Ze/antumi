@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent, type ReactElement, type RefObject } from 'react'
 import { RpcError, type Device, type DeviceButton, type DeviceInput, type DevicesStatus } from '@antumi/protocol'
+import { canCopyImages } from '../attachment-images'
 import { askConfirm } from '../confirm-dialog'
 import { useCore, useHostKey, usePerform } from '../core-store'
 import { browserStreamSystem, connectDeviceStream, createPointerInput, pointIn, screenKey, textInputs, wheelNotches, type BrowserPicture, type DeviceScreen } from '../device-stream'
@@ -283,7 +284,7 @@ function ScreenshotButton({ canvas, name }: { canvas: RefObject<HTMLCanvasElemen
       <button type="button" className="tool-button" aria-haspopup="true" aria-expanded={open} aria-label={t('DevicePanel.screenshot')} data-tooltip={open ? undefined : t('DevicePanel.screenshot')} onClick={() => setOpen(!open)}><CameraIcon /></button>
       {open && (
         <Popover label={t('DevicePanel.screenshot')} align="end" onClose={() => setOpen(false)}>
-          <button type="button" className="menu-item" onClick={copy}>{t('ChatImages.copyImage')}</button>
+          {canCopyImages() && <button type="button" className="menu-item" onClick={copy}>{t('ChatImages.copyImage')}</button>}
           <button type="button" className="menu-item" onClick={save}>{t('UsageShare.save')}</button>
         </Popover>
       )}

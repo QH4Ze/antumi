@@ -113,19 +113,21 @@ export function deferredStartSupported(host: HostKey | null): boolean {
 
 // A conversation core just made, opened on its first message. Created with deferStart, it shows
 // the message at once while the agent starts; an older core started it already. Resolves whether
-// the message is in its hands, so the input it came from knows to clear.
-export async function openWithFirstMessage(host: HostKey | null, created: Conversation, text: string, images: readonly ChatImage[], deferred: boolean, references?: ChatReference[]): Promise<boolean> {
+// the message is in its hands, so the input it came from knows to clear. show: where it opens, its
+// own page unless the caller has another place for it.
+export async function openWithFirstMessage(host: HostKey | null, created: Conversation, text: string, images: readonly ChatImage[], deferred: boolean, references?: ChatReference[], show: (id: string) => void = selectConversation): Promise<boolean> {
+  // Core tells of it in its own time; it is shown now.
+  coreOf(host).setState((state) => (state.conversations[created.id] ? state : { conversations: { ...state.conversations, [created.id]: created } }))
   const { rpc } = coreOf(host).getState()
   if (deferred && rpc) {
     keepInitialMessage(created.id, text, images, references)
-    coreOf(host).setState((state) => ({ conversations: { ...state.conversations, [created.id]: created } }))
-    selectConversation(created.id)
+    show(created.id)
     void sendInitialMessage(host, created.id, rpc)
     return true
   }
   const ids = images.map((image) => image.id)
   const sent = await perform(host, (rpc) => rpc.call('conversations.send', { id: created.id, text, ...(rpc.features.includes('chat-references') ? { references } : {}), ...(ids.length ? { images: ids } : {}) }))
-  selectConversation(created.id)
+  show(created.id)
   return sent !== null
 }
 

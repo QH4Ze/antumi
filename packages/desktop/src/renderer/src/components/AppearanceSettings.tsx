@@ -194,7 +194,7 @@ export function AppearanceSettings() {
   }
   const {
     backdropMode, backdropScope, backdropOpacity, backdropBlur, backdropSurfaceOpacity, backdropGlassBlur, backdropFit,
-    terminalFontSize, terminalLineHeight, colorPrompt, chatFontSize, chatLineHeight, chatParagraphSpacing, chatWidth, foldTurns
+    terminalFontSize, terminalLineHeight, colorPrompt, chatFontSize, chatLineHeight, chatParagraphSpacing, chatWidth, effortSkin, foldTurns
   } = current
   const colorPromptSupported = useCore((s) => s.rpc?.features.includes('terminal-color-prompt') ?? false)
   return (
@@ -307,6 +307,21 @@ export function AppearanceSettings() {
                   { value: 'narrow', label: t('SettingsPage.narrow') },
                   { value: 'medium', label: t('SettingsPage.medium') },
                   { value: 'full', label: t('SettingsPage.fullWidth') }
+                ]}
+              />
+            )}
+          />
+          <SettingsRow
+            label={t('SettingsPage.effortSlider')}
+            control={(labelId) => (
+              <Segmented
+                labelId={labelId}
+                value={effortSkin}
+                onChange={(next) => setPreference('effortSkin', next)}
+                options={[
+                  { value: 'default', label: t('SettingsPage.effortDefault') },
+                  { value: 'stars', label: t('SettingsPage.effortStars') },
+                  { value: 'dots', label: t('SettingsPage.effortDots') }
                 ]}
               />
             )}

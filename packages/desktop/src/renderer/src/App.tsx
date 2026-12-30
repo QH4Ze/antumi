@@ -27,7 +27,8 @@ import { MarketEntry } from './components/MarketEntry'
 import { useMenuCollapsed } from './components/SidebarNavigation'
 import { BackendLocationMenu } from './components/BackendLocationMenu'
 import { OverviewEntry } from './components/OverviewEntry'
-import { useFirstRunSetup } from './setup-controller'
+import { StatsEntry, useStatsShown } from './components/StatsEntry'
+import { useFirstRunSetup, useWelcoming } from './setup-controller'
 import { useFeatureTour } from './feature-tour-controller'
 import { usePreferences } from './preferences'
 import { WindowBrand } from './components/WindowBrand'
@@ -60,6 +61,8 @@ const PluginMarketPage = lazy(() => import('./components/PluginMarketPage').then
 const DiscussionView = lazy(() => import('./components/DiscussionView').then((m) => ({ default: m.DiscussionView })))
 const DiscussionDraft = lazy(() => import('./components/DiscussionDraft').then((m) => ({ default: m.DiscussionDraft })))
 const SaveDiscussionPresetDialog = lazy(() => import('./components/SaveDiscussionPresetDialog').then((m) => ({ default: m.SaveDiscussionPresetDialog })))
+const WelcomePage = lazy(() => import('./components/WelcomePage').then((m) => ({ default: m.WelcomePage })))
+const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })))
 const OverviewView = lazy(() => import('./components/OverviewView').then((m) => ({ default: m.OverviewView })))
 const GuideView = lazy(() => import('./components/GuideView').then((m) => ({ default: m.GuideView })))
 const SetupGuide = lazy(() => import('./components/SetupGuide').then((m) => ({ default: m.SetupGuide })))
@@ -147,6 +150,7 @@ export function App() {
   const saveDiscussionPresetTarget = useWindow((s) => s.saveDiscussionPresetTarget)
   const view = useWindow((s) => s.view)
   const error = useWindow((s) => s.error)
+  const overviewChatOpen = useWindow((s) => s.overviewChat !== null)
   const newTaskHost = useWindow((s) => s.newTaskHost)
   const draftHost = useWindow((s) => s.conversationDraftHost)
   const newTaskOpen = useWindow((s) => s.newTaskOpen)
@@ -156,6 +160,7 @@ export function App() {
   const worktreesOpen = useWindow((s) => s.worktreesOpen)
   const routinesOpen = useWindow((s) => s.routinesOpen)
   const overviewOpen = useWindow((s) => s.overviewOpen)
+  const statsShown = useStatsShown()
   const guideOpen = useWindow((s) => s.guideOpen)
   const inboxOpen = useWindow((s) => s.inboxOpen)
   const terminalPanelOpen = useWindow((s) => s.terminalPanelOpen)
@@ -170,13 +175,14 @@ export function App() {
   // The market given the whole window: no sidebar, title bar or status bar.
   const focused = useWindow((s) => s.marketOpen && s.marketFocused && !s.settingsOpen)
   const menuCollapsed = useMenuCollapsed()
+  const welcoming = useWelcoming()
   const maximizedUtility = useWindow(maximizedUtilityPanel)
   const editingDraft = !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen &&
     (routinesOpen || (section === 'conversations' && !selectedConversationId && conversationDraft))
 
   // With the menu collapsed to icons, the title bar, the icons and the status bar frame the pages,
   // which sit on a card below the title bar.
-  const framed = menuCollapsed && !settingsOpen && !focused && !maximizedUtility
+  const framed = !welcoming && menuCollapsed && !settingsOpen && !focused && !maximizedUtility
   useEffect(() => { compactTitleBar(framed) }, [framed])
 
   useEffect(() => {
@@ -213,7 +219,7 @@ export function App() {
 
   return (
     <div className="app" data-framed={framed || undefined} data-focused={focused || undefined} style={{ '--sidebar-navigation-width': `${!menuCollapsed ? 0 : marketOpen && marketMenuWide ? NAMED_NAVIGATION_WIDTH : COLLAPSED_NAVIGATION_WIDTH}px` }}>
-      <main className="workspace" data-utility-maximized={maximizedUtility}>
+      {welcoming ? <FrontScope><Suspense fallback={null}><WelcomePage /></Suspense></FrontScope> : <main className="workspace" data-utility-maximized={maximizedUtility}>
         {settingsOpen && <ConfigurationScope><Suspense fallback={null}><SettingsPage /></Suspense></ConfigurationScope>}
         {!settingsOpen && (
             <Sidebar>
@@ -222,6 +228,7 @@ export function App() {
                 <OverviewEntry />
                 <InboxEntry />
                 <RoutinesEntry />
+                <StatsEntry />
                 <PluginPageEntries />
                 <SquadsEntry />
               </>}
@@ -237,7 +244,7 @@ export function App() {
             {marketOpen ? (
               <ConfigurationScope><PluginMarketPage /></ConfigurationScope>
             ) : overviewOpen ? (
-              guideOpen ? <FrontScope><GuideView /></FrontScope> : <OverviewView />
+              guideOpen ? <FrontScope><GuideView /></FrontScope> : statsShown ? <StatsView /> : <OverviewView />
             ) : inboxOpen ? (
               <SourceInboxView />
             ) : worktreesOpen ? (
@@ -282,25 +289,25 @@ export function App() {
             order={utilityPanelOrder}
           /></Suspense></FrontScope>
         )}
-      </main>
+      </main>}
       <EachHost><HostUpkeep /></EachHost>
-      <FrontScope><FrontUpkeep /><ActiveSetupGuide /></FrontScope>
+      <FrontScope><FrontUpkeep />{!welcoming && <ActiveSetupGuide />}</FrontScope>
       <FrontScope><ReleaseNotesDialog /></FrontScope>
       {/* After the workspace: where drag regions overlap, the later one wins, and the sidebar and
           pane headers under it are drag regions. */}
       {framed && <FrontScope><TitleBar /></FrontScope>}
-      {!settingsOpen && !focused && !maximizedUtility && <WindowBrand />}
-      {!focused && <FrontScope><StatusBar panelsInTitleBar={framed} /></FrontScope>}
+      {!welcoming && !settingsOpen && !focused && !maximizedUtility && <WindowBrand />}
+      {!welcoming && !focused && <FrontScope><StatusBar panelsInTitleBar={framed} /></FrontScope>}
       {search && <FrontScope><Suspense fallback={null}><SearchPalette initial={search} /></Suspense></FrontScope>}
       {newTaskOpen && <OpenedScope host={newTaskHost}><Suspense fallback={null}><NewTaskDialog /></Suspense></OpenedScope>}
       {taskLaunchId && <ItemScope id={taskLaunchId}><Suspense fallback={null}><TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} /></Suspense></ItemScope>}
       {saveDiscussionPresetTarget && <ItemScope id={saveDiscussionPresetTarget.id}><Suspense fallback={null}><SaveDiscussionPresetDialog key={saveDiscussionPresetTarget.id} discussion={saveDiscussionPresetTarget} /></Suspense></ItemScope>}
       <EachHost><SignIn /><ProjectTrustDialog /></EachHost>
-      {error && !newTaskOpen && !taskLaunchId && !saveDiscussionPresetTarget && <ErrorToast message={error} />}
+      {error && !overviewChatOpen && !newTaskOpen && !taskLaunchId && !saveDiscussionPresetTarget && <ErrorToast message={error} />}
       <PluginCommandNotice />
       <BackendLocationOverlay />
       <FrontScope><ActiveFeatureTour /></FrontScope>
-      {canShowPet() && <ActiveAppPet />}
+      {canShowPet() && !welcoming && <ActiveAppPet />}
       <AppDanmaku />
     </div>
   )

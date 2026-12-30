@@ -18,6 +18,10 @@ export const GitWorkspace = z.object({
 export type GitWorkspace = z.infer<typeof GitWorkspace>
 export const GitProject = z.object({ project: z.string(), directory: z.string(), workspaces: z.array(GitWorkspace) })
 export type GitProject = z.infer<typeof GitProject>
+// The repositories inside a folder that is in none, each named by its path from that folder.
+// truncated: the folder was too large to look all through.
+export const NestedRepositories = z.object({ repositories: z.array(z.object({ path: z.string(), name: z.string() })), truncated: z.boolean() })
+export type NestedRepositories = z.infer<typeof NestedRepositories>
 export const GitBranch = z.object({
   ref: Ref, name: z.string(), remote: z.string().nullable(), sha: z.string(), upstream: z.string().nullable(), worktree: z.string().nullable(), protected: z.boolean(),
   // A local branch's commits its upstream lacks, and the upstream's it lacks, as of the last fetch.

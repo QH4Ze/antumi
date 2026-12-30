@@ -5,7 +5,9 @@ import wechatContact from '../assets/wechat-contact.jpg'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { contactAuthor } from '../contact-author'
 import { getLocale, t } from '../i18n'
+import { PROJECT_EMAIL, projectWebsiteUrl } from '../project-contact'
 import { DiscordLink } from './CommunityDialog'
+import { CopyButton } from './CopyButton'
 import { useSupportIssueUrl } from './ContactAuthor'
 import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, ExternalIcon, GroupChatIcon, HeartIcon, IssueIcon, MaximizeIcon } from './icons'
 import { ProjectStarSettings } from './ProjectStarSettings'
@@ -20,7 +22,12 @@ function PlaneIcon() {
 
 export function SupportHeader() {
   return <>
-    <a className="support-repo" href={PROJECT_GITHUB_URL} target="_blank" rel="noreferrer">{PROJECT_GITHUB_REPOSITORY}<ExternalIcon /></a>
+    <div className="support-header-links">
+      <a className="support-repo" href={PROJECT_GITHUB_URL} target="_blank" rel="noreferrer">{PROJECT_GITHUB_REPOSITORY}<ExternalIcon /></a>
+      <a className="support-repo" href={projectWebsiteUrl()} target="_blank" rel="noreferrer">{t('SupportSettings.website')}<ExternalIcon /></a>
+      {/* Copied, not a mailto: link: many computers have no mail app set up. */}
+      <CopyButton text={PROJECT_EMAIL} label={t('SupportSettings.copyEmail', { email: PROJECT_EMAIL })}>{PROJECT_EMAIL}</CopyButton>
+    </div>
     <div className="support-art" aria-hidden="true">
       <svg viewBox="0 0 340 150" fill="none" stroke="currentColor" strokeLinecap="round">
         <path d="M10 113C-6 55 32 15 77 28S132 66 155 58Q178 51 190 43" strokeDasharray="4 6" opacity=".48" strokeWidth="1.5" />

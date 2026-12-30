@@ -1,8 +1,10 @@
 import { ReadAloudInstallState, ReadAloudResult, type ReadAloudLocalModel, type ReadAloudPreset, type ReadAloudRequest } from '../../../shared/read-aloud'
+import { inOverviewWindow } from '../overview-window-kind'
 import { VoiceSecretState, type VoiceDownloadSource } from '../../../shared/voice'
 
+// Main speaks for its main window alone.
 export function canReadAloud(): boolean {
-  return typeof window !== 'undefined' && typeof window.antumi?.readAloudSpeak === 'function'
+  return !inOverviewWindow() && typeof window !== 'undefined' && typeof window.antumi?.readAloudSpeak === 'function'
 }
 
 const installState = (raw: unknown): ReadAloudInstallState | null => ReadAloudInstallState.safeParse(raw).data ?? null

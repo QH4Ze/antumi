@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/ioctl.h>
@@ -27,7 +28,9 @@ namespace {
 
 struct Pty {
   int master_fd = -1;
-  pid_t child_pid = 0;
+  int stop_pipe[2] = {-1, -1};
+  // 0 once reaped: the number may belong to another process by then.
+  std::atomic<pid_t> child_pid{0};
   napi_threadsafe_function data_tsfn = nullptr;
   napi_threadsafe_function exit_tsfn = nullptr;
   // The owner (map + close) and the reader thread each hold one reference.
@@ -60,11 +63,11 @@ std::vector<std::string> GetStringArray(napi_env env, napi_value value) {
   return result;
 }
 
-// The shim sends "KEY=VALUE\n" lines; undefined values were already dropped there.
+// The shim sends NUL-delimited "KEY=VALUE" entries so newlines in values cannot inject variables.
 void ParseEnv(const std::string& block, std::vector<std::pair<std::string, std::string>>& entries) {
   size_t start = 0;
   while (start < block.size()) {
-    size_t end = block.find('\n', start);
+    size_t end = block.find('\0', start);
     if (end == std::string::npos) end = block.size();
     std::string line = block.substr(start, end - start);
     size_t separator = line.find('=');
@@ -89,7 +92,12 @@ ssize_t WriteAll(int fd, const char* data, size_t length) {
 }
 
 void ReleasePty(Pty* pty) {
-  if (pty->refs.fetch_sub(1) == 1) delete pty;
+  if (pty->refs.fetch_sub(1) == 1) {
+    if (pty->master_fd >= 0) close(pty->master_fd);
+    if (pty->stop_pipe[0] >= 0) close(pty->stop_pipe[0]);
+    if (pty->stop_pipe[1] >= 0) close(pty->stop_pipe[1]);
+    delete pty;
+  }
 }
 
 void CallData(napi_env env, napi_value js_callback, void* /*context*/, void* data) {
@@ -148,16 +156,36 @@ void* ReadThread(void* arg) {
   };
 
   for (;;) {
-    ssize_t n = read(pty->master_fd, buffer, sizeof(buffer));
-    if (n > 0) {
-      pending.append(buffer, static_cast<size_t>(n));
-      size_t complete = CompletePrefix(pending);
-      if (!dispatch(pending.data(), complete)) break;
-      pending.erase(0, complete);
-      continue;
+    struct pollfd fds[2] = {};
+    fds[0].fd = pty->master_fd;
+    fds[0].events = POLLIN;
+    fds[1].fd = pty->stop_pipe[0];
+    fds[1].events = POLLIN;
+    int ready = poll(fds, 2, -1);
+    if (ready < 0) {
+      if (errno == EINTR) continue;
+      break;
     }
-    if (n < 0 && errno == EINTR) continue;
-    break;
+    if (fds[1].revents & (POLLIN | POLLHUP | POLLERR)) {
+      // Hang up before waiting below: nothing drains the terminal any more, so a child that ignores
+      // SIGHUP or prints on its way out would block on it and never be reaped. Close() took this pty
+      // out of the map before waking us, so nobody else uses the descriptor.
+      close(pty->master_fd);
+      pty->master_fd = -1;
+      break;
+    }
+    if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+      ssize_t n = read(pty->master_fd, buffer, sizeof(buffer));
+      if (n > 0) {
+        pending.append(buffer, static_cast<size_t>(n));
+        size_t complete = CompletePrefix(pending);
+        if (!dispatch(pending.data(), complete)) break;
+        pending.erase(0, complete);
+        continue;
+      }
+      if (n < 0 && errno == EINTR) continue;
+      break;
+    }
   }
   // An incomplete tail at exit is the child's error; flush it rather than hide it.
   dispatch(pending.data(), pending.size());
@@ -165,12 +193,14 @@ void* ReadThread(void* arg) {
   // The reader sees EOF/EIO when the child's side is gone, so this is where the status is reaped.
   int status = 0;
   pid_t reaped = 0;
+  const pid_t child_pid = pty->child_pid;
   do {
-    reaped = waitpid(pty->child_pid, &status, 0);
+    reaped = waitpid(child_pid, &status, 0);
   } while (reaped < 0 && errno == EINTR);
+  pty->child_pid = 0;
 
   int exit_code = -1;
-  if (reaped == pty->child_pid) {
+  if (reaped == child_pid) {
     if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
     else if (WIFSIGNALED(status)) exit_code = 128 + WTERMSIG(status);
   }
@@ -220,16 +250,26 @@ napi_value Connect(napi_env env, napi_callback_info info) {
   std::vector<std::pair<std::string, std::string>> env_entries;
   ParseEnv(env_block, env_entries);
 
-  int master = posix_openpt(O_RDWR | O_NOCTTY);
-  if (master < 0) master = open("/dev/ptmx", O_RDWR | O_NOCTTY);
+  int master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
+  if (master < 0) master = open("/dev/ptmx", O_RDWR | O_NOCTTY | O_CLOEXEC);
   if (master < 0) return Throw(env, "EPTY", std::string("posix_openpt failed: ") + std::strerror(errno));
+  int stop_pipe[2] = {-1, -1};
+  if (pipe2(stop_pipe, O_CLOEXEC) != 0) {
+    int error = errno;
+    close(master);
+    return Throw(env, "EPIPE", std::string("pipe failed: ") + std::strerror(error));
+  }
   if (grantpt(master) != 0 || unlockpt(master) != 0) {
     int error = errno;
+    close(stop_pipe[0]);
+    close(stop_pipe[1]);
     close(master);
     return Throw(env, "EPTY", std::string("grantpt/unlockpt failed: ") + std::strerror(error));
   }
   char* slave_name = ptsname(master);
   if (slave_name == nullptr) {
+    close(stop_pipe[0]);
+    close(stop_pipe[1]);
     close(master);
     return Throw(env, "EPTY", "ptsname failed");
   }
@@ -250,11 +290,15 @@ napi_value Connect(napi_env env, napi_callback_info info) {
   pid_t pid = fork();
   if (pid < 0) {
     int error = errno;
+    close(stop_pipe[0]);
+    close(stop_pipe[1]);
     close(master);
     return Throw(env, "EFORK", std::string("fork failed: ") + std::strerror(error));
   }
 
   if (pid == 0) {
+    close(stop_pipe[0]);
+    close(stop_pipe[1]);
     close(master);
     setsid();
     int slave = open(slave_path.c_str(), O_RDWR);
@@ -284,6 +328,8 @@ napi_value Connect(napi_env env, napi_callback_info info) {
 
   auto* pty = new Pty();
   pty->master_fd = master;
+  pty->stop_pipe[0] = stop_pipe[0];
+  pty->stop_pipe[1] = stop_pipe[1];
   pty->child_pid = pid;
   pty->refs.store(2);
 
@@ -297,10 +343,10 @@ napi_value Connect(napi_env env, napi_callback_info info) {
   if (!created) {
     if (pty->data_tsfn != nullptr) napi_release_threadsafe_function(pty->data_tsfn, napi_tsfn_abort);
     if (pty->exit_tsfn != nullptr) napi_release_threadsafe_function(pty->exit_tsfn, napi_tsfn_abort);
-    close(master);
     kill(pid, SIGHUP);
     waitpid(pid, nullptr, WNOHANG);
-    delete pty;
+    pty->refs.store(1);
+    ReleasePty(pty);
     return Throw(env, "ETSFN", "napi_create_threadsafe_function failed");
   }
 
@@ -308,10 +354,10 @@ napi_value Connect(napi_env env, napi_callback_info info) {
   if (pthread_create(&reader, nullptr, ReadThread, pty) != 0) {
     napi_release_threadsafe_function(pty->data_tsfn, napi_tsfn_abort);
     napi_release_threadsafe_function(pty->exit_tsfn, napi_tsfn_abort);
-    close(master);
     kill(pid, SIGHUP);
     waitpid(pid, nullptr, WNOHANG);
-    delete pty;
+    pty->refs.store(1);
+    ReleasePty(pty);
     return Throw(env, "ETHREAD", "pthread_create failed");
   }
   pthread_detach(reader);
@@ -387,9 +433,14 @@ napi_value Close(napi_env env, napi_callback_info info) {
   }
   if (pty == nullptr) return nullptr;
 
-  close(pty->master_fd);
-  // M0 closes rather than signalling; the hangup lets the shell and its foreground group leave.
-  if (pty->child_pid > 0) kill(pty->child_pid, SIGHUP);
+  // The reader may be in poll() on master_fd, so it is the one to close it.
+  const char signal_byte = 1;
+  if (pty->stop_pipe[1] >= 0) {
+    ssize_t ignored = write(pty->stop_pipe[1], &signal_byte, 1);
+    (void)ignored;
+  }
+  const pid_t child_pid = pty->child_pid;
+  if (child_pid > 0) kill(child_pid, SIGHUP);
   ReleasePty(pty);
   return nullptr;
 }

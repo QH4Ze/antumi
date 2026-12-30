@@ -15,7 +15,7 @@ import './plugin-market.css'
 function lineIcon(id: string) {
   if (id.startsWith('network')) return <GlobeIcon />
   if (id.startsWith('file:')) return <FileChangesIcon />
-  if (id.startsWith('process:')) return <TerminalIcon />
+  if (id.startsWith('process:') || id.startsWith('env:')) return <TerminalIcon />
   if (id === 'code' || id.startsWith('mcp:')) return <CodeIcon />
   return <ShieldCheckIcon />
 }
@@ -55,7 +55,7 @@ function PluginMarketDetail({ row, busy, working, status, onInstall, onUpdate, o
   const remote = useBackendLocationShown()
   // The picture goes right before the name, wherever the language puts that.
   const [beforeAuthor, afterAuthor] = t('PluginMarket.by', { author: '\0' }).split('\0')
-  const view = isPinnedPluginEntry(entry) ? accessView(entry.access) : null
+  const view = isPinnedPluginEntry(entry) ? accessView({ ...entry.access, env: entry.env }) : null
   return <div className="plugin-market-detail">
     <div className="plugin-market-detail-head">
       <div className="plugin-market-detail-who">
@@ -91,6 +91,7 @@ function PluginMarketDetail({ row, busy, working, status, onInstall, onUpdate, o
         <AccessGroup heading={t('PluginAccess.antumiHeading')} lines={view.antumi} />
         <AccessGroup heading={t('PluginAccess.declaredHeading')} lines={view.declared} />
         {view.antumi.length === 0 && view.declared.length === 0 && <p className="plugin-access-empty">{t('PluginAccess.declaredNone')}</p>}
+        <AccessGroup heading={t('PluginAccess.envHeading')} lines={view.env} />
         {remote && (entry.access.files.length > 0 || entry.access.processes.length > 0) && <p className="plugin-access-empty">{t('PluginAccess.remoteNote')}</p>}
       </div> : <p className="plugin-access-empty">{t('PluginMarket.noAccessList')}</p>}
     </section>

@@ -9,6 +9,7 @@ import { pastedCommand } from '../terminal-commands'
 import { showError } from '../window-store'
 import { t } from '../i18n'
 import { terminalCopyHandler } from './terminal-copy'
+import { isTerminalPasteKey } from './terminal-paste'
 import { findLinks, type LinkLine } from './terminal-links'
 import { terminalTheme } from './terminal-theme'
 
@@ -134,10 +135,12 @@ export function createTerminalInstance(sessionId: string | null) {
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
-  term.attachCustomKeyEventHandler(terminalCopyHandler({
+  const copies = terminalCopyHandler({
     getSelection: () => term.getSelection(),
     writeText: (text) => { void navigator.clipboard.writeText(text).catch(() => showError(t('fileActions.copyFailedTryAgain'))) }
-  }))
+  })
+  const windows = window.antumi ? window.antumi.platform === 'win32' : navigator.userAgent.includes('Windows')
+  term.attachCustomKeyEventHandler((event) => !isTerminalPasteKey(event, windows) && copies(event))
   // A web address in the text can be clicked: it opens as any link in the app does (the main process hands
   // an http(s) address to the system's browser). An address the terminal wrapped is put back together where
   // the terminal says which lines are wraps; one it does not mark (a Windows terminal need not) is still

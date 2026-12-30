@@ -15,6 +15,12 @@ import { startPanelWindowHost } from './panel-window-host'
 import { startPluginPanels } from './plugin-panel-arrivals'
 import { thisPanelKind } from './panel-window-kind'
 import { startPanelWindowPage } from './panel-window-page'
+import { inOverviewWindow } from './overview-window-kind'
+import { startOverviewWindowHost } from './overview-window-host'
+import { startOverviewWindowPage } from './overview-window-page'
+import { followChatDeliveries } from './chat-deliveries'
+import { followComposerDrafts } from './composer-drafts'
+import { followInitialMessages } from './initial-messages'
 import { CloseConfirmDialog } from './components/CloseConfirmDialog'
 import { AddPullRequestDialog } from './components/AddPullRequestDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -50,11 +56,20 @@ import { startWorktreeUpdates } from './worktree-store'
 const popup = location.hash === '#request-popup'
 const desktopPet = location.hash === '#desktop-pet'
 const panelKind = thisPanelKind()
+const overviewWindow = inOverviewWindow()
 // The pet's playground (components/PetPlayground.tsx): the stage with a stand-in for the app, no core.
 const settingsPreview = import.meta.env.DEV && ['#pet-settings', '#settings'].includes(location.hash)
 const playground = location.hash === '#pet-playground' || settingsPreview
 if (settingsPreview) useWindow.setState({ settingsOpen: true, settingsSection: location.hash === '#pet-settings' ? 'pet' : 'appearance' })
 if (window.antumi?.platform) document.documentElement.dataset.platform = window.antumi.platform
+
+// The main window and the overview's own both hold chats: what is typed and sent in one is known to
+// the other.
+function followSentElsewhere(): void {
+  followChatDeliveries()
+  followInitialMessages()
+  followComposerDrafts()
+}
 
 startUiLanguage()
 followPreferences()
@@ -94,6 +109,14 @@ if (playground) {
   startAppearance()
   startBackgroundRest()
   startCodeFont()
+} else if (overviewWindow) {
+  window.addEventListener('beforeunload', startOverviewWindowPage(), { once: true })
+  followSentElsewhere()
+  startProjectKeys()
+  void startWindowHosts((host) => startHostConnection(host))
+  startAppearance()
+  startBackgroundRest()
+  startCodeFont()
 } else {
   startAppearance()
   startBackgroundRest()
@@ -105,6 +128,8 @@ if (playground) {
   onConversationLinked(openLinkedConversation)
   startProjectKeys()
   startPanelWindowHost()
+  startOverviewWindowHost()
+  followSentElsewhere()
   startPluginPanels()
   window.addEventListener('beforeunload', startDesktopPetHost(), { once: true })
   void startWindowHosts((host) => {
@@ -137,6 +162,7 @@ async function loadWindowView(): Promise<ComponentType> {
     const { PanelWindow } = await import('./components/PanelWindow')
     return () => <PanelWindow kind={panelKind} />
   }
+  if (overviewWindow) return (await import('./components/OverviewOwnWindow')).OverviewOwnWindow
   return (await import('./App')).App
 }
 

@@ -127,4 +127,17 @@ describe('the nodes a bridge grants', () => {
     expect(bridgesForPhones('home', ['a', 'b', 'c', 'd'])).toEqual(['a', 'b', 'c', 'home'])
     expect(bridgesForPhones('home', [])).toEqual(['home'])
   })
+
+  it('takes no node nearer this computer than the home bridge, nor one that cannot be dialled', () => {
+    const used = (home: string, addresses: string[]) =>
+      addresses.filter((address) => usableNodes({ pass: 'p', exp: 2, nodes: [{ address }] }, home, 1).length)
+    const self = ['127.0.0.1:7830', '169.254.169.254:80', 'localhost:7830', 'localhost.', '[::1]:7830', '2130706433:80']
+    const network = ['10.0.0.5:7830', '192.168.1.3', '100.64.0.1:7830', '[fd00::1]:7830']
+    const internet = ['node.example.com:443', '8.8.8.8:7830']
+    const all = [...self, ...network, ...internet]
+    for (const home of ['home.example.com', '1.1.1.1:443']) expect(used(home, all), home).toEqual(internet)
+    expect(used('192.168.1.2:7830', all)).toEqual([...network, ...internet])
+    expect(used('127.0.0.1:7000', all)).toEqual(all)
+    expect(used('127.0.0.1:7000', ['node.example.com:99999'])).toEqual([])
+  })
 })
