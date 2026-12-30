@@ -48,6 +48,7 @@ export const codebuddy: AgentDescriptor = {
   environment: {
     role: '聊天界面以 `codebuddy --acp` 运行它，用的是你登录的中国站或国际站。',
     install: 'npm install -g @tencent-ai/codebuddy-code',
+    signInCommand: 'codebuddy',
     signIn: '在终端运行 codebuddy，选择 Chinese Site（中国站）或 International Site（国际站）登录；更多账号可在 设置 → 账号 里在浏览器里登录添加'
   },
   usageWhere: '在 codebuddy.cn 或 codebuddy.ai 查看套餐用量',

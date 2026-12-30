@@ -35,6 +35,14 @@ export function createPty(native: PtyBinding): { spawn: PtySpawn } {
       const dataListeners: Array<(data: string) => void> = []
       const exitListeners: Array<(event: { exitCode: number }) => void> = []
 
+      // The descriptor is the handle, and its number is reused once closed: a later call would reach another session.
+      let open = true
+      const close = () => {
+        if (!open) return
+        open = false
+        native.close(fd)
+      }
+
       const { fd, pid } = native.connect(
         file,
         args,
@@ -46,6 +54,8 @@ export function createPty(native: PtyBinding): { spawn: PtySpawn } {
           for (const listener of dataListeners) listener(data)
         },
         (exitCode) => {
+          // Nobody kills a session that ended by itself, so its descriptors are released here.
+          close()
           for (const listener of exitListeners) listener({ exitCode })
         },
       )
@@ -59,14 +69,14 @@ export function createPty(native: PtyBinding): { spawn: PtySpawn } {
           exitListeners.push(callback)
         },
         write(data) {
-          native.write(fd, data)
+          if (open) native.write(fd, data)
         },
         resize(cols, rows) {
-          native.resize(fd, cols, rows)
+          if (open) native.resize(fd, cols, rows)
         },
         // M0 only closes: node-pty's signal argument has nowhere to go.
         kill() {
-          native.close(fd)
+          close()
         },
       }
     },
@@ -79,9 +89,10 @@ export function spawn(file: string, args: string[], options: PtyOptions): PtyPro
 
 function serializeEnv(env: Record<string, string | undefined>): string {
   return Object.entries(env)
-    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .filter((entry): entry is [string, string] =>
+      entry[1] !== undefined && !entry[0].includes('\0') && !entry[0].includes('=') && !entry[1].includes('\0'))
     .map(([key, value]) => `${key}=${value}`)
-    .join('\n')
+    .join('\0')
 }
 
 function loadBinding(): PtyBinding {

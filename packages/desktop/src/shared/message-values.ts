@@ -614,6 +614,7 @@ export interface MessageValues {
   "Squads.totalPeople": { count: number }
   "Squads.searchHint": NoValues
   "Squads.coordinatorMemberProfile": { name: unknown }
+  "Squads.coordinatorLeaderProfile": { name: unknown }
   "Squads.unavailableMemberProfile": { name: unknown }
   "Squads.archivedMemberProfile": { name: unknown }
   "Squads.conflictingMemberProfile": { name: unknown }
@@ -1655,6 +1656,7 @@ export interface MessageValues {
   "ConversationChat.modifiedFiles": { value1: number | string }
   "ConversationChat.review": NoValues
   "ConversationChat.viewAllProjectChangesInInspector": NoValues
+  "ConversationChat.noGitClickToViewThisTurnSEdits": { value1: unknown }
   "ConversationChat.outsideProjectClickToPreview": { value1: unknown }
   "ConversationChat.outsideProjectClickToViewThisTurnS": { value1: unknown }
   "ConversationChat.outsideProject": NoValues
@@ -2315,6 +2317,15 @@ export interface MessageValues {
   "SettingsPage.raccoonLoginPointsHint": NoValues
   "SettingsPage.quotaAgentsHint": NoValues
   "SettingsPage.quotaBarHidden": NoValues
+  "SettingsPage.quotaReads": { agent: unknown }
+  "SettingsPage.quotaReadsOption.auto": NoValues
+  "SettingsPage.quotaReadsOption.hourly": NoValues
+  "SettingsPage.quotaReadsOption.manual": NoValues
+  "SettingsPage.quotaReadsHint.auto": NoValues
+  "SettingsPage.quotaReadsHint.hourly": NoValues
+  "SettingsPage.quotaReadsHint.manual": NoValues
+  "SettingsPage.quotaNotRead": NoValues
+  "SettingsPage.quotaReadsNote": NoValues
   "SettingsPage.quotaEmptyHint": NoValues
   "SettingsPage.manageNamedAccount": { name: unknown }
   "SettingsPage.accountsLoading": NoValues
@@ -2382,6 +2393,10 @@ export interface MessageValues {
   "SettingsPage.narrow": NoValues
   "SettingsPage.medium": NoValues
   "SettingsPage.fullWidth": NoValues
+  "SettingsPage.effortSlider": NoValues
+  "SettingsPage.effortDefault": NoValues
+  "SettingsPage.effortStars": NoValues
+  "SettingsPage.effortDots": NoValues
   "SettingsPage.foldCompletedTurns": NoValues
   "SettingsPage.foldReasoningCommandsAndInterimRepliesUnderWorked": NoValues
   "SettingsPage.terminalAndCode": NoValues
@@ -3080,46 +3095,91 @@ export interface MessageValues {
   "Readiness.accountReady": NoValues
   "Readiness.providerReady": NoValues
   "SetupGuide.title": NoValues
-  "SetupGuide.done": NoValues
   "SetupGuide.waiting": NoValues
   "SetupGuide.disconnected": NoValues
-  "SetupGuide.chooseAgent": NoValues
-  "SetupGuide.pause": NoValues
-  "SetupGuide.resumeHint": NoValues
-  "SetupGuide.agents": NoValues
   "SetupGuide.enable": NoValues
-  "SetupGuide.providers": NoValues
   "SetupGuide.refresh": NoValues
   "SetupGuide.checking": NoValues
-  "SetupGuide.confirm": NoValues
   "SetupGuide.deferAuth": NoValues
-  "SetupGuide.confirmed": NoValues
-  "SetupGuide.deferredAuth": NoValues
-  "SetupGuide.providerConfigured": { name: unknown }
-  "SetupGuide.providerUntested": NoValues
-  "SetupGuide.providerPassed": NoValues
   "SetupGuide.providerFailed": NoValues
-  "SetupGuide.providerTesting": NoValues
-  "SetupGuide.sourceQuestion": NoValues
-  "SetupGuide.configureSources": NoValues
-  "SetupGuide.skipSources": NoValues
-  "SetupGuide.installSources": NoValues
-  "SetupGuide.sourceConfiguration": NoValues
-  "SetupGuide.selectSource": NoValues
-  "SetupGuide.sourceConfigured": { names: unknown }
-  "SetupGuide.sourceProblem": { reason: unknown }
-  "SetupGuide.finish": NoValues
   "SetupGuide.noSupportedAgent": NoValues
-  "SetupGuide.sourceLast": NoValues
-  "SetupGuide.sourceHint": NoValues
-  "SetupGuide.connectSources": NoValues
-  "SetupGuide.takeTour": NoValues
-  "SetupGuide.tourHint": NoValues
+  "SetupGuide.back": NoValues
+  "FirstThings.title": NoValues
+  "FirstThings.hide": NoValues
+  "FirstThings.note": NoValues
+  "FirstThings.understandTitle": NoValues
+  "FirstThings.understandBody": NoValues
+  "FirstThings.understandWay": NoValues
+  "FirstThings.understandText": NoValues
+  "FirstThings.changeTitle": NoValues
+  "FirstThings.changeBody": NoValues
+  "FirstThings.changeWay": NoValues
+  "FirstThings.changeTask": NoValues
+  "FirstThings.changeDetails": NoValues
+  "FirstThings.reviewTitle": { reviewer: unknown }
+  "FirstThings.reviewTitleAnother": NoValues
+  "FirstThings.reviewBody": NoValues
+  "FirstThings.reviewMissing": NoValues
+  "FirstThings.reviewWay": NoValues
+  "FirstThings.reviewText": { reviewer: unknown }
+  "FirstThings.discussTitle": NoValues
+  "FirstThings.discussBody": NoValues
+  "FirstThings.discussWay": NoValues
+  "FirstThings.discussText": NoValues
+  "Welcome.skip": NoValues
+  "Welcome.skipHint": NoValues
+  "Welcome.stepAgent": NoValues
+  "Welcome.stepBring": NoValues
+  "Welcome.stepStart": NoValues
+  "Welcome.connecting": NoValues
+  "Welcome.looking": { place: string }
+  "Welcome.connectingSlow": NoValues
+  "Welcome.lookingSlow": NoValues
+  "Welcome.findingSlow": NoValues
+  "Welcome.agentTitle": NoValues
+  "Welcome.agentHint": { place: string }
+  "Welcome.signIn": NoValues
+  "Welcome.install": NoValues
+  "Welcome.howTo": NoValues
+  "Welcome.signedIn": NoValues
+  "Welcome.provider": NoValues
+  "Welcome.fix": NoValues
+  "Welcome.more": { count: number }
+  "Welcome.recheck": NoValues
+  "Welcome.checking": NoValues
+  "Welcome.terminalSignIn": { agent: unknown }
+  "Welcome.terminalInstall": { agent: unknown }
+  "Welcome.closeTerminal": NoValues
+  "Welcome.next": NoValues
+  "Welcome.bringTitle": NoValues
+  "Welcome.decline": NoValues
+  "Welcome.startTitle": NoValues
+  "Welcome.startHint": NoValues
+  "Welcome.orResume": NoValues
+  "Welcome.ready": { agents: unknown }
+  "Welcome.addAnother": NoValues
+  "Welcome.tour": NoValues
+  "Welcome.doneTitle": NoValues
+  "Welcome.enter": NoValues
+  "Welcome.anotherTitle": NoValues
+  "Welcome.anotherHint": NoValues
+  "Welcome.state.ready": NoValues
+  "Welcome.state.needsAccount": NoValues
+  "Welcome.state.unknown": NoValues
+  "Welcome.state.onUse": NoValues
+  "Welcome.state.needsProvider": NoValues
+  "Welcome.state.providerFailed": NoValues
+  "Welcome.state.missing": NoValues
+  "Welcome.state.cliMissing": NoValues
+  "Welcome.state.disabled": NoValues
+  "Welcome.state.incompatible": NoValues
+  "Welcome.state.notStarting": NoValues
   "BringOver.title": NoValues
   "BringOver.finding": { place: string; host: unknown }
   "BringOver.found": { place: string; host: unknown }
   "BringOver.history": { agents: unknown }
   "BringOver.projectsAndSessions": NoValues
+  "BringOver.inApp": { name: unknown }
   "BringOver.picked": { projects: number; sessions: number }
   "BringOver.usual": { projects: number; sessions: number }
   "BringOver.notThisTime": NoValues
@@ -3130,16 +3190,13 @@ export interface MessageValues {
   "BringOver.sessions": { count: number }
   "BringOver.bring": NoValues
   "BringOver.bringing": NoValues
-  "BringOver.decline": NoValues
   "BringOver.done": { projects: number; sessions: number }
   "BringOver.nothing": NoValues
   "BringOver.inSidebar": NoValues
   "BringOver.pick": NoValues
-  "BringOver.pickOrGoOn": NoValues
   "BringOver.leftSetups": { count: number; name: unknown }
   "BringOver.unread": { name: unknown }
   "BringOver.missed": { count: number }
-  "BringOver.goOn": NoValues
   "BringOver.close": NoValues
   "ResumableSessions.resume": NoValues
   "ResumableSessions.resumeLabel": { title: unknown }
@@ -3427,6 +3484,7 @@ export interface MessageValues {
   "Pet.ariaName": NoValues
   "Pet.dismiss": NoValues
   "UsageAnalytics.identityPaused": NoValues
+  "UsageAnalytics.manualPaused": { agent: unknown }
   "UsageAnalytics.retryReset": NoValues
   "UsageAnalytics.unallocated": { count: unknown; tokens: unknown }
   "UsageAnalytics.all": NoValues
@@ -3987,6 +4045,8 @@ export interface MessageValues {
   "ChatPlan.choosePermissionsForExecution": NoValues
   "ChatPlan.executionPermissions": NoValues
   "ChatPlan.planAwaitingApprovalViewOnTheRightRespond": NoValues
+  "ChatPlan.planAwaitingApprovalViewOnItsPage": NoValues
+  "ChatPlan.viewOnItsPage": NoValues
   "ChatPlan.planView": { value1: unknown }
   "ChatPlan.implementPlan_396": NoValues
   "ChatPlan.implementPlanAskBeforeEditingFilesOrRunning": NoValues
@@ -4819,7 +4879,6 @@ export interface MessageValues {
   "DraftModeSwitch.group": NoValues
   "DraftModeSwitch.groupHint": NoValues
   "DraftModeSwitch.issueBlocks": NoValues
-  "DraftModeSwitch.profileBlocks": NoValues
   "DiscussionAttachments.add": NoValues
   "DiscussionAttachments.invalidText": NoValues
   "DiscussionAttachments.limit": { count: unknown }
@@ -5119,6 +5178,7 @@ export interface MessageValues {
   "Inspector.previousFile": NoValues
   "Inspector.nextFile": NoValues
   "Inspector.loadingDiff": NoValues
+  "Inspector.noGitRepository": NoValues
   "Inspector.thisFileIsNoLongerChangedItMay": NoValues
   "Inspector.failedToReadDiff": NoValues
   "Inspector.viewThisTurnSEdits": NoValues
@@ -5191,7 +5251,6 @@ export interface MessageValues {
   "OverviewView.more": { value1: unknown }
   "OverviewView.viewFailed": { value1: unknown; value2: unknown }
   "OverviewView.goToSchedules": NoValues
-  "OverviewView.markAsRead": NoValues
   "OverviewView.markAsRead_1291": { value1: unknown }
   "OverviewView.open": { value1: unknown }
   "OverviewView.runNow": NoValues
@@ -5206,37 +5265,23 @@ export interface MessageValues {
   "OverviewView.inactiveForDays": { value1: number | string }
   "OverviewView.more_1303": { more: unknown }
   "OverviewView.remainingConversations": { value1: number | string }
-  "OverviewView.now": NoValues
   "OverviewView.statistics": NoValues
   "OverviewView.waitingOnMe": NoValues
   "OverviewView.running": NoValues
   "OverviewView.upNext": NoValues
   "OverviewView.unread": NoValues
-  "OverviewView.nothingWaitingOnYou": NoValues
-  "OverviewView.itemsForYou": { value1: number | string }
-  "OverviewView.itemsAgentCanContinue": { value1: number | string }
-  "OverviewView.noToDos": NoValues
   "OverviewView.starting": NoValues
-  "OverviewView.nothingRunning": NoValues
-  "OverviewView.next": { value1: unknown }
-  "OverviewView.waitingForConditions": { value1: unknown }
-  "OverviewView.nothingScheduled": NoValues
-  "OverviewView.latest": { value1: unknown }
-  "OverviewView.allRead": NoValues
-  "OverviewView.needsMe": NoValues
   "OverviewView.hideArchivedItems": { count: number | string }
   "OverviewView.includeArchivedItems": { count: number | string }
   "OverviewView.today": NoValues
   "OverviewView.itemsTomorrowOrLater": { value1: number | string }
   "OverviewView.waitingForConditions_1328": NoValues
-  "OverviewView.overviewContent": NoValues
   "OverviewView.notConnectedToCoreItemsAreNotUp": { value1: unknown }
   "OverviewView.showingTheLatestReceivedInformation": NoValues
   "OverviewView.workOverviewAppearsAfterConnecting": NoValues
   "OverviewView.loadingPendingItems": NoValues
   "OverviewView.currentCoreProvidesIncompleteTaskChatDetails": NoValues
   "OverviewView.chatSummariesFailedToLoadItemsMayBe": { value1: unknown }
-  "OverviewView.workScope": NoValues
   "OverviewView.noWorkInProgress": NoValues
   "OverviewView.todoViewMode": NoValues
   "OverviewView.groupByConversation": NoValues
@@ -5270,6 +5315,55 @@ export interface MessageValues {
   "OverviewView.batchCompleteUnavailable": { value1: number | string }
   "OverviewView.batchCompleteSomeUnavailable": { value1: unknown; value2: unknown }
   "OverviewView.batchCompletePartialFailureAndUnavailable": { value1: unknown; value2: unknown; value3: unknown }
+  "OverviewStream.waiting": { count: number }
+  "OverviewStream.running": { count: unknown }
+  "OverviewStream.newReply": NoValues
+  "OverviewStream.newReplies": NoValues
+  "OverviewStream.nothingRunning": NoValues
+  "OverviewStream.nothingWaiting": NoValues
+  "OverviewStream.nothingNew": NoValues
+  "OverviewStream.nothingNext": NoValues
+  "OverviewStream.nothingWaitingHint": NoValues
+  "OverviewStream.allowed": NoValues
+  "OverviewStream.denied": NoValues
+  "OverviewStream.answered": NoValues
+  "OverviewStream.skipped": NoValues
+  "OverviewStream.replied": NoValues
+  "OverviewStream.retried": NoValues
+  "OverviewStream.read": NoValues
+  "OverviewStream.followUp": NoValues
+  "OverviewStream.followUpOn": { title: unknown }
+  "OverviewStream.followUpPlaceholder": NoValues
+  "OverviewStream.reply": NoValues
+  "OverviewStream.replyTo": { title: unknown }
+  "OverviewStream.replyPlaceholder": { name: unknown }
+  "OverviewStream.sending": NoValues
+  "OverviewStream.notDelivered": NoValues
+  "OverviewStream.crashed": { code: unknown }
+  "OverviewStream.retry": { title: unknown }
+  "OverviewStream.dismiss": NoValues
+  "OverviewStream.dismissed": NoValues
+  "OverviewStream.dismissRun": { title: unknown }
+  "OverviewStream.review": NoValues
+  "OverviewStream.reviewTask": { title: unknown }
+  "OverviewStream.openPage": NoValues
+  "OverviewStream.moreWaiting": { count: unknown }
+  "OverviewStream.ownWindow": NoValues
+  "OverviewStream.away": NoValues
+  "OverviewStream.awayHint": NoValues
+  "OverviewStream.showWindow": NoValues
+  "OverviewStream.bringBack": NoValues
+  "OverviewStream.startWith": NoValues
+  "OverviewStream.startPlaceholder": { name: unknown }
+  "OverviewStream.startMessage": NoValues
+  "OverviewStream.start": NoValues
+  "OverviewStream.startNotConnected": NoValues
+  "OverviewStream.startUnread": NoValues
+  "OverviewStream.findAgent": NoValues
+  "OverviewStream.noAgentFound": NoValues
+  "OverviewStream.noAgents": NoValues
+  "OverviewStream.createAgent": NoValues
+  "OverviewStream.defaultModeUnread": NoValues
   "PanelSeparator.resize": { panelName: unknown }
   "PanelSeparator.uses": { panelName: unknown; value2: unknown }
   "PlanComments.commentOnThisPlanPassage": NoValues
@@ -5338,6 +5432,8 @@ export interface MessageValues {
   "PluginSettings.allTurnedOff": NoValues
   "PluginSettings.allTurnedOn": NoValues
   "PluginSettings.refusedAllOff": NoValues
+  "PortsPanel.stopAll": NoValues
+  "PortsPanel.confirmAll": { count: unknown }
   "PortsPanel.listening": NoValues
   "PortsPanel.openPage": { value1: unknown }
   "PortsPanel.terminal": { value1: unknown }
@@ -5382,6 +5478,7 @@ export interface MessageValues {
   "ProjectEditDialog.addFolder": NoValues
   "ProjectEditDialog.mainFolder": NoValues
   "ProjectEditDialog.addedFoldersHint": NoValues
+  "ProjectPicker.wanted": NoValues
   "ProjectPicker.noProject": NoValues
   "ProjectPicker.absoluteProjectPathEGIdeaprojectsApp": NoValues
   "ProjectPicker.projectPath": NoValues
@@ -5466,6 +5563,10 @@ export interface MessageValues {
   "SelectionComment.addQuote": NoValues
   "SelectionComment.addQuoteEnter": NoValues
   "SelectionComment.selectedText": NoValues
+  "SessionTerminal.copy": NoValues
+  "SessionTerminal.menu": NoValues
+  "SessionTerminal.paste": NoValues
+  "SessionTerminal.pasteFailed": NoValues
   "SessionTerminal.2mProcessExitedCode0m": { value1: unknown }
   "SessionTerminal.2mSessionEnded0m": NoValues
   "SessionTerminal.cannotConnectToSession": { value1: unknown }
@@ -5668,7 +5769,6 @@ export interface MessageValues {
   "StatusBar.scanCommunityQr": NoValues
   "StatusBar.communityQr": NoValues
   "StatusBar.settings": NoValues
-  "StatusBar.stats": NoValues
   "StatusBar.manageDevelopmentServicePorts": NoValues
   "StatusBar.agentsWorking": { value1: unknown }
   "StatusBar.schedulesPending": { value1: number | string }
@@ -6163,10 +6263,6 @@ export interface MessageValues {
   "overview.byTime": NoValues
   "overview.running_2528": { members: unknown }
   "overview.waitingForDependencies": { dependencies: number | string }
-  "overview.error": NoValues
-  "overview.awaitingAnswer": NoValues
-  "overview.awaitingApproval": NoValues
-  "overview.awaitingReply": NoValues
   "overview.tomorrow": NoValues
   "palettes.terracotta": NoValues
   "palettes.antumiDefaultNeutralGraysWithTerracotta": NoValues
@@ -6643,6 +6739,10 @@ export interface MessageValues {
   "GitPage.close": NoValues
   "GitPage.project": NoValues
   "GitPage.workspace": NoValues
+  "GitPage.repository": NoValues
+  "GitPage.searchRepositories": NoValues
+  "GitPage.noMatchingRepositories": NoValues
+  "GitPage.repositoriesTruncated": NoValues
   "GitPage.openProject": NoValues
   "GitPage.refresh": NoValues
   "GitPage.missing": NoValues
@@ -8408,6 +8508,7 @@ export interface MessageValues {
   "Native.panelFiles": NoValues
   "Native.panelGit": NoValues
   "Native.panelTerminal": NoValues
+  "Native.overview": NoValues
   "Native.chooseBackgroundImage": NoValues
   "Native.images": NoValues
   "Native.chooseVoiceModelFolder": NoValues
@@ -8532,11 +8633,15 @@ export interface MessageValues {
   "WebAccess.portDescription": { port: unknown }
   "WebAccess.origins": NoValues
   "WebAccess.originsDescription": NoValues
+  "WebAccess.originHttp": { address: unknown }
+  "WebAccess.originHttpOutdated": { address: unknown }
+  "WebAccess.originHttpWarning": NoValues
+  "WebAccess.originHttpClosed": NoValues
   "WebAccess.originInvalid": { address: unknown }
   "WebAccess.originsTooMany": { max: unknown }
   "WebAccess.lanProxy": NoValues
   "WebAccess.lanProxyDescription": { place: string; host: unknown }
-  "WebAccess.lanProxyWarning": { place: string; host: unknown }
+  "WebAccess.lanProxyWarning": NoValues
   "WebAccess.browsers": NoValues
   "WebAccess.noBrowsers": NoValues
   "WebAccess.addBrowser": NoValues

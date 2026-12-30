@@ -17,6 +17,7 @@ const parts = (day: DashboardDay, metric: Metric) =>
 // Each day of the range as one bar, task runs stacked under conversation turns.
 export function DailyBars({ days }: { days: readonly DashboardDay[] }) {
   const [metric, setMetric] = useState<Metric>('tokens')
+  const idle = days.every((day) => { const { runs, turns, quick } = parts(day, 'count'); return runs + turns + quick === 0 })
   const max = Math.max(1, ...days.map((day) => parts(day, metric).runs + parts(day, metric).turns + parts(day, metric).quick))
   return (
     <section className="dashboard-panel" aria-labelledby="dashboard-daily">
@@ -25,7 +26,7 @@ export function DailyBars({ days }: { days: readonly DashboardDay[] }) {
         <span className="dashboard-legend">{tr('DailyBars.tasksconversationsquickRequests', { value1: <span className="dashboard-swatch" data-series="runs" />, value2: <span className="dashboard-swatch" data-series="turns" />, value3: <span className="dashboard-swatch" data-series="quick" /> })}</span>
         <Segmented labelId="dashboard-daily" value={metric} options={METRICS} onChange={setMetric} />
       </header>
-      <div className="dashboard-bars-frame">
+      {idle ? <p className="dashboard-empty muted">{t('ModelBreakdown.noRunsConversationsOrQuickRequestsInThis')}</p> : <div className="dashboard-bars-frame">
         <span className="dashboard-bars-max">{compact(max)}</span>
         <div className="dashboard-bars" data-dense={days.length > 45 || undefined}>
           {days.map((day, index) => {
@@ -47,7 +48,7 @@ export function DailyBars({ days }: { days: readonly DashboardDay[] }) {
             )
           })}
         </div>
-      </div>
+      </div>}
     </section>
   )
 }

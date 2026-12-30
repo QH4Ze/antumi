@@ -1,3 +1,4 @@
+import { EffortTrack, type EffortStyle } from './EffortTrack'
 import { t } from '../i18n'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { RotateLeftIcon } from './icons'
@@ -47,7 +48,8 @@ export function Segmented<T extends string>({
   options,
   onChange,
   disabled = false,
-  slide = false
+  slide = false,
+  track
 }: {
   labelId: string
   value: T
@@ -56,8 +58,9 @@ export function Segmented<T extends string>({
   disabled?: boolean
   // A sliding mark that can also be dragged across the choices.
   slide?: boolean
+  track?: EffortStyle
 }) {
-  const [drag, setDrag] = useState<{ pointer: number; value: T; moved: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ pointer: number; value: T; moved: boolean; position?: number } | null>(null)
   const shown = drag?.value ?? value
   const selected = options.findIndex((option) => option.value === shown)
   const group = useRef<HTMLDivElement>(null)
@@ -66,7 +69,7 @@ export function Segmented<T extends string>({
   const [placed, setPlaced] = useState(false)
   useLayoutEffect(() => {
     const element = group.current
-    if (!slide || !element) return
+    if (!slide || track || !element) return
     const measure = () => {
       const button = element.querySelectorAll<HTMLButtonElement>('button[role="radio"]')[selected]
       setThumb(button ? { left: button.offsetLeft, top: button.offsetTop, width: button.offsetWidth, height: button.offsetHeight } : null)
@@ -79,13 +82,23 @@ export function Segmented<T extends string>({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [slide, selected, options.length])
+  }, [slide, Boolean(track), selected, options.length])
+
+  function positionAt(element: HTMLDivElement, x: number) {
+    const { left, width } = element.getBoundingClientRect()
+    return Math.max(0, Math.min(1, (x - left - 14) / Math.max(1, width - 28)))
+  }
 
   // Choices can wrap and differ in width. In a gap or beyond an end, keep the nearest one.
   function nearest(event: PointerEvent<HTMLDivElement>) {
     let distance = Infinity
     let index = -1
     const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]')
+    if (track) {
+      const position = positionAt(event.currentTarget, event.clientX)
+      const i = Math.round(position * (options.length - 1))
+      return { button: buttons[i], option: options[i], position }
+    }
     buttons.forEach((button, i) => {
       const rect = button.getBoundingClientRect()
       const dx = Math.max(0, rect.left - event.clientX, event.clientX - rect.right)
@@ -96,7 +109,7 @@ export function Segmented<T extends string>({
         index = i
       }
     })
-    return { button: buttons[index], option: options[index] }
+    return { button: buttons[index], option: options[index], position: undefined }
   }
 
   function moveSelection(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -125,6 +138,8 @@ export function Segmented<T extends string>({
     <div
       ref={group}
       className="segmented"
+      data-track={track?.skin}
+      data-dragging={drag !== null || undefined}
       data-slide={slide || undefined}
       data-placed={placed || undefined}
       role="radiogroup"
@@ -132,8 +147,10 @@ export function Segmented<T extends string>({
       aria-disabled={disabled || undefined}
       onPointerMove={(event) => {
         if (drag?.pointer !== event.pointerId || disabled) return
-        const { option } = nearest(event)
-        if (option && option.value !== drag.value) setDrag({ ...drag, value: option.value, moved: true })
+        const { option, position } = nearest(event)
+        if (option && (option.value !== drag.value || position !== drag.position)) {
+          setDrag({ ...drag, value: option.value, position, moved: drag.moved || option.value !== drag.value })
+        }
       }}
       onPointerUp={(event) => {
         if (drag?.pointer !== event.pointerId) return
@@ -149,7 +166,10 @@ export function Segmented<T extends string>({
       onLostPointerCapture={(event) => { if (drag?.pointer === event.pointerId) setDrag(null) }}
       onPointerCancel={(event) => { if (drag?.pointer === event.pointerId) setDrag(null) }}
     >
-      {slide && thumb && <span className="segmented-thumb" aria-hidden="true" style={thumb} />}
+      {track ? (
+        <EffortTrack {...track} count={options.length} label={options[selected]?.label}
+          position={drag?.position ?? Math.max(0, selected) / (options.length - 1)} />
+      ) : slide && thumb && <span className="segmented-thumb" aria-hidden="true" style={thumb} />}
       {options.map((option, index) => (
         <button
           key={option.value}
@@ -160,7 +180,9 @@ export function Segmented<T extends string>({
             if (!slide || disabled || drag || !event.isPrimary || event.button !== 0 || options.length < 2) return
             // Capture on the group so the click following pointerup cannot also activate a button.
             group.current?.setPointerCapture(event.pointerId)
-            setDrag({ pointer: event.pointerId, value: option.value, moved: false })
+            const position = track && group.current ? positionAt(group.current, event.clientX) : undefined
+            const start = position === undefined ? option : options[Math.round(position * (options.length - 1))]
+            setDrag({ pointer: event.pointerId, value: start?.value ?? option.value, moved: false, position })
           }}
           tabIndex={index === Math.max(0, selected) ? 0 : -1}
           disabled={disabled}

@@ -9,17 +9,20 @@ import type { RpcMethod, RpcNotificationName } from './rpc'
 export const WEB_DEFAULT_PORT = 7840
 export const WebPort = z.number().int().min(1024).max(65535)
 
-// An address of the user's own that a reverse proxy or Tailscale forwards to the gateway. https
-// only: on plain http away from this machine a browser gives the page no secure context, and
-// nothing protects the page's own code on the way.
+// The private IPv4 ranges and CGNAT, as a URL spells a host.
+const LAN_HOST = /^(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d+)+$/
+
+// An address of the user's own the gateway is reached at: https, from a reverse proxy or Tailscale,
+// or plain http at this machine's address on the local network. Nothing protects http on the way,
+// so it is never taken for a name or a public address.
 export const WebOrigin = z.string().trim().max(300).transform((text, context) => {
   try {
     const url = new URL(text)
-    if (url.protocol === 'https:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash) return url.origin
+    if ((url.protocol === 'https:' || (url.protocol === 'http:' && LAN_HOST.test(url.hostname))) && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash) return url.origin
   } catch {
     // Refused below.
   }
-  context.addIssue({ code: 'custom', message: 'an https:// address without a path' })
+  context.addIssue({ code: 'custom', message: 'an https:// address, or http:// with a local network IP, without a path' })
   return z.NEVER
 })
 export const WEB_ORIGINS_MAX = 8
@@ -48,7 +51,7 @@ export const WebAccessStatus = z.object({
   // Why it failed: port-in-use, or the program's own words.
   error: z.string().nullable(),
   origins: z.array(z.string()),
-  // Whether a proxy on another machine of the local network may connect. Absent from a core that
+  // Whether other machines of the local network may connect: a proxy, or a browser by http://IP. Absent from a core that
   // has no web.setLanProxy.
   lanProxy: z.boolean().optional(),
   devices: z.array(WebDevice)

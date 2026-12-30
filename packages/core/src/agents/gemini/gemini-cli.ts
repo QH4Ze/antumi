@@ -41,7 +41,7 @@ export async function geminiAuthEnv(platform = process.platform, env = process.e
   let key = env.GEMINI_API_KEY
   // Finder launches without the exports in ~/.zshrc. Keep the result scoped to Gemini.
   if (!key?.trim() && auth === 'gemini-api-key' && platform === 'darwin') {
-    const output = await runLoginShell(process.env.SHELL || '/bin/zsh', ['-i', '-l', '-c', PRINT_API_KEY], os.homedir())
+    const output = await runLoginShell(process.env.SHELL || '/bin/zsh', ['-i', '-l', '-c', PRINT_API_KEY], { cwd: os.homedir() })
     const fields = output.split('\0', 3)
     key = fields.length === 3 ? fields[1]?.replace(/\n$/, '') : undefined
   }

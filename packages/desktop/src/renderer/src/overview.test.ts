@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Squad, SquadRun, Task, type Conversation, type Routine, type ScheduledRun } from '@antumi/protocol'
 import { actionableItems } from './attention'
-import { laterByDay, overview, waitBreakdown, type OverviewInput } from './overview'
+import { laterByDay, overview, type OverviewInput } from './overview'
 
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 9, day, hour, minute).getTime()
@@ -117,6 +117,11 @@ describe('overview mine', () => {
       run(id(4), { status: 'failed', target: { kind: 'routine', routineId: id(5) } })] }))
     expect(result.mine).toHaveLength(1)
     expect(result.mine[0]).toMatchObject({ scheduleId: id(1), reason: '没能开始：请先添加项目', failed: true, waits: 1 })
+  })
+
+  it('leaves out a failed schedule once it is dismissed, and keeps the others', () => {
+    const result = overview(input({ schedules: [run(id(1), { status: 'failed', seenAt: now }), run(id(2), { status: 'failed' })] }))
+    expect(result.mine.map((row) => row.scheduleId)).toEqual([id(2)])
   })
 
   it('counts a squad awaiting review once when no member is waiting', () => {
@@ -286,16 +291,7 @@ describe('overview limited cores and purity', () => {
   })
 })
 
-describe('overview head and timeline', () => {
-  it('breaks what waits on the user down by kind, counting each squad member', () => {
-    const { squadRun, squadTask, leader, member } = squadFixture()
-    const question = conversation(id(11), { chat: { turn: 'awaiting', request: { kind: 'question', requestId: 'q', tool: null, title: '选哪个？', decisions: [], open: 1 } } })
-    const result = overview(input({ tasks: { [squadTask.id]: squadTask, review: task('review', { status: 'review' }) },
-      conversations: { [leader.id]: leader, [member.id]: member, [id(11)]: question }, squadRuns: { [squadRun.id]: squadRun }, schedules: [run(id(12), { status: 'failed' })] }))
-    expect(waitBreakdown(result.mine)).toBe('2 等确认 · 1 等回答 · 1 待验收 · 1 异常')
-    expect(waitBreakdown([])).toBe('')
-  })
-
+describe('overview timeline', () => {
   it('puts later rows under tomorrow, then under their date', () => {
     const result = overview(input({ schedules: [run(id(1), { notBefore: at(15, 9) }), run(id(2), { notBefore: at(15, 20) }), run(id(3), { notBefore: at(17, 8) })] }))
     expect(laterByDay(result.next.later, now).map(({ day, rows }) => [day, rows.map((row) => row.scheduleId)])).toEqual([

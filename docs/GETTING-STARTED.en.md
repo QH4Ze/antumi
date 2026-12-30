@@ -79,7 +79,7 @@ It is the same CLI underneath. An agent adds a fixed identity: its instructions,
 | Inspector | The panel to the right of a chat, listing what changed from the branch start to now: commits, file diffs, plan, to-dos | The button at the top right of a task |
 | Project | A Git repository folder. Tasks and conversations belong to a project | Chosen when you create a task or conversation |
 | Inbox | Tasks or bugs synced from GitHub, Jira, Linear or ZenTao; pick one and **Import task** | **Inbox** in the sidebar |
-| Overview | The home page: what waits on you, to-dos, what is running, what is next, what is unread | **Overview** in the sidebar |
+| Overview | The home page: what waits on you, new replies, what is in progress, what is next and to-dos, most of it handled on the spot | **Overview** in the sidebar |
 | Delegation | Type `@` in the input box to hand a self-contained piece of work to another agent; the result returns to the main conversation | `@` in the input box |
 | Team | A lead (read-only) splits the work, developers implement, reviewers check, in a shared workspace or each in its own worktree | Agents → Teams |
 | Group chat | 2 to 5 agents discuss a topic without changing code, and a moderator sums up | The group chat section of the sidebar |
@@ -88,11 +88,19 @@ It is the same CLI underneath. An agent adds a fixed identity: its instructions,
 
 ## Where things are
 
-It walks you through the overview, conversations (one agent and group chat), tasks, routines, agents and the workbench panels in the status bar, ringing each one and saying what it is and what clicking it does. The first-run guide offers it at the end; to see it at any time, open **Feature tour** in the Help menu at the bottom left.
+The feature tour walks you through the overview, conversations (one agent and group chat), tasks, routines, agents and the workbench panels in the status bar, ringing each one and saying what it is and what clicking it does. The first-run guide offers it at the end; to see it at any time, open **Feature tour** in the Help menu at the bottom left.
 
 ### Overview: look here first each day
 
-The home page. A row of five counts across the top: Waiting on me, To-dos, Running, Up next, Unread (the To-dos count is absent when the to-do feature is off). Below is **Needs me**, listing conversations waiting for your reply and conversations or tasks that exited abnormally, each with a **Respond** button that opens it directly. Questions and approvals from delegated members and team members also collect here.
+The home page, and where you deal with things. One line under the title says how many items wait on you, how many replies are new and how much is running. On the left, **Waiting on me** lists what wants your approval, answer, reply or review, and what exited abnormally; whatever can be done on the spot is done in the row: allow or deny, answer a question, write a line back, retry. Work whose changes you should look at has **Review**. Below it, **New replies** holds replies you have not looked at, to mark as read or follow up. Questions and approvals from delegated members and team members also collect here.
+
+Click any row to open its conversation in a dialog; press Esc to be back where you were. **Next** at the bottom right goes to the next one waiting on you, and **Open conversation page** to the full page. J / K move between rows and Enter opens one.
+
+The line at the top starts a conversation: pick an agent of your own, write the first message and press Enter. It opens in the dialog, runs on that agent's settings and is in no project. While you have no agents, there is a button to create one instead.
+
+In the desktop app, the button at the top right puts the overview in a window of its own and leaves the main window to your conversations; whatever leads to another page opens in the main window, which comes forward.
+
+On the right are **In progress** and, folded, **Up next** and **To-dos** (absent when the to-do feature is off).
 
 ### The sidebar
 
@@ -103,6 +111,7 @@ Entries from top to bottom:
 | Overview | The home page, collecting what waits on you |
 | Inbox | Items synced from external task sources; **Import task** turns one into a board task. Appears once a task source plugin is installed |
 | Routines | The page for routines and scheduled sends |
+| Statistics | Tokens, cost and work done, by time, model, account and project |
 | Plugin entries, such as Reading | Between Routines and Agents; not everyone has them |
 | Agents | Three tabs: My agents, Teams, Group chat configs |
 | Tasks | The board; the + beside it creates a task |
@@ -111,7 +120,7 @@ Entries from top to bottom:
 
 ### The status bar at the bottom
 
-- Left: Settings (gear), Help (question mark; its menu has **User guide**, **Feature tour**, **Check your setup**, **Ask AI about Antumi**), Usage statistics (bar chart, opens **Overview → Statistics** directly), and “N updates available”.
+- Left: Settings (gear), Help (question mark; its menu has **User guide**, **Feature tour**, **Check your setup**, **Ask AI about Antumi**), and “N updates available”.
 - Middle: the current account's quota, for example the 5-hour and weekly windows, so you see how long it can still run; accounts can be switched here.
 - Right: entries for the Files, Git, Browser, Terminal and Ports panels (Files, Terminal and Browser can each be dragged into their own window); the coffee cup is **Keep computer awake**; “N schedules” opens the list to view, reschedule or cancel.
 
@@ -161,7 +170,7 @@ To update, click “N updates available” at the bottom left of the status bar;
 
 ### Agent installation and sign-in
 
-Antumi ships no model; it drives the agent CLIs you already have. Before the first launch, install at least one in a terminal and sign in. On first launch, the desktop pet checks whether each agent is installed and usable, offers to bring over your earlier work (projects from Orca and T3 Code, recent sessions from the terminal), then asks whether to connect task sources. To check again, open **Help → Check your setup** at the bottom left.
+Antumi ships no model; it drives the agent CLIs you already have. The first launch opens a first-run page of at most three screens; the button at the top right skips it at any time. The first screen gets one agent ready: it lists what is on your computer and whether it works, signs you in right on the page, and can install one that is missing; it is skipped when an agent already works. The second brings over your earlier work (projects from Orca and T3 Code, recent sessions from the terminal), and is skipped when there is none. The last has you start with one thing: understand a project, change something small, have another agent review changes, or let a few agents discuss. A click only fills it in; you send it. The same cards are on an empty overview and the new conversation page, each until you have done it. Task sources are connected in **Settings → Task sources**. To check again, open **Help → Check your setup** at the bottom left.
 
 Open [**Settings → External agents**](antumi:settings/agents). Each agent is a row with its name and a status label, and a switch on the right that hides agents you do not want in Antumi. What the labels mean:
 
@@ -173,7 +182,7 @@ Open [**Settings → External agents**](antumi:settings/agents). Each agent is a
 | Installed; native provider setup is not yet confirmed | Installed, with sign-in done through a provider or API key | Follow the prompt to sign in on a terminal, or configure one under Settings → Model providers |
 | Available to install | Not found on this computer | Click **Install in terminal**, or copy the install command and run it yourself, then click **Scan again** |
 
-An agent can use its own account or a compatible model provider; the setup check shows what yours needs. If an agent is not detected, first confirm its command runs directly in a terminal; if its path changed after an update, upgrade Antumi and scan again. ZCode's desktop app is detected when installed in the default place; Antigravity is downloaded from this page. The page also lists agent CLIs Antumi knows but has not connected yet.
+An agent can use its own account or a compatible model provider; the setup check shows what yours needs. If an agent is not detected, first confirm its command runs directly in a terminal. After installing it or changing PATH, click **Scan again**: on macOS and Linux this reads your terminal's PATH again, including what nvm adds in `~/.zshrc`, with no restart. On Windows, restart the computer after changing PATH. ZCode's desktop app is detected when installed in the default place; Antigravity is downloaded from this page. The page also lists agent CLIs Antumi knows but has not connected yet.
 
 ### Without Git
 
@@ -408,11 +417,11 @@ Available modes depend on the version, backend and model. Check **Settings → E
 ### A few rules
 
 - In a conversation you chat in yourself, “allow everything” is never selected by default; you must choose it.
-- Unattended runs (routines, scheduled sends, automatic execution once dependencies are done) always use allow-everything: they ask nothing and can finish in one go, so think through the limits of what you hand them. The built-in browser is the exception: they open only local addresses and the **Always allowed sites** in [Settings → Browser](antumi:settings/browser), and are refused any other.
+- Unattended runs (routines, scheduled sends, automatic execution once dependencies are done) use allow-everything by default: they ask nothing and can finish in one go, so think through the limits of what you hand them. The exception is an agent you have held to a permission mode that asks: it runs in that mode and waits for you. The built-in browser is the exception: they open only local addresses and the **Always allowed sites** in [Settings → Browser](antumi:settings/browser), and are refused any other.
 - Only you can answer what needs your confirmation: requests from delegated members, team members and background sub-agents all gather in the Overview under “Waiting on me”, and nobody clicks approve for you.
 - A chat platform connection is locked read-only by default: it reads only files of the projects you chose that `.gitignore` does not ignore, and touches nothing else on this computer; only when you set a connection to **Open** does it act with the agent's own permissions.
 - Working style **Coordinates only**: the agent hands out work and does none itself, held to it by its instructions.
-- Under [**Settings → Run & permissions → Permissions**](antumi:settings/permissions) you set the permission mode new conversations start in and the permission used for scheduled runs; whether agents may read your records in Antumi is the “Read Antumi records” switch on the [**Built-in tools**](antumi:settings/antumi-tools) tab.
+- Under [**Settings → Run & permissions → Permissions**](antumi:settings/permissions) you set the permission mode new conversations start in (scheduled runs are fixed to allow-everything and cannot be changed there); whether agents may read your records in Antumi is the “Read Antumi records” switch on the [**Built-in tools**](antumi:settings/antumi-tools) tab.
 
 ## Task sources
 
@@ -708,8 +717,8 @@ Before your first message to the helper, you can tick **Include main conversatio
 | Chat commands | Save instructions you use often as commands; pin up to 3 above the input box and send with one click |
 | Files, terminal, browser | Edit files, watch dev servers and check pages in the workbench; agents can also open a page and read the console themselves |
 | Import sessions | The **Import sessions** entry at the top right of [Settings → Chats](antumi:settings/conversation): bring a half-finished CLI session from the terminal into Antumi and carry on |
-| Usage | **Overview → Statistics** shows tokens and cost by time, model, account and project; [Settings → Quota](antumi:settings/usage) shows what each account has left |
-| Year in review | From December 15 to January 31, open it in **Overview → Statistics**. Your year of agent usage becomes a set of cards and a **Story**, which you can copy or save as pictures. Counted on this computer, never uploaded |
+| Usage | **Statistics** in the sidebar shows tokens and cost by time, model, account and project; [Settings → Quota](antumi:settings/usage) shows what each account has left |
+| Year in review | From December 15 to January 31, open it from **Statistics** in the sidebar. Your year of agent usage becomes a set of cards and a **Story**, which you can copy or save as pictures. Counted on this computer, never uploaded |
 | Skills and MCP | [Settings → Skills](antumi:settings/skills) manages the skills library; Settings → MCP connects your own MCP servers |
 
 ## Settings reference
@@ -749,7 +758,7 @@ By default an agent writes the conversations Antumi starts into its own history 
 | Add accounts, switch automatically when quota runs out | [Settings → Accounts](antumi:settings/accounts) |
 | Use a third-party coding plan or relay API, import from CC Switch | [Settings → Model providers](antumi:settings/model-providers) |
 | Limit how many agents run at once; keep the computer awake while agents work | [Settings → Run & permissions → Run](antumi:settings/run) |
-| The permission mode new conversations start in; the permission scheduled and routine runs use | [Settings → Run & permissions → Permissions](antumi:settings/permissions) |
+| The permission mode new conversations start in | [Settings → Run & permissions → Permissions](antumi:settings/permissions) |
 | Choose which built-in Antumi tools agents can use: terminal, pull requests, the built-in browser, conversation links, to-dos, reading Antumi records, and managing agents, teams, schedules, skills and more | [Settings → Run & permissions → Built-in tools](antumi:settings/antumi-tools). A tool that is off no longer takes up agent context, from the agent's next start |
 
 ### Workspace
@@ -848,7 +857,7 @@ All shortcuts can be viewed and changed in [Settings → Keyboard shortcuts](ant
 
 **No system notifications?** Do not run Antumi from inside the dmg. Choose Allow the first time one is sent; if you missed it, open System Settings → Notifications → Antumi, turn on Allow Notifications and choose Banners or Alerts.
 
-**An agent shows “Sign in to an account” or is not detected in Settings?** First run the sign-in command it shows in a terminal, then click **Scan again**. If it is not detected, confirm the command runs directly in a terminal; if the path changed after an update, upgrade Antumi to the latest version and scan again.
+**An agent shows “Sign in to an account” or is not detected in Settings?** First run the sign-in command it shows in a terminal, then click **Scan again**. If it is not detected, confirm the command runs directly in a terminal. After installing it or changing PATH, click **Scan again**: on macOS and Linux this reads your terminal's PATH again, including what nvm adds in `~/.zshrc`, with no restart. On Windows, restart the computer after changing PATH.
 
 **My projects and agents are all in WSL.** See “Projects and agents live in WSL (Windows)”.
 
@@ -862,7 +871,7 @@ All shortcuts can be viewed and changed in [Settings → Keyboard shortcuts](ant
 
 ### Tasks and conversations
 
-**Why does a task not change code right away, and ask me to approve a plan first?** By design: after **Start execution** the agent first reads the code in plan mode, asks questions and produces a plan, and changes code only after you approve it. To save a confirmation, choose **accept edits automatically** when approving. Unattended runs (routines, scheduled sends, automatic execution) always use allow-everything.
+**Why does a task not change code right away, and ask me to approve a plan first?** By design: after **Start execution** the agent first reads the code in plan mode, asks questions and produces a plan, and changes code only after you approve it. To save a confirmation, choose **accept edits automatically** when approving. Unattended runs (routines, scheduled sends, automatic execution) use allow-everything by default.
 
 **The agent seems done, but the task is still Running?** An agent exiting does not move the task to Awaiting review; you (or it) must click **Submit for review**. An agent idle for 30 minutes is ended, and the next message continues the same conversation with its context intact.
 
@@ -917,9 +926,9 @@ All shortcuts can be viewed and changed in [Settings → Keyboard shortcuts](ant
 | Symptom | Look at first | What to do |
 | --- | --- | --- |
 | An agent is not ready | Settings → External agents | Sign in or install following the prompt in a terminal and click **Scan again**; or run **Help → Check your setup** |
-| Nothing happens after sending a message | The status bar's account quota; the status at the top right of the conversation | When quota is used up it offers to switch accounts or schedule; when an agent exits abnormally, the Overview shows it as exited abnormally, and **Respond** restarts it |
+| Nothing happens after sending a message | The status bar's account quota; the status at the top right of the conversation | When quota is used up it offers to switch accounts or schedule; when an agent exits abnormally, the Overview shows it as exited abnormally, and **Retry** restarts it |
 | A task is stuck on Running | The task's chat | See whether the agent is waiting for plan approval or a permission confirmation; if it is done, click **Submit for review** |
-| Many items under “Needs me” in the Overview | Overview → Needs me | Take each with **Respond**, approving or answering; questions from delegated members gather here too |
+| Many items under “Waiting on me” in the Overview | Overview → Waiting on me | Approve, answer or reply in the row, or open the conversation; questions from delegated members gather here too |
 | Routines or schedules did not run | Whether the computer slept; the Routines page status | Turn on **Keep awake**; a paused rule restarts its count after you resume it |
 | The phone cannot connect | Settings → Phone | See the FAQ “The phone cannot connect to the computer?” |
 | No system notifications | System settings → Notifications | See the FAQ “No system notifications?” |

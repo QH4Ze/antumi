@@ -2,7 +2,7 @@ import { z } from 'zod'
 import './squad-org.css'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { agentMode, forChannels, takesWork, AgentKind, SquadFields, SquadMember, squadTakesMode, type Squad } from '@antumi/protocol'
+import { agentMode, forChannels, takesWork, AgentKind, SquadFields, SquadMember, squadTakesMode, type AgentProfile, type Squad } from '@antumi/protocol'
 import { openConversationDraft, useCore, useDiscussionPresetsSupported, useReadsByInstruction, useSquadMemberModesSupported, useSquadsSupported, useHostKey, usePerform } from '../core-store'
 import { openNewTask, selectSquad, useWindow } from '../window-store'
 import { squadCopySeed } from '../configuration-copy'
@@ -297,14 +297,16 @@ function MemberEditor({ member, leader, agents, disabled, onChange, onLead, onRe
   const provider = useCore((state) => providerFor(state.modelProviders, modelProvider, effectiveAgent))
   const modesSupported = useLastReached(useSquadMemberModesSupported())
   const byInstruction = useLastReached(useReadsByInstruction())
+  const coordinatorLeads = useLastReached(useCore((state) => state.rpc?.features.includes('squad-coordinator-lead') ?? false))
+  const takesSeat = (item: AgentProfile) => takesWork(item) || (leader && coordinatorLeads)
   const supportsReadOnly = readOnlySeat(effectiveAgent, byInstruction)
   const readOnlyUnsupported = !leader && member.capability === 'readOnly' && !supportsReadOnly
   const referenceIssue = !member.profileId ? null : !profile || forChannels(profile) ? 'Squads.unavailableMemberProfile'
     : profile.archivedAt !== null ? 'Squads.archivedMemberProfile'
-    : !takesWork(profile) ? 'Squads.coordinatorMemberProfile'
+    : !takesSeat(profile) ? leader ? 'Squads.coordinatorLeaderProfile' : 'Squads.coordinatorMemberProfile'
     : readOnlyUnsupported || (member.capability === 'develop' && profile.capability !== 'develop') ? 'Squads.conflictingMemberProfile' : null
   const referenceName = profile?.name ?? member.profileId ?? ''
-  const profileOptions = Object.values(profiles).filter((item) => item.archivedAt === null && !forChannels(item) && takesWork(item)
+  const profileOptions = Object.values(profiles).filter((item) => item.archivedAt === null && !forChannels(item) && takesSeat(item)
     && (item.id === member.profileId ? !referenceIssue : leader || (item.capability === 'readOnly' ? readOnlySeat(item.agent, byInstruction) : true)))
   return (
     <section className="squad-seat-detail" aria-label={member.name || t('Squads.untitled')}>

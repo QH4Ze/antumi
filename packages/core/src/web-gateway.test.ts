@@ -228,6 +228,26 @@ describe('WebGateway', () => {
       expect(await refusal(dialled(local(), `http://${local()}`))).toBe(403)
     })
 
+    it('answers over plain http to a registered local network address, until it is removed', async () => {
+      const { token } = await signIn()
+      const host = `10.205.7.231:${port}`
+      const origin = `http://${host}`
+      expect((await get('/', { host })).status).toBe(403)
+      await service.setOrigins([origin])
+      const page1 = await get('/', { host })
+      expect(page1.status).toBe(200)
+      expect(page1.headers['content-security-policy']).toContain(`ws://${host}`)
+      expect((await get('/', { host: '10.205.7.232:7840' })).status).toBe(403)
+      expect(await refusal(dial(token, { host, origin: `https://${host}` }))).toBe(403)
+      const live = await page(token, { host, origin })
+      const local1 = await page(token)
+      await service.setOrigins([])
+      expect(await live.closed).toBe(1008)
+      expect((await get('/', { host })).status).toBe(403)
+      expect((await api('GET', '/api/session', token)).status).toBe(200)
+      expect(local1.socket.readyState).toBe(WebSocket.OPEN)
+    })
+
     it('refuses a page of another port on this machine, and one that does not say where it is from', async () => {
       const { token } = await signIn()
       for (const origin of ['http://localhost:3000', `http://127.0.0.1:${port}`, `https://${local()}`, 'null', null]) {

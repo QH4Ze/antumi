@@ -45,6 +45,28 @@ useInitialMessages.subscribe((messages) => {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(messages)) } catch { /* Keep the in-memory copy. */ }
 })
 
+// As followChatDeliveries does, for the first message of a conversation.
+export function followInitialMessages(): () => void {
+  const adopt = (event: StorageEvent) => {
+    if (event.key !== STORAGE_KEY) return
+    try {
+      const parsed = Messages.safeParse(JSON.parse(event.newValue ?? '{}'))
+      if (parsed.success) useInitialMessages.setState(parsed.data, true)
+    } catch { /* Not ours to read: this window's own stands. */ }
+  }
+  const leave = () => {
+    if (deliveries.size === 0) return
+    const cut = restoredInitialMessages(JSON.stringify(useInitialMessages.getState()))
+    useInitialMessages.setState(Object.fromEntries([...deliveries.keys()].flatMap((id) => cut[id] ? [[id, cut[id]]] : [])))
+  }
+  window.addEventListener('storage', adopt)
+  window.addEventListener('pagehide', leave)
+  return () => {
+    window.removeEventListener('storage', adopt)
+    window.removeEventListener('pagehide', leave)
+  }
+}
+
 export function keepInitialMessage(id: string, text: string, images: readonly ChatImage[], references?: ChatReference[]): void {
   useInitialMessages.setState({ [id]: { ref: crypto.randomUUID(), text, images: [...images], at: Date.now(), ...(references?.length ? { references } : {}), phase: 'starting', error: null } })
 }

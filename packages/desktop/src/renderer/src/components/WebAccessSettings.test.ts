@@ -22,10 +22,18 @@ it('says plainly what a signed-in browser may do, before and after it is on', ()
   }
 })
 
-it('offers the local network to a proxy only where core can', () => {
+it('opens to the local network only where core can', () => {
   const html = (lanProxy?: boolean) => renderToStaticMarkup(createElement(WebAccessPanel, { status: { ...status, ...(lanProxy === undefined ? {} : { lanProxy }) }, onStatus: () => {} }))
-  expect(html()).not.toContain('局域网内的代理')
-  expect(html(false)).toContain('局域网内的代理')
+  expect(html()).not.toContain('允许局域网内连接')
+  expect(html(false)).toContain('允许局域网内连接')
+})
+
+it('keeps warning of a plain http address, and says when it is not reachable yet', () => {
+  const html = (origins: string[], lanProxy: boolean) => renderToStaticMarkup(createElement(WebAccessPanel, { status: { ...status, origins, lanProxy }, onStatus: () => {} }))
+  expect(html(['https://a.example'], true)).not.toContain('http:// 不加密')
+  expect(html(['http://10.0.0.2:7840'], true)).toContain('http:// 不加密')
+  expect(html(['http://10.0.0.2:7840'], true)).not.toContain('还要打开')
+  expect(html(['http://10.0.0.2:7840'], false)).toContain('还要打开')
 })
 
 it('says which phone let a browser in', () => {

@@ -7,6 +7,7 @@ describe('appearance group defaults', () => {
     ...DEFAULT_PREFERENCES,
     theme: 'dark' as const,
     palette: 'nord' as const,
+    effortSkin: 'stars' as const,
     chatFontSize: 18,
     chatLineHeight: 2,
     chatParagraphSpacing: 0.8,
@@ -18,6 +19,8 @@ describe('appearance group defaults', () => {
 
   it('compares a copy of one group without changing saved settings', () => {
     const preview = withAppearanceDefaults(customized, DEFAULT_PREFERENCES, 'chat')
+    expect(preview.effortSkin).toBe('default')
+    expect(customized.effortSkin).toBe('stars')
     expect(preview.chatFontSize).toBe(DEFAULT_PREFERENCES.chatFontSize)
     expect(preview.chatFontFamily).toBe(DEFAULT_PREFERENCES.chatFontFamily)
     expect(preview.chatLineHeight).toBe(1.7)
