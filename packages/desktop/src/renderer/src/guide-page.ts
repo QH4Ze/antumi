@@ -21,15 +21,4 @@ export function guideFor(locale: UiLocale): { title: string; body: string } {
   return guidePage(locale === 'en' ? en : zh)
 }
 
-// `antumi:settings/<section>`: a place in Settings the guide names, opened by a click in the app.
-// GitHub drops a link of an unknown scheme and shows its text, so the guide still reads there.
-export function guideSettingsSection(href: string): string | null {
-  return /^antumi:settings\/([a-z-]+)$/.exec(href)?.[1] ?? null
-}
-
-const documentedSettings = new Set([...zh.matchAll(/\]\((antumi:settings\/[a-z-]+)\)/g), ...en.matchAll(/\]\((antumi:settings\/[a-z-]+)\)/g)]
-  .map((match) => match[1]))
-
-export function chatSettingsSection(href: string): string | null {
-  return documentedSettings.has(href) ? guideSettingsSection(href) : null
-}
+export { chatSettingsSection, guideSettingsSection } from './guide-settings-links'

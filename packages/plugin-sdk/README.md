@@ -58,7 +58,7 @@ plugin.storage.get('lastRun')          // host.storage 存下的内容，测试�
 
 - `answers` 按宿主方法写回答，类型来自协议的方法表，参数和结果都按真实的 schema 检查。抛出 `PluginHostError` 表示拒绝。插件用到却没有回答的方法，会让这次调用失败并指出方法名。
 - manifest 没有声明的范围、不存在的方法、一次调用里过多的请求，以和 Antumi 相同的 `PluginHostError` 拒绝；`storage.*` 自带内存实现，大小限制相同。
-- 其他选项：`settings`、`secrets`、`locale`、`dataDir`、`browser`、`signal`。调用方法：`event`、`schedule`、`command`、`page`、`view`、`searchMentions`、`resolveMention`、`promptContext`、`recall`、`remember`、`beforeTool`、`tool`、`quota`。
+- 其他选项：`settings`、`secrets`、`locale`、`dataDir`、`browser`、`signal`。调用方法：`event`、`schedule`、`command`、`page`、`view`、`searchMentions`、`resolveMention`、`promptContext`、`recall`、`remember`、`beforeTool`、`tool`、`quota`、`background`。
 
 完整说明，包括它不检查什么，见 [插件文档](https://github.com/flyhero/antumi/blob/main/docs/PLUGINS.md) 的「测试后台」。
 
@@ -113,7 +113,30 @@ runPlugin({
 
 **和旧 Antumi 的兼容。** SDK 在握手里告诉 Antumi 它会处理 `event`、`schedule`、`command`，Antumi 只向声明了的插件发这些调用，旧 SDK（0.9.0 及以前）因此在新 Antumi 上不受影响。反过来在不支持这些功能的 Antumi 上：事件、定时和命令根本不会被叫起；`settings`、`secrets` 是空对象，`locale` 是 `zh-CN`；读 `dataDir` 抛出 `request-failed` 错误，提示升级 Antumi；`host.call` 和 `host.storage` 抛出 `code` 为 `unsupported` 的 `PluginHostError`。需要这些功能的插件应把 `engines.antumi` 设为带它们的 Antumi 版本，这样旧版本直接装不上。
 
-## 未发布：移交会话
+## 0.26.0：一直运行的后台
+
+`runPlugin` 多一个可选参数 `background`，对应 manifest 的 `contributes.background`，两边必须同时有或同时没有；原有的不变，旧插件不用改。
+
+```ts
+runPlugin({
+  manifest,
+  background({ host, settings, secrets, signal }) {
+    const server = createServer((request, response) => { /* 先检查 secrets.token，再处理 */ })
+    server.listen(Number(settings.port), '127.0.0.1')
+    signal.addEventListener('abort', () => server.close())
+  }
+})
+```
+
+- 插件启用期间 Antumi 一直开着这个进程。处理函数可以返回，进程会留着；`signal` 触发后有 2 秒收尾，之后 SDK 结束进程。
+- 宿主调用不受一次调用 64 个的限制，改为每分钟最多 120 个，超过的以 `rate-limited` 失败。
+- 处理函数抛错或有没接住的错误，进程就结束，Antumi 隔一会儿重新启动，连续 5 次后停下。
+- 导出 `PluginBackgroundHandler` 类型；`testPlugin` 多了 `plugin.background()`，处理函数准备好后返回 `{ stop() }`。
+- 用了它，`engines.antumi` 要从 `>=0.27.0` 写起。
+
+监听端口的安全要求和各项限制见 [插件文档](https://github.com/flyhero/antumi/blob/main/docs/PLUGINS.md) 的「一直运行的后台」。
+
+## 0.26.0：移交会话
 
 `conversations.handoff` 把插件自己开的会话移交给另一种智能体：会话不变，之前说过的话一并交过去，`text` 是第一句话。
 

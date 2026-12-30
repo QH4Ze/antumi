@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PullRequestLink, checkAcceptOnMerge, mergeMethodsFor, pullRequestNoun, pullRequestPageHost, supportsDraftPullRequest } from './pull-request'
+import { PullRequestLink, PullRequestRepo, checkAcceptOnMerge, mergeMethodsFor, pullRequestNoun, pullRequestPageHost, supportsDraftPullRequest } from './pull-request'
 import type { Task, TaskStatus } from './task'
 
 const repo = (path: string, reference = false): Task['repos'][number] => ({ path, worktreePath: null, branch: null, startRef: null, start: null, ...(reference ? { reference } : {}) })
@@ -50,6 +50,23 @@ describe('pull requests on GitLab', () => {
     const repo = { host: 'gitlab', owner: 'team/sub/deeper', name: 'app', origin: 'https://git.example.com:8443/gitlab' }
     expect(PullRequestLink.parse({ ...stored, repo }).repo).toEqual(repo)
     expect(PullRequestLink.safeParse({ ...stored, repo: { host: 'bitbucket', owner: 'o', name: 'r' } }).success).toBe(false)
+  })
+
+  it('rejects path traversal, fragments, queries, and invalid segments in repo owner and name', () => {
+    for (const invalid of [
+      { host: 'github', owner: 'org/sub', name: 'repo' },
+      { host: 'github', owner: '..', name: 'repo' },
+      { host: 'github', owner: 'flyhero', name: 'repo#frag' },
+      { host: 'github', owner: 'flyhero', name: 'repo?x=1' },
+      { host: 'github', owner: 'flyhero', name: '../other' },
+      { host: 'gitlab', owner: 'team/../secret', name: 'app' },
+      { host: 'cnb', owner: '/leading', name: 'app' },
+      { host: 'gitlab', owner: 'team/sub', name: 'a/b' }
+    ]) {
+      expect(PullRequestRepo.safeParse(invalid).success, JSON.stringify(invalid)).toBe(false)
+    }
+    expect(PullRequestRepo.safeParse({ host: 'github', owner: 'flyhero', name: 'antumi.app' }).success).toBe(true)
+    expect(PullRequestRepo.safeParse({ host: 'gitlab', owner: 'team/sub_1', name: 'app-2' }).success).toBe(true)
   })
 
   it('merges by the ways each host has, and calls it by its name', () => {

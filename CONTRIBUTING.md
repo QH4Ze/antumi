@@ -32,7 +32,7 @@
 - **接入新的 Agent**：按 [接入新的 Agent](docs/ADDING-AN-AGENT.md) 一步步来。
 - **界面文案和翻译**：文字放在哪、ICU 规则、怎么加一种语言，见 [界面文案与翻译](docs/I18N.md)。
 - **写插件**（任务来源、页面、面板、命令、智能体工具、技能包等）：在自己的仓库开发，不用改 Antumi 源码，从模板到上架市场见 [插件开发入门](docs/PLUGIN-DEVELOPMENT.md)。
-- **修 bug、改进功能**：先读 [技术架构](docs/ARCHITECTURE.md) 里相关的一节。进程边界、协议和安全规则写在 [AGENTS.md](AGENTS.md)，界面上的颜色、字号和间距按 [DESIGN.md](DESIGN.md)。
+- **修 bug、改进功能**：先读 [技术架构](docs/ARCHITECTURE.md) 里相关的一节。进程边界、协议和安全规则写在 [AGENTS.md](AGENTS.md)，界面上的颜色、字号和间距按 [DESIGN.md](docs/DESIGN.md)。
 
 ## 从源码运行
 
@@ -76,7 +76,7 @@ pnpm typecheck && pnpm test   # 改了桌面端再加 pnpm build
 
 提交即表示这些代码是你写的，或者你有权按开源协议提交它。
 
-你的贡献按提交时项目的协议授权：应用主体（`core`、`daemon`、`desktop`、`protocol` 等）为 [AGPL-3.0-only](LICENSE)，插件 SDK（`packages/plugin-sdk`）为 [MIT](packages/plugin-sdk/LICENSE)。提交即表示你同意项目今后可以把你的贡献改按其他 OSI 认可的开源协议发布，你的版权署名保留。名称和图标不随代码授权，见 [商标政策](TRADEMARK.md)。
+你的贡献按所在部分的开源协议公开发布：应用主体为 AGPL-3.0-only，插件 SDK 和标明 MIT 的插件模板为 MIT，第三方内容按各自的协议。合并前还需要签署[贡献者许可协议](docs/legal/CLA.md)，同一个账号签过当前版本就不用再签；只改错别字这类小改动，经维护者确认可以不签。协议里，你保留版权，并允许维护者以其他协议授权你的贡献，包括商业和闭源协议。名称和图标不随代码授权，见[商标政策](docs/legal/TRADEMARK.md)。
 
 ---
 
@@ -112,7 +112,7 @@ Check your plan against these before you start; PRs are reviewed against them to
 - **Adding a new Agent**: follow [Adding a new Agent](docs/ADDING-AN-AGENT.en.md) step by step.
 - **Interface text and translations**: where text lives, its ICU rules and how to add a language are in [Interface text and translations](docs/I18N.en.md).
 - **Plugins** (task sources, pages, panels, commands, tools for agents, skill packs and more): develop in your own repository, no changes to Antumi's source needed. [Writing a plugin](docs/PLUGIN-DEVELOPMENT.en.md) goes from a template to the plugin market.
-- **Bug fixes and improvements**: read the relevant section of [Architecture](docs/ARCHITECTURE.md) (Chinese). Process boundaries, protocol and safety rules are in [AGENTS.md](AGENTS.md); colours, type and spacing follow [DESIGN.md](DESIGN.md).
+- **Bug fixes and improvements**: read the relevant section of [Architecture](docs/ARCHITECTURE.md) (Chinese). Process boundaries, protocol and safety rules are in [AGENTS.md](AGENTS.md); colours, type and spacing follow [DESIGN.md](docs/DESIGN.md).
 
 ## Running from source
 
@@ -157,4 +157,4 @@ Say what changed, why, and how you verified it. Add screenshots for interface ch
 
 By submitting a contribution you confirm that you wrote it, or have the right to submit it under an open source license.
 
-Your contribution is licensed under the project's license at the time you submit it: [AGPL-3.0-only](LICENSE) for the application (`core`, `daemon`, `desktop`, `protocol` and the rest) and [MIT](packages/plugin-sdk/LICENSE) for the plugin SDK (`packages/plugin-sdk`). By submitting it you agree that the project may later release your contribution under another OSI-approved open source license; your copyright notice is kept. The name and icons are not licensed with the code; see the [trademark policy](TRADEMARK.md).
+Your contribution is published under the open-source license of the part it belongs to: AGPL-3.0-only for the application, MIT for the plugin SDK and the plugin templates marked MIT, and their own licenses for third-party materials. Before it is merged you also need to sign the [Contributor License Agreement](docs/legal/CLA.md); an account that has signed the current version does not sign again, and small changes such as typo fixes may be exempted by the maintainer. Under it you keep your copyright and allow the maintainer to license your contribution under other terms, including commercial and closed-source ones. The name and icons are not licensed with the code; see the [trademark policy](docs/legal/TRADEMARK.md).

@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
 import { dirname } from 'node:path'
-import { MAX_PLUGIN_HOST_IN_FLIGHT, MAX_PLUGIN_HOST_PER_CALL, PLUGIN_ANSWERED_METHODS, PLUGIN_HOST_CALLS, PLUGIN_HOST_FEATURE, PLUGIN_PROTOCOL_VERSION, PluginMessage, pluginSchemas, type PluginManifest, type PluginMethod, type PluginParams, type PluginResult, type LoginPrompt, type SourceUser } from '@antumi/protocol'
+import { MAX_PLUGIN_BACKGROUND_HOST_PER_MINUTE, MAX_PLUGIN_HOST_IN_FLIGHT, PLUGIN_BACKGROUND_HEAP_MB, PLUGIN_BACKGROUND_STOP_MS, MAX_PLUGIN_HOST_PER_CALL, PLUGIN_ANSWERED_METHODS, PLUGIN_HOST_CALLS, PLUGIN_HOST_FEATURE, PLUGIN_PROTOCOL_VERSION, PluginMessage, pluginSchemas, type PluginManifest, type PluginMethod, type PluginParams, type PluginResult, type LoginPrompt, type SourceUser } from '@antumi/protocol'
 import { SourceError } from './source-error'
 import type { LoginSession, SourceCredential, SourceProvider, SourceSettings } from './source-provider'
 import { PluginBrowserResult, type PluginBrowserRequest } from '@antumi/protocol'
 import type { PluginHostAnswer } from './plugin-host'
 import { PluginCallEnded, PluginProcessSlots, timedOut } from './plugin-process-slots'
+import { admit } from './plugin-rate-limits'
 import { carriedSecrets, masked, PluginRuns, type PluginRunRecording } from './plugin-runs'
 
 export type PluginBrowserCall = (request: PluginBrowserRequest, signal: AbortSignal) => Promise<PluginBrowserResult>
@@ -31,6 +32,8 @@ const RESERVED_ENV = /^(?:NODE_|ELECTRON_|ANTUMI_HOME$|LD_|DYLD_)/i
 // What a plugin writes to stderr goes to core's log, as far as a log can take it from one call.
 const LOGGED_LINES = 50
 const LOGGED_LINE_LENGTH = 500
+// Past PLUGIN_BACKGROUND_STOP_MS, for an SDK that ends its process at that time to have done so.
+const BACKGROUND_STOP_MARGIN_MS = 500
 
 // Lines as they complete, stripped of control characters, masked, then cut to a length, up to a count.
 export function stderrLines(log: (line: string) => void, limit = LOGGED_LINES, mask: (line: string) => string = (line) => line): { write(chunk: Buffer): void; end(): void } {
@@ -72,9 +75,11 @@ export function pluginEnvironment(names: readonly string[], env: NodeJS.ProcessE
 // of them. secrets: what this plugin holds beyond what a call carries, masked in its output.
 export type PluginProcessShared = { slots?: PluginProcessSlots; runs?: PluginRuns; secrets?: () => readonly string[] }
 
-// A process lives for one operation, including all of a login's questions.
+// A process lives for one operation, including all of a login's questions; a background's until it is
+// stopped or ends by itself.
 export class PluginProcess {
   private readonly controllers = new Set<AbortController>()
+  private readonly calls = new Set<Promise<unknown>>()
   private stopped = false
   private readonly slots: PluginProcessSlots
   private readonly runs: PluginRuns
@@ -105,14 +110,20 @@ export class PluginProcess {
     for (const controller of this.controllers) controller.abort()
   }
 
+  get isStopped(): boolean { return this.stopped }
+
+  // Every process it started is gone, and with them what they held open.
+  async ended(): Promise<void> { await Promise.allSettled([...this.calls]) }
+
   // host: offered (handshake feature host-api) only for the calls PLUGIN_HOST_CALLS names.
   call<M extends PluginMethod>(method: M, params: PluginParams<M>, signal?: AbortSignal, session?: LoginSession, browser?: PluginBrowserCall, host?: PluginHostAccess, gate?: PluginSendGate): Promise<PluginResult<M>> {
     if (this.stopped) return Promise.reject(new SourceError('request-failed', '插件已停止'))
     const controller = new AbortController()
     this.controllers.add(controller)
-    const abort = AbortSignal.any([controller.signal, ...(signal ? [signal] : []), AbortSignal.timeout(method === 'login' ? 15 * 60_000 : method === 'checkinClaim' ? CLAIM_MS : hostCalls.has(method) ? 60_000 : 120_000)])
+    const abort = AbortSignal.any([controller.signal, ...(signal ? [signal] : []), ...(method === 'background' ? [] : [AbortSignal.timeout(method === 'login' ? 15 * 60_000 : method === 'checkinClaim' ? CLAIM_MS : hostCalls.has(method) ? 60_000 : 120_000)])])
     const result = this.start(method, params, abort, session, browser, hostCalls.has(method) ? host : undefined, gate)
-    void result.finally(() => this.controllers.delete(controller)).catch(() => {})
+    this.calls.add(result)
+    void result.finally(() => { this.controllers.delete(controller); this.calls.delete(result) }).catch(() => {})
     return result
   }
 
@@ -146,7 +157,8 @@ export class PluginProcess {
   private invoke<M extends PluginMethod>(method: M, params: PluginParams<M>, signal: AbortSignal, { recording, mask, exited }: { recording: PluginRunRecording; mask: (text: string) => string; exited: () => void }, session?: LoginSession, browser?: PluginBrowserCall, host?: PluginHostAccess, gate?: PluginSendGate): Promise<PluginResult<M>> {
     return new Promise((resolve, reject) => {
       if (signal.aborted) { reject(new PluginCallEnded('cancelled', '插件调用已取消')); return }
-      const child = spawn(process.execPath, [this.main], {
+      const stays = method === 'background'
+      const child = spawn(process.execPath, [...(stays ? [`--max-old-space-size=${PLUGIN_BACKGROUND_HEAP_MB}`] : []), this.main], {
         cwd: dirname(this.main), env: pluginEnvironment(this.manifest.env, this.env),
         shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe']
       })
@@ -163,6 +175,8 @@ export class PluginProcess {
       const browserIds = new Set<string>()
       let browsing = false
       const hostIds = new Set<string>()
+      let hostTimes: number[] = []
+      let lastError = ''
       let hosting = 0
       let outcome: { value: PluginResult<M> } | { error: Error } | undefined
       let force: ReturnType<typeof setTimeout> | undefined
@@ -181,9 +195,16 @@ export class PluginProcess {
         clearTimeout(running)
         signal.removeEventListener('abort', cancel)
         child.stdin.end()
-        kill(false)
-        force = setTimeout(() => kill(true), 500)
-        force.unref()
+        // The end of its input is how a process that stays is told to stop, with time to tidy up.
+        if (stays && signal.aborted) force = setTimeout(() => {
+          kill(false)
+          force = setTimeout(() => kill(true), 500)
+        }, PLUGIN_BACKGROUND_STOP_MS + BACKGROUND_STOP_MARGIN_MS)
+        else {
+          kill(false)
+          force = setTimeout(() => kill(true), 500)
+          force.unref()
+        }
       }
       const fail = (message: string) => finish({ error: new SourceError('request-failed', message) })
       const cancel = () => finish({ error: timedOut(signal) ? new PluginCallEnded('timeout', '插件调用超时') : new PluginCallEnded('cancelled', '插件调用已取消') })
@@ -192,17 +213,28 @@ export class PluginProcess {
       signal.addEventListener('abort', cancel, { once: true })
       child.stdin.on('error', () => fail('插件输入已关闭'))
       child.on('error', () => fail('无法启动插件进程'))
-      child.on('exit', exited)
-      const stderr = stderrLines((line) => { recording.line(line); this.log(line) }, undefined, mask)
+      child.on('exit', () => {
+        exited()
+        // What it started goes with it: one still holding its output or its port would keep the next from starting.
+        if (stays && process.platform !== 'win32') kill(true)
+      })
+      if (stays && child.pid) recording.running(child.pid)
+      let logged = 0
+      const stderr = stderrLines((line) => {
+        recording.line(line)
+        if (/^(?:Uncaught )?\w*Error\b.*: /.test(line)) lastError = line
+        if (logged++ < LOGGED_LINES) this.log(line)
+      }, stays ? Infinity : undefined, mask)
       child.stderr.on('data', (chunk: Buffer) => {
         stderrBytes += chunk.length
-        if (stderrBytes > MAX_OUTPUT) fail('插件日志超出大小限制')
+        if (stderrBytes > MAX_OUTPUT && !stays) fail('插件日志超出大小限制')
         else stderr.write(chunk)
       })
       child.stderr.on('end', () => stderr.end())
       child.stdout.on('data', (chunk: Buffer) => {
         if (outcome) return
-        bytes += chunk.length
+        // Of one that stays, only the message being written is held.
+        bytes = stays ? buffered + chunk.length : bytes + chunk.length
         if (bytes > (method === 'fetch' && handshaken ? 72 * 1024 * 1024 : method === 'image' && handshaken ? 16 * 1024 * 1024 : MAX_OUTPUT)) { fail('插件输出超出大小限制'); return }
         let at = 0
         while (at < chunk.length && !outcome) {
@@ -234,7 +266,14 @@ export class PluginProcess {
             }
             if (message.type === 'host') {
               if (!handshaken || !host || hostIds.has(message.id) || hosting >= MAX_PLUGIN_HOST_IN_FLIGHT || hostIds.size >= MAX_PLUGIN_HOST_PER_CALL) throw new Error('invalid host call')
-              hostIds.add(message.id)
+              if (stays) {
+                const { admitted, times } = admit(hostTimes, Date.now(), MAX_PLUGIN_BACKGROUND_HOST_PER_MINUTE, 60_000)
+                hostTimes = times
+                if (!admitted) {
+                  send({ type: 'hostResult', id: message.id, error: { code: 'rate-limited', message: `一直运行的后台每分钟最多 ${MAX_PLUGIN_BACKGROUND_HOST_PER_MINUTE} 个宿主调用` } })
+                  continue
+                }
+              } else hostIds.add(message.id)
               hosting += 1
               void host.call(message.method, message.params, signal).then((answer) => {
                 hosting -= 1
@@ -306,7 +345,7 @@ export class PluginProcess {
         clearTimeout(handshakeTimer)
         clearTimeout(force)
         signal.removeEventListener('abort', cancel)
-        if (!outcome) reject(new SourceError('request-failed', '插件在返回结果前退出'))
+        if (!outcome) reject(new SourceError('request-failed', stays ? lastError || `后台进程退出了（${child.exitCode === null ? `信号 ${child.signalCode ?? '未知'}` : `代码 ${child.exitCode}`}）` : '插件在返回结果前退出'))
         else if ('error' in outcome) reject(outcome.error)
         else resolve(outcome.value)
       })

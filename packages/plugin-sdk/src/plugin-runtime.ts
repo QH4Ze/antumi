@@ -1,3 +1,4 @@
+import { PLUGIN_BACKGROUND_STOP_MS } from '../../protocol/src/plugin-background.js'
 import { BEFORE_TOOL_REASON_LIMIT, type PluginBeforeToolAnswer, type PluginToolCall } from '../../protocol/src/plugin-before-tool.js'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
@@ -79,6 +80,11 @@ export type PluginMemory = {
 // to the agent and the user; { note } shows the user a line on the approval card, where there is
 // one; nothing leaves it as it was. Nothing it returns approves anything.
 export type PluginBeforeToolHandler = (call: PluginToolCall, context: PluginCallFields) => PluginBeforeToolAnswer | void | Promise<PluginBeforeToolAnswer | void>
+// The process Antumi keeps running while the plugin is on (contributes.background). Set up what it
+// listens to and return: the process stays by itself until context.signal aborts, which leaves it 2
+// seconds to close what it opened. host works until then. Throwing, or an error nobody catches, ends
+// the process, and Antumi starts it again after a while.
+export type PluginBackgroundHandler = (context: PluginCallFields) => unknown | Promise<unknown>
 // conversationId: the conversation the agent works in, when the plugin may read it.
 export type PluginToolFields = PluginCallFields & { conversationId: string | undefined }
 // A tool an agent called. args is what its model wrote: hold it to what the tool takes before using
@@ -117,7 +123,7 @@ type SourceOptions = {
 }
 
 // A plugin's manifest and what it registers for it.
-export type PluginRegistration = { manifest: unknown; sources?: readonly SourcePlugin[]; pages?: PluginPages; events?: PluginEvents; schedules?: PluginSchedules; commands?: PluginCommands; views?: PluginViews; mentions?: PluginMentions; tools?: PluginTools; quotas?: PluginQuotas; checkins?: PluginCheckins; promptContext?: PluginPromptContextHandler; memory?: PluginMemory; beforeTool?: PluginBeforeToolHandler }
+export type PluginRegistration = { manifest: unknown; sources?: readonly SourcePlugin[]; pages?: PluginPages; events?: PluginEvents; schedules?: PluginSchedules; commands?: PluginCommands; views?: PluginViews; mentions?: PluginMentions; tools?: PluginTools; quotas?: PluginQuotas; checkins?: PluginCheckins; promptContext?: PluginPromptContextHandler; memory?: PluginMemory; beforeTool?: PluginBeforeToolHandler; background?: PluginBackgroundHandler }
 // The other end of a runtime. broken: it sent what the protocol does not allow. failed: what a call
 // failed with, before send gives it in the words the other end reads.
 type PluginConnection = { send(message: typeof PluginMessage._output): void; broken(): void; failed?(error: unknown): void }
@@ -131,6 +137,8 @@ export function runPlugin(options: Omit<SourceOptions, 'sources'> & PluginRegist
     if (closed) return
     closed = true
     runtime.close()
+    // Told to stop, or Antumi is gone: whatever it left open must not keep it here.
+    if (input === process.stdin && runtime.stays()) setTimeout(() => process.exit(), PLUGIN_BACKGROUND_STOP_MS).unref()
     input.off('data', count)
     input.off('error', close)
     output.off('error', close)
@@ -154,6 +162,7 @@ export function runPlugin(options: Omit<SourceOptions, 'sources'> & PluginRegist
   lines.on('close', close)
   lines.on('line', (line) => {
     if (closed) return
+    if (runtime.stays()) bytes = 0
     let raw: unknown
     try { raw = JSON.parse(line) } catch { fail(); return }
     void runtime.receive(raw)
@@ -163,7 +172,7 @@ export function runPlugin(options: Omit<SourceOptions, 'sources'> & PluginRegist
 
 // A plugin's handlers behind the protocol, apart from what carries it: runPlugin puts it on stdin
 // and stdout, testPlugin (testing.ts) in front of a host in the same process.
-export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 'env'>, connection: PluginConnection): { receive(raw: unknown): Promise<void>; close(): void } {
+export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 'env'>, connection: PluginConnection): { receive(raw: unknown): Promise<void>; stays(): boolean; close(): void } {
   const manifest = PluginManifest.parse(options.manifest)
   const registered = options.sources ?? []
   const pages = options.pages ?? {}
@@ -206,6 +215,8 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
   if ((typeof memory?.remember === 'function') !== (declaredMemory?.remember === true)) throw new Error('A memory.remember handler goes with remember: true in contributes.memory, and only with it')
   const beforeTool = options.beforeTool
   if ((typeof beforeTool === 'function') !== (manifest.contributes.beforeTool !== undefined)) throw new Error('A beforeTool handler goes with contributes.beforeTool, and only with it')
+  const background = options.background
+  if ((typeof background === 'function') !== (manifest.contributes.background !== undefined)) throw new Error('A background handler goes with contributes.background, and only with it')
   // A frame view's methods, by its id; called as a page's are.
   const framed = (id: string): Record<string, PluginPageHandler> | undefined => {
     const handlers = declaredViews.some((view) => view.id === id && view.render === 'frame') ? own(views, id) : undefined
@@ -225,6 +236,7 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
   let busy = false
   let handshaken = false
   let called = false
+  let staying = false
   let counter = 0
   let pending: { id: string; resolve(value: string): void; reject(error: Error): void } | undefined
   let browserSupported = false
@@ -275,7 +287,7 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
     }
     // context is absent from an Antumi before it: no host, settings or data directory then.
     const fields = <E extends object>(signal: AbortSignal, context: PluginCallContext | undefined, extra: E): PluginCallFields & E => {
-      host = hostChannel({ supported: hostSupported, methods: saidMethods, signal, send })
+      host = hostChannel({ supported: hostSupported, methods: saidMethods, signal, send, stays: staying })
       const base: PluginCallFields = {
         signal, host: host.client,
         settings: context?.settings ?? {}, secrets: context?.secrets ?? {}, locale: context?.language ?? context?.locale ?? 'zh-CN',
@@ -361,6 +373,16 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
       const answer = pluginSchemas.beforeTool.result.safeParse((await readable(() => beforeTool(call, fields(signal, context, {})))) ?? null)
       if (!answer.success) throw new SourceError('request-failed', `beforeTool 的结果无效：只能返回 { deny: 理由 }、{ note: 提示 } 或什么都不返回，文字最多 ${BEFORE_TOOL_REASON_LIMIT} 个字符`)
       return answer.data
+    }
+    if (method === 'background') {
+      const { context } = pluginSchemas.background.params.parse(request.params)
+      if (!background) throw new SourceError('not-found', '插件未声明一直运行的后台')
+      staying = true
+      const { signal } = controller
+      const ended = new Promise<void>((resolve) => { signal.addEventListener('abort', () => resolve(), { once: true }) })
+      await readable(() => background(fields(signal, context, {})))
+      if (!signal.aborted) await ended
+      return {}
     }
     if (method === 'tool') {
       const { name, args, conversationId, context } = pluginSchemas.tool.params.parse(request.params)
@@ -543,7 +565,7 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
       send({ type: 'error', id: request.data.id, error: sourceProblem(error) })
     }).finally(() => { busy = false })
   }
-  return { receive, close }
+  return { receive, stays: () => staying, close }
 }
 
 export const runSourcePlugin: (options: SourceOptions) => { close(): void } = runPlugin

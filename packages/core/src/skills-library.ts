@@ -421,7 +421,7 @@ export class SkillsLibrary {
 
   // Bundles are materialized directly from the pinned commit so host smudge/encryption filters or
   // modified working-tree checkouts cannot diverge from the commit scanSkills verified.
-  private commitMaterializer(): { materialize: SkillMaterializer; close: () => void } {
+  private commitMaterializer(): { materialize: SkillMaterializer; close: () => Promise<void> } {
     const trees = new Map<string, Promise<CommitTree>>()
     const readers = new Map<string, GitBlobReader>()
     const materialize: SkillMaterializer = async (repo, skill, target, budget) => {
@@ -453,8 +453,8 @@ export class SkillsLibrary {
         const reader = readers.get(repo.id) ?? new GitBlobReader(dir)
         readers.set(repo.id, reader)
         // A reader that failed stays failed: the next skill of this repository starts another.
-        const raw = await reader.read(blob.sha, blob.size).catch(() => {
-          reader.close()
+        const raw = await reader.read(blob.sha, blob.size).catch(async () => {
+          await reader.close()
           readers.delete(repo.id)
           throw new Rejection('skills-corrupt', '无法读取技能提交内容')
         })
@@ -467,7 +467,7 @@ export class SkillsLibrary {
         await writeFile(dest, out, { flag: 'wx', mode: blob.executable ? 0o755 : 0o666 })
       }
     }
-    return { materialize, close: () => { for (const reader of readers.values()) reader.close() } }
+    return { materialize, close: async () => { await Promise.all([...readers.values()].map((reader) => reader.close())) } }
   }
 
   // A plugin's skills are plain files the contributor copied into the library, not a commit.
@@ -640,7 +640,7 @@ export class SkillsLibrary {
       try {
         return await buildBundle(this.root, this.repos, refs, materialize, await this.options.builtIn?.())
       } finally {
-        close()
+        await close()
       }
     })
   }
@@ -663,7 +663,7 @@ export class SkillsLibrary {
       try {
         return await buildBundle(this.root, this.repos, refs, materialize, await this.options.builtIn?.())
       } finally {
-        close()
+        await close()
       }
     })
   }

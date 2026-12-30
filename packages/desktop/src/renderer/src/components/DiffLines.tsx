@@ -1,11 +1,11 @@
-import { Fragment } from 'react'
+import { Fragment, memo } from 'react'
 import { useDiffHighlight } from '../diff-highlight'
 import { splitRows } from '../split-diff'
 import { DiffCode } from './DiffCode'
 
 // A unified diff, one line per row, coloured by what each line does; split, side by side, the old
 // file's numbers on the left and the new file's on the right.
-export function DiffLines({ patch, path, split = false }: { patch: string; path: string; split?: boolean }) {
+export const DiffLines = memo(function DiffLines({ patch, path, split = false }: { patch: string; path: string; split?: boolean }) {
   const rows = useDiffHighlight(patch, path)
   if (split) {
     return (
@@ -36,4 +36,4 @@ export function DiffLines({ patch, path, split = false }: { patch: string; path:
       ))}
     </pre>
   )
-}
+})

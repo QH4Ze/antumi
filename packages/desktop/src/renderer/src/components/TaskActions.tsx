@@ -22,8 +22,10 @@ import {
   type ChatPermissionMode,
   type ChatTurnActivity,
   type Task,
-  type TaskStatus, isReviewTask } from '@antumi/protocol'
-import { openChatWhileStarting, perform, selectTask, showView, updateTask, useChatOptionsSupported, useCodingRulesEnabled, useConversationRuleSnapshots, useCore, useSchedulesSupported, useTaskCancelSupported, useTaskLaunchSupported, useTaskRedoInPlace, useTaskRowsSupported, useWireLogShown, useWorktreesSupported, usePerform, useHostKey } from '../core-store'
+  isReviewTask,
+  type TaskStatus
+} from '@antumi/protocol'
+import { openChatWhileStarting, perform, selectTask, showView, updateTask, useCodingRulesEnabled, useConversationRuleSnapshots, useCore, useSchedulesSupported, useTaskCancelSupported, useTaskLaunchSupported, useTaskRedoInPlace, useTaskRowsSupported, useWireLogShown, useWorktreesSupported, usePerform, useHostKey } from '../core-store'
 import { type TaskView, setInspectorOpen, setSchedulesOpen, showTaskChanges, useWindow } from '../window-store'
 import { readTaskChatMarkdown } from '../task-chat-markdown'
 import { downloadMarkdown } from '../download-markdown'
@@ -50,7 +52,6 @@ import { openAddPullRequest } from './AddPullRequestDialog'
 import { pinConversation } from './ConversationActions'
 import { taskArchived } from '../conversation-list-items'
 import { Popover } from './Popover'
-import { cleanWithConfirm } from './WorktreeManager'
 import { TaskExecutorPicker, useTaskProfile } from './TaskExecutorPicker'
 import { SchedulePicker } from './SchedulePicker'
 import { StatusIcon } from './StatusIcon'
@@ -151,25 +152,6 @@ function LaunchButton({
       )}
     </span>
   )
-}
-
-// Hand the pane to the task's chat, as long as the user is still on this task.
-function showChatFor(taskId: string): void {
-  if (useWindow.getState().selectedId === taskId) {
-    showView('chat')
-  }
-}
-
-function bypassOption(bypassable: boolean): { allowBypass?: boolean } {
-  return bypassable ? { allowBypass: true } : {}
-}
-
-// A task's agent with its quota used up would stall at once; the user decides. One on a model
-// provider spends the provider's plan instead.
-async function quotaAllows(taskId: string): Promise<boolean> {
-  const host = hostOf(taskId)
-  const task = coreOf(host).getState().tasks[taskId]
-  return !task?.agent || onProvider(task) || confirmQuota(host, task.agent)
 }
 
 function onProvider(task: Task): boolean {
@@ -560,7 +542,7 @@ function useWorktreeCleaning(task: Task): (() => void) | null {
   const supported = useWorktreesSupported()
   const paths = task.repos.flatMap((repo) => (repo.worktreePath ? [repo.worktreePath] : []))
   if (!supported || paths.length === 0 || (task.status !== 'done' && task.status !== 'abandoned')) return null
-  return () => void cleanWithConfirm(host, paths, paths.length > 1 ? t('TaskActions.thisTaskSWorktrees', { value1: paths.length }) : t('TaskActions.thisTaskSWorktree'))
+  return () => void import('./WorktreeManager').then(({ cleanWithConfirm }) => cleanWithConfirm(host, paths, paths.length > 1 ? t('TaskActions.thisTaskSWorktrees', { value1: paths.length }) : t('TaskActions.thisTaskSWorktree')))
 }
 
 type TaskChatExport = Pick<Conversation, 'id' | 'title'>
@@ -899,7 +881,6 @@ export function TaskContextMenu({ task, at, onClose, onRename, chat = null, onOp
     action()
   }
   const hint = (blocker: string | null) => blocker && blockerText(blocker, unfinished(dependencies))
-  const bypassable = useChatOptionsSupported()
   const turn = useChatTurn(task)
   const profile = useTaskProfile(task)
   const startBlocker = task.status === 'pending' ? checkStart(task, dependencies, profile) : null

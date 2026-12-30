@@ -63,11 +63,16 @@ export function beforeToolText(declaration: NonNullable<PluginInfo['beforeTool']
   return condition ? t('PluginBeforeTool.whenMatching', { actions, condition, label }) : t('PluginBeforeTool.when', { actions, label })
 }
 
-// Which of a plugin's declarations the core in use understands: one it does not is not listed.
-export type RunsFeatures = { events: boolean; promptContext: boolean; memory: boolean; beforeTool: boolean; mentions: boolean; quotas: boolean; checkins: boolean }
-const ALL_FEATURES: RunsFeatures = { events: true, promptContext: true, memory: true, beforeTool: true, mentions: true, quotas: true, checkins: true }
+// The process a plugin keeps running, in words.
+export function backgroundText(declaration: NonNullable<PluginInfo['background']>): string {
+  return t('PluginBackground.stays', { label: translation(declaration.translations)?.label ?? declaration.label })
+}
 
-type Runs = Pick<PluginInfo, 'events' | 'schedules' | 'promptContext' | 'memory' | 'beforeTool' | 'mentions' | 'quotas' | 'checkins'>
+// Which of a plugin's declarations the core in use understands: one it does not is not listed.
+export type RunsFeatures = { events: boolean; promptContext: boolean; memory: boolean; beforeTool: boolean; background: boolean; mentions: boolean; quotas: boolean; checkins: boolean }
+const ALL_FEATURES: RunsFeatures = { events: true, promptContext: true, memory: true, beforeTool: true, background: true, mentions: true, quotas: true, checkins: true }
+
+type Runs = Pick<PluginInfo, 'events' | 'schedules' | 'promptContext' | 'memory' | 'beforeTool' | 'background' | 'mentions' | 'quotas' | 'checkins'>
 // When the plugin runs on its own, or does something to a message, in plain words, one line each;
 // none when it never does.
 export function pluginRunsLines(plugin: Runs, features: RunsFeatures = ALL_FEATURES): string[] {
@@ -76,6 +81,7 @@ export function pluginRunsLines(plugin: Runs, features: RunsFeatures = ALL_FEATU
   const checkins = features.checkins ? quotas.filter((quota) => plugin.checkins?.some((checkin) => checkin.target.quota === quota.id)) : []
   const titles = (named: typeof quotas) => named.map((quota) => translation(quota.translations)?.title ?? quota.title).join(t('labels.listSeparator'))
   return [
+    ...(features.background && plugin.background ? [backgroundText(plugin.background)] : []),
     ...(features.events ? [...(plugin.events ?? []).map(eventText), ...(plugin.schedules ?? []).map(scheduleText)] : []),
     ...(quotas.length > 0 ? [t('PluginEvents.quotas', { titles: titles(quotas) })] : []),
     ...(checkins.length > 0 ? [t('PluginEvents.checkins', { titles: titles(checkins) })] : []),

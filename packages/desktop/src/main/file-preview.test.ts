@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { urlPath } from '@antumi/protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostKey } from '../shared/backend-location'
@@ -68,11 +68,12 @@ it('reads a file from the host its URL names', async () => {
 
 it('reads one path of this machine and of WSL each where it is', async () => {
   const { get } = await setup()
-  await mkdir(join(folder, 'share', folder), { recursive: true })
+  const distroFolder = '/' + folder.slice(parse(folder).root.length).split('\\').join('/')
+  await mkdir(join(folder, 'share', distroFolder), { recursive: true })
   await writeFile(join(folder, 'a.txt'), 'here')
-  await writeFile(join(folder, 'share', folder, 'a.txt'), 'distro')
-  expect(await (await get(`${previewOrigin('local')}${folder}/a.txt`)).text()).toBe('here')
-  expect(await (await get(`${previewOrigin('wsl:Ubuntu')}${folder}/a.txt`)).text()).toBe('distro')
+  await writeFile(join(folder, 'share', distroFolder, 'a.txt'), 'distro')
+  expect(await (await get(`${previewOrigin('local')}${urlPath(join(folder, 'a.txt'))}`)).text()).toBe('here')
+  expect(await (await get(`${previewOrigin('wsl:Ubuntu')}${urlPath(`${distroFolder}/a.txt`)}`)).text()).toBe('distro')
 })
 
 // Every part of a path, folders and the file alike, as names on a disk may be.
@@ -121,7 +122,7 @@ it('shows nothing of a host the app is not on', async () => {
   const { a, get } = await setup(['ssh:b'])
   await writeFile(join(folder, 'a.txt'), 'here')
   for (const origin of [previewOrigin('local'), 'antumi-preview://file', 'antumi-preview://nowhere', 'antumi-preview://ssh']) {
-    expect((await get(`${origin}${folder}/a.txt`)).status, origin).toBe(404)
+    expect((await get(`${origin}${urlPath(join(folder, 'a.txt'))}`)).status, origin).toBe(404)
   }
   expect((await get(`${previewOrigin('ssh:a')}/repo/page.html`)).status).toBe(404)
   expect(a.read).not.toHaveBeenCalled()

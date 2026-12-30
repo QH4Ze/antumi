@@ -2,7 +2,6 @@ import { t } from './i18n'
 import { openTerminal } from './core-store'
 import { showError, showTerminal } from './window-store'
 import { runsAtOnce } from './code-commands'
-import { terminalReady, typeIntoTerminal } from './components/terminal-surface'
 import { coreOf, perHost } from './hosts'
 import type { HostKey } from '../../shared/backend-location'
 
@@ -28,6 +27,7 @@ export async function runInTerminal(host: HostKey, scope: RunScope, command: str
   const terminal = await scopeTerminal(host, scope)
   if (!terminal) return
   showTerminal(terminal.id)
+  const { terminalReady, typeIntoTerminal } = await import('./components/terminal-surface')
   if (!(await terminalReady(terminal.sessionId)) || !typeIntoTerminal(terminal.sessionId, command, run && runsAtOnce(command))) {
     showError(t('codeRun.terminalIsNotReadyTryAgainShortly'))
   }

@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises'
-import path from 'node:path'
+import path from 'node:path/posix'
 import { downloadPackage, type PinnedDownload } from './component-download'
 
 // serve-sim, which shows and drives a simulator, and the one package it loads as it runs: its
