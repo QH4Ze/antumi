@@ -25,7 +25,7 @@ import { bridgePhoneUrl, bridgesForPhones } from './bridge-protocol'
 export const MAX_ONLINE_DEVICES = 8
 export const MAX_DEVICE_CONNECTIONS = 2
 export const MAX_PENDING_REQUESTS = 16
-const MAX_PRE_AUTH_SESSIONS = 32
+export const MAX_HANDSHAKES_PER_ADDRESS = 8
 const HANDSHAKE_TIMEOUT_MS = 10_000
 const FAILURES_PER_MINUTE = 10
 const SEND_HIGH_WATER = 4 * 1024 * 1024
@@ -74,6 +74,7 @@ type CloseReason = Extract<MobileControl, { type: 'closing' }>['reason']
 
 type Session = {
   socket: WebSocket
+  address: string
   link: MobileLink | null
   deviceId: string | null
   access: MobileAccess | null
@@ -220,6 +221,12 @@ export class Gateway {
   }
 
   private blocked(address: string): boolean {
+    // Idle handshakes have not yet counted as failures.
+    let pending = 0
+    for (const session of this.sessions) {
+      if (session.address !== address || session.deviceId !== null) continue
+      if (++pending >= MAX_HANDSHAKES_PER_ADDRESS) return true
+    }
     return (this.failures.get(address) ?? []).filter((at) => this.now() - at < 60_000).length >= FAILURES_PER_MINUTE
   }
 
@@ -232,22 +239,16 @@ export class Gateway {
 
   private accept(socket: WebSocket, request: IncomingMessage): void {
     const address = request.socket.remoteAddress ?? ''
-    // Native phone clients do not send an Origin header; reject browser cross-site attempts.
-    if (request.headers.origin !== undefined || !isPrivateAddress(address)) {
+    if (!isPrivateAddress(address)) {
       socket.terminate()
       return
     }
     this.admit(socket, address)
   }
 
-  // A phone's socket, from the port or the bridge; `address` keys its failure limits.
+  // A phone's socket, from the port or the bridge; `address` keys its handshake limits.
   private admit(socket: WebSocket, address: string): void {
     if (this.blocked(address)) {
-      socket.terminate()
-      return
-    }
-    const handshaking = [...this.sessions].filter((each) => each.deviceId === null).length
-    if (handshaking >= MAX_PRE_AUTH_SESSIONS) {
       socket.terminate()
       return
     }
@@ -255,6 +256,7 @@ export class Gateway {
     let forced: NodeJS.Timeout | null = null
     const session: Session = {
       socket,
+      address,
       link: null,
       deviceId: null,
       access: null,

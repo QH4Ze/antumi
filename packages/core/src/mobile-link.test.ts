@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import os from 'node:os'
@@ -18,7 +19,7 @@ import { FakeBridge } from './fake-bridge'
 import { bridgeIdentity, bridgeInvitation } from './fake-bridge-computer'
 import { fakeChatDaemon } from './fake-chat-agent'
 import { pngBytes } from './image-fixtures'
-import { Gateway, isPrivateAddress } from './gateway'
+import { Gateway, isPrivateAddress, MAX_HANDSHAKES_PER_ADDRESS } from './gateway'
 import type { GatewayLauncher } from './mobile-service'
 import { MobileService } from './mobile-service'
 import { MobileStore } from './mobile-store'
@@ -653,14 +654,39 @@ describe('the phone link', () => {
     expect(await connection.closed).toBe('revoked')
   })
 
-  it('rejects browser WebSocket connections carrying an Origin header', async () => {
-    const [target] = url()
-    const closed = await new Promise<number>((resolve) => {
-      const ws = new WsClient(target!, { headers: { origin: 'https://evil.example' } })
-      ws.on('close', (code) => resolve(code))
-      ws.on('error', () => {})
-    })
-    expect(closed).toBe(1006)
+  it('limits pending handshakes at one address but lets a paired phone back in through the bridge', async () => {
+    const bridge = new BridgeServer({ port: 0, host: '127.0.0.1' })
+    const idle: WsClient[] = []
+    try {
+      await mobile.setBridge(`127.0.0.1:${await bridge.start()}`)
+      await until(() => mobile.status().bridge?.state === 'connected' ? true : undefined)
+      const phone = generateKeyPair()
+      const { connection, computerKey } = await pair(phone)
+      const reconnect = (urls: string[]) => connectMobile({
+        urls, mode: 'connect', staticKey: phone, computerKey, hello: { name: 'Pixel', platform: 'android', app: 'test' }
+      })
+
+      // Native phone clients can send an Origin, too.
+      for (let i = 0; i < MAX_HANDSHAKES_PER_ADDRESS; i++) {
+        const socket = new WsClient(url()[0]!, { origin: `http://127.0.0.1:${port}` })
+        idle.push(socket)
+        await once(socket, 'open')
+      }
+      await expect(reconnect(url())).rejects.toMatchObject({ reason: 'unreachable' })
+      expect(idle.every((socket) => socket.readyState === WsClient.OPEN)).toBe(true)
+
+      const viaBridge = await reconnect(connection.welcome.bridges ?? [])
+      open.push(viaBridge)
+      expect(await viaBridge.call('conversations.list', {})).toEqual([])
+
+      const first = idle[0]!
+      first.close()
+      await once(first, 'close')
+      open.push(await reconnect(url()))
+    } finally {
+      idle.forEach((socket) => socket.terminate())
+      await bridge.stop()
+    }
   })
 })
 
