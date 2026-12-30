@@ -25,7 +25,9 @@ export function TabBar() {
   const waiting = useWaitingConversations().length
   const review = useSession((s) => tasksToReview(s.tasks, s.conversations))
   const counts: Partial<Record<HomeTab, number>> = { conversations: waiting, tasks: review }
-  // Switches on touch-down, as a native tab bar does; onPress still comes for screen readers.
+  // Switches on touch-down, as a native tab bar does; onPress still comes for screen readers. With
+  // the navigation bar hidden, a swipe up to show it starts on a tab, so there only a tap switches.
+  const onDown = !useSession((s) => s.settings.hideNavigationBar ?? false)
   const choose = (tab: HomeTab) => {
     if (useHomeTabs.getState().tab === tab) return
     selectTab(tab)
@@ -40,7 +42,7 @@ export function TabBar() {
         const count = counts[tab] ?? 0
         return (
           <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={count > 0 ? `${t(label)} · ${count}` : t(label)}
-            onPressIn={() => choose(tab)} onPress={() => choose(tab)}
+            onPressIn={onDown ? () => choose(tab) : undefined} onPress={() => choose(tab)}
             style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
             <Icon size={24} color={color} strokeWidth={selected ? 2.25 : 1.75} />
             <Text style={[type.tabLabel, { color }]}>{t(label)}</Text>

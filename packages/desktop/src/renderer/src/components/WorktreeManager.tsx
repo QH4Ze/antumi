@@ -11,7 +11,8 @@ import { reasonText, STATUS_LABEL } from '../labels'
 import { externalPicked, formatBytes, groupWorktrees, pickedAtFirst, worktreeRows, worktreeState, worktreeSummary, type WorktreeGroupId, type WorktreeRow } from '../worktree-groups'
 import { cleanWorktrees, refreshWorktrees, useWorktrees, whileCleaning } from '../worktree-store'
 import { cleanOneByOne, cleaningOf, type CleanProgress, type RowCleaning } from '../worktree-cleaning'
-import { CheckIcon, CloseIcon, FolderIcon, TerminalIcon } from './icons'
+import { CheckIcon, CloseIcon, FolderIcon, GearIcon, TerminalIcon } from './icons'
+import { openHostSettings } from '../front-host'
 import { Spinner } from './Spinner'
 import { projectName, useProjectLocation } from './ProjectPicker'
 import type { WorktreeBranchResult } from '@antumi/protocol'
@@ -207,6 +208,9 @@ export function WorktreeManager() {
           {progress
             ? <><Spinner />{t('WorktreeManager.cleaningProgress', { done: progress.removed.size + progress.failed.size, total: progress.total })}</>
             : tr('WorktreeManager.cleanSelected', { value1: picked.length })}
+        </button>
+        <button type="button" className="tool-button" aria-label={t('WorktreeManager.settings')} data-tooltip={t('WorktreeManager.settings')} onClick={() => openHostSettings(host, 'conversation')}>
+          <GearIcon />
         </button>
         <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={() => setWorktreesOpen(false)}>
           <CloseIcon />

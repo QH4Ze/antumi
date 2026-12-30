@@ -21,7 +21,7 @@ function setup(patch: Partial<Conversation> = {}, question: { reason: string; me
   const unused = () => { throw new Error('unused') }
   const chats = {
     list: () => [found], get: (id: string) => { if (id !== found.id) throw new Rejection('conversation-not-found'); return found },
-    chatPage: unused, attend: unused, continue: unused, send: unused, create: unused, discardFailed: unused, startModesFor: unused,
+    chatPage: unused, attend: unused, continue: unused, send: unused, create: unused, discardFailed: unused, handoff: unused, startModesFor: unused,
     rename: vi.fn((_id: string, title: string) => (found = { ...found, title })),
     setArchived: vi.fn(async (_id: string, archived: boolean) => (found = { ...found, archivedAt: archived ? 9 : null })),
     setOption: vi.fn(async (_id: string, _option: string, value: string) => { found = { ...found, chatOptions: { permissionMode: null, model: value, effort: null } } })
@@ -30,7 +30,7 @@ function setup(patch: Partial<Conversation> = {}, question: { reason: string; me
   const asked = vi.fn(async () => question)
   const host = new PluginHost()
   host.register(pluginConversationMethods({
-    chats, interrupt, archiveQuestion: asked, origins: { recordMessage: unused, forgetMessage: unused, messagePlugin: () => null },
+    chats, interrupt, readyTask: unused, archiveQuestion: asked, origins: { recordMessage: unused, forgetMessage: unused, messagePlugin: () => null },
     profiles: { saved: () => null, heldMode: async () => null }, settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits()
   }))
   const call = (method: string, params: object = {}, scopes = BOTH) => host.call({ manifest: manifest(scopes), signal: AbortSignal.timeout(5000) }, method, { id: ID, ...params })
