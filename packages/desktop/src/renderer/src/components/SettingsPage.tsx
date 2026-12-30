@@ -81,6 +81,7 @@ import { AgentProxySettings } from './AgentProxySettings'
 import { GitInstallHint } from './GitInstallHint'
 import { checkStatusText } from '../environment-text'
 import { settingsSectionOf, sourceSearchTerms, SOURCES_SECTION } from '../source-settings-route'
+import { TEAM_TOOLS_LINK } from '../settings-links'
 import { foundSections, matches, matchesOwnOnly, matchesTerms, matchesTitle, searchPanel, sectionPanels } from '../settings-search'
 import { SourceSettingsList } from './SourceSettingsList'
 import { projectName } from './ProjectPicker'
@@ -557,13 +558,14 @@ const TOOL_GROUP_TEXT: Record<AntumiToolGroup, ToolGroupText> = {
 // The count leads, so a long description still shows how much a group adds.
 const withCount = (count: number, description: string) => `${t('AntumiToolSettings.count', { count })} · ${description}`
 
-function ToolGroupRow({ group, on }: { group: AntumiToolGroup; on: boolean }) {
+function ToolGroupRow({ group, on, revealed }: { group: AntumiToolGroup; on: boolean; revealed?: boolean }) {
   const host = useHostKey()
   const text = TOOL_GROUP_TEXT[group]()
   // Known only where this window follows the emulators; unknown says nothing.
   const emulatorsOff = useCore((s) => group === 'devices' && s.devices?.enabled === false)
   return (
     <SettingsRow
+      revealed={revealed}
       label={text.label}
       description={withCount(ANTUMI_TOOL_COUNTS[group], emulatorsOff ? `${text.description} ${t('AntumiToolSettings.devicesOff')}` : text.description)}
       control={(labelId) => (
@@ -580,7 +582,9 @@ function AntumiToolSettings() {
   const emulators = useCore((s) => s.rpc?.features.includes('devices') ?? false)
   const on = antumiToolsOn(groups)
   // Folded like the per-agent limits: what is on still reads at a glance.
-  const [managementOpen, setManagementOpen] = useState(false)
+  // A link about teams opens it, for the row that edits them.
+  const forTeams = useWindow((s) => s.settingsSection === TEAM_TOOLS_LINK)
+  const [managementOpen, setManagementOpen] = useState(forTeams)
   const managing = MANAGEMENT_TOOL_GROUPS.filter((group) => on[group])
   const managementCount = MANAGEMENT_TOOL_GROUPS.reduce((sum, group) => sum + ANTUMI_TOOL_COUNTS[group], 0)
   return (
@@ -614,7 +618,7 @@ function AntumiToolSettings() {
       )}
       {/* A group an older core does not name is one it serves whatever is set. */}
       {groups !== undefined && ANTUMI_TOOL_GROUPS.filter((group) => groups[group] !== undefined && !isManagementToolGroup(group) && (group !== 'devices' || emulators)).map((group) => (
-        <ToolGroupRow key={group} group={group} on={on[group]} />
+        <ToolGroupRow key={group} group={group} on={on[group]} revealed={forTeams && group === 'squadCalls'} />
       ))}
       {groups !== undefined && (
         <SettingsRow
@@ -630,7 +634,7 @@ function AntumiToolSettings() {
         />
       )}
       {groups !== undefined && managementOpen && MANAGEMENT_TOOL_GROUPS.map((group) => (
-        <ToolGroupRow key={group} group={group} on={on[group]} />
+        <ToolGroupRow key={group} group={group} on={on[group]} revealed={forTeams && group === 'squads'} />
       ))}
     </>
   )
@@ -1602,6 +1606,7 @@ export function SettingsPage() {
   if (requestedId === WORKBUDDY_PLUGINS_TAB) activeId = 'skills'
   if (requestedId === 'startup' || requestedId === 'window-tray' || requestedId === 'storage') activeId = 'general'
   if (requestedId === 'git') activeId = 'about'
+  if (requestedId === TEAM_TOOLS_LINK) activeId = 'antumi-tools'
   const [query, setQuery] = useState('')
   useEffect(() => { setQuery('') }, [requestedId])
   const needle = query.trim().toLowerCase()
@@ -1631,7 +1636,7 @@ export function SettingsPage() {
   )
   const selectedId = webhookSelected ? 'webhooks' : danmakuSelected ? 'danmaku' : panel?.id
   // A row opened by a link or a search scrolls itself into view.
-  const rowSelected = active?.rows?.some((row) => row.id === selectedId) ?? false
+  const rowSelected = requestedId === TEAM_TOOLS_LINK || (active?.rows?.some((row) => row.id === selectedId) ?? false)
   useEffect(() => { if (!rowSelected) content.current?.scrollTo({ top: 0 }) }, [selectedId])
   const select = (id: string) => {
     useWindow.setState({ settingsSection: id, settingsCodingRulesProject: null })

@@ -15,6 +15,9 @@ import { AcpDriver } from '../acp/acp-driver'
 import { privateDir } from '../../stage-launch'
 import { prepareIsolatedHistoryHome, seedHistorySetting } from '../isolated-history'
 import { kiroDialect } from './kiro-dialect'
+import { kiroHome } from './kiro-home'
+
+export { kiroHome }
 
 const execute = promisify(execFile)
 const PROBE_TIMEOUT_MS = 10_000
@@ -42,12 +45,6 @@ type ProbeResult = { stdout: string; stderr: string; exitCode: number }
 
 export function parseKiroVersion(output: string): string | null {
   return /\d+\.\d+\.\d+/.exec(output)?.[0] ?? null
-}
-
-// Kiro CLI V3 reads KIRO_HOME for sessions, settings, skills, and logs (~/.kiro by default).
-export function kiroHome(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
-  const configured = env.KIRO_HOME?.trim()
-  return configured || path.join(home, '.kiro')
 }
 
 function defaultInstallCandidates(platform: NodeJS.Platform, home: string, env: NodeJS.ProcessEnv): string[] {

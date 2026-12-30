@@ -1,13 +1,13 @@
 import { useEffect, useState, type ComponentProps, type ReactElement } from 'react'
-import { ActivityIndicator, Alert, AppState, Linking, Pressable, StyleSheet, Switch, Text, TextInput, View, useColorScheme } from 'react-native'
+import { ActivityIndicator, Alert, AppState, Linking, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, useColorScheme } from 'react-native'
 import * as LocalAuthentication from 'expo-local-authentication'
-import { BatteryCharging, Bell, Download, Fingerprint, Gauge, Info, KeyRound, Laptop, LogOut, MessageSquare, Palette, Pencil, RefreshCw, Settings, Shield, SunMoon, Wifi, WifiOff } from 'lucide-react-native'
+import { BatteryCharging, Bell, Download, Fingerprint, Gauge, Info, KeyRound, Laptop, LogOut, MessageSquare, Palette, PanelBottomClose, Pencil, RefreshCw, Settings, Shield, SunMoon, Wifi, WifiOff } from 'lucide-react-native'
 import { androidNotices, backgroundService, computerNotices } from '../android-connection'
 import { apkUpdatesAvailable, openApkUpdate } from '../apk-update'
 import { t } from '../i18n'
 import { push, reset, useNavigation } from '../navigation'
 import { APPEARANCES, PALETTE_NAMES, appearanceOf, paletteOf, type AppearanceChoice, type PaletteName } from '../appearance-choice'
-import { computerOf, connect, disconnect, forget, pushTurnedOff, pushTurnedOn, renameComputer, setAppearance, setBackgroundConnection, setConversationAlerts, setLock, setPalette, setOfflineAlerts, setOfflineRecovery, startBackgroundConnection, useSession } from '../session'
+import { computerOf, connect, disconnect, forget, pushTurnedOff, pushTurnedOn, renameComputer, setAppearance, setBackgroundConnection, setConversationAlerts, setHideNavigationBar, setLock, setPalette, setOfflineAlerts, setOfflineRecovery, startBackgroundConnection, useSession } from '../session'
 import { quotaNotices, openAppSettings, pushAvailable, startPush, usePush, type PushState } from '../push'
 import { sshAvailable } from '../ssh'
 import { sshSummary } from '../ssh-config'
@@ -175,12 +175,17 @@ function PaletteSwatch({ name, picked }: { name: PaletteName; picked: boolean })
 export function AppearanceGroup() {
   const palette = useSession((s) => paletteOf(s.settings.palette))
   const appearance = useSession((s) => appearanceOf(s.settings.appearance))
+  const hideNavigationBar = useSession((s) => s.settings.hideNavigationBar ?? false)
   return (
     <ListGroup title={t('appearance')}>
       <ListRow key="palette" icon={Palette} title={t('palette')} chevron={false}
         trailing={<View style={styles.swatches}>{PALETTE_NAMES.map((name) => <PaletteSwatch key={name} name={name} picked={name === palette} />)}</View>} />
       <ListRow key="scheme" icon={SunMoon} title={t('colorScheme')} chevron={false}
         trailing={<Segmented choices={APPEARANCES.map((value) => ({ value, label: t(SCHEME_LABELS[value]) }))} value={appearance} onChange={(value) => void setAppearance(value)} />} />
+      {Platform.OS === 'android' ? (
+        <ListRow key="navigation-bar" icon={PanelBottomClose} title={t('hideNavigationBar')} subtitle={t('hideNavigationBarHint')} subtitleLines={4} chevron={false}
+          trailing={<SettingSwitch accessibilityLabel={t('hideNavigationBar')} value={hideNavigationBar} onValueChange={(hide) => void setHideNavigationBar(hide)} />} />
+      ) : null}
     </ListGroup>
   )
 }

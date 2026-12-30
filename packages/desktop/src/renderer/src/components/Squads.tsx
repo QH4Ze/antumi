@@ -5,12 +5,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, ty
 import { agentMode, forChannels, takesWork, AgentKind, SquadFields, SquadMember, squadTakesMode, type AgentProfile, type Squad } from '@antumi/protocol'
 import { openConversationDraft, useCore, useDiscussionPresetsSupported, useReadsByInstruction, useSquadMemberModesSupported, useSquadsSupported, useHostKey, usePerform } from '../core-store'
 import { openNewTask, selectSquad, useWindow } from '../window-store'
+import { openHostSettings } from '../front-host'
+import { TEAM_TOOLS_LINK } from '../settings-links'
 import { squadCopySeed } from '../configuration-copy'
 import { useHosts } from '../host-scope'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
 import { defaultAddedMember, defaultSquadMembers, readOnlySeat, reorderSquadMembers, resolveSquadRoster, saveSquad, squadFormMode, squadMemberModeLabel, squadReadOnlyIssueText, squadSeatIssues } from '../squads'
-import { AgentIcon, AgentsIcon, BoardIcon, CopyIcon, ImageIcon, ArchiveIcon, RevertIcon, PlusIcon, SlidersIcon, SquadIcon } from './icons'
+import { AgentIcon, AgentsIcon, BoardIcon, CopyIcon, ImageIcon, ArchiveIcon, RevertIcon, PlusIcon, SlidersIcon, SquadIcon, GearIcon } from './icons'
 import { SquadBadgePicker } from './SquadBadgePicker'
 import { badgeStyle, TeamBadge } from './TeamBadge'
 import { defaultBadge, randomBadge, teamBadge } from '../squad-badge'
@@ -686,6 +688,25 @@ function PageHeader({ mark, title, description, back, actions }: { mark?: ReactN
   return <AgentsPageHeader mark={mark} title={title} description={description} hosted={back ? 'named' : 'choose'} back={back ? { label: t('Squads.backToSquadList'), onClick: () => selectSquad(null) } : undefined} actions={actions} />
 }
 
+// The team list's way to the built-in tools that decide what agents may do with teams. Both are
+// left out against a core that does not let the user choose.
+function TeamToolsButton() {
+  const host = useHostKey()
+  const known = useCore((s) => s.chatSettings?.antumiTools?.squadCalls !== undefined)
+  if (!known) return null
+  return <button type="button" className="button ghost" onClick={() => openHostSettings(host, TEAM_TOOLS_LINK)}><GearIcon />{t('Squads.teamToolSettings')}</button>
+}
+
+function TeamCallsOff() {
+  const host = useHostKey()
+  const off = useCore((s) => s.chatSettings?.antumiTools?.squadCalls === false)
+  if (!off) return null
+  return <div className="squad-calls-off" role="status">
+    <span>{t('Squads.callsOff')}</span>
+    <button type="button" className="link-button" onClick={() => openHostSettings(host, TEAM_TOOLS_LINK)}>{t('Squads.turnCallsOn')}</button>
+  </div>
+}
+
 export function SquadsView() {
   const selected = useWindow((state) => state.selectedSquadId)
   const draft = useWindow((state) => state.squadDraft)
@@ -711,7 +732,11 @@ export function SquadsView() {
       ) : (
         <>
           <PageHeader title={t('Squads.developmentSquads')} description={t('Squads.aReadOnlyLeaderCoordinatesMembersBreaksDown')} back={false}
-            actions={<button type="button" className="button primary" onClick={() => selectSquad(null, true)}>{tr('Squads.newSquad_1931', { value1: <PlusIcon /> })}</button>} />
+            actions={<>
+              <TeamToolsButton />
+              <button type="button" className="button primary" onClick={() => selectSquad(null, true)}>{tr('Squads.newSquad_1931', { value1: <PlusIcon /> })}</button>
+            </>} />
+          <TeamCallsOff />
           <SquadList />
         </>
       )}

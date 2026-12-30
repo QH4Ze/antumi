@@ -113,6 +113,16 @@ runPlugin({
 
 **和旧 Antumi 的兼容。** SDK 在握手里告诉 Antumi 它会处理 `event`、`schedule`、`command`，Antumi 只向声明了的插件发这些调用，旧 SDK（0.9.0 及以前）因此在新 Antumi 上不受影响。反过来在不支持这些功能的 Antumi 上：事件、定时和命令根本不会被叫起；`settings`、`secrets` 是空对象，`locale` 是 `zh-CN`；读 `dataDir` 抛出 `request-failed` 错误，提示升级 Antumi；`host.call` 和 `host.storage` 抛出 `code` 为 `unsupported` 的 `PluginHostError`。需要这些功能的插件应把 `engines.antumi` 设为带它们的 Antumi 版本，这样旧版本直接装不上。
 
+## 未发布：移交会话
+
+`conversations.handoff` 把插件自己开的会话移交给另一种智能体：会话不变，之前说过的话一并交过去，`text` 是第一句话。
+
+```ts
+if (host.has('conversations.handoff')) await host.call('conversations.handoff', { id, agent: 'codex', text: '接着改第二段' })
+```
+
+- 要插件接口 0.27.0。已保存的智能体不能移交，也不能接手。完整说明见 Antumi 的 docs/PLUGINS.md「移交会话」。
+
 ## 0.25.0：选模型、选文件夹
 
 `agents.models` 列出一个智能体能用的模型和默认的那个；`conversations.create` 多了 `model`；`conversations.setModel` 给插件自己开的会话换模型；插件读到的会话多一个 `model`。
