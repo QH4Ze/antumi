@@ -16,7 +16,7 @@ const THIS_COMPUTERS = [
   'backdropOpacity', 'backdropPreset', 'backdropScope', 'backdropSurfaceOpacity', 'browserCaptureStyles',
   'browserHistoryAgents', 'changedFilesView', 'chatCjkFontFamily', 'chatFont', 'chatFontFamily', 'chatFontSize', 'chatLineHeight',
   'chatParagraphSpacing', 'chatWidth', 'codeCjkFontFamily', 'codeFontFamily', 'colorPrompt', 'conversationDensity', 'conversationGroup',
-  'conversationKinds', 'conversationListWidth', 'conversationSort', 'diffLayout', 'discussionSideBySide', 'fileTreeWidth', 'foldTurns',
+  'conversationKinds', 'conversationListWidth', 'conversationSort', 'diffLayout', 'discussionSideBySide', 'effortSkin', 'fileTreeWidth', 'foldTurns',
   'gitBranchWidth', 'gitDetailWidth', 'gitGroupByDirectory', 'gitPushRejectedUpdate', 'gitShowRecent', 'gitShowTags', 'helperContext', 'island',
   'language', 'letters', 'markdownTheme', 'markdownThemePacks', 'notifications', 'openBrowserOnTab', 'palette', 'panelShortcuts', 'pauseBackgroundAnimations',
   'petDnd', 'petEdgeSnap', 'petLevel', 'petMiniEdge', 'petMode', 'petNotifyEvents', 'petNotifySound', 'petOpacity', 'petRememberPosition',
@@ -31,7 +31,7 @@ const THIS_COMPUTERS = [
   // The computers this window's lists leave out, and whether some are listed by computer.
   'boardHiddenHosts', 'conversationHiddenHosts', 'laterByHost', 'laterHiddenHosts',
   // Which guides this computer's user has been through, not what a host has installed.
-  'guideSeen', 'setup', 'menuTipDone', 'menuTipAskOn',
+  'guideSeen', 'setup', 'firstThingsHidden', 'menuTipDone', 'menuTipAskOn',
   // An app installed here.
   'openWithApp',
   // One look for the whole window, though the plugin that ships it is on some host.

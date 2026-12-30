@@ -20,7 +20,7 @@ export function openLinkedConversation(id: string): void {
   const without = new Set<HostKey>()
   const end = () => { clearTimeout(timer); unfollow() }
   const look = () => {
-    if (open(id)) return end()
+    if (openConversation(id)) return end()
     for (const host of hostKeys()) {
       const { rpc, connection } = coreOf(host).getState()
       if (!rpc || connection !== 'connected' || asked.has(host)) continue
@@ -60,7 +60,9 @@ function unreached(without: ReadonlySet<HostKey>): HostKey[] {
   return [...new Set([...hostKeys(), ...off])].filter((host) => !without.has(host))
 }
 
-function open(id: string): boolean {
+// Opens the conversation this names where it is worked in, its task or team if it has one; false where
+// its host does not have it.
+export function openConversation(id: string): boolean {
   const { conversations, tasks } = coreOf(hostOf(id)).getState()
   const conversation = conversations[id]
   if (!conversation) return false
@@ -74,5 +76,5 @@ function open(id: string): boolean {
 function openUnlisted(host: HostKey, conversation: Conversation): void {
   if (conversation.discussionId && coreOf(host).getState().discussions[conversation.discussionId]) return selectDiscussion(conversation.discussionId)
   coreOf(host).setState((s) => ({ conversations: { ...s.conversations, [conversation.id]: conversation } }))
-  open(conversation.id)
+  openConversation(conversation.id)
 }

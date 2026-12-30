@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`a window on one host > draws the sidebar as before 1`] = `
-"<aside id="sidebar" class="sidebar" data-menu-collapsed="false" data-list-hidden="false" style="--sidebar-width:320px">
+"<aside id="sidebar" class="sidebar" data-menu-collapsed="false" data-list-hidden="false" style="--sidebar-width:280px">
 <div id="sidebar-conversation-panel" class="sidebar-conversations">
 <button type="button" class="inbox-entry overview-entry" aria-current="true" data-tour-target="overview" title="Overview, 2 items need your response" aria-label="Overview, 2 items need your response">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -404,7 +404,7 @@ exports[`a window on one host > draws the sidebar as before 1`] = `
 </section>
 </div>
 </nav>
-<div class="sidebar-resizer" data-dragging="false" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" aria-valuenow="320" aria-valuetext="Sidebar width 320 pixels" title="Drag to resize; double-click to reset" tabindex="0">
+<div class="sidebar-resizer" data-dragging="false" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" aria-valuenow="280" aria-valuetext="Sidebar width 280 pixels" title="Drag to resize; double-click to reset" tabindex="0">
 </div>
 </div>
 </aside>"

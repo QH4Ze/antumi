@@ -5,7 +5,7 @@ export type SentMessage = { key: string; text: string }
 // Enough for the few lines a preview shows, whatever the length of the reply.
 const EXCERPT_SOURCE = 600
 
-function plainLine(markdown: string): string {
+export function plainLine(markdown: string): string {
   return markdown.slice(0, EXCERPT_SOURCE)
     .replace(/^\s*(?:```|~~~).*$/gm, '')
     .replace(/^\s*\|?[\s:|-]*-{3}[\s:|-]*$/gm, '')

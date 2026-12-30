@@ -26,7 +26,7 @@ import { usePreferences } from '../preferences'
 import { workingPlaceholder } from '../composer-placeholder'
 import { forceInterruptedTurn, interruptFromComposer, useInterruptFeedback } from '../composer-interrupt'
 import { focusChatInput } from '../helper-conversations'
-import { useChatSurface } from './chat-surface'
+import { useChatSurface, type ChatVariant } from './chat-surface'
 import { ChatAddMenu, ChatImageStrip, useComposerImages } from './ChatImages'
 import { useChatCommandMenu } from './ChatCommandMenu'
 import { useChatMentionMenu } from './ChatMentionMenu'
@@ -327,7 +327,7 @@ function SendCardRows({ rows, note }: { rows: readonly SendRow[]; note: string |
   )
 }
 
-type ComposerProps = { conversation: Conversation; state: StateItem | null; onSendNow: () => void; compact?: boolean; dockHidden?: boolean; repairPermission?: RepairPermission }
+type ComposerProps = { conversation: Conversation; state: StateItem | null; onSendNow: () => void; variant?: ChatVariant; dockHidden?: boolean; repairPermission?: RepairPermission }
 type ComposerInput = ReturnType<typeof useMentionedText> & {
   attached: ReturnType<typeof useComposerImages>
   quotes: readonly ChatQuote[]
@@ -406,7 +406,7 @@ function HistoryComposer({ editing, ...props }: ComposerProps & { editing: Messa
 }
 
 // Enter sends when idle and queues while the agent works. The historical editor confirms a rewind.
-function ComposerBody({ conversation, state, onSendNow, repairPermission, compact = false, input, editing, hidden = false, dockHidden = false }: ComposerProps & {
+function ComposerBody({ conversation, state, onSendNow, repairPermission, variant = 'full', input, editing, hidden = false, dockHidden = false }: ComposerProps & {
   input: ComposerInput; editing?: MessageEdit; hidden?: boolean
 }) {
   const host = useHostKey()
@@ -416,11 +416,15 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
   const steerKey = currentShortcutLabel('steer-message', shortcuts)
   const sendKey = currentShortcutLabel('send-message', shortcuts)
   const sendLabel = [t('ChatComposer.send'), sendKey].filter(Boolean).join(' · ')
-  const interruptLabel = [t('ChatComposer.interrupt'), currentShortcutLabel('interrupt-turn', shortcuts)].filter(Boolean).join(' · ')
+  // In a dialog that key closes it and leaves the turn alone.
+  const interruptKey = variant === 'dialog' ? '' : currentShortcutLabel('interrupt-turn', shortcuts)
+  const interruptLabel = [t('ChatComposer.interrupt'), interruptKey].filter(Boolean).join(' · ')
   const sendHint = sendKey ? t('ChatComposer.sendKeyHint', { keys: sendKey }) : ''
   const { id } = conversation
   const initialMessage = useInitialMessages((messages) => messages[id])
   const surface = useChatSurface()
+  const compact = variant === 'compact'
+  const full = variant === 'full'
   const { value: draftValue, setText, setValue, attached, quotes } = input
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
@@ -509,8 +513,8 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
   // Another agent picked in the agent switch: the next send hands the chat to it instead.
   const handoff = useComposerHandoff(conversation, attached.images)
   // The route menu's row of agents lists them, the one at work first.
-  const handoffShown = !editing && !compact && handoff.targets.length > 0
-  const handingOff = editing || hidden ? null : handoff.target?.agent ?? null
+  const handoffShown = !editing && full && handoff.targets.length > 0
+  const handingOff = editing || hidden || !full ? null : handoff.target?.agent ?? null
   // The toolbar shows for a running agent's state, or for the next start's saved choices.
   const optionsBar = Boolean(repairPermission) || optionsSupported && (conversation.sessionId !== null ? Boolean(state) : Boolean(conversation.chatOptions))
   const suggestion = !editing && !handingOff && offered && offered !== dismissed && text === '' && attached.images.length === 0 && quotes.length === 0 && !surface.sendBlocker ? offered : null
@@ -519,7 +523,7 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
   const interruptSendable = useCore((s) => s.rpc?.features.includes('chat-interrupt-settle') ?? false) && deliveryRefsSupported && !steerable
   const canInterruptSend = !editing && !handingOff && queueable && interruptSendable && canSend
   // Not held by this conversation's turn: the new one runs beside it.
-  const reusable = useReuseConversationSupported() && canReuseConversation(conversation) && !compact && !editing && !hidden
+  const reusable = useReuseConversationSupported() && canReuseConversation(conversation) && full && !editing && !hidden
   const canSendNew = reusable && !voice.active && !handingOff && !busy && !starting && !switchingPermission && attached.uploading === 0 && files.pasting === 0 && (text.trim() !== '' || attached.images.length > 0 || quotes.length > 0)
   const chatCommands = useCore((s) => s.chatCommands)
   const builtInCommands = isLocked(conversation) ? undefined : agentDescriptor(conversation.agent).builtInChatCommands
@@ -806,7 +810,7 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
         placeholder={compact ? t('ChatComposer.askHelper') :
           handingOff ? t('ChatComposer.handOffToAddInstructionsOrPressEnter', { value1: agentLabel(handingOff), send: sendHint })
           : surface.sendBlocker ?? initialHint ?? (switchingPermission ? t('ChatComposer.switchingPermission') : null) ?? suggestion ?? (memberEditing && delegationChat ? t('ChatComposer.memberEditing') : null) ?? (idle || stopped ? channelNote ?? t('ChatComposer.messageAgentEnterToSendShiftEnterFor', { send: sendHint, value1: commandEntries.length > 0 ? t('ChatComposer.forCommands') : '', value2: mentionsSupported ? t('ChatComposer.toReferenceFiles') : '' })
-            : workingPlaceholder({ awaiting: turn === 'awaiting', queueable, steerable, interruptSendable }, { send: currentShortcutLabel('send-message', shortcuts), steer: steerKey, interrupt: currentShortcutLabel('interrupt-turn', shortcuts) }))
+            : workingPlaceholder({ awaiting: turn === 'awaiting', queueable, steerable, interruptSendable }, { send: currentShortcutLabel('send-message', shortcuts), steer: steerKey, interrupt: interruptKey }))
         }
         setValue={(next) => {
           // Taking it reports here too: only other text puts it away.
@@ -859,8 +863,8 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
       {!hidden && <div className="chat-options">
         {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={inputReadOnly} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined}
           more={compact || editing ? undefined : (close) => <PluginAddMenuItems target={{ kind: 'conversation', id }} composer={id} onClose={close} />} />}
-        {!compact && !editing && <PluginButtons place="composer" target={{ kind: 'conversation', id }} composer={id} side="top" />}
-        {!compact && !handoff.target && !optionsBar && <RouteBadge conversation={conversation} locked={Boolean(conversation.profile || conversation.helperOf || conversation.squadRunId || conversation.discussionId)} tooltipSide="top" />}
+        {full && !editing && <PluginButtons place="composer" target={{ kind: 'conversation', id }} composer={id} side="top" />}
+        {!compact && !(full && handoff.target) && !optionsBar && <RouteBadge conversation={conversation} locked={Boolean(conversation.profile || conversation.helperOf || conversation.squadRunId || conversation.discussionId)} tooltipSide="top" />}
         {/* One route menu for the agent at work and the one taking over, so picking an agent keeps
             it open. Only a handoff under way holds it: a send's busy moment would make it blink. */}
         {optionsBar || handoffShown ? (
@@ -906,7 +910,7 @@ function ComposerBody({ conversation, state, onSendNow, repairPermission, compac
         {canInterruptSend && (
           <button type="button" className="button ghost chat-steer-button" data-tooltip-side="top-end" data-tooltip={t('ChatComposer.interruptAndSendTooltip', { value1: agentLabel(conversation.agent), keys: steerKey ? parenthesized(steerKey) : '' })} onClick={() => void send(false, written, true)}>{t('ChatComposer.interruptAndSend')}</button>
         )}
-        {!compact && !editing && <PluginButtons place="composerActions" target={{ kind: 'conversation', id }} composer={id} side="top-end" />}
+        {full && !editing && <PluginButtons place="composerActions" target={{ kind: 'conversation', id }} composer={id} side="top-end" />}
         <PromptEnhanceButton enhance={enhance} />
         <VoiceInputButton voice={voice} />
         {handingOff && !opening ? (

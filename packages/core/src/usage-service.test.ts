@@ -287,6 +287,106 @@ describe('UsageService accounts', () => {
   })
 })
 
+describe('UsageService reads only whose numbers moved', () => {
+  function accounts() {
+    let now = 1_000_000
+    const reads: string[] = []
+    const source = (agent: string) => async (home?: string): Promise<UsageReading> => { reads.push(`${agent}/${home ?? 'default'}`); return { signedIn: true, windows: [window], plan: null } }
+    const service = new UsageService({ claude: source('claude'), codex: source('codex') }, () => {}, () => now, {},
+      () => [{ agent: 'claude', id: 'default', home: undefined }, { agent: 'claude', id: 'work', home: 'work' }, { agent: 'codex', id: 'default', home: undefined }])
+    return { service, reads, advance: (ms: number) => { now += ms } }
+  }
+
+  it('reads one account, or one agent’s, and leaves the others alone', async () => {
+    const { service, reads, advance } = accounts()
+    await service.refreshOne('claude', 'work')
+    expect(reads).toEqual(['claude/work'])
+    await service.refreshOne('claude', 'work')
+    expect(reads).toHaveLength(1)
+    advance(30_000)
+    await service.refresh(false, new Set(['claude'] as const))
+    expect(reads.slice(1)).toEqual(['claude/default', 'claude/work'])
+  })
+
+  it('reads the account a report asks for alone', async () => {
+    const { service, reads } = accounts()
+    service.report('claude', 'work', { at: 1_000_000, windows: [], refresh: true })
+    await service.stop()
+    expect(reads).toEqual(['claude/work'])
+  })
+
+  it('still reads the rest when the user refreshes just after one account was read', async () => {
+    const { service, reads } = accounts()
+    await service.refreshOne('codex', 'default')
+    await service.requestRefresh()
+    expect(reads).toEqual(['codex/default', 'claude/default', 'claude/work'])
+  })
+})
+
+describe('UsageService read less often', () => {
+  function accounts() {
+    let now = 1_000_000
+    const reads: string[] = []
+    const events: AgentUsage[] = []
+    const source = (agent: string) => async (): Promise<UsageReading> => { reads.push(agent); return { signedIn: true, windows: [window], plan: null } }
+    const service = new UsageService({ claude: source('claude'), codex: source('codex') }, (entry) => events.push(entry), () => now)
+    return { service, reads, events, advance: (ms: number) => { now += ms } }
+  }
+
+  it('asks nothing of an agent on manual until the user refreshes, whatever else happens', async () => {
+    const { service, reads, advance } = accounts()
+    service.setReads({ claude: 'manual' })
+    await service.refresh()
+    advance(3 * 60 * 60_000)
+    await service.refresh()
+    await service.refreshOne('claude', 'default')
+    await service.refresh(false, new Set(['claude'] as const))
+    await service.readAccount('claude', 'default')
+    service.report('claude', 'default', { at: 1_000_000, windows: [], refresh: true })
+    service.setPaused(['claude'])
+    service.setPaused([])
+    expect(reads.filter((agent) => agent === 'claude')).toEqual([])
+    // Right after an automatic refresh too.
+    await service.requestRefresh()
+    expect(reads.filter((agent) => agent === 'claude')).toHaveLength(1)
+    expect(service.list().find((entry) => entry.agent === 'claude')).toMatchObject({ reads: 'manual', windows: [window] })
+  })
+
+  it('still takes what a running agent on manual says itself', () => {
+    const { service, reads } = accounts()
+    service.setReads({ claude: 'manual' })
+    service.report('claude', 'default', { at: 1_000_000, windows: [window] })
+    expect(service.list()).toMatchObject([{ agent: 'claude', reads: 'manual', windows: [window] }])
+    expect(reads).toEqual([])
+  })
+
+  it('reads an agent on hourly once an hour, ended conversations included', async () => {
+    const { service, reads, advance } = accounts()
+    service.setReads({ claude: 'hourly' })
+    for (let quarter = 0; quarter < 8; quarter++) {
+      await service.refresh()
+      await service.refreshOne('claude', 'default')
+      advance(15 * 60_000)
+    }
+    expect(reads.filter((agent) => agent === 'claude')).toHaveLength(2)
+    expect(reads.filter((agent) => agent === 'codex')).toHaveLength(8)
+  })
+
+  it('marks what it holds when the choice changes, and reads at once on the way back to auto', async () => {
+    const { service, reads, events, advance } = accounts()
+    service.start()
+    await service.refresh()
+    events.length = 0
+    service.setReads({ claude: 'manual' })
+    expect(events).toMatchObject([{ agent: 'claude', reads: 'manual' }])
+    advance(60_000)
+    service.setReads({})
+    await service.stop()
+    expect(reads).toEqual(['claude', 'codex', 'claude'])
+    expect(service.list().every((entry) => entry.reads === undefined)).toBe(true)
+  })
+})
+
 describe('UsageService readings that finish late or for another identity', () => {
   const wallet = { balance: '5', hasCredits: true, unlimited: false }
   const subscription = { status: 'active' as const, remainingPercent: 50, endsAt: 2_000_000_000_000 }

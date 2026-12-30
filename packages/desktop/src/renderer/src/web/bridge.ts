@@ -34,7 +34,8 @@ function isNotice(value: unknown): value is NoticeLike {
 }
 
 function notificationAccess(): NotificationAccess {
-  if (typeof Notification === 'undefined') return 'unsupported'
+  // Over plain http it reads as denied, though no setting of the browser's would allow it.
+  if (typeof Notification === 'undefined' || globalThis.isSecureContext === false) return 'unsupported'
   return Notification.permission === 'default' ? 'undecided' : Notification.permission
 }
 

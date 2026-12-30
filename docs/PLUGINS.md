@@ -31,9 +31,9 @@
 
 ### 安装前的确认
 
-不论从市场、本地目录、ZIP 还是 GitHub 项目安装，Antumi 都会先读出包里的 manifest，弹出确认框：插件名称、版本、含不含代码、访问清单，以及它是「已扫描」还是「未经扫描，由你自行负责」。从本地目录、ZIP 和 GitHub 项目安装时，还会列出它带来的内容：MCP 服务（远程的写明地址）、给智能体的工具、技能、斜杠命令等；插件市场的条目在下载前没有这些信息。点安装后才会真正装上。同一个插件已经装着、新包要求更多访问时，框里只列新增的几项。
+不论从市场、本地目录、ZIP 还是 GitHub 项目安装，Antumi 都会先读出包里的 manifest，弹出确认框：插件名称、版本、含不含代码、访问清单、它的后台能读到的环境变量，以及它是「已扫描」还是「未经扫描，由你自行负责」。从本地目录、ZIP 和 GitHub 项目安装时，还会列出它带来的内容：MCP 服务（远程的写明地址）、给智能体的工具、技能、斜杠命令等；插件市场的条目在下载前没有这些信息。点安装后才会真正装上。同一个插件已经装着、新包要求更多访问时，框里只列新增的几项。
 
-装上的就是框里给你看的那个包：客户端把看过的插件 ID、版本、访问清单、含不含代码（ZIP 还有它的 SHA-256，市场条目是索引里的哈希）一起交给 core，core 重新下载后对不上就拒绝，什么都不装，提示你重新查看。GitHub 上的 Release 在你看框和点安装之间换了，装上的不会是换过的那个。
+装上的就是框里给你看的那个包：客户端把看过的插件 ID、版本、访问清单、含不含代码、环境变量（ZIP 还有它的 SHA-256，市场条目是索引里的哈希）一起交给 core，core 重新下载后对不上就拒绝，什么都不装，提示你重新查看。GitHub 上的 Release 在你看框和点安装之间换了，装上的不会是换过的那个。
 
 包里写的插件 ID 和一个已装插件相同、却来自别处（另一个 GitHub 仓库，或者已装的来自 GitHub 而这个是本地文件），Antumi 拒绝安装，不把它当成更新：否则它会接手原插件的设置、密钥和数据。要换用这个包，先卸载原插件。同一个仓库（大小写不论）、市场条目列出的新旧仓库之间，以及两次都是本地目录或 ZIP 的，照常当作更新；本地文件说不出来源，分不出是谁的包。
 
@@ -123,7 +123,7 @@ core 在远程机器上时，`files` 和 `processes` 指的是那台机器，界
 | `tasks:write` | 创建和启动任务 | `tasks.create`、`tasks.start`、`tasks.complete` |
 | `conversations:read` | 读取会话列表和状态 | `conversations.list`、`conversations.get`；事件 `conversation.created`、`conversation.archived`、`turn.ended`、`request.waiting` |
 | `conversations:content` | 读取会话内容 | `conversations.items` |
-| `conversations:send` | 向智能体发消息，让它执行操作 | `conversations.create`、`conversations.send`、`chat.card` |
+| `conversations:send` | 向智能体发消息，让它执行操作 | `conversations.create`、`conversations.send`、`conversations.setModel`、`conversations.handoff`、`chat.card` |
 | `workspace:read` | 读取代码改动和 PR | `workspace.changes`、`workspace.diff`、`workspace.pullRequest`；事件 `pullRequest.changed` |
 | `sources:read` | 读取任务来源的事项 | `sources.inbox`、`sources.item`；事件 `source.itemArrived`、`source.commentArrived` |
 | `agents:read` | 读取智能体配置 | `agents.list`、`agents.models` |
@@ -154,7 +154,7 @@ core 在远程机器上时，`files` 和 `processes` 指的是那台机器，界
 
 更新（或切换到另一个保留的版本）后的清单比正在运行的多了任何一项，就先确认，不确认就继续用现在的版本：新增的范围、站点、路径、程序，或新开的 `networkFromSettings`，两部分都算。这些不算多：理由或翻译变了；一个路径从读写改成只读，或者已经能写的路径又列了只读。
 
-清单之外，这两样也算多，一起列出：原本不含代码的包开始含代码（有了后台，或者 MCP 服务用上了包里的脚本）；新增的 MCP 服务（按名字算，同名但换了地址或换成脚本的也算），远程服务列出地址，因为智能体会把工具调用发过去，不管 `network` 里有没有写它。原本没有[给智能体的工具](#给智能体的工具)的插件开始带工具也一样，要确认一次；已经有工具的再加几个不问。
+清单之外，这四样也算多，一起列出：开始有[一直运行的后台](#一直运行的后台)；原本不含代码的包开始含代码（有了后台，或者 MCP 服务用上了包里的脚本）；新增的 MCP 服务（按名字算，同名但换了地址或换成脚本的也算），远程服务列出地址，因为智能体会把工具调用发过去，不管 `network` 里有没有写它；`env` 里新增的环境变量，里面常有 Token，按名字列出；`HOME`、`APPDATA`、`LANG` 这类只说明文件夹、用户名和语言的系统变量不列也不问（名单是 `protocol` 的 `PLAIN_ENV`）。原本没有[给智能体的工具](#给智能体的工具)的插件开始带工具也一样，要确认一次；已经有工具的再加几个不问。
 
 从来没有声明过 `access` 的插件，第一次补上清单时整份清单都要确认，自述的站点、路径、程序也算新增：以前没有清单，你没看过它会碰什么。
 
@@ -254,7 +254,7 @@ npm run check
 
 `normalizeSettings` 负责校验和规范化地址，包括平台是否支持自定义域名、端口或部署子目录。`bindsCredential: true` 会在地址变更时退出登录；Token 等密钥通过登录问答获取，不做成设置字段。需要环境变量时，同时写进 manifest 的 `env` 白名单和 `envCredential` 实现。
 
-`engines.antumi` 写的是**插件接口版本**的范围，不是 Antumi 自己的版本号：0.23.4 及以前两者相同，从 Antumi 0.24.0 起，接口版本单独编号（`packages/protocol/src/plugin-engines.ts` 的 `PLUGIN_INTERFACE_VERSION`，现在是 0.26.0），Antumi 换编号方式不影响已有插件。插件能用的东西有新增时升第二位，有不兼容的改动时升到 1.0.0，所以上限写 `<1.0.0`。已有的范围照常有效，不用改。下限按实际验证过的接口版本填写，不要直接沿用模板范围。协议都是 v1，也可能只有较新的宿主支持图片等可选能力。
+`engines.antumi` 写的是**插件接口版本**的范围，不是 Antumi 自己的版本号：0.23.4 及以前两者相同，从 Antumi 0.24.0 起，接口版本单独编号（`packages/protocol/src/plugin-engines.ts` 的 `PLUGIN_INTERFACE_VERSION`，现在是 0.27.0），Antumi 换编号方式不影响已有插件。插件能用的东西有新增时升第二位，有不兼容的改动时升到 1.0.0，所以上限写 `<1.0.0`。已有的范围照常有效，不用改。下限按实际验证过的接口版本填写，不要直接沿用模板范围。协议都是 v1，也可能只有较新的宿主支持图片等可选能力。
 
 ### 3. 实现来源接口
 
@@ -425,7 +425,7 @@ const topics = await host.call('list', { channel: 'hot' })
 
 ```
 default-src 'none'; script-src antumi-plugin:; style-src antumi-plugin: 'unsafe-inline';
-img-src antumi-plugin: https: data: blob:; media-src antumi-plugin: https:;
+img-src antumi-plugin: https: data: blob:; media-src antumi-plugin: https: data: blob:;
 connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'
 ```
 
@@ -433,6 +433,7 @@ connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'
 
 - 脚本只能是外链的普通脚本（打包成 IIFE）。ES module 和内联脚本都不会执行。
 - 页面不能联网，数据都经后台取。图片可以直接用 https 地址。
+- 要播放用户电脑上的音视频，由后台分段读出来，页面拼成 `blob:` 地址再播放（插件接口 0.26.0 起）。
 - 没有 `localStorage`、cookie 和 IndexedDB，要留的数据用 `setState`。
 - 页面不能跳转，链接用 `open()`。
 - 焦点在页面里时，带 ⌘/Ctrl/Alt 的组合键和 F1–F12 由 SDK 转给应用，应用快捷键照常可用。
@@ -604,7 +605,7 @@ worker-src blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-ac
 
 几个词先说明：
 
-- **后台**：插件 `entry` 指向的那个 Node 程序。每次调用启动一个新进程，握手后执行一件事就退出，不在内存里留状态。
+- **后台**：插件 `entry` 指向的那个 Node 程序。每次调用启动一个新进程，握手后执行一件事就退出，不在内存里留状态。例外只有声明了的[一直运行的后台](#一直运行的后台)。
 - **宿主**：Antumi 的 core，这里指后台回头调用的那一端。后台通过 `host` 向宿主发请求，宿主按插件的访问清单决定做不做。
 - **调用**：Antumi 叫起后台做的一件事，共五种：页面的一个方法、一批事件、一次定时、一个命令，以及来源的同步和登录。前四种可以使用宿主，来源的同步和登录不行。SDK 0.11.0 起还有三种，同样可以使用宿主：取一个视图、搜索或取回一个 `@` 引用、为一条消息补充上下文（见[插件界面](#插件界面视图徽标和聊天卡片)和[输入框](#输入框-引用和补充上下文)）。比 0.15.1 新的 SDK 再加两种：智能体调用的一个工具（见[给智能体的工具](#给智能体的工具)），智能体动手前的一次询问（见[在智能体动手前拦下](#在智能体动手前拦下)）。SDK 0.21.0 又加两种：向记忆库查找记忆、交给它一条消息（见[记忆库](#记忆库)）。
 
@@ -654,7 +655,7 @@ worker-src blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-ac
 
 #### 让用户选文件夹
 
-需要插件接口 0.26.0。插件只能在用户打开过的项目里开会话、建任务。要在用户指定的另一个文件夹里工作（内容库、笔记库），就声明一个 `folder` 设置：
+需要 SDK 0.25.0 和插件接口 0.26.0。插件只能在用户打开过的项目里开会话、建任务。要在用户指定的另一个文件夹里工作（内容库、笔记库），就声明一个 `folder` 设置：
 
 ```json
 { "key": "library", "type": "text", "folder": true, "label": "内容库文件夹", "required": true }
@@ -758,7 +759,7 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 ```
 
 - 答案来自 Antumi 在握手里报的方法列表，马上返回，不算一次宿主请求。
-- 旧的 Antumi 不报这个列表，SDK 按它们都有的那些方法回答：[宿主方法](#宿主方法)里除了 `tasks.update`、`conversations.archive`、`conversations.rename`、`conversations.interrupt`、`conversations.setModel`、`agents.models` 和 `pullRequests.*` 的全部。没有宿主接口的更旧的 Antumi，一律是 `false`。
+- 旧的 Antumi 不报这个列表，SDK 按它们都有的那些方法回答：[宿主方法](#宿主方法)里除了 `tasks.update`、`conversations.archive`、`conversations.rename`、`conversations.interrupt`、`conversations.setModel`、`conversations.handoff`、`agents.models` 和 `pullRequests.*` 的全部。没有宿主接口的更旧的 Antumi，一律是 `false`。
 - 它只说有没有这个方法，不说插件有没有它要的范围。范围写在你自己的 manifest 里，用户装上就是同意了；没有声明时，`has` 是 `true`，调用仍以 `access-denied` 拒绝。
 - 需要新范围的方法（比如 `conversations:manage`）不能靠它兼容旧版本：旧 Antumi 不认识这个范围，插件装不上，要写好 `engines.antumi`。
 
@@ -784,7 +785,8 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 | `conversations.items` | 分页读会话里说过的话 | `conversations:content` | 最新的在最后；`limit` 最多 100（默认 50），一页最多约 256 KiB；文字每条最多 16,000 字符并标 `truncated`；工具调用只给摘要和最多 1000 字符的节选；没有推理过程，图片只给张数 |
 | `conversations.create` | 新开一个会话 | `conversations:send` | 项目同样限于用户已打开过的，或在这个插件设置里[选的文件夹](#让用户选文件夹)；智能体和已保存的智能体二选一；`model` 可指定模型，见[选模型](#选模型)；不能指定模式和账号，只能用 `readOnly: true` 让它只读，见[只读的会话](#只读的会话)；智能体没能启动（比如没登录）时会被拒绝，不留下会话 |
 | `conversations.setModel` | 给插件自己开的会话换模型 | `conversations:send` | 从下一轮开始生效；别的会话一律以 `conversation-unavailable` 拒绝，见[选模型](#选模型) |
-| `conversations.send` | 向会话发一条消息 | `conversations:send` | 最多 16,000 字符；任务里的会话、已归档的、聊天平台的、自动分析的会话一律拒绝；返回这条消息的 `ref` |
+| `conversations.send` | 向会话发一条消息 | `conversations:send` | 最多 16,000 字符；已归档的、聊天平台的、自动分析的会话一律拒绝；返回这条消息的 `ref`。插件接口 0.27.0 起可以发进任务的会话，见[给任务的会话发消息](#给任务的会话发消息) |
+| `conversations.handoff` | 把插件自己开的会话移交给另一种智能体 | `conversations:send` | 会话不变，`text` 是说给接手的智能体的第一句话，最多 16,000 字符；返回这条消息的 `ref`；需要插件接口 0.27.0，见[移交会话](#移交会话) |
 | `conversations.archive` | 归档一个会话 | `conversations:manage` | 有 `conversations:read` 时返回带 `conversation`，下面两个也一样；智能体还在工作（`chat-busy`）、任务里的会话（`task-conversation`）等用户自己也归档不了的一律拒绝，另见下文；没有取消归档和删除 |
 | `conversations.rename` | 给会话改名 | `conversations:manage` | 最多 200 字符；改过之后 Antumi 不再自动起名，和用户自己改名一样 |
 | `conversations.interrupt` | 停下会话正在进行的一轮 | `conversations:manage` | 和用户点「停止」一样，这一轮派出去的委派也一起停，正在等的审批和提问作废；没有进行中的一轮时以 `no-turn` 拒绝 |
@@ -831,7 +833,7 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 
 | 做什么 | 每小时最多 |
 |---|---|
-| 发消息（`conversations.send`，也包括 `chat.card`） | 30 |
+| 发消息（`conversations.send`，也包括 `conversations.handoff` 和 `chat.card`） | 30 |
 | 新开会话（`conversations.create`） | 10 |
 | 建任务（`tasks.create`） | 60 |
 | 改任务（`tasks.update`） | 60 |
@@ -855,7 +857,7 @@ if (host.has('conversations.archive')) await host.call('conversations.archive', 
 
 ### 选模型
 
-需要插件接口 0.26.0。`agents.models` 列出一个智能体（`{ agent }`）或一个已保存的智能体（`{ profileId }`，按它自己的模型服务商）能用的模型，`default` 是不指定时会用的那个，`null` 表示由智能体自己决定。智能体不报模型时 `models` 是空的，这时不要给用户选。
+需要 SDK 0.25.0 和插件接口 0.26.0。`agents.models` 列出一个智能体（`{ agent }`）或一个已保存的智能体（`{ profileId }`，按它自己的模型服务商）能用的模型，`default` 是不指定时会用的那个，`null` 表示由智能体自己决定。智能体不报模型时 `models` 是空的，这时不要给用户选。
 
 ```ts
 if (host.has('agents.models')) {
@@ -868,6 +870,29 @@ if (host.has('agents.models')) {
 - 换了已保存智能体的模型时，它原来设的思考强度不再沿用。
 - `conversations.setModel` 只能改插件自己开的会话：用户自己的会话用什么模型、花多少额度，由用户决定。
 - 列表里没有的模型以 `chat-option-invalid` 拒绝。
+
+### 移交会话
+
+需要插件接口 0.27.0，先用 `host.has('conversations.handoff')` 判断。和用户在输入框里换 Agent 一样：会话还是那一个，接手的智能体先读到之前说过的话，再收到 `text`。用户换智能体时用它，不必另开会话。
+
+```ts
+const handed = await host.call('conversations.handoff', { id, agent: 'codex', text: '接着改第二段', model: picked })
+if (!handed.ok && handed.reason === 'profile-managed') { /* 已保存的智能体不能移交，只能另开会话 */ }
+```
+
+- **只能移交插件自己开的会话**，别的一律以 `conversation-unavailable` 拒绝；任务的会话以 `task-conversation` 拒绝。
+- **已保存的智能体不行**：它的会话以 `profile-managed` 拒绝，也不能移交给已保存的智能体，只能给 `agent`。同一种智能体以 `conversation-same-agent` 拒绝，换模型用 `conversations.setModel`。
+- **正在工作时**以 `conversation-running` 拒绝，不会替用户停下它。
+- **权限模式**沿用会话现在的；接手的智能体没有这个模式时，用它自己的默认模式。只读的会话移交后仍然只读。
+- 和 `conversations.send` 合用每小时的次数。
+
+### 给任务的会话发消息
+
+需要插件接口 0.27.0，旧 Antumi 一律以 `task-conversation` 拒绝，所以 `engines.antumi` 从 `>=0.27.0` 写起。范围还是 `conversations:send`，会话 ID 取任务的 `conversationId`。
+
+- **会发生什么**：和用户在任务里接着说一样，用任务现有的权限模式，智能体停着就先启动，正在工作就排队等这一轮结束。还没开始、正在规划的任务继续规划；**评审中的任务会回到进行中**。
+- **自动处理会停**：任务由「事项自动化」推进时，插件发了消息就算有人接手，自动处理不再推进它。
+- **不能发**：已完成的任务以 `task-finished` 拒绝，重新打开只能由用户来；已废弃的以 `abandoned` 拒绝；团队在做的任务以 `squad-managed` 拒绝；还没有会话的任务没有 ID 可发，先用 `tasks.start`。
 
 ### 只读的会话
 
@@ -986,6 +1011,68 @@ runPlugin({
 ```
 
 规则：所有插件的定时共用一个计时器，没有任何定时时没有计时器。新声明的定时从声明生效时开始数；Antumi 睡过头或没开着时错过的不补，下一次照常。定时的调用和事件一样进队列，一个插件同一个 id 的定时在排队期间只留一个。定时也受「连续失败 5 次就暂停」约束。定时调用同样没有目标，只有设置、宿主和数据目录。
+
+### 一直运行的后台
+
+需要 SDK 0.26.0 和插件接口 0.27.0。事件和定时都是 Antumi 来叫插件；要等 Antumi 之外的东西（本机的另一个程序发来请求、一个文件夹里出现新文件），就声明 `contributes.background`。插件启用期间，Antumi 为它多开一个进程，一直运行，要监听什么由插件自己写：
+
+```json
+{
+  "engines": { "antumi": ">=0.27.0 <1.0.0" },
+  "contributes": {
+    "background": { "label": "接收本机程序交来的任务" },
+    "settings": [
+      { "key": "port", "type": "text", "label": "端口", "required": false, "default": "8787" },
+      { "key": "token", "type": "secret", "label": "访问密钥", "required": true }
+    ]
+  },
+  "access": { "antumi": [{ "scope": "tasks:write", "why": "把收到的内容建成任务" }] }
+}
+```
+
+```ts
+import { createServer } from 'node:http'
+
+runPlugin({
+  manifest,
+  async background({ host, settings, secrets, signal }) {
+    const server = createServer(async (request, response) => {
+      if (request.headers.authorization !== `Bearer ${secrets.token}`) { response.writeHead(401).end(); return }
+      try {
+        const { title, project } = JSON.parse(await readBody(request))   // readBody 自己写，要限制大小
+        const made = await host.call('tasks.create', { title, projects: [project] })
+        response.writeHead(made.ok ? 200 : 409, { 'content-type': 'application/json' }).end(JSON.stringify(made))
+      } catch { response.writeHead(400).end() }
+    })
+    server.listen(Number(settings.port), '127.0.0.1')
+    signal.addEventListener('abort', () => server.close())
+  }
+})
+```
+
+`label` 说明它一直运行是做什么的，用户在安装确认和插件详情里看到，可以写 `translations`。处理函数做好准备就可以返回，进程会一直留着，直到 `signal` 触发。`host` 在这期间一直可用。
+
+- **启动和停止**：插件启用、Antumi 后台启动时启动；停用、更新、卸载插件，打开「停用所有插件」，退出 Antumi 后台时停止。用户改了设置会重启一次，进程收到的 `settings`、`secrets` 和 `locale` 是启动时的。必填设置没填时不启动。
+- **收尾**：停止时 `signal` 触发，有 2 秒关闭端口、写完文件，之后进程被结束，它启动的子进程也一起结束。`signal` 触发后 `host` 就不能用了。Antumi 意外退出时 `signal` 同样触发，进程自己退出。
+- **出错**：处理函数抛错，或进程里有没接住的错误（端口被占用时的 `EADDRINUSE` 就是），进程就结束，Antumi 在 1 秒、5 秒、30 秒、2 分钟后重新启动它，连续 5 次后停下，用户在插件的行上看到最后一次错误并可以手动重启。运行满 5 分钟后再出错，从头数起。单个请求或文件的错误要自己接住。
+- **数量和内存**：所有插件加起来最多 3 个同时一直运行，多出来的等有空位再启动。每个进程的 JavaScript 堆最多 256 MB。
+- **宿主调用**：同时最多 4 个，SDK 替你排队；每分钟最多 120 个，超过的以 `rate-limited` 失败，不影响进程。各方法[每小时的次数](#宿主方法)照旧。
+- **其他处理函数不在这个进程里**：事件、命令、页面仍是每次一个新进程，和它之间不共享内存，要共用的数据放 `host.storage` 或 `dataDir`。
+- **日志**：写到 stderr 的最近 100 行，用户在「运行记录」里看得到，和内存占用一起。不要写 stdout，那是和 Antumi 通信用的。
+
+自己监听端口时，要做到这几件事：
+
+- **只监听 `127.0.0.1`**，不要用 `0.0.0.0`，否则同一网络里的人都能连。
+- **每个请求都检查密钥**。用户打开的任何网页都能向本机端口发请求，只看来自本机挡不住它们。
+- **限制请求体的大小**，收到的内容当作不可信的输入。
+- 端口被占用由插件自己处理，最好让用户能在设置里改端口。
+
+替外部程序建任务、再把进度告诉它时，有两点容易想错：
+
+- **一轮跑完不等于状态变了**。智能体做完一轮，任务仍是 `running`，只是 `awaitingInput` 变成 `true`；用户提交验收后才是 `review`。所以只等 `task.statusChanged` 会以为它还在做，要配合 `turn.ended`。插件自己用 `conversations.send` 引起的那一轮[不回声](#事件)，在后台里每几秒用 `tasks.get` 看一次进行中的任务即可。
+- **启动后可能先做计划**。`tasks.start` 用任务已有的权限模式，用户没选过时是计划模式：智能体给出计划，等用户同意才动手。要直接做，让用户准备一个设好权限模式的已保存智能体，建任务时传它的 `profileId`。
+
+监听文件夹时：`fs.watch` 在不同系统上可能漏报或重复报，配合每一两秒读一次目录更稳；写文件的一方先写临时文件再改名，否则可能读到写了一半的内容。
 
 ### 命令和菜单
 
@@ -1492,7 +1579,7 @@ await plugin.event('task.statusChanged', { taskId: 't1', before: 'running', afte
 expect(plugin.calls.at(-1)).toEqual({ method: 'tasks.get', params: { id: 't1' } })
 ```
 
-- **调用**：`event`、`schedule`、`command`、`page`（也用于自绘视图的方法）、`view`、`searchMentions`、`resolveMention`、`promptContext`、`recall` 和 `remember`（记忆库）、`beforeTool`、`tool`、`quota`，每个对应 Antumi 叫起后台的一次调用，返回 Antumi 会收下的结果。处理函数抛错或结果不合规时抛出 `SourceError`，`code` 和 `message` 就是 Antumi 会收到的，原来的错误在 `cause` 里。
+- **调用**：`event`、`schedule`、`command`、`page`（也用于自绘视图的方法）、`view`、`searchMentions`、`resolveMention`、`promptContext`、`recall` 和 `remember`（记忆库）、`beforeTool`、`tool`、`quota`、`background`（返回 `{ stop() }`），每个对应 Antumi 叫起后台的一次调用，返回 Antumi 会收下的结果。处理函数抛错或结果不合规时抛出 `SourceError`，`code` 和 `message` 就是 Antumi 会收到的，原来的错误在 `cause` 里。
 - **宿主**：先按 manifest 检查，没声明访问清单或缺范围是 `access-denied`，没有的方法是 `unknown-method`，一次调用超过 64 个请求是 `rate-limited`，和真实的一样由插件自己处理。通过检查的交给 `answers`；抛出 `PluginHostError` 表示拒绝。
 - **不同版本的 Antumi**：默认有全部宿主方法。`hostMethods` 给一个列表，就只有这几个；`'unsaid'` 是还不报方法列表的旧版本，`'none'` 是没有宿主接口的更旧版本。`host.has` 和调用的结果都跟着变，用来测插件在旧版本上怎么退让。
 - **测试写错了会直接失败**：插件用到的方法没有写回答、回答不符合协议、回答函数抛出别的错误，这次调用都以说明原因的错误失败，插件里的 `catch` 吞不掉。
@@ -1511,6 +1598,7 @@ expect(plugin.calls.at(-1)).toEqual({ method: 'tasks.get', params: { id: 't1' } 
 - 插件不能批准智能体的操作，也不能回答它的提问（可以[拒绝](#在智能体动手前拦下)），不能改会话的权限模式，不能读密钥和用户在内置浏览器里的内容。
 - [文件查看器](#文件查看器)只能看，不能改文件，也没有后台；不能接手 Antumi 自己能显示的文本、图片、Markdown 和 SVG。
 - 事件不保证送达，也不跨重启保留。
+- Antumi 不替[一直运行的后台](#一直运行的后台)转发请求：它监听的端口只在运行 Antumi 后台的那台机器上。
 - 签到只能由用户手动点，不能定时或自动进行，也不能给内置 Agent 的账号签到。
 
 ### 和旧版本的兼容
@@ -1547,6 +1635,8 @@ SDK 0.11.0 在此之上加了视图、引用来源、补充上下文和页面订
 只读的会话（`conversations.create` 的 `readOnly` 和 `PluginConversation.readOnly`）要 SDK 0.23.0。旧 Antumi 会忽略 `readOnly`，把会话按用户的默认模式打开，所以 `engines.antumi` 要从 `>=0.24.0` 写起，或者检查返回的 `conversation.readOnly`。见[只读的会话](#只读的会话)。
 
 读取 PR（`pullRequests.*`）同样要 SDK 0.23.0。旧 Antumi 不认识范围 `pullRequests:read`，会拒绝安装用它的插件，所以 `engines.antumi` 要从 `>=0.24.0` 写起。见[读取 PR](#读取-pr)。
+
+一直运行的后台（`background`）要 SDK 0.26.0。旧 Antumi 会丢掉它，所以 `engines.antumi` 必须从 `>=0.27.0` 或更高写起，否则拒绝安装。见[一直运行的后台](#一直运行的后台)。
 
 面板的 `when` 同样要 SDK 0.23.0。旧 Antumi 会丢掉它，升级后安装记录就和 manifest 对不上，所以用了它，`engines.antumi` 要从 `>=0.24.0` 写起。见[让面板自己出现](#让面板自己出现)。
 
@@ -1784,7 +1874,7 @@ await host.call('chat.card', {
 - `fallback`（1 到 500 字符）是同样意思的一句话。不认识卡片的客户端（手机、旧版桌面）把它当作一条信息提示显示，实时和翻历史都一样。
 - 卡片记在会话里，重启后还在。插件卸载之后，卡片仍然显示，按钮不能再点，并标明「插件已不可用」。
 
-`chat.card` 需要范围 `conversations:send`，并且按发一条消息计入每小时 30 次的限额，和 `conversations.send` 共用。成功时返回 `{ ok: true, id }`。被拒绝有两种形式：树太大、含表单、按钮指向没声明过的命令，抛出 `invalid-params`；超过限额抛出 `rate-limited`；会话不存在或插件无权看到它抛出 `not-found`；会话不接受插件的消息时返回 `{ ok: false, reason, message }`，原因同 `conversations.send`：聊天平台的会话、任务里的会话、已归档的会话和自动分析的会话，以及还在准备中的会话。
+`chat.card` 需要范围 `conversations:send`，并且按发一条消息计入每小时 30 次的限额，和 `conversations.send` 共用。成功时返回 `{ ok: true, id }`。被拒绝有两种形式：树太大、含表单、按钮指向没声明过的命令，抛出 `invalid-params`；超过限额抛出 `rate-limited`；会话不存在或插件无权看到它抛出 `not-found`；会话不接受插件的消息时返回 `{ ok: false, reason, message }`，聊天平台的会话、任务里的会话（`conversations.send` 可以发，卡片不行）、已归档的会话和自动分析的会话，以及还在准备中的会话。
 
 ## 输入框：@ 引用和补充上下文
 
@@ -2160,10 +2250,10 @@ CSS 经过和导入主题同样的安全处理：字体、字号、宽度、变�
 | `engines.antumi` | 是 | 已验证的插件接口版本范围（semver 范围，含预发布），不是 Antumi 自己的版本号，见[设置自己的标识与配置字段](#2-设置自己的标识与配置字段)；不满足时拒绝安装 |
 | `platforms` | 否 | 支持的系统，`windows`、`macos`、`linux` 里的一个或几个，不能重复；不写就是都支持。见[只支持部分系统](#只支持部分系统) |
 | `contributes` | 是 | 见下表，至少要有一项贡献 |
-| `entry` | 有来源、页面、设置、事件、定时、命令、视图、`@` 引用来源、补充上下文、记忆库、`beforeTool`、套餐额度或工具时必填 | `{ "runtime": "node", "main": "包内 JS 文件" }`，入口必须是 `.js`、`.mjs` 或 `.cjs`；只带数据或文件查看器的包省略它 |
+| `entry` | 有来源、页面、设置、事件、定时、命令、视图、`@` 引用来源、补充上下文、记忆库、`beforeTool`、一直运行的后台、套餐额度或工具时必填 | `{ "runtime": "node", "main": "包内 JS 文件" }`，入口必须是 `.js`、`.mjs` 或 `.cjs`；只带数据或文件查看器的包省略它 |
 | `access` | 否 | [访问清单](#访问清单) |
 | `browserSites` | 否 | 页面后台可用的站点登录，最多 8 项，见[站点登录](#站点登录sdk-030) |
-| `env` | 否 | 环境变量白名单，最多 32 项 |
+| `env` | 否 | 环境变量白名单，最多 32 项。安装前会列给用户看，更新时新增的变量要用户确认；`HOME`、`APPDATA` 这类系统变量除外 |
 
 ### 只支持部分系统
 
@@ -2196,12 +2286,13 @@ CSS 经过和导入主题同样的安全处理：字体、字号、宽度、变�
 | `promptContext` | 1 项（是一个对象，不是列表） | 给匹配的消息补充上下文，要 `conversations:content` 和 `conversations:send`，见[发送前补充上下文](#发送前补充上下文) |
 | `memory` | 1 项（是一个对象，不是列表） | 充当外部记忆库，要 `conversations:content` 和 `conversations:send`，见[记忆库](#记忆库) |
 | `beforeTool` | 1 项（是一个对象，不是列表） | 智能体动手前先问，要 `conversations:content` 和 `tools:refuse`，见[在智能体动手前拦下](#在智能体动手前拦下) |
+| `background` | 1 项（是一个对象，不是列表） | 插件启用期间一直运行的进程，见[一直运行的后台](#一直运行的后台) |
 | `quotas` | 4 | 套餐窗口和余额，见[套餐额度](#套餐额度) |
 | `checkins` | 4 | 额度的每日签到，每项指向一份 `quotas`，见[每日签到](#每日签到) |
 | `tools` | 16 | 给智能体的工具，见[给智能体的工具](#给智能体的工具) |
 | `markdownThemes`、`palettes` | 各 8 | Markdown 主题和界面配色文件，见[主题和配色](#主题和配色) |
 
-有来源、页面、设置、事件、定时、命令、视图、引用来源、补充上下文、记忆库、`beforeTool`、套餐额度或工具的包必须有 `entry`，入口里的代码依赖预先打包；只有 `settings` 和 `menus` 不算贡献，它们要配合来源、页面、事件、定时、命令、视图、引用来源、补充上下文、记忆库、`beforeTool`、套餐额度、工具、文件查看器或数据贡献。包的限制：整个包最大 32 MiB，最多 2048 个文件及目录；安装时不执行脚本、不安装依赖；不接受符号链接、原生二进制或越界路径；只接受这些文件类型：`.js .mjs .cjs .json .md .txt .map .html .css .svg .png .jpg .jpeg .webp .gif .py .sh .ts .yaml .yml .toml .csv .xml`，以及名为 `LICENSE` 或 `NOTICE` 的文件。
+有来源、页面、设置、事件、定时、命令、视图、引用来源、补充上下文、记忆库、`beforeTool`、一直运行的后台、套餐额度或工具的包必须有 `entry`，入口里的代码依赖预先打包；只有 `settings` 和 `menus` 不算贡献，它们要配合来源、页面、事件、定时、命令、视图、引用来源、补充上下文、记忆库、`beforeTool`、套餐额度、工具、文件查看器或数据贡献。包的限制：整个包最大 32 MiB，最多 2048 个文件及目录；安装时不执行脚本、不安装依赖；不接受符号链接、原生二进制或越界路径；只接受这些文件类型：`.js .mjs .cjs .json .md .txt .map .html .css .svg .png .jpg .jpeg .webp .gif .py .sh .ts .yaml .yml .toml .csv .xml`，以及名为 `LICENSE` 或 `NOTICE` 的文件。
 
 core 使用 `process.execPath` 和 argv 启动入口，不经过 shell。环境只包含 manifest 白名单、`PATH` 和宿主固定的 `ELECTRON_RUN_AS_NODE=1`；禁止声明 `NODE_*`、`ELECTRON_*`、动态链接器变量及 `ANTUMI_HOME`。环境凭据在启用时读取并缓存；修改运行环境后重启 core 或重新启用插件。
 
@@ -2273,7 +2364,7 @@ core 只接受协议里方法表（`packages/protocol/src/plugin-host.ts`）里�
 
 所有插件加起来同时最多 12 个进程（空闲的插件进程一个约占 50 到 60 MB），多出来的排队。有人或 Agent 在等的调用先走：页面、命令、视图、引用、补充上下文、查找记忆、工具、智能体动手前的询问、取单个事项和图片、写回来源、签到；事件、定时、来源同步、取评论、读额度、保存记忆和加载时的握手在后台跑，最多占 5 个，其余 7 个始终留给前一类。登录在等用户操作，不占名额。排队的时间算在这次调用自己的时限里，取消时立即离开队伍；没轮到就超时的调用不启动进程，也不计入「连续失败就暂停」。各插件原有的同时运行上限照旧。
 
-握手 5 秒超时；普通调用最多 120 秒，页面、事件、定时、命令和工具调用最多 60 秒，取视图 20 秒、引用 5 秒、补充上下文和 `beforeTool` 3 秒，查找记忆 5 秒，保存记忆 15 秒，读额度和查询签到 30 秒，领取签到排队 15 秒、发出后 60 秒，来源同步 20 秒、规范化 20 秒、环境凭据 10 秒；登录整体最多 15 分钟，单个问题沿用现有 5 分钟等待。除 `fetch` 为 72 MiB 外，输出上限 8 MiB；非法消息、进程退出、取消和超时均结束调用。宿主终止不响应的进程，旧 generation 的结果不得写入来源或任务数据。
+握手 5 秒超时；普通调用最多 120 秒，页面、事件、定时、命令和工具调用最多 60 秒，取视图 20 秒、引用 5 秒、补充上下文和 `beforeTool` 3 秒，查找记忆 5 秒，保存记忆 15 秒，读额度和查询签到 30 秒，领取签到排队 15 秒、发出后 60 秒，来源同步 20 秒、规范化 20 秒、环境凭据 10 秒；`background` 没有时限，也不占同时运行的名额；登录整体最多 15 分钟，单个问题沿用现有 5 分钟等待。除 `fetch` 为 72 MiB 外，输出上限 8 MiB；非法消息、进程退出、取消和超时均结束调用。宿主终止不响应的进程，旧 generation 的结果不得写入来源或任务数据。
 
 ## 来源图片
 

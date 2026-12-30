@@ -10,6 +10,7 @@ import type { PluginHost } from './plugin-host'
 import { packagePath } from './plugin-package'
 import { masked } from './plugin-runs'
 import type { PluginCheckinTarget } from './plugin-checkins'
+import type { PluginBackgroundTarget } from './plugin-backgrounds'
 import type { PluginHostAccess, PluginProcess, PluginSendGate } from './plugin-process'
 import type { PluginQuotaTarget } from './plugin-quotas'
 import type { PluginRegistry } from './plugin-registry'
@@ -267,6 +268,21 @@ export class PluginCalls {
       if (!declaration || !process || (process.announced && !process.announced.includes('beforeTool'))) return []
       return [{ id: record.manifest.id, name: record.manifest.name ?? record.manifest.id, declaration }]
     })
+  }
+
+  // The plugins that keep a process running, once their settings are filled in. A new version, or
+  // one turned off and on, is another PluginProcess.
+  backgroundTargets(): PluginBackgroundTarget[] {
+    return this.registry.plugins.flatMap((record) => {
+      const { id, contributes } = record.manifest
+      const process = this.registry.isOn(record) && contributes.background ? this.registry.process(id) : undefined
+      return process && !process.isStopped && !this.settings?.missing(id, contributes.settings ?? []) ? [{ id, runtime: process }] : []
+    })
+  }
+
+  // The process a plugin keeps, for as long as it runs; PluginBackgrounds ends it with signal.
+  runBackground(id: string, signal: AbortSignal): Promise<unknown> {
+    return this.backendCall(id, (runtime, context, host) => runtime.call('background', { context }, signal, undefined, undefined, host))
   }
 
   // Something an agent is about to do; PluginBeforeTool bounds it with signal.

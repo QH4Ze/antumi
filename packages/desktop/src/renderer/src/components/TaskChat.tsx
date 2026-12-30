@@ -1,29 +1,25 @@
 import { ChatBackdrop } from './ChatBackdrop'
-import { taskPlanActions } from './task-plan-actions'
+import { planNote, taskSurface, teamMemberSurface } from './task-surface'
 import { useSourceUpdateSummary } from '../source-updates'
 import { useAgentCallsSupported } from '../agent-calls'
 import { getLanguage, t, tr } from '../i18n'
 import { useHelperSupported } from '../helper-conversations'
 import { useEffect, useMemo, useState } from 'react'
-import { checkChatResume, shortTaskId, type AgentKind, type Squad, type Task } from '@antumi/protocol'
-import { usePlans, type PlanItem } from '../chat-state'
+import { shortTaskId, type AgentKind } from '@antumi/protocol'
+import { usePlans } from '../chat-state'
 import { loadConversation, useChatOptionsSupported, useCodingRulesEnabled, useConversationRuleSnapshots, useCore, useWireLogShown, useHostKey } from '../core-store'
-import { showBrowserPanel, showInspectorFile, showTaskChanges, showTaskPlan, showTaskRules, useWindow } from '../window-store'
-import { performStart } from '../start-report'
+import { showTaskChanges, showTaskRules, useWindow } from '../window-store'
 import { summarizeConversationRules } from '../coding-rules-presentation'
 import { ChatRulesChip } from './ChatRulesChip'
-import { insideProjects, locateInspectorFile } from '../inspector-file'
-import { agentLabel, reasonText, STATUS_LABEL } from '../labels'
+import { agentLabel, STATUS_LABEL } from '../labels'
 import { waitingOn } from '../task-waiting'
-import { confirmQuota } from './AgentQuota'
 import { BranchStatus } from './BranchStatus'
-import type { ChatSurface } from './chat-surface'
 import { ConversationChat } from './ConversationChat'
 import { primaryProjectName } from './ProjectPicker'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { SourceLink } from './SourceLink'
 import { StatusIcon } from './StatusIcon'
-import { showSquadRun, useSquadRuns } from '../squads'
+import { useSquadRuns } from '../squads'
 import { TaskInspector } from './TaskInspector'
 import { TaskAlerts } from './TaskAlerts'
 import { TaskToolbar, useExecutorShown } from './TaskActions'
@@ -39,68 +35,7 @@ import { PullRequestStatus } from './PullRequestStatus'
 import { livePullRequests, usePullRequests } from '../pull-requests'
 import { WorkingSummary } from './WorkingSummary'
 import { squadStatusLabel, useTaskActivity } from '../work-activity'
-import { conversationFailureKeys, dismissPetFailures } from '../pet-dismissed-failures'
 import { PluginBadges } from './PluginBadges'
-import { coreOf, hostOf } from '../hosts'
-
-// What the task kept of a plan in its chat: saved for when it can run. An approved one reads as its
-// answer already does, so it needs no word.
-function planNote(task: Task, item: PlanItem): string | null {
-  const { plan } = task
-  const kept = plan && plan.stageId === item.stageId && plan.requestId === item.requestId
-  if (!kept) return null
-  if (!plan.approved) return t('TaskChat.savedExecuteAfterDependenciesFinish')
-  if (!task.squadId) return null
-  return task.status === 'pending' ? t('TaskChat.teamPlanReady') : t('TaskChat.assignedToDevelopmentSquad')
-}
-
-// A message to a task's chat goes through the task first unless its agent is at work: the task checks
-// what it may do, lays its worktrees out and goes back to running. A planning agent is checked every
-// time, as the task's projects may change while it plans and it should follow them.
-function taskSurface(task: Task, tasks: Record<string, Task>, planOnly: boolean, bypassable: boolean, handoff: ((agent?: AgentKind) => void) | null, squad: Squad | null): ChatSurface {
-  const host = hostOf(task.id)
-  const dependencies = task.dependsOn.map((id) => tasks[id]).filter((dependency) => dependency !== undefined)
-  const blocker = checkChatResume(task, dependencies)
-  return {
-    inspector: 'task',
-    sourceUpdates: task.source ? { kind: 'task', id: task.id } : undefined,
-    showPlan: showTaskPlan,
-    showChanges: showTaskChanges,
-    showFileChange: (path, edit) => {
-      const conversation = task.conversationId ? coreOf(host).getState().conversations[task.conversationId] : undefined
-      if (!conversation) return
-      const projects = task.repos.flatMap((repo) => repo.worktreePath ? [{ project: repo.path, folder: repo.worktreePath }] : [])
-      const found = locateInspectorFile(path, conversation.workspacePath, projects)
-      if (found) showInspectorFile('task', task.id, found.project, found.file, edit)
-    },
-    inProject: (path) => {
-      const conversation = task.conversationId ? coreOf(host).getState().conversations[task.conversationId] : undefined
-      const folders = task.repos.flatMap((repo) => repo.worktreePath ? [repo.worktreePath] : [])
-      return conversation ? insideProjects(path, conversation.workspacePath, folders) : false
-    },
-    showBrowser: () => showBrowserPanel(task.conversationId),
-    changes: task.repos.some((repo) => repo.worktreePath !== null) ? { kind: 'task', id: task.id } : null,
-    changesHint: t('TaskChat.uncommittedTaskWorktreeChangesClickToViewIn'),
-    prepareSend: async (stopped) => {
-      if (!stopped && task.status === 'running') return true
-      const state = coreOf(host).getState()
-      const beforeId = state.tasks[task.id]?.conversationId ?? task.conversationId
-      const before = beforeId ? state.conversations[beforeId] : undefined
-      const failureKeys = before ? conversationFailureKeys(before, state.workFailure) : []
-      if (stopped && task.agent && !await confirmQuota(host, task.agent)) return false
-      const allowBypass = bypassable ? { allowBypass: true } : {}
-      const resumed = Boolean(await performStart(host, () => coreOf(host).getState().tasks[task.id]?.conversationId, (rpc) => rpc.call('tasks.resumeChat', { id: task.id, ...allowBypass })))
-      if (resumed && failureKeys.length > 0) void dismissPetFailures(failureKeys)
-      return resumed
-    },
-    sendBlocker: blocker && reasonText(blocker, blocker),
-    handoffPlan: !task.squadId && coreOf(host).getState().rpc?.features.includes('squads') ? (item) => useWindow.setState({ taskLaunchId: task.id, squadPlan: { stageId: item.stageId, requestId: item.requestId } }) : undefined,
-    ...taskPlanActions(task, tasks, planOnly, squad, showSquadRun),
-    planNote: (item) => planNote(task, item),
-    handoff,
-    fork: null
-  }
-}
 
 // A started task: its chat, the task's own header and toolbar above, and the task's inspector beside
 // it with the plans its agent proposed.
@@ -209,7 +144,7 @@ export function TaskChat({ taskId }: { taskId: string }) {
       <OutOfReachNotice blank={blank} />
       <div className="terminal-body">
         {memberChatId ? (
-          memberConversation ? <ConversationChat conversation={memberConversation} surface={{ ...surface, sourceUpdates: undefined, showBrowser: () => showBrowserPanel(memberConversation.id), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>
+          memberConversation ? <ConversationChat conversation={memberConversation} surface={teamMemberSurface(surface, memberConversation)} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>
         ) : conversation ? (
           <ConversationChat conversation={conversation} surface={surface} />
         ) : starting ? (

@@ -97,7 +97,7 @@ function AgentSwitch({ agents, value, onChange }: { agents: readonly AgentKind[]
   )
 }
 
-// The overview's 统计: the days before, as its 现在 is the work at hand.
+// The statistics page: the days before, as the overview is the work at hand.
 export function DashboardPanel() {
   const [range, setRange] = useState<DashboardRange>(7)
   const [drill, setDrill] = useState<UsageDrill>({})

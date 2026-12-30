@@ -8,7 +8,7 @@ import { coreOf } from './hosts'
 import type { HostKey } from '../../shared/backend-location'
 import { createPerHostStore } from './per-host-store'
 
-export const usePorts = createPerHostStore<{ list: PortList; loading: boolean }>(() => ({ list: { ports: [], problem: null }, loading: true }))
+export const usePorts = createPerHostStore<{ list: PortList; loading: boolean; stopping: boolean }>(() => ({ list: { ports: [], problem: null }, loading: true, stopping: false }))
 
 // Poll only while the panel is visible, without overlapping OS scans or applying a disconnected reply.
 export function usePortPolling(): void {
@@ -76,12 +76,30 @@ export async function openPort(host: HostKey, port: ListeningPort): Promise<void
   if (tab) showBrowserTab(host, tab.id, scope)
 }
 
-export async function stopPort(host: HostKey, port: ListeningPort): Promise<boolean> {
-  const stopped = await perform(host, (rpc) => rpc.call('ports.stop', { sessionId: port.sessionId, pid: port.pid, startedAt: port.startedAt, port: port.port, address: port.address }))
-  if (!stopped) return false
-  // A process may take a moment to close its sockets; the next scan will show it until it does.
-  await refreshPorts(host, coreOf(host).getState().rpc)
-  return true
+// Stopping a process closes all of its listeners, including dual-stack bindings.
+export function stopTargets(ports: readonly ListeningPort[]): ListeningPort[] {
+  const processes = new Map<string, ListeningPort>()
+  for (const port of ports) {
+    if (port.canStop) processes.set(JSON.stringify([port.pid, port.startedAt]), port)
+  }
+  return [...processes.values()]
+}
+
+export async function stopPorts(host: HostKey, ports: readonly ListeningPort[]): Promise<void> {
+  const store = usePorts.of(host)
+  const rpc = coreOf(host).getState().rpc
+  const targets = stopTargets(ports)
+  if (!rpc || store.getState().stopping || !targets.length) return
+  store.setState({ stopping: true })
+  try {
+    for (const { sessionId, pid, startedAt, port, address } of targets) {
+      if (coreOf(host).getState().rpc !== rpc) return
+      await perform(host, (client) => client.call('ports.stop', { sessionId, pid, startedAt, port, address }))
+    }
+    if (coreOf(host).getState().rpc === rpc) await refreshPorts(host, rpc)
+  } finally {
+    store.setState({ stopping: false })
+  }
 }
 
 async function refreshPorts(host: HostKey, rpc: RpcConnection | null): Promise<void> {

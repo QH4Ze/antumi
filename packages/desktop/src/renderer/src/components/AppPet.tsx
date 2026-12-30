@@ -23,6 +23,7 @@ import { popupKey, type PopupEntry } from '../request-popup'
 import { NewScope } from './HostScopes'
 import { PetContextMenu } from './PetContextMenu'
 import { PetEventToast } from './PetEventToast'
+import { useStatsShown } from './StatsEntry'
 import { PetHud } from './PetHud'
 import { PetPermissionBubble } from './PetPermissionBubble'
 import { usePetSkin } from './PetSprite'
@@ -72,6 +73,9 @@ export function AppPet() {
   const worktreesOpen = useWindow((s) => s.worktreesOpen)
   const routinesOpen = useWindow((s) => s.routinesOpen)
   const overviewOpen = useWindow((s) => s.overviewOpen)
+  const guideOpen = useWindow((s) => s.guideOpen)
+  const overviewAway = useWindow((s) => s.overviewAway)
+  const statsShown = useStatsShown()
   const inboxOpen = useWindow((s) => s.inboxOpen)
   const conversationDraft = useWindow((s) => s.conversationDraft)
   const section = useWindow((s) => s.section)
@@ -199,7 +203,10 @@ export function AppPet() {
     () => selectDesktopPetPendingRequests(allPendingSummary?.pendingQueue ?? [], visibleIds).backgroundPendingQueue.length,
     [allPendingSummary?.pendingQueue, visibleIds]
   )
-  const permissionVisible = activeInApp && !settingsOpen && !guiding && !stageHidden && activePermissionQueue.length > 0 && (permissionForced || (showPermissionBubble && !dnd))
+  // The overview's page lists what waits and answers it in place: a card over it would cover it to
+  // say it again. The badge stays, and a press on the pet still opens the card.
+  const onOverview = overviewOpen && !guideOpen && !statsShown && !overviewAway
+  const permissionVisible = activeInApp && !settingsOpen && !guiding && !stageHidden && activePermissionQueue.length > 0 && (permissionForced || (showPermissionBubble && !dnd && !onOverview))
 
   // Reset event tracker when leaving in-app mode so re-entering never replays old notices.
   useEffect(() => {

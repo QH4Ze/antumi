@@ -1,11 +1,12 @@
 import { useId } from 'react'
-import { accessAdded, isPinnedPluginEntry, type PluginAccessAdded, type PluginApproval, type PluginInfo, type PluginInspection, type PluginMarketEntry, type PluginInstallSource, type PluginKeptDataChoice, type PluginKeptDataRefusal, type PluginWidenedRefusal, type RpcConnection } from '@antumi/protocol'
+import { accessAdded, isPinnedPluginEntry, notableEnv, type PluginAccessAdded, type PluginApproval, type PluginInfo, type PluginInspection, type PluginMarketEntry, type PluginInstallSource, type PluginKeptDataChoice, type PluginKeptDataRefusal, type PluginWidenedRefusal, type RpcConnection } from '@antumi/protocol'
 import { askConfirm } from '../confirm-dialog'
 import { t } from '../i18n'
 import { pluginOrigin } from '../plugin-installed-view'
 import { pluginName } from '../plugin-name'
+import { backgroundText } from '../plugin-events-view'
 import { inspectionApproval, marketApproval, packageChanged, updateApproval, withApproval, withKeptData } from '../plugin-approval'
-import { PluginAccessList, PluginContributionList } from './PluginAccessList'
+import { PluginAccessList, PluginContributionList, PluginRunsList } from './PluginAccessList'
 
 const NO_ACCESS = { antumi: [], network: [], files: [], processes: [] }
 
@@ -13,10 +14,11 @@ const NO_ACCESS = { antumi: [], network: [], files: [], processes: [] }
 // of data alone has nothing to declare. Its MCP servers and tools go by where they send what agents
 // give them, so they are not named again among the rest.
 export function PluginReview({ inspection }: { inspection: PluginInspection }) {
-  const { mcpServers } = inspection
+  const { mcpServers, env, background } = inspection
   return <>
     <PluginAccessList access={inspection.access ?? (inspection.code ? undefined : NO_ACCESS)} />
-    {mcpServers && <PluginAccessList access={{ ...NO_ACCESS, mcpServers }} added />}
+    {background && <PluginRunsList lines={[backgroundText(background)]} />}
+    {(mcpServers || notableEnv(env ?? []).length > 0) && <PluginAccessList access={{ ...NO_ACCESS, mcpServers, env }} added />}
     <PluginContributionList contributions={inspection.contributions.filter((item) => !mcpServers || (item.kind !== 'mcpServer' && item.kind !== 'tool'))} />
   </>
 }
@@ -67,7 +69,7 @@ export async function installFromMarket(rpc: RpcConnection, entry: PluginMarketE
         title: t('PluginAccess.installTitle', { name: entry.name }),
         message: t('PluginMarket.pinnedBody', { version: entry.version, code: entry.code ? t('PluginAccess.hasCode') : t('PluginAccess.noCode'), at: entry.scanned.at }),
         confirm: t('PluginAccess.installConfirm'),
-        content: <PluginAccessList access={entry.access} />
+        content: <PluginAccessList access={{ ...entry.access, env: entry.env }} />
       }
     : { title: t('PluginAccess.installTitle', { name: entry.name }), message: t('PluginMarket.unpinnedBody'), confirm: t('PluginAccess.installConfirm') })
   if (!confirmed) return null
@@ -108,7 +110,13 @@ const BODY = { restore: 'PluginAccess.restoreBody', install: 'PluginAccess.insta
 const CONFIRM = { restore: 'PluginAccess.restoreConfirm', install: 'PluginAccess.installConfirmAccess', update: 'PluginAccess.updateConfirm', switch: 'PluginAccess.widenedSwitch' } as const
 
 function askAdded(name: string, kind: Kind, version: string, added: PluginAccessAdded): Promise<boolean> {
+  // Installed from the market for the first time, whose list does not say it: that alone is new.
+  if (kind === 'install' && added.background && onlyBackground(added)) return askConfirm({ title: t('PluginBackground.installTitle', { name }), message: t('PluginBackground.installBody'), confirm: t('PluginAccess.installConfirmAccess') })
   return askConfirm({ title: t(TITLE[kind], { name, version }), message: t(BODY[kind]), confirm: t(CONFIRM[kind]), content: <PluginAccessList access={added} added /> })
+}
+
+function onlyBackground({ antumi, network, files, processes, networkFromSettings, code, mcpServers = [], env = [] }: PluginAccessAdded): boolean {
+  return antumi.length + network.length + files.length + processes.length + mcpServers.length + env.length === 0 && !networkFromSettings && !code
 }
 
 // What core found a version to add beyond what was shown, listed; a core before approvals names

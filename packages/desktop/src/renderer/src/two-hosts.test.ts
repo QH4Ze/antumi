@@ -184,6 +184,18 @@ describe('two connections', () => {
     stops.forEach((stop) => stop())
   })
 
+  it('has looked at a turn that ends in the dialog over the overview, and not at one behind it', async () => {
+    const running = (n: number) => ({ ...conversation(n), sessionId: `s-${n}`, chat: { turn: 'running' as const } })
+    const here = fakeCore({ 'conversations.list': [running(1), running(2)] })
+    const stop = await connect(HERE, here)
+    useWindow.setState({ overviewOpen: true, overviewView: 'now', overviewChat: { id: uuid(1) } })
+    for (const n of [1, 2]) here.say('conversations.changed', { conversation: { ...running(n), chat: { turn: 'idle' } } })
+    expect(coreOf(HERE).getState().unseen).toEqual({ [uuid(2)]: true })
+    here.say('conversations.deleted', { id: uuid(1) })
+    expect(useWindow.getState().overviewChat).toBeNull()
+    stop()
+  })
+
   it('sends an action on an id to the host that has it, and to no other', async () => {
     const here = fakeCore({ 'conversations.list': [conversation(1)] })
     const server = fakeCore({ 'conversations.list': [conversation(2)], 'tasks.list': [task(3)] })

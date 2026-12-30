@@ -95,7 +95,7 @@ describe('plugin market index', () => {
     expect(marketEntryFor('antumi.github', origin, [unpinned('antumi.github', ['flyhero/antumi-plugin-github'])])).toBeNull()
   })
 
-  const coded = { entry: { runtime: 'node' as const, main: 'main.mjs' }, contributes: { sources: [], pages: [] } }
+  const coded = { env: [], entry: { runtime: 'node' as const, main: 'main.mjs' }, contributes: { sources: [], pages: [] } }
   it.each([
     ['a newer version', '1.0.0', '1.1.0', [], [], { availability: 'available', latestVersion: '1.1.0' }],
     ['the same version', '1.1.0', '1.1.0', [], [], { availability: 'current', latestVersion: '1.1.0' }],
@@ -119,8 +119,17 @@ describe('plugin market index', () => {
     expect(update.accessAdded).toEqual({ antumi: [{ scope: 'tasks:read' }], network: [], files: [], processes: [] })
   })
 
+  it('says which environment variables a listed update adds, when the index names them', () => {
+    const installed = { id: 'antumi.github', version: '1.0.0', access: access({ network: ['https://api.github.com'] }), ...coded, env: ['HOME'] }
+    const update = (env?: string[]) => marketUpdate(installed, [], indexEntry({ version: '1.1.0', ...(env ? { env } : {}) }), [], 5).accessAdded
+    expect(update(['API_TOKEN', 'HOME'])).toEqual({ antumi: [], network: [], files: [], processes: [], env: ['API_TOKEN'] })
+    expect(update(['HOME'])).toBeUndefined()
+    expect(update(['APPDATA', 'HOME'])).toBeUndefined()
+    expect(update()).toBeUndefined()
+  })
+
   it('counts code where the installed pack had none, whatever its access list says', () => {
-    const pack = { id: 'antumi.github', version: '1.0.0', contributes: { sources: [], pages: [] } }
+    const pack = { id: 'antumi.github', version: '1.0.0', env: [], contributes: { sources: [], pages: [] } }
     const update = marketUpdate(pack, [], indexEntry({ version: '1.1.0', code: true, access: access() }), [], 5)
     expect(update.accessAdded).toEqual({ antumi: [], network: [], files: [], processes: [], code: true })
     expect(marketUpdate(pack, [], indexEntry({ version: '1.1.0', code: false, access: access() }), [], 5).accessAdded).toBeUndefined()

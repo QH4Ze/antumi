@@ -692,6 +692,10 @@ export async function setAppearance(appearance: AppearanceChoice): Promise<void>
   await updateSettings({ appearance }).catch(() => say(t('settingsSaveFailed')))
 }
 
+export async function setHideNavigationBar(hideNavigationBar: boolean): Promise<void> {
+  await updateSettings({ hideNavigationBar }).catch(() => say(t('settingsSaveFailed')))
+}
+
 async function updateSettings(change: Partial<Settings>): Promise<void> {
   const settings = { ...useSession.getState().settings, ...change }
   useSession.setState({ settings })

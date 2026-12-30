@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setLocale } from './i18n'
-import { matches, matchesOwnOnly, searchPanel, sectionPanels, type SearchablePanel, type SectionParts } from './settings-search'
+import { foundSections, matches, matchesOwnOnly, searchPanel, sectionPanels, type SearchablePanel, type SectionParts } from './settings-search'
 
 afterEach(() => setLocale('zh-CN'))
 
@@ -45,4 +45,11 @@ it('finds this computer\'s rows by their own words, and says when nothing else w
   expect(matchesOwnOnly(mixed, 'panel')).toBe(true)
   expect(matchesOwnOnly(mixed, 'chromium')).toBe(false)
   expect(matchesOwnOnly({ ...mixed, tabs: [{ id: 'other', title: 'Panels' }] }, 'panel')).toBe(false)
+})
+
+it('opens a page found only by its contents when no other was found', () => {
+  const found = (named: string[]) => foundSections(['shortcuts', 'agents', 'chats'], (id) => named.includes(id), (id) => id === 'shortcuts')
+  expect(found(['agents'])).toEqual({ visible: ['shortcuts', 'agents'], openable: ['agents'] })
+  expect(found([])).toEqual({ visible: ['shortcuts'], openable: ['shortcuts'] })
+  expect(found(['shortcuts', 'chats']).openable).toEqual(['shortcuts', 'chats'])
 })

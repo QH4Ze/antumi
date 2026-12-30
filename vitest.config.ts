@@ -14,7 +14,7 @@ const gitCeilings = tempParent === path.parse(tempParent).root || tempParent.inc
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
   test: {
-    include: ['packages/*/src/**/*.test.ts', 'packages/desktop/scripts/**/*.test.mjs', 'packages/harmony/test/**/*.test.ts'],
+    include: ['packages/*/src/**/*.test.ts', 'packages/desktop/scripts/**/*.test.mjs', 'packages/harmony/test/**/*.test.ts', 'scripts/**/*.test.mjs'],
     environment: 'node',
     ...(gitCeilings === undefined ? {} : { env: { GIT_CEILING_DIRECTORIES: gitCeilings } }),
     // Git for Windows starts several processes per worktree operation. Limit contention and

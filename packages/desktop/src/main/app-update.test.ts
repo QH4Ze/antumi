@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { compareVersions, type UpdateState } from '../shared/app-update'
-import { AppUpdater, InstallBlocked, installerFor, newestRelease, type Release, type UpdaterOptions } from './app-update'
+import { AppUpdater, InstallBlocked, installerFor, newestRelease, trustedDownloadUrl, type Release, type UpdaterOptions } from './app-update'
 
 const release = (tag: string, change: Partial<Release> = {}): Release => ({
   tag_name: tag,
@@ -116,12 +116,13 @@ describe('AppUpdater', () => {
   }
 
   it('says a newer version is there, and that it can install it in place', async () => {
-    const { instance } = updater([release('v0.19.5')], new Uint8Array(4))
+    const { instance } = updater([verifiedRelease()], bytes)
+    await instance.setAutomatic(false)
     await instance.check()
     expect(instance.current()).toMatchObject({
       status: 'available',
       canInstall: true,
-      latest: { version: '0.19.5', notes: 'notes for v0.19.5', download: 'https://example.com/v0.19.5.dmg' }
+      latest: { version: '0.19.5', notes: 'notes for v0.19.5', download: 'https://example.com/a.dmg' }
     })
   })
 
@@ -168,7 +169,7 @@ describe('AppUpdater', () => {
   })
 
   it('leaves installing to the user where the app cannot replace itself', async () => {
-    const { instance, installed } = updater([release('v0.19.5')], new Uint8Array(4), { blocked: 'read-only' })
+    const { instance, installed } = updater([verifiedRelease()], bytes, { blocked: 'read-only' })
     await instance.check()
     await instance.install()
     expect(instance.current().canInstall).toBe(false)
@@ -244,7 +245,8 @@ describe('AppUpdater', () => {
   })
 
   it('names the sessions that kept an install from running, and forgets them on the retry', async () => {
-    const { instance } = updater([release('v0.19.5')], new Uint8Array(4), { refuse: 1, busy: [{ sessionId: 'shell' }, { sessionId: 'chat', agent: 'codex' }] })
+    const emptyDigest = `sha256:${createHash('sha256').update(new Uint8Array(4)).digest('hex')}`
+    const { instance } = updater([release('v0.19.5', { assets: [{ name: 'Antumi-0.19.5-macos-arm64.dmg', browser_download_url: 'https://example.com/v0.19.5.dmg', size: 4, digest: emptyDigest }] })], new Uint8Array(4), { refuse: 1, busy: [{ sessionId: 'shell' }, { sessionId: 'chat', agent: 'codex' }] })
     await instance.check()
     await instance.install()
     expect(instance.current()).toMatchObject({ status: 'error', error: 'agents-running', blockers: [{ sessionId: 'shell' }, { sessionId: 'chat', agent: 'codex' }] })
@@ -253,7 +255,8 @@ describe('AppUpdater', () => {
   })
 
   it('retries an install that was refused without downloading again', async () => {
-    const { instance, installed, downloads } = updater([release('v0.19.5')], new Uint8Array(4), { refuse: 1 })
+    const emptyDigest = `sha256:${createHash('sha256').update(new Uint8Array(4)).digest('hex')}`
+    const { instance, installed, downloads } = updater([release('v0.19.5', { assets: [{ name: 'Antumi-0.19.5-macos-arm64.dmg', browser_download_url: 'https://example.com/v0.19.5.dmg', size: 4, digest: emptyDigest }] })], new Uint8Array(4), { refuse: 1 })
     await instance.check()
     await instance.install()
     expect(instance.current()).toMatchObject({ status: 'error', error: 'agents-running' })
@@ -454,7 +457,14 @@ describe('AppUpdater', () => {
   })
 
   it.each(['win32', 'darwin'] as const)('only passes the last confirmed %s blockers and reuses the downloaded installer', async (platform) => {
-    const { restart, downloads } = updater([release('v0.19.5')], bytes)
+    const d = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+    const rel = release('v0.19.5', {
+      assets: [
+        { name: 'Antumi-0.19.5-macos-arm64.dmg', browser_download_url: 'https://example.com/v0.19.5.dmg', size: bytes.length, digest: d },
+        { name: 'Antumi-0.19.5-windows-x64.exe', browser_download_url: 'https://example.com/v0.19.5.exe', size: bytes.length, digest: d }
+      ]
+    })
+    const { restart, downloads } = updater([rel], bytes)
     const blockers = [{ sessionId: 'one' }, { sessionId: 'two' }]
     const install = vi.fn<UpdaterOptions['install']>()
       .mockRejectedValueOnce(new InstallBlocked(blockers))
@@ -482,4 +492,41 @@ describe('AppUpdater', () => {
     expect(downloads()).toBe(1)
   })
 
+  it('offers a release without a digest as a download only', async () => {
+    const { instance, installed, downloads } = updater([release('v0.19.5')], bytes)
+    await instance.check()
+    expect(instance.current()).toMatchObject({ status: 'available', canInstall: false, latest: { download: 'https://example.com/v0.19.5.dmg' } })
+    await instance.install()
+    expect(installed).toEqual([])
+    expect(downloads()).toBe(0)
+  })
+
+  it('takes a digest the API left out from the release checksums', async () => {
+    const sums = `${createHash('sha256').update(bytes).digest('hex')}  Antumi-0.19.5-macos-arm64.dmg\n`
+    const { instance, installed } = updater([release('v0.19.5')], bytes, { sums })
+    await instance.check()
+    expect(instance.current()).toMatchObject({ status: 'ready', canInstall: true, latest: { notes: 'notes for v0.19.5', download: 'https://example.com/v0.19.5.dmg' } })
+    await instance.install()
+    expect(installed).toHaveLength(1)
+  })
+
+  it('does not download over plain http, except from the stand-in for the API', async () => {
+    const asset = verifiedRelease().assets[0]!
+    const { instance, installed, downloads } = updater([release('v0.19.5', { assets: [{ ...asset, browser_download_url: 'http://example.com/a.dmg' }] })], bytes)
+    await instance.check()
+    await instance.install()
+    expect(installed).toEqual([])
+    expect(downloads()).toBe(0)
+    expect(instance.current()).toMatchObject({ status: 'error', error: 'untrusted-download-url' })
+    expect(trustedDownloadUrl('http://127.0.0.1:4000/a.dmg', 'http://127.0.0.1:4000')).toBe(true)
+    expect(trustedDownloadUrl('http://127.0.0.1:4001/a.dmg', 'http://127.0.0.1:4000')).toBe(false)
+  })
+
+  it('leaves no installer behind that failed its checksum', async () => {
+    const asset = verifiedRelease().assets[0]!
+    const { instance, dir } = updater([release('v0.19.5', { assets: [{ ...asset, digest: `sha256:${'0'.repeat(64)}` }] })], bytes)
+    await instance.check()
+    expect(instance.current()).toMatchObject({ status: 'error', error: 'digest-mismatch' })
+    expect(readdirSync(join(dir, 'downloads'))).toEqual([])
+  })
 })

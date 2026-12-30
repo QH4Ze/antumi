@@ -15,6 +15,7 @@ import { OverviewEntry } from './OverviewEntry'
 import { RoutinesEntry } from './RoutinesEntry'
 import { SidebarTasks } from './SidebarTasks'
 import { SquadsEntry } from './Squads'
+import { StatsEntry } from './StatsEntry'
 import { PluginPageEntries } from './PluginPageEntries'
 import './sidebar-navigation.css'
 
@@ -73,6 +74,7 @@ export function SidebarNavigation() {
       <OverviewEntry />
       <InboxEntry />
       <RoutinesEntry />
+      <StatsEntry />
       <PluginPageEntries />
       <SquadsEntry />
       <div className="sidebar-navigation-separator" role="separator" />

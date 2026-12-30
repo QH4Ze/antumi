@@ -12,6 +12,7 @@ import { HostFile, reachable, readHostFile, waitForHost } from '../host/HostClie
 import { startExpired } from '../host/StartWatch';
 import { PreviewScheme, registerPreviewScheme } from '../host/PreviewScheme';
 import { externalUrlAllowed } from '../host/ExternalLink';
+import { bridgePermission, pageMayLoad } from '../host/PageAccess';
 import { ShellBridge } from '../shell/ShellBridge';
 import { userHome } from '../shell/Home';
 import { BrowserHost, BrowserOverlay } from '../browser/BrowserHost';
@@ -568,13 +569,16 @@ struct Index {
           console.error(`[antumi] no app took ${event.targetUrl}`);
         });
       })
+      // A link or a script that would replace the page, or lead a preview's frame out, goes nowhere.
+      .onLoadIntercept((event) => !pageMayLoad(event.data.getRequestUrl(), event.data.isMainFrame(), this.webOrigin))
       // Registered as an attribute, not in onControllerAttached: only this path hands an async
       // method's promise back to the page, and it is in place before the document's scripts run.
       .javaScriptProxy({
         object: this.bridge,
         name: 'native',
         methodList: ['getCoreEndpoint', 'appVersion', 'setTheme', 'setLanguage', 'pickFolder', 'disableAutostart', 'browserShow', 'browserBounds', 'browserOccluded'],
-        controller: this.controller
+        controller: this.controller,
+        permission: bridgePermission(this.loadedWebPort)
       })
       .width('100%')
       .height('100%')

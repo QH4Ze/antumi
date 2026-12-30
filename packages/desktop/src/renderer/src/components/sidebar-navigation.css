@@ -43,7 +43,7 @@
    holds. Transform only, so nothing relayouts; still when the system asks for less motion. */
 @media (prefers-reduced-motion: no-preference) {
   .inbox-entry :is(.nav-motion-tile, .nav-motion-tray, .nav-motion-hand, .nav-motion-lead, .nav-motion-left, .nav-motion-right,
-    .nav-motion-col-a, .nav-motion-col-b, .nav-motion-col-c, .nav-motion-dot, .nav-motion-eye, .nav-motion-antenna, .nav-motion-fold-in, .nav-motion-fold-out) {
+    .nav-motion-col-a, .nav-motion-col-b, .nav-motion-col-c, .nav-motion-dot, .nav-motion-eye, .nav-motion-antenna, .nav-motion-fold-in, .nav-motion-fold-out, .nav-motion-bar) {
     transform-box: fill-box;
     transform-origin: center;
   }
@@ -66,6 +66,11 @@
   .inbox-entry:is(:hover, :focus-visible) .nav-motion-antenna { animation: nav-motion-lift 520ms ease-in-out; --nav-move: -1px; }
   .inbox-entry:is(:hover, :focus-visible) .nav-motion-fold-in { animation: nav-motion-slide 420ms ease-in-out; --nav-move: -1.6px; }
   .inbox-entry:is(:hover, :focus-visible) .nav-motion-fold-out { animation: nav-motion-slide 420ms ease-in-out; --nav-move: 1.6px; }
+  .inbox-entry .nav-motion-bar { transform-origin: bottom; }
+  .inbox-entry:is(:hover, :focus-visible) .nav-motion-bar { animation: nav-motion-dip 460ms ease-in-out; }
+  .inbox-entry:is(:hover, :focus-visible) .nav-motion-bar:nth-of-type(3) { animation-delay: 70ms; }
+  .inbox-entry:is(:hover, :focus-visible) .nav-motion-bar:nth-of-type(4) { animation-delay: 140ms; }
+  .inbox-entry:is(:hover, :focus-visible) .nav-motion-bar:nth-of-type(5) { animation-delay: 210ms; }
 }
 @keyframes nav-motion-pop { 40% { transform: scale(0.78); } }
 @keyframes nav-motion-drop { 40% { transform: translateY(var(--nav-move)); } }
@@ -73,3 +78,4 @@
 @keyframes nav-motion-slide { 40% { transform: translateX(var(--nav-move)); } }
 @keyframes nav-motion-blink { 35%, 55% { transform: scaleY(0.1); } }
 @keyframes nav-motion-turn { to { transform: rotate(360deg); } }
+@keyframes nav-motion-dip { 40% { transform: scaleY(0.45); } }

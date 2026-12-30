@@ -34,6 +34,8 @@ import { keepActualSize } from './fixed-zoom'
 import { trafficLights } from './traffic-lights'
 import { PanelWindows, parseDockPayload, parseHandoff, parsePanelCommands, parsePanelKind } from './panel-windows'
 import { panelWindowBounds, panelWindowHash, type PanelKind } from '../shared/panel-window'
+import { OverviewWindow } from './overview-window'
+import { ConversationIds, OVERVIEW_WINDOW_HASH, OverviewWindowEvent, type OverviewWindowEvent as OverviewWindowEventValue } from '../shared/overview-window'
 import { PanelBrowserContext, PanelPage, PanelQuote, PanelReceipt } from '../shared/panel-window'
 import { startBrowserHost, type BrowserHost } from './browser/browser-host'
 import { BrowserPartitions } from './browser/browser-partitions'
@@ -284,7 +286,7 @@ function createWindow(): void {
   mainRendererReady = false
   win.on('close', (event) => { void closeController.handleClose(event).catch((error: unknown) => console.error('[antumi] window close failed', error)) })
   win.webContents.on('render-process-gone', () => {
-    if (mainWindow === win) { mainRendererReady = false; closeController.cancelPrompt(); desktopPet.setMainWindowAlive(false) }
+    if (mainWindow === win) { mainRendererReady = false; closeController.cancelPrompt(); desktopPet.setMainWindowAlive(false); overviewWindow.setUnseen(null) }
   })
   win.webContents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
     if (mainWindow === win && isMainFrame && !inPlace) {
@@ -306,7 +308,7 @@ function createWindow(): void {
   // The card is the window's: it goes with it, so a closed window leaves nothing on screen.
   win.once('closed', () => {
     closeController.cancelPrompt()
-    if (mainWindow === win) { mainRendererReady = false; mainWindow = null }
+    if (mainWindow === win) { mainRendererReady = false; mainWindow = null; overviewWindow.setUnseen(null) }
     requestPopup.destroy()
     desktopPet.setMainWindowAlive(false)
     if (appQuitting || process.platform !== 'darwin') desktopPet.destroy()
@@ -417,13 +419,17 @@ const PANEL_TITLE: Record<PanelKind, NativeLabel> = {
 }
 
 function createPanelWindow(kind: PanelKind, slot: number): BrowserWindow {
+  return createSideWindow({ title: PANEL_TITLE[kind], hash: panelWindowHash(kind), size: { width: 1100, height: 760 }, min: { width: 720, height: 480 }, slot })
+}
+
+// A window for one part of the app beside the main one.
+function createSideWindow({ title, hash, size, min, slot }: { title: NativeLabel; hash: string; size: { width: number; height: number }; min: { width: number; height: number }; slot: number }): BrowserWindow {
   const win = new BrowserWindow({
     icon: windowIcon(),
-    width: 1100,
-    height: 760,
-    minWidth: 720,
-    minHeight: 480,
-    title: uiText(PANEL_TITLE[kind]),
+    ...size,
+    minWidth: min.width,
+    minHeight: min.height,
+    title: uiText(title),
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -433,14 +439,14 @@ function createPanelWindow(kind: PanelKind, slot: number): BrowserWindow {
       nodeIntegration: false
     }
   })
-  // The page's title is the app name; this window is one panel, and says so.
+  // The page's title is the app name; this window is one part of it, and says so.
   win.on('page-title-updated', (event) => event.preventDefault())
   const displays = screen.getAllDisplays()
   const mainBounds = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : null
   const mainDisplay = mainBounds ? screen.getDisplayMatching(mainBounds) : screen.getPrimaryDisplay()
-  win.setBounds(panelWindowBounds(mainDisplay.workArea, displays.filter((display) => display.id !== mainDisplay.id).map((display) => display.workArea), slot))
+  win.setBounds(panelWindowBounds(mainDisplay.workArea, displays.filter((display) => display.id !== mainDisplay.id).map((display) => display.workArea), slot, size))
   win.once('ready-to-show', () => win.show())
-  loadRenderer(win, panelWindowHash(kind))
+  loadRenderer(win, hash)
   return win
 }
 
@@ -448,13 +454,30 @@ const panelWindows = new PanelWindows(createPanelWindow, (message) => {
   sendIfAlive(mainWindow, 'antumi:panel-windows', message)
 })
 
+// What the overview's window tells: to the main window as it is, or, for somewhere to go, with it up.
+function tellMainOfOverview(event: OverviewWindowEventValue): void {
+  if (event.type !== 'leave') {
+    sendIfAlive(mainWindow, 'antumi:overview-event', event)
+    return
+  }
+  const win = bringMainWindowUp()
+  if (win) sendWhenLoaded(win, 'antumi:overview-event', event)
+}
+
+const overviewWindow = new OverviewWindow(() => {
+  const win = createSideWindow({ title: 'Native.overview', hash: OVERVIEW_WINDOW_HASH, size: { width: 1040, height: 780 }, min: { width: 640, height: 480 }, slot: 0 })
+  // The overview has what waits in it, as the main window does: the card has done its job.
+  win.on('focus', () => requestPopup.want(false))
+  return win
+}, () => tellMainOfOverview({ type: 'viewing', id: null }), (open) => sendIfAlive(mainWindow, 'antumi:overview-window', open))
+
 function fromMain(sender: WebContents): boolean {
   return sender === mainWindow?.webContents
 }
 
 const ipcGuards = createIpcSenderGuards<WebContents>({
   isMain: fromMain,
-  isPanel: (sender) => panelWindows.owns(sender) !== null
+  isPanel: (sender) => panelWindows.owns(sender) !== null || overviewWindow.owns(sender)
 })
 
 // The browser panel's say over the tab on show: which one, where it sits, whether something is
@@ -571,6 +594,25 @@ ipcMain.on('antumi:panel-shortcut', (event, payload: unknown) => {
   if (!panelWindows.owns(event.sender)) return
   const parsed = PanelShortcut.safeParse(payload)
   if (parsed.success) sendIfAlive(mainWindow, 'antumi:panel-shortcut', parsed.data)
+})
+
+ipcMain.handle('antumi:overview-window-open', (event) => {
+  if (!ipcGuards.isMainWindow(event)) return false
+  overviewWindow.open()
+  return true
+})
+ipcMain.handle('antumi:overview-window-state', (event) => ipcGuards.isMainWindow(event) && overviewWindow.isOpen())
+ipcMain.on('antumi:overview-window-close', (event) => {
+  if (ipcGuards.isMainWindow(event)) overviewWindow.close()
+})
+ipcMain.on('antumi:overview-unseen', (event, unseen: unknown) => {
+  const parsed = ConversationIds.safeParse(unseen)
+  if (ipcGuards.isMainWindow(event) && parsed.success) overviewWindow.setUnseen(parsed.data)
+})
+ipcMain.on('antumi:overview-event', (event, told: unknown) => {
+  if (!ipcGuards.isMainFrame(event) || !overviewWindow.owns(event.sender)) return
+  const parsed = OverviewWindowEvent.safeParse(told)
+  if (parsed.success) tellMainOfOverview(parsed.data)
 })
 
 // The version that runs, which a build may set apart from the source's package.json (a beta).
@@ -950,7 +992,8 @@ ipcMain.handle('antumi:request-popup-default-mode', () => {
 })
 ipcMain.handle('antumi:request-popup', (event, wanted: unknown) => {
   if (event.sender !== mainWindow?.webContents || typeof wanted !== 'boolean') return
-  requestPopup.want(wanted)
+  // Not over the overview's own window, which shows what waits as well.
+  requestPopup.want(wanted && !overviewWindow.isFocused())
 })
 ipcMain.handle('antumi:request-popup-mode', (event, mode: unknown) => {
   if (event.sender !== mainWindow?.webContents || (mode !== 'requests' && mode !== 'always')) return
