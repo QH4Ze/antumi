@@ -706,15 +706,33 @@ describe('Git management', () => {
       git(repo, 'branch', 'loose')
       await expect(service.execute(target, { kind: 'update', ref: 'refs/heads/loose' })).rejects.toMatchObject({ reason: 'git-no-upstream' })
     })
+  })
 
-    it('rejects dash-prefixed remote branch names when deleting, pulling, or updating', async () => {
-      const head = git(remote, 'rev-parse', 'refs/heads/main')
-      git(remote, 'update-ref', 'refs/heads/-flag', head)
-      git(repo, 'fetch', 'origin', '+refs/heads/-flag:refs/remotes/origin/-flag')
-      await expect(service.execute(target, { kind: 'delete', ref: 'refs/remotes/origin/-flag' })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
-      git(repo, 'branch', '--set-upstream-to=refs/remotes/origin/-flag', 'main')
-      await expect(service.execute(target, { kind: 'pull' })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
-      await expect(service.execute(target, { kind: 'update', ref: 'refs/heads/main' })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
+  describe('remote branches with awkward names', () => {
+    it('pulls from a branch whose name reads as an option', async () => {
+      const name = '--upload-pack=antumi-no-such-program'
+      const before = git(repo, 'rev-parse', 'HEAD')
+      const ahead = commit('remote.txt', 'remote\n')
+      git(repo, 'push', '-q', 'origin', `${ahead}:refs/heads/${name}`)
+      git(repo, 'reset', '-q', '--hard', before)
+      git(repo, 'fetch', '-q')
+      git(repo, 'branch', '-q', `--set-upstream-to=refs/remotes/origin/${name}`, 'main')
+      expect(await service.execute(target, { kind: 'pull' })).toMatchObject({ state: 'done' })
+      expect(git(repo, 'rev-parse', 'HEAD')).toBe(ahead)
+      await expect(service.execute(target, { kind: 'delete', ref: `refs/remotes/origin/${name}` })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
+    })
+
+    it('pulls and deletes the branch, not a tag of the same name', async () => {
+      const before = git(repo, 'rev-parse', 'HEAD')
+      const ahead = commit('remote.txt', 'remote\n')
+      git(repo, 'push', '-q', 'origin', `${before}:refs/tags/v1`, `${ahead}:refs/heads/v1`)
+      git(repo, 'reset', '-q', '--hard', before)
+      git(repo, 'fetch', '-q')
+      git(repo, 'branch', '-q', '--set-upstream-to=refs/remotes/origin/v1', 'main')
+      await service.execute(target, { kind: 'pull' })
+      expect(git(repo, 'rev-parse', 'HEAD')).toBe(ahead)
+      await service.execute(target, { kind: 'delete', ref: 'refs/remotes/origin/v1' })
+      expect(git(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/main\nrefs/tags/v1')
     })
   })
 

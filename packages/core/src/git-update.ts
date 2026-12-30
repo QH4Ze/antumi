@@ -117,9 +117,7 @@ export async function updateBranch(dir: string, status: GitStatus, ref: string, 
   if (!branch) throw new Rejection('branch-not-found')
   const upstream = branch.upstream ? /^refs\/remotes\/([^/]+)\/(.+)$/.exec(branch.upstream) : null
   if (!branch.upstream || !upstream?.[1] || !upstream[2]) throw new Rejection('git-no-upstream', '这个分支没有跟踪的远端分支，请先推送并建立跟踪。')
-  if (upstream[1].startsWith('-') || upstream[2].startsWith('-')) throw new Rejection('invalid-branch-name')
   const remote = remoteAt(upstream[1])
-  if (remote.startsWith('-')) throw new Rejection('git-operation-failed', '无效的远端名称。')
   await writeGit(dir, ['fetch', remote, `+refs/heads/${upstream[2]}:${branch.upstream}`])
   const { ahead, behind } = await counts(dir, branch.ref, branch.upstream)
   if (behind === 0) return { state: 'done', branch: branch.name, incoming: 0 }
@@ -137,10 +135,7 @@ export async function updateBranch(dir: string, status: GitStatus, ref: string, 
     if (ahead === 0) await writeGit(dir, ['merge', '--ff-only', branch.upstream])
     else if (method === 'rebase') await writeGit(dir, ['rebase', branch.upstream])
     // By its short name, so the merge commit says 'origin/main' as git's own pull would.
-    else {
-      const shortUpstream = branch.upstream.slice('refs/remotes/'.length)
-      await writeGit(dir, ['merge', '--no-edit', shortUpstream.startsWith('-') ? branch.upstream : shortUpstream])
-    }
+    else await writeGit(dir, ['merge', '--no-edit', branch.upstream.slice('refs/remotes/'.length)])
   } catch (error) {
     // Conflicts wait for the user, the stash with them; it goes back once they finish or abort.
     if (await gitOperation(dir) && (await conflictFiles(dir)).length) return { state: 'conflicts', branch: branch.name, incoming: behind }

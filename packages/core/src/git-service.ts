@@ -450,7 +450,7 @@ export class GitService {
         const tracked = status.branches.find((entry) => entry.ref === `refs/heads/${status.branch}`)?.upstream
         const remote = tracked ? /^refs\/remotes\/([^/]+)\/(.+)$/.exec(tracked) : null
         if (!remote?.[1] || !remote[2]) throw new Rejection('git-no-upstream')
-        if (remote[2].startsWith('-')) throw new Rejection('invalid-branch-name')
+        // In full: a bare name can read as an option, and gives a tag of that name instead.
         await writeGit(dir, ['pull', '--ff-only', remoteAt(remote[1]), `refs/heads/${remote[2]}`])
         break
       }
