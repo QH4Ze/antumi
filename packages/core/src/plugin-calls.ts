@@ -10,6 +10,7 @@ import type { PluginHost } from './plugin-host'
 import { packagePath } from './plugin-package'
 import { masked } from './plugin-runs'
 import type { PluginCheckinTarget } from './plugin-checkins'
+import type { PluginBackgroundTarget } from './plugin-backgrounds'
 import type { PluginHostAccess, PluginProcess, PluginSendGate } from './plugin-process'
 import type { PluginQuotaTarget } from './plugin-quotas'
 import type { PluginRegistry } from './plugin-registry'
@@ -269,6 +270,21 @@ export class PluginCalls {
     })
   }
 
+  // The plugins that keep a process running, once their settings are filled in. A new version, or
+  // one turned off and on, is another PluginProcess.
+  backgroundTargets(): PluginBackgroundTarget[] {
+    return this.registry.plugins.flatMap((record) => {
+      const { id, contributes } = record.manifest
+      const process = this.registry.isOn(record) && contributes.background ? this.registry.process(id) : undefined
+      return process && !process.isStopped && !this.settings?.missing(id, contributes.settings ?? []) ? [{ id, runtime: process }] : []
+    })
+  }
+
+  // The process a plugin keeps, for as long as it runs; PluginBackgrounds ends it with signal.
+  runBackground(id: string, signal: AbortSignal): Promise<unknown> {
+    return this.backendCall(id, (runtime, context, host) => runtime.call('background', { context }, signal, undefined, undefined, host))
+  }
+
   // Something an agent is about to do; PluginBeforeTool bounds it with signal.
   askBeforeTool(id: string, call: PluginToolCall, signal: AbortSignal): Promise<PluginBeforeToolAnswer> {
     return this.backendCall(id, (runtime, context, host) => runtime.call('beforeTool', { ...call, context }, signal, undefined, undefined, host))
@@ -278,7 +294,6 @@ export class PluginCalls {
   // conversation it can read when one is named. Two run per plugin; the rest wait, a newer search
   // of a source replacing one of it still waiting. Waiting included, it ends within MENTION_CALL_MS.
   async mention(id: string, request: PluginMentionRequest, locale?: InterfaceLanguage): Promise<PluginMentionAnswer> {
-    let release: (() => void) | undefined
     try {
       const record = this.registry.onRecord(id)
       if (!record.manifest.contributes.mentions?.some((source) => source.id === request.source)) throw new Error('插件没有声明这个引用来源')
@@ -292,20 +307,28 @@ export class PluginCalls {
       const signal = AbortSignal.timeout(MENTION_CALL_MS)
       const slots = this.mentionCalls.get(id) ?? new PluginCallSlots(MAX_PLUGIN_MENTION_CALLS)
       this.mentionCalls.set(id, slots)
+      let release: () => void
       try { release = await slots.acquire(request.action === 'search' ? request.source : null, signal) }
-      finally { if (!release && slots.idle) this.mentionCalls.delete(id) }
-      return await this.backendCall(id, async (runtime, context, host) => {
+      catch (error) {
+        if (slots.idle) this.mentionCalls.delete(id)
+        throw error
+      }
+      // Ending the process tree can outlast the deadline. Keep its slot until it exits,
+      // but don't make the composer wait for cleanup.
+      const call = this.backendCall(id, async (runtime, context, host) => {
         const answer = await runtime.call('mention', { ...request, context }, signal, undefined, undefined, host)
         if (request.action === 'search' ? !('items' in answer) : !('text' in answer)) throw new Error('插件返回的引用内容与请求不符')
         return answer
-      }, locale)
-    } catch (error) { throw sourceRejection(error) }
-    finally {
-      if (release) {
+      }, locale).finally(() => {
+        signal.onabort = null
         release()
-        if (this.mentionCalls.get(id)?.idle) this.mentionCalls.delete(id)
-      }
-    }
+        if (slots.idle) this.mentionCalls.delete(id)
+      })
+      const deadline = new Promise<never>((_, reject) => {
+        signal.onabort = () => reject(new Error('插件调用超时'))
+      })
+      return await Promise.race([call, deadline])
+    } catch (error) { throw sourceRejection(error) }
   }
 
   // The tools an enabled, loaded plugin gives agents, less those of one whose SDK said it answers

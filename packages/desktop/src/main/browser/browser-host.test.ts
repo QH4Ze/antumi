@@ -467,8 +467,9 @@ describe('a machine\'s session over restarts', () => {
     const before = await partitionIn(machine('ssh:a'))
     await restart()
     expect(await partitionIn(serverA())).toBe(before)
-    await vi.waitFor(async () => expect(await readFile(path.join(dir, 'browser-partitions.json'), 'utf8')).toContain(ID_A))
+    // Shutdown flushes the record. Reading it during the rename can block replacement on Windows.
     await restart()
+    expect(await readFile(path.join(dir, 'browser-partitions.json'), 'utf8')).toContain(ID_A)
     expect(await partitionIn(machine('ssh:renamed', { hostId: async () => ID_A }))).toBe(before)
   })
 })
@@ -503,8 +504,8 @@ describe('a plugin\'s sign-in', () => {
     expect(before).toMatch(/-at-[0-9a-f]{32}$/)
     await restart()
     expect(await signedIn(serverA())).toBe(before)
-    await vi.waitFor(async () => expect(await readFile(path.join(dir, 'browser-partitions.json'), 'utf8')).toContain(ID_A))
     await restart()
+    expect(await readFile(path.join(dir, 'browser-partitions.json'), 'utf8')).toContain(ID_A)
     expect(await signedIn(serverA())).toBe(before)
   })
 

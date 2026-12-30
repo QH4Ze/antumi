@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitBlobReader } from './git-blob-reader'
+import { writeTestNodeCommand } from './test-node-command'
 
 describe('GitBlobReader', () => {
   let dir: string
@@ -20,8 +21,8 @@ describe('GitBlobReader', () => {
     execFileSync('git', ['init', '-q', dir])
     reader = new GitBlobReader(dir)
   })
-  afterEach(() => {
-    reader.close()
+  afterEach(async () => {
+    await reader.close()
     rmSync(dir, { recursive: true, force: true })
   })
 
@@ -48,7 +49,39 @@ describe('GitBlobReader', () => {
 
   it('refuses reads once closed, and anything that is not an object id', async () => {
     await expect(reader.read('HEAD', 1)).rejects.toThrow('not an object id')
-    reader.close()
+    await reader.close()
     await expect(reader.read('a'.repeat(40), 1)).rejects.toThrow('closed')
+  })
+
+  // Windows starts only a git.exe by its bare name.
+  describe.skipIf(process.platform === 'win32')('closing', () => {
+    // Starts a stand-in for git, and returns once it runs.
+    const running = async (script: string): Promise<{ read: Promise<unknown>; ended: string }> => {
+      const [started, ended] = [path.join(dir, 'started'), path.join(dir, 'ended')]
+      writeTestNodeCommand(dir, 'git', `const fs = require('node:fs')
+const ended = () => { fs.writeFileSync(${JSON.stringify(ended)}, ''); process.exit(0) }
+${script}
+fs.writeFileSync(${JSON.stringify(started)}, '')`)
+      vi.stubEnv('PATH', dir)
+      const read = reader.read('a'.repeat(40), 1).catch((error: unknown) => error)
+      await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 5000 })
+      return { read, ended }
+    }
+    afterEach(() => { vi.unstubAllEnvs() })
+
+    it('returns once git has let go of the repository by itself', async () => {
+      const { read, ended } = await running("process.stdin.resume().on('end', () => setTimeout(ended, 200))")
+      await reader.close()
+      expect(existsSync(ended)).toBe(true)
+      expect(await read).toMatchObject({ message: 'reader closed' })
+    })
+
+    it('does not wait on a git that never ends', async () => {
+      const { ended } = await running('setTimeout(ended, 20_000)')
+      const at = Date.now()
+      await reader.close()
+      expect(Date.now() - at).toBeLessThan(3000)
+      expect(existsSync(ended)).toBe(false)
+    })
   })
 })

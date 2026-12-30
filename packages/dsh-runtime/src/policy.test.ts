@@ -89,8 +89,9 @@ describe('DSH policy enforcement', () => {
   })
 
   it('runs only the commands Antumi\'s whitelist takes as reading, whatever their first word', () => {
-    const config = DshRuntimeConfig.parse({ workDirs: ['/work/web'] })
-    for (const command of ['rg -n foo src | head -20', 'git log --oneline -5', 'cat a && wc -l b', 'rg foo', 'cd /work/web && ls', `git -C ${process.cwd()} log`]) {
+    const root = process.platform === 'win32' ? 'C:/work/web' : '/work/web'
+    const config = DshRuntimeConfig.parse({ workDirs: [root] })
+    for (const command of ['rg -n foo src | head -20', 'git log --oneline -5', 'cat a && wc -l b', 'rg foo', `cd ${root} && ls`, `git -C "${process.cwd().replaceAll('\\', '/')}" log`]) {
       expect(toolRefusal('plan', 'bash', { command }, config), command).toBeUndefined()
     }
     for (const command of ['rg --pre=./x foo', 'tree -o out', 'git diff --output=x', 'tail -f log', 'file -C -m m', 'git log --format=%GS']) {

@@ -55,6 +55,7 @@ import {
   importErrorText,
   importWarningText
 } from './CodingRuleImportDialog'
+import { RuleProjectField, RuleScopeField, useRuleTarget } from './CodingRuleTarget'
 import { projectName } from './ProjectPicker'
 import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { SettingsEmptyState } from './SettingsEmptyState'
@@ -94,8 +95,6 @@ const NEW_DRAFT: RuleDraft = {
   enabled: true,
   imported: null
 }
-
-const CUSTOM_PROJECT = '__custom__'
 
 function draftFromRule(rule: CodingRule): RuleDraft {
   return {
@@ -146,10 +145,7 @@ function RuleForm({ draft, projects, onDone }: { draft: RuleDraft; projects: rea
   const [name, setName] = useState(draft.name)
   const [description, setDescription] = useState(draft.description)
   const [content, setContent] = useState(draft.content)
-  const [scope, setScope] = useState<CodingRuleScope>(draft.scope)
-  const knownProject = draft.projectPath !== null && projects.includes(draft.projectPath)
-  const [customProjectMode, setCustomProjectMode] = useState(draft.scope === 'project' && draft.projectPath !== null && !knownProject)
-  const [projectPath, setProjectPath] = useState(draft.projectPath ?? (projects[0] ?? ''))
+  const target = useRuleTarget(projects, draft)
   const [allAgents, setAllAgents] = useState(draft.agents === null)
   const [selectedAgents, setSelectedAgents] = useState<string[]>(draft.agents ?? [])
   const [workMode, setWorkMode] = useState<CodingRuleWorkMode>(draft.workMode)
@@ -160,7 +156,6 @@ function RuleForm({ draft, projects, onDone }: { draft: RuleDraft; projects: rea
   const [draggingFile, setDraggingFile] = useState(false)
   const [saving, setSaving] = useState(false)
   const enabledId = useId()
-  const scopeId = useId()
   const workModeId = useId()
   const precedenceId = useId()
   const agentsId = useId()
@@ -214,13 +209,12 @@ function RuleForm({ draft, projects, onDone }: { draft: RuleDraft; projects: rea
     void applyImportedFile(dropped)
   }
 
-  const trimmedProject = scope === 'project' ? (projectPath.trim() || null) : null
   const fields = {
     name: name.trim(),
     description: description.trim(),
     content: content.trim(),
-    scope,
-    projectPath: trimmedProject,
+    scope: target.scope,
+    projectPath: target.projectPath,
     agents: allAgents ? null : selectedAgents,
     workMode,
     precedence,
@@ -303,24 +297,7 @@ function RuleForm({ draft, projects, onDone }: { draft: RuleDraft; projects: rea
       </label>
 
       <div className="coding-rules-form-grid">
-        <div className="coding-rules-field">
-          <span id={scopeId} className="coding-rules-field-label">{t('CodingRules.fieldScope')}</span>
-          <Segmented
-            labelId={scopeId}
-            value={scope}
-            options={[
-              { value: 'global' as const, label: t('CodingRules.scopeGlobal') },
-              { value: 'project' as const, label: t('CodingRules.scopeProject') }
-            ]}
-            onChange={(next) => {
-              setScope(next)
-              if (next === 'project' && !projectPath && projects[0]) {
-                setProjectPath(projects[0])
-                setCustomProjectMode(false)
-              }
-            }}
-          />
-        </div>
+        <RuleScopeField target={target} label={t('CodingRules.fieldScope')} />
 
         <div className="coding-rules-field">
           <span id={workModeId} className="coding-rules-field-label">{t('CodingRules.fieldWorkMode')}</span>
@@ -337,33 +314,7 @@ function RuleForm({ draft, projects, onDone }: { draft: RuleDraft; projects: rea
         </div>
       </div>
 
-      {scope === 'project' && (
-        <div className="coding-rules-field">
-          <span className="coding-rules-field-label">{t('CodingRules.fieldProject')}</span>
-          {projects.length > 0 && (
-            <ChatPicker label={t('CodingRules.fieldProject')} value={customProjectMode ? CUSTOM_PROJECT : projectPath} placeholder="" size="field" placement="below"
-              options={[...projects.map((folder) => ({ value: folder, label: `${projectName(host, folder)} — ${folder}` })), { value: CUSTOM_PROJECT, label: t('CodingRules.fieldProjectCustom') }]}
-              onChange={(value) => {
-                if (value === CUSTOM_PROJECT) {
-                  setCustomProjectMode(true)
-                } else {
-                  setCustomProjectMode(false)
-                  setProjectPath(value)
-                }
-              }} />
-          )}
-          {(customProjectMode || projects.length === 0) && (
-            <input
-              className="input mono"
-              value={projectPath}
-              onChange={(event) => setProjectPath(event.target.value)}
-              placeholder={t('CodingRules.fieldProjectPlaceholder')}
-              spellCheck={false}
-            />
-          )}
-          <span className="coding-rules-field-hint">{t('CodingRules.fieldProjectHint')}</span>
-        </div>
-      )}
+      <RuleProjectField target={target} hint />
 
       <div className="coding-rules-field">
         <span id={precedenceId} className="coding-rules-field-label">{t('CodingRules.fieldPrecedence')}</span>

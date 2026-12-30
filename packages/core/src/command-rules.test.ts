@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { READ_ONLY_COMMAND_SOURCE } from '@antumi/protocol'
-import { commandPrefixes, readOnlyCommand, readOnlyRefusal, wrappedShellScript } from './command-rules'
+import { commandPrefixes, readOnlyCommand as nativeCommand, readOnlyRefusal, wrappedShellScript } from './command-rules'
 
 const of = (command: string) => commandPrefixes(command)?.map((words) => words.join(' ')) ?? null
 
@@ -122,6 +122,13 @@ describe('wrappedShellScript', () => {
 })
 
 describe('readOnlyCommand', () => {
+  // The POSIX examples and the Windows counterexamples must exercise the same two
+  // dialects on every host. Use the real wrapper for the host's own dialect.
+  const forPlatform = (platform: 'linux' | 'win32'): typeof nativeCommand =>
+    new Function('process', `${READ_ONLY_COMMAND_SOURCE}\nreturn readOnlyCommand`)({ platform })
+  const readOnlyCommand = process.platform === 'win32' ? forPlatform('linux') : nativeCommand
+  const windows = process.platform === 'win32' ? nativeCommand : forPlatform('win32')
+
   it('lets reading, searching and git and gh reads through, piped or chained', () => {
     for (const command of [
       'gh issue view 26 --repo flyhero/antumi', 'gh pr diff 12', 'gh pr list --json number,title -L 5',
@@ -193,7 +200,6 @@ describe('readOnlyCommand', () => {
   })
 
   it('on Windows, takes no cmd switch, UNC path, PowerShell parameter or quote but plain ASCII', () => {
-    const windows = new Function('process', `${READ_ONLY_COMMAND_SOURCE}\nreturn readOnlyCommand`)({ platform: 'win32' }) as (command: string) => boolean
     for (const command of [
       'echo "a\u201d ; calc ; \u201c"', 'echo "a\u2013b"', 'sort /O x f', 'find /v x f', 'cat //host@SSL/x', 'rg x //host/share',
       'cat -Wait f', 'ls -ErrorAction Inquire', 'echo -OutVariable x', "cat 'f'", 'echo %PATH%',
@@ -251,7 +257,6 @@ describe('readOnlyCommand', () => {
       // Names in the place of a tool's own words: uniq writes its second.
       'uniq src/*', 'uniq in^', 'gh issue view src/*'
     ]) expect(readOnlyCommand(command), command).toBe(false)
-    const windows = new Function('process', `${READ_ONLY_COMMAND_SOURCE}\nreturn readOnlyCommand`)({ platform: 'win32' }) as (command: string) => boolean
     for (const command of ['git show HEAD^', 'ls src/*.ts']) expect(windows(command), command).toBe(false)
   })
 
@@ -272,7 +277,6 @@ describe('readOnlyCommand', () => {
     for (const command of [
       'grep "a\\\\" f', 'grep "a\\"; id; \\"" f', 'grep "\\$(id)" f', 'grep "\\`id\\`" f', 'grep "a\\!b" f', 'grep "a\\\nb" f', 'grep "(a)\\1" f', 'grep a\\|b f'
     ]) expect(readOnlyCommand(command), command).toBe(false)
-    const windows = new Function('process', `${READ_ONLY_COMMAND_SOURCE}\nreturn readOnlyCommand`)({ platform: 'win32' }) as (command: string) => boolean
     expect(windows('grep "a\\|b" f')).toBe(false)
   })
 
@@ -312,7 +316,6 @@ describe('readOnlyCommand', () => {
       'gh pr list --search secret', 'gh issue list -S secret']) expect(readOnlyCommand(command), command).toBe(false)
     for (const command of ['head -n 5 a.txt', 'head -5 a.txt', 'head -n -5 a.txt', 'cut -d- -f2- a.txt', 'cut -d, -f1,3 a.csv', 'cat -n a.txt', 'wc -l a.txt',
       'cmp -i 10:20 a b', 'diff -r -X ignore d1 d2', 'du -sh .']) expect(readOnlyCommand(command), command).toBe(true)
-    const windows = new Function('process', `${READ_ONLY_COMMAND_SOURCE}\nreturn readOnlyCommand`)({ platform: 'win32' }) as (command: string) => boolean
     for (const command of ['cat CON', 'cat nul.txt', 'rg x COM1', 'cat sub\\aux', 'cat env:HOME', 'cat HKLM:x', 'cat C:CON', 'grep x c:aux', 'cat "CON .txt"']) expect(windows(command), command).toBe(false)
     for (const command of ['cat C:a.txt', 'cat console.log', 'cat src/a.ts']) expect(windows(command), command).toBe(true)
   })
@@ -343,7 +346,6 @@ describe('readOnlyCommand', () => {
     expect(readOnlyCommand('git blame -S revs f')).toBe(false)
     expect(readOnlyCommand('git blame -L 1,20 f')).toBe(true)
     expect(readOnlyCommand('git blame -L1,20 f')).toBe(true)
-    const windows = new Function('process', `${READ_ONLY_COMMAND_SOURCE}\nreturn readOnlyCommand`)({ platform: 'win32' }) as (command: string) => boolean
     for (const command of ['git blame -SCON f', 'git --no-pager blame -SNUL.txt f', 'git log -SCON']) expect(windows(command), command).toBe(false)
     expect(windows('git log -Sneedle')).toBe(true)
   })

@@ -9,7 +9,7 @@ const SOURCE_KINDS = {
 } as const satisfies Record<string, MessageKey>
 const KINDS = {
   ...SOURCE_KINDS, page: 'PluginRuns.page', event: 'PluginRuns.event', schedule: 'PluginRuns.schedule', command: 'PluginRuns.command',
-  view: 'PluginRuns.view', mention: 'PluginRuns.mention', tool: 'PluginRuns.tool', beforeTool: 'PluginRuns.beforeTool', context: 'PluginRuns.context', memoryRecall: 'PluginRuns.memoryRecall', memoryRemember: 'PluginRuns.memoryRemember', quota: 'PluginRuns.quota', checkinInspect: 'PluginRuns.checkinInspect', checkinClaim: 'PluginRuns.checkinClaim', handshake: 'PluginRuns.handshake'
+  view: 'PluginRuns.view', mention: 'PluginRuns.mention', tool: 'PluginRuns.tool', beforeTool: 'PluginRuns.beforeTool', background: 'PluginRuns.background', context: 'PluginRuns.context', memoryRecall: 'PluginRuns.memoryRecall', memoryRemember: 'PluginRuns.memoryRemember', quota: 'PluginRuns.quota', checkinInspect: 'PluginRuns.checkinInspect', checkinClaim: 'PluginRuns.checkinClaim', handshake: 'PluginRuns.handshake'
 } as const satisfies Record<PluginMethod, MessageKey>
 const known = new Map<string, (typeof KINDS)[PluginMethod]>(Object.entries(KINDS))
 

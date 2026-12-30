@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { PullRequestRepo } from '@antumi/protocol'
+import { PullRequestRepo } from '@antumi/protocol'
+import { CnbClient } from './cnb-client'
+import { parseGitHubRemote } from './github-remote'
+import { GitLabClient } from './gitlab-client'
 import { parseRemoteLocation, pullRequestRemote, type PullRequestRemotes, type RemoteLocation } from './pull-request-remote'
 
 describe('parseRemoteLocation', () => {
@@ -17,6 +20,24 @@ describe('parseRemoteLocation', () => {
   it('refuses what names no project', () => {
     for (const url of ['https://gitlab.com/group', 'git@gitlab.com:group/..', 'git@gitlab.com:-bad/x', '/Users/me/repo', 'file:///tmp/repo.git', 'https://h:99999/a/b', '']) {
       expect(parseRemoteLocation(url), url).toBeNull()
+    }
+  })
+})
+
+describe('the repository schema', () => {
+  // A link the schema refuses fails the whole list it is read or sent in.
+  it('takes every repository a remote can name', async () => {
+    const none = { credentialsFor: () => [], instanceSettings: () => null }
+    const hosts = { gitlab: new GitLabClient(none, { glab: async () => null }), cnb: new CnbClient(none) }
+    for (const name of ['app', '.github', '...', '..app', '_app', 'a--b', 'app.', '-app', '0']) {
+      const github = parseGitHubRemote(`https://github.com/flyhero/${name}`)
+      if (!github) throw new Error(`not read: ${name}`)
+      expect(PullRequestRepo.safeParse(github).success, name).toBe(true)
+      for (const [host, client] of [['gitlab.com', hosts.gitlab], ['cnb.cool', hosts.cnb]] as const) {
+        const location = parseRemoteLocation(`https://${host}/_team/.sub/${name}`)
+        if (!location) { expect(name).toBe('-app'); continue }
+        expect(PullRequestRepo.safeParse(await client.repoFor(location)).success, `${host} ${name}`).toBe(true)
+      }
     }
   })
 })

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { acceptAgentMemory, type HeldMemory } from '../agent-memories'
 import { useCore, useHostKey } from '../core-store'
 import { t } from '../i18n'
-import { openAgentProfile } from './AgentProfiles'
+import { openAgentProfile } from '../agent-profile-editor-state'
 
 // What the user does about a write core held, on the row of its call: accept it, which alone puts
 // it to use, or open the agent's memory to read it among the rest. Beside the row rather than in

@@ -47,18 +47,21 @@ describe('Antumi extension for omp', () => {
 
   it('lets plan and readOnly read, search and run read-only commands, and refuses the rest', async () => {
     for (const mode of ['plan', 'readOnly'] as const) {
-      const { blocked } = await load({ mode, workDirs: ['/tmp'] })
+      const root = process.platform === 'win32' ? 'C:/tmp' : '/tmp'
+      const { blocked } = await load({ mode, workDirs: [root] })
       for (const tool of ['read', 'grep', 'glob', 'ast_grep', 'ask', 'todo', 'mcp__antumi_show_preview']) expect(await blocked(tool, { path: 'a.txt' })).toBeNull()
       for (const command of [
-        'git diff HEAD', 'git status', 'ls -la', 'rg TODO src', 'find . -name "*.ts"',
+        'git diff HEAD', 'git status', 'ls', 'rg TODO src', 'find . -name "*.ts"',
         'rg -n "alpha|beta" README.md', 'grep -nE "(a|b)" "file name"', 'rg -in -e "a|b" src',
-        'rg foo', 'cd ' + cwd + ' && git show HEAD^', 'git -C /tmp log -1', 'ls src/*.ts',
+        'rg foo', `cd "${cwd.split(path.sep).join('/')}" && git show HEAD`, `git -C ${root} log -1`,
         // Each part of a pipe or a list is held to the same whitelist.
         'find . -name "a|b"', 'rg foo src | head', 'rg "a|b" src | head', 'rg "a|b" src; echo hello', 'rg "a|b" src' + '\n' + 'echo hello',
       ]) expect(await blocked('bash', { command })).toBeNull()
-      const singleQuoted = await blocked('bash', { command: "rg -n 'alpha|beta' README.md" })
-      if (process.platform === 'win32') expect(singleQuoted).toContain('只读命令')
-      else expect(singleQuoted).toBeNull()
+      for (const command of ['ls -la', `cd "${cwd.split(path.sep).join('/')}" && git show HEAD^`, 'ls src/*.ts', "rg -n 'alpha|beta' README.md"]) {
+        const refusal = await blocked('bash', { command })
+        if (process.platform === 'win32') expect(refusal).toContain('只读命令')
+        else expect(refusal).toBeNull()
+      }
       for (const command of [
         'rm a', 'git branch new', 'find . -delete', 'rg foo | sh', 'rg "a|b" > out.txt', 'rg "a|b" < in.txt', 'rg "a|b"; rm x',
         'rg "a|$HOME"', 'rg "a|$(echo beta)"', 'rg "unterminated|pattern', 'rg "a|b" \\',
