@@ -1,5 +1,5 @@
 import { localized, t, tr } from '../i18n'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type ChangedFile, type Commit, type FileDiff, type FolderChanges, type RepoChanges, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { revealChatEdit } from '../window-store'
@@ -223,6 +223,8 @@ export function CommitList({ commits, label }: { commits: readonly Commit[]; lab
 // reads when there are none.
 export function ChangedFiles({ label, files, empty, onOpen }: { label: string; files: readonly ChangedFile[]; empty: string; onOpen: (file: string) => void }) {
   const view = usePreferences((p) => p.changedFilesView)
+  const totals = useMemo(() => changeLineTotals(files), [files])
+  const tree = useMemo(() => view === 'tree' && files.length ? changedFileTree(files) : null, [files, view])
   if (files.length === 0) {
     return (
       <>
@@ -238,7 +240,7 @@ export function ChangedFiles({ label, files, empty, onOpen }: { label: string; f
         <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
         <span className="inspector-row-label">{label}</span>
         <span className="inspector-pill">{tr('Inspector.files', { value1: files.length })}</span>
-        <LineCounts className="inspector-row-counts" {...changeLineTotals(files)} />
+        <LineCounts className="inspector-row-counts" {...totals} />
         <button
           type="button"
           className="tool-button inspector-row-action"
@@ -253,7 +255,7 @@ export function ChangedFiles({ label, files, empty, onOpen }: { label: string; f
           {view === 'tree' ? <ListIcon /> : <TreeIcon />}
         </button>
       </summary>
-      {view === 'tree' ? <FileTree nodes={changedFileTree(files)} onOpen={onOpen} /> : <FileList files={files} onOpen={onOpen} />}
+      {tree ? <FileTree nodes={tree} onOpen={onOpen} /> : <FileList files={files} onOpen={onOpen} />}
     </details>
   )
 }
