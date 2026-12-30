@@ -66,6 +66,7 @@
 .settings .settings-row-label { font-size: 14px; font-weight: 500; }
 .settings .settings-row-description { margin-top: 4px; max-width: 60ch; text-wrap: pretty; }
 .settings .settings-row-control { margin-left: auto; }
+.settings .settings-row[data-revealed] { border-radius: var(--radius-xs); background: var(--accent-bg); box-shadow: 0 0 0 8px var(--accent-bg); scroll-margin-block: 48px; }
 .settings .settings-row:has(.palette-picker) .settings-row-text { flex-basis: 100%; }
 .settings .settings-row:has(.palette-picker) .settings-row-control { margin-left: 0; }
 .settings .settings-row:has(.backdrop-picker) { padding-top: 16px; }

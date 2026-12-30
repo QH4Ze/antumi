@@ -698,7 +698,10 @@
     "backToSquadList": "Back to team list",
     "newDevelopmentSquad": "New team",
     "aReadOnlyLeaderCoordinatesMembersBreaksDown": "See who does what or create a task for a team.",
-    "newSquad_1931": "{value1}New team"
+    "newSquad_1931": "{value1}New team",
+    "teamToolSettings": "Team tool settings",
+    "callsOff": "The built-in tool “Hand work to teams” is off, so @ mentioning a team in a conversation does nothing.",
+    "turnCallsOn": "Turn it on"
   },
   "TaskExecutorPicker": {
     "unavailable": " · Cannot take tasks",
@@ -3182,6 +3185,8 @@
   "SupportSettings": {
     "title": "Support & feedback",
     "description": "Having trouble, sharing an idea or looking for other Antumi users?",
+    "website": "Website",
+    "copyEmail": "Copy email address {email}",
     "share": "Share Antumi",
     "shareDescription": "Preview and copy a message",
     "copyShare": "Copy share text",
@@ -4062,7 +4067,8 @@
     "restore": "Restore",
     "maximize": "Maximize",
     "hideBrowser": "Hide browser",
-    "hideBrowserKeepsRunning": "Hide (browser keeps running)"
+    "hideBrowserKeepsRunning": "Hide (browser keeps running)",
+    "settings": "Browser settings"
   },
   "PanelWindow": {
     "openSeparate": "Own window",
@@ -4694,7 +4700,8 @@
     "forkedFrom": "Forked from “{value1}”",
     "investigatedFrom": "From investigation “{value1}”",
     "forkedFromDeleted": "Forked from a deleted conversation",
-    "openSource": "Open source conversation"
+    "openSource": "Open source conversation",
+    "autoArchiveSettings": "Auto-archive settings…"
   },
   "ConversationBranches": {
     "switchedToAgentWillBeNotifiedWithYour": "Switched to {branch}. Agent will be notified with your next message.",
@@ -6578,6 +6585,8 @@
     "retryTranslation": "Retry translation"
   },
   "UsageBar": {
+    "largeTasks": "Plenty of quota for large or parallel tasks",
+    "routineTasks": "Use another model for routine work",
     "toppedUpBalance": "Top-up balance",
     "grantedBalance": "Promotional balance",
     "signInCredentialsExpiredRunToRefresh": "Sign-in credentials expired. Run {value1} to refresh",
@@ -6713,7 +6722,8 @@
     "temp": "Temporary folders",
     "tempNote": "Mostly left by one-off checks or reviews",
     "othersTotal": "{count} more not made by Antumi · {size} used{counting, select, yes { (still calculating)} other {}} · not selected by default, never cleaned automatically",
-    "externalCaution": "{count} of them {count, plural, one {was} other {were}} not made by Antumi, and an agent may be working there. Check first{recent, plural, =0 {} one { (# touched in the last 24 hours)} other { (# touched in the last 24 hours)}}."
+    "externalCaution": "{count} of them {count, plural, one {was} other {were}} not made by Antumi, and an agent may be working there. Check first{recent, plural, =0 {} one { (# touched in the last 24 hours)} other { (# touched in the last 24 hours)}}.",
+    "settings": "Worktree settings"
   },
   "chatSurface": {
     "uncommittedProjectChangesMayIncludeYourOwnClick": "Uncommitted project changes may include your own; click to view in inspector"

@@ -1,5 +1,7 @@
 import type { AgentProfile } from './agents'
+import type { Conversation } from './conversation'
 import { agentName, folderName } from './conversation'
+import { conversationStatus } from './conversation-rows'
 import type { Task } from './task'
 import { checkCancel, checkChatResume, checkMove } from './task'
 import { dependenciesOf, startBlockerOf } from './task-start'
@@ -31,8 +33,23 @@ export function taskProjects(tasks: Iterable<Task>): string[] {
   return paths.sort((a: string, b: string) => folderName(a).localeCompare(folderName(b)) || a.localeCompare(b))
 }
 
+// A pull request analysed automatically never becomes work to start: its review is the work
+// (protocol's review-task.ts).
+export function isReviewTask(task: Task): boolean {
+  return task.status === 'pending' && task.sourceInvestigationOnly === true && task.pullRequest === true
+}
+
+// The status the board shows a task under: its own, but a review's by how far it is.
+export function boardStatus(task: Task, conversations: Map<string, Conversation>): string {
+  if (!isReviewTask(task)) return task.status
+  const chat = conversations.get(task.sourceInvestigationConversationId ?? '')
+  if (chat === undefined) return 'review'
+  const status = conversationStatus(chat)
+  return status === 'running' || (status !== 'waiting' && (chat.starting || chat.fetching)) ? 'running' : 'review'
+}
+
 // project: a path to show only its tasks, or null for all.
-export function taskSections(tasks: Iterable<Task>, project: string | null = null): TaskSections {
+export function taskSections(tasks: Iterable<Task>, project: string | null = null, conversations: Map<string, Conversation> = new Map<string, Conversation>()): TaskSections {
   const sections: TaskSections = { review: [], running: [], pending: [], finished: [] }
   const all: Task[] = []
   for (const task of tasks) {
@@ -40,18 +57,19 @@ export function taskSections(tasks: Iterable<Task>, project: string | null = nul
   }
   all.sort((a: Task, b: Task) => b.updatedAt - a.updatedAt)
   for (const task of all) {
-    if (task.status === 'review') sections.review.push(task)
-    else if (task.status === 'running') sections.running.push(task)
-    else if (task.status === 'pending') sections.pending.push(task)
+    const status = boardStatus(task, conversations)
+    if (status === 'review') sections.review.push(task)
+    else if (status === 'running') sections.running.push(task)
+    else if (status === 'pending') sections.pending.push(task)
     else sections.finished.push(task)
   }
   return sections
 }
 
-export function tasksToReview(tasks: Iterable<Task>): number {
+export function tasksToReview(tasks: Iterable<Task>, conversations: Map<string, Conversation> = new Map<string, Conversation>()): number {
   let count = 0
   for (const task of tasks) {
-    if (task.status === 'review') count += 1
+    if (boardStatus(task, conversations) === 'review') count += 1
   }
   return count
 }

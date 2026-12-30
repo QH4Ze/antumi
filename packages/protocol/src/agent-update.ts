@@ -72,7 +72,7 @@ function renewedNoteEnd(trimmed: string): number | null {
   const prefix = Object.values(RENEWED_PREFIXES).find((each) => trimmed.startsWith(each))
   if (prefix === undefined) return null
   const end = trimmed.indexOf(RENEWED_END, prefix.length)
-  return end > prefix.length && !/\s/.test(trimmed.slice(prefix.length, end)) ? end + RENEWED_END.length : null
+  return end > prefix.length && !/[\r\n]/.test(trimmed.slice(prefix.length, end)) ? end + RENEWED_END.length : null
 }
 
 export function hasRenewedHomeNote(text: string): boolean {

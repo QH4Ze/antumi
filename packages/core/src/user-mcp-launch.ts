@@ -8,7 +8,7 @@ import { renewSignIn } from './mcp-oauth'
 import { ReadOnlyToolFilter } from './mcp-read-only-filter'
 import { McpServerStore, type ResolvedMcpServer } from './mcp-servers'
 import { pluginEnvironment } from './plugin-process'
-import { GEMINI_RELAY_ENV } from './agents/antigravity/gemini-relay'
+import { GEMINI_RELAY_ENV } from './agents/antigravity/gemini-relay-env'
 import { PROVIDER_KEY_ENV, PROVIDER_MARK_ENV } from './provider-launch'
 
 // What an agent starts in place of one of the user's MCP servers (mcp-main --run): it reads the

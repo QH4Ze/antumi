@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ComponentProps } from 'react'
 import { usePreferences } from '../preferences'
 import { t } from '../i18n'
 import { BoltIcon, BrainIcon, LockIcon } from './icons'
+import { MenuSubmenu } from './ContextMenu'
 import { Segmented, Toggle } from './SettingsControls'
 import { ChatModelMenu, ChatPicker, PickerItem, PickerShell, type ModelDefaultChoice, type ModelOption, type PickerOption, type PickerSize } from './ChatPicker'
 import { labelValue } from '../text-punctuation'
@@ -61,7 +62,37 @@ function RouteSettings({ efforts, effort, tiers, tier, disabled, onEffort, onTie
   )
 }
 
-export function ModelRoutePicker({ agents = [], agent, onAgent, providers = [], provider, onProvider, closeOnProvider = false, accounts = [], account, onAccount, onManage, providersLocked = false, providerFixed = false, split = false, placeholder, models, model, resolvedModel, effort, tier, onModel, onEffort, onTier, defaultChoice = null, onDefault, disabled = false, routeLocked = false, title, tone, align = 'start', placement = 'below', size, onRefresh, refreshing = false, refreshFailed = false }: {
+export type RoutePermission = Pick<ComponentProps<typeof ChatPicker>, 'label' | 'value' | 'options' | 'buttonIcon' | 'disabled' | 'title' | 'tone' | 'onChange'>
+
+function RoutePermissionRow({ permission, close }: { permission: RoutePermission; close: () => void }) {
+  const [open, setOpen] = useState(false)
+  const { label, value, options, buttonIcon, title, tone, onChange } = permission
+  const disabled = Boolean(permission.disabled || options.length === 0)
+  return (
+    <div className="model-route-permission" data-menu-group="" data-tone={tone}>
+      <MenuSubmenu
+        label={label}
+        icon={buttonIcon}
+        value={options.find((option) => option.value === value)?.label ?? '—'}
+        title={title}
+        disabled={disabled}
+        placement="above-end"
+        open={open && !disabled}
+        onOpen={() => setOpen(true)}
+        onClose={() => setOpen(false)}
+      >
+        {options.map((option) => (
+          <PickerItem key={option.value} option={option} checked={option.value === value} onSelect={() => {
+            close()
+            if (option.value !== value) onChange(option.value)
+          }} />
+        ))}
+      </MenuSubmenu>
+    </div>
+  )
+}
+
+export function ModelRoutePicker({ agents = [], agent, onAgent, providers = [], provider, onProvider, closeOnProvider = false, accounts = [], account, onAccount, onManage, providersLocked = false, providerFixed = false, split = false, placeholder, models, model, resolvedModel, effort, tier, onModel, onEffort, onTier, defaultChoice = null, onDefault, disabled = false, routeLocked = false, title, tone, align = 'start', placement = 'below', size, permission, onRefresh, refreshing = false, refreshFailed = false }: {
   // The agents the route may run on, each with its mark as icon, as a row above the rest; picking one
   // is the caller's to follow with its providers and models. A disabled one says why in description.
   agents?: readonly PickerOption[]
@@ -107,6 +138,7 @@ export function ModelRoutePicker({ agents = [], agent, onAgent, providers = [], 
   align?: 'start' | 'end'
   placement?: 'above' | 'below'
   size?: PickerSize
+  permission?: RoutePermission
   // Reads the agent's models again, from a button beside the list's heading.
   onRefresh?: () => void
   refreshing?: boolean
@@ -207,6 +239,7 @@ export function ModelRoutePicker({ agents = [], agent, onAgent, providers = [], 
         />}
       </div>
       </div>
+      {permission && <RoutePermissionRow key={agent} permission={permission} close={close} />}
     </div>
   )
   if (!split) {
