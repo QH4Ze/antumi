@@ -4,18 +4,23 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Poin
 import { RotateLeftIcon } from './icons'
 import { RowHeading, RowMark, RowsUnderTitle, useMarkedRows } from './ThisComputersRows'
 
+const bringIntoView = (row: HTMLElement | null) => row?.scrollIntoView({ block: 'nearest' })
+
 export function SettingsRow({
   label,
   description,
-  control
+  control,
+  revealed
 }: {
   label: ReactNode
   description?: ReactNode
   control: (labelId: string) => ReactNode
+  // One a link led here for.
+  revealed?: boolean
 }) {
   const labelId = useId()
   return (
-    <div className="settings-row">
+    <div className="settings-row" data-revealed={revealed || undefined} ref={revealed ? bringIntoView : undefined}>
       <div className="settings-row-text">
         <RowHeading>
           <div id={labelId} className="settings-row-label">

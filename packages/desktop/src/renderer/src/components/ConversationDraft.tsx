@@ -42,8 +42,8 @@ import { PluginDraftNotice } from './PluginDraftNotice'
 import { messageReferences, writeMentionedText } from '../chat-mentions'
 import { defaultStartMode, effortLabel, effortOption, globalPermissionModeLabel, modeDescription, modeIcon, modeLabel, modeOptions, modeTone, serviceTierOptions, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatPicker, modelMeta } from './ChatPicker'
-import { ModelRoutePicker } from './ModelRoutePicker'
-import { AgentIcon, CloseIcon, EnterIcon, ExternalIcon, FolderIcon, ShieldCheckIcon } from './icons'
+import { ModelRoutePicker, type RoutePermission } from './ModelRoutePicker'
+import { AgentIcon, CloseIcon, EnterIcon, ExternalIcon, FolderIcon, LockIcon, ShieldCheckIcon } from './icons'
 import { ExecutionEnvironmentPicker, SshFolderDialog } from './ExecutionEnvironmentPicker'
 import { SourceMark } from './SourceMark'
 import { ProjectPicker, projectNames } from './ProjectPicker'
@@ -665,6 +665,24 @@ export function ConversationDraft() {
       setMoving(false)
     }
   }
+  const modeLocked = profile?.capability === 'readOnly' && !readsByInstruction
+  const permission: RoutePermission | undefined = agent && permissionPickerShown ? {
+    label: t('ChatHandoff.permissionMode'),
+    buttonIcon: modeIcon(mode) ?? <ShieldCheckIcon />,
+    value: mode,
+    options: modeOptions(agent, offeredModes),
+    tone: modeTone(mode),
+    title: currentModeDescription ?? undefined,
+    disabled: busy || modeLocked,
+    onChange: (value) => {
+      const picked = ChatPermissionMode.safeParse(value)
+      if (!picked.success) return
+      touch('mode')
+      setModes({ ...modes, [agent]: picked.data })
+      if (issue) setHostPreference(host, 'investigationModes', { ...investigationModes, [agent]: picked.data })
+      else remember({ mode: picked.data })
+    }
+  } : undefined
   const route = (
     <ModelRoutePicker
       agents={agentChoices.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} />, description: agentNote(kind), level: providerOf(kind) ? undefined : quotaLevel(quotaVerdict(usage?.[kind], now, modelFor(kind))) }))}
@@ -704,6 +722,7 @@ export function ConversationDraft() {
       onManage={takesProviders && !profile ? () => openHostSettings(host, 'model-providers') : undefined}
       providerFixed={Boolean(profile && providerId)}
       split
+      permission={permission && (modeLocked ? { ...permission, buttonIcon: <LockIcon /> } : permission)}
       placeholder={!agent ? t('ConversationDraft.chooseAnAgent') : optionsSupported && catalog === undefined ? t('AgentModelPicker.loadingModels') : t('AgentModelPicker.agentDefaultModel')}
       models={routeModels}
       model={modelId}
@@ -901,27 +920,7 @@ export function ConversationDraft() {
                 {routeNow && moved?.route && <ChangedHint now={routeNow} was={moved.route.was} />}
                 {agent && optionsSupported && !isSshEnv && catalogResult === null && !effectiveProviderId && <ModelsUnavailableNote agent={agent} />}
                 <span className="chat-dock-spacer" />
-                {permissionPickerShown && agent && (
-                  <ChatPicker
-                    label={t('ChatHandoff.permissionMode')}
-                    buttonIcon={modeIcon(mode) ?? <ShieldCheckIcon />}
-                    value={mode}
-                    placeholder={t('ChatHandoff.permissionMode')}
-                    options={modeOptions(agent, offeredModes)}
-                    tone={modeTone(mode)}
-                    title={currentModeDescription ?? undefined}
-                    align="end"
-                    disabled={busy || (profile?.capability === 'readOnly' && !readsByInstruction)}
-                    onChange={(value) => {
-                      const picked = ChatPermissionMode.safeParse(value)
-                      if (!picked.success) return
-                      touch('mode')
-                      setModes({ ...modes, [agent]: picked.data })
-                      if (issue) setHostPreference(host, 'investigationModes', { ...investigationModes, [agent]: picked.data })
-                      else remember({ mode: picked.data })
-                    }}
-                  />
-                )}
+                {permission && <ChatPicker {...permission} placeholder={permission.label} align="end" />}
                 {agent && mode && moved?.mode && told.mode && mode !== moved.mode && !catalogLoading && <ChangedHint now={modeLabel(agent, mode)} was={modeLabel(moved.route?.agent ?? agent, moved.mode)} />}
                 {agent && <PluginButtons place="composerActions" composer={null} side="top-end" />}
                 <PromptEnhanceButton enhance={enhance} />

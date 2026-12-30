@@ -5,7 +5,7 @@ import { PLUGIN_CHECKINS_SINCE } from './plugin-checkins'
 // that however the app is numbered the plugins already out keep loading. Up to 0.23.4 the two were one.
 // Anything added for plugins raises the second number; a change that breaks them makes it 1.0.0,
 // which their ranges (<1.0.0) keep out. No pre-releases: a beta that adds something raises it too.
-export const PLUGIN_INTERFACE_VERSION = '0.26.0'
+export const PLUGIN_INTERFACE_VERSION = '0.27.0'
 
 // What a plugin may declare only when engines.antumi keeps out every Antumi from before it. An older
 // one drops the declaration and installs the rest: the plugin works without it unnoticed, and after an

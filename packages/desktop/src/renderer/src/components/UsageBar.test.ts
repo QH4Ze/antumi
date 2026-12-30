@@ -48,6 +48,14 @@ beforeEach(() => {
 })
 
 describe('status bar usage visibility', () => {
+  it('shows remaining quota in both the status text and meter when selected', () => {
+    usePreferences.setState({ usageDisplay: 'remaining' })
+    const html = render()
+    expect(html).toContain('剩 90%')
+    expect(html).toContain('width:90%')
+    expect(html).not.toContain('10%')
+  })
+
   it('leaves out an agent turned off, in the bar and in settings', () => {
     testCore.setState({ connection: 'connected', usage: { claude: reading('claude'), codex: reading('codex') } })
     usePreferences.setState({ ...DEFAULT_PREFERENCES })

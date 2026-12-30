@@ -8,7 +8,7 @@ import { hostName, useSeveralHosts } from '../host-links'
 import { openHostSettings } from '../front-host'
 import type { ConnectionState } from '../host-store'
 import { openGuide, setSchedulesOpen, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleDevicesPanel, toggleFilesPanel, toggleGitPanel, togglePluginPanel, togglePortsPanel, useSchedulesOpen, useWindow } from '../window-store'
-import { ALL_TABS, useBrowserTabs } from '../browser-state'
+import { useBrowserTabCount } from '../browser-state'
 import { formatBytes, worktreeRows, worktreeSummary } from '../worktree-groups'
 import { useWorktrees } from '../worktree-store'
 import { useShortcutLabel } from '../keyboard-shortcuts'
@@ -197,8 +197,9 @@ function SupportButton() {
 function BrowserButton({ side }: { side?: TooltipSide }) {
   const shortcut = usePanelShortcut('toggle-browser')
   const supported = useBrowserSupported()
-  const open = useWindow((s) => s.browserPanelOpen || s.panelWindows.includes('browser'))
-  const count = useBrowserTabs((s) => s[ALL_TABS]?.tabs.length ?? 0)
+  const windowed = useWindow((s) => s.panelWindows.includes('browser'))
+  const open = useWindow((s) => s.browserPanelOpen) || windowed
+  const count = useBrowserTabCount(windowed)
   if (!supported) return null
   return (
     <button

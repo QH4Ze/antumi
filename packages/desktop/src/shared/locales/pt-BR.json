@@ -731,7 +731,10 @@
     "backToSquadList": "Voltar à lista da equipe",
     "newDevelopmentSquad": "Nova equipe",
     "aReadOnlyLeaderCoordinatesMembersBreaksDown": "Veja as funções ou crie uma tarefa para a equipe.",
-    "newSquad_1931": "{value1}Nova equipe"
+    "newSquad_1931": "{value1}Nova equipe",
+    "teamToolSettings": "Ferramentas de equipe",
+    "callsOff": "A ferramenta integrada “Passar trabalho a equipes” está desativada, então mencionar uma equipe com @ em uma conversa não faz nada.",
+    "turnCallsOn": "Ativar"
   },
   "TaskExecutorPicker": {
     "unavailable": " · Não é possível realizar tarefas",
@@ -4097,7 +4100,8 @@
     "restore": "Restaurar",
     "maximize": "Maximizar",
     "hideBrowser": "Ocultar navegador",
-    "hideBrowserKeepsRunning": "Ocultar (o navegador continua funcionando)"
+    "hideBrowserKeepsRunning": "Ocultar (o navegador continua funcionando)",
+    "settings": "Configurações do navegador"
   },
   "PanelWindow": {
     "openSeparate": "Janela própria",
@@ -4729,7 +4733,8 @@
     "forkedFrom": "Bifurcado de “{value1}”",
     "investigatedFrom": "Da investigação “{value1}”",
     "forkedFromDeleted": "Bifurcado de uma conversa excluída",
-    "openSource": "Conversa de código aberto"
+    "openSource": "Conversa de código aberto",
+    "autoArchiveSettings": "Configurações de arquivamento automático…"
   },
   "ConversationBranches": {
     "switchedToAgentWillBeNotifiedWithYour": "Mudou para {branch}. Agent será notificado com sua próxima mensagem.",
@@ -6613,6 +6618,8 @@
     "retryTranslation": "Tentar novamente a tradução"
   },
   "UsageBar": {
+    "largeTasks": "Há cota para tarefas grandes ou paralelas",
+    "routineTasks": "Use outro modelo para tarefas de rotina",
     "toppedUpBalance": "Saldo de recargas",
     "grantedBalance": "Saldo promocional",
     "signInCredentialsExpiredRunToRefresh": "As credenciais de login expiraram. Execute {value1} para atualizar",
@@ -6748,7 +6755,8 @@
     "temp": "Pastas temporárias",
     "tempNote": "Em geral deixados por verificações ou revisões pontuais",
     "othersTotal": "Mais {count} não criados pelo Antumi · {size} em uso{counting, select, yes { (ainda calculando)} other {}} · não selecionados por padrão, nunca limpos automaticamente",
-    "externalCaution": "{count} {count, plural, one {deles não foi criado} other {deles não foram criados}} pelo Antumi, e um agente pode estar trabalhando ali. Verifique antes{recent, plural, =0 {} one { (# alterado nas últimas 24 horas)} other { (# alterados nas últimas 24 horas)}}."
+    "externalCaution": "{count} {count, plural, one {deles não foi criado} other {deles não foram criados}} pelo Antumi, e um agente pode estar trabalhando ali. Verifique antes{recent, plural, =0 {} one { (# alterado nas últimas 24 horas)} other { (# alterados nas últimas 24 horas)}}.",
+    "settings": "Configurações de worktree"
   },
   "chatSurface": {
     "uncommittedProjectChangesMayIncludeYourOwnClick": "As alterações não confirmadas no projeto podem incluir as suas próprias; clique para visualizar no inspetor"

@@ -731,7 +731,10 @@
     "backToSquadList": "返回团队列表",
     "newDevelopmentSquad": "新建团队",
     "aReadOnlyLeaderCoordinatesMembersBreaksDown": "查看团队分工，或直接为团队新建任务。",
-    "newSquad_1931": "{value1}新建团队"
+    "newSquad_1931": "{value1}新建团队",
+    "teamToolSettings": "团队工具设置",
+    "callsOff": "内置工具「派给团队」已关闭，会话里 @团队 不起作用。",
+    "turnCallsOn": "去开启"
   },
   "TaskExecutorPicker": {
     "unavailable": " · 不能执行任务",
@@ -4097,7 +4100,8 @@
     "restore": "还原",
     "maximize": "最大化",
     "hideBrowser": "隐藏浏览器",
-    "hideBrowserKeepsRunning": "隐藏（浏览器继续运行）"
+    "hideBrowserKeepsRunning": "隐藏（浏览器继续运行）",
+    "settings": "浏览器设置"
   },
   "PanelWindow": {
     "openSeparate": "独立窗口",
@@ -4729,7 +4733,8 @@
     "forkedFrom": "分叉自「{value1}」",
     "investigatedFrom": "来自调查「{value1}」",
     "forkedFromDeleted": "分叉自已删除的会话",
-    "openSource": "打开来源会话"
+    "openSource": "打开来源会话",
+    "autoArchiveSettings": "自动归档设置…"
   },
   "ConversationBranches": {
     "switchedToAgentWillBeNotifiedWithYour": "已切到 {branch}，下一条消息会告诉 Agent。",
@@ -6613,6 +6618,8 @@
     "retryTranslation": "重试翻译"
   },
   "UsageBar": {
+    "largeTasks": "额度充足，适合跑大任务或并行任务",
+    "routineTasks": "日常任务可换用其他模型，留出额度攻克难题",
     "toppedUpBalance": "充值余额",
     "grantedBalance": "赠金余额",
     "signInCredentialsExpiredRunToRefresh": "登录凭据已过期，运行一次 {value1} 即可刷新",
@@ -6748,7 +6755,8 @@
     "temp": "临时目录",
     "tempNote": "多是一次性的检查或审阅留下的",
     "othersTotal": "另有 {count} 个不是 Antumi 建的 · 占用 {size}{counting, select, yes {（还在统计）} other {}} · 默认不选，也不会自动清理",
-    "externalCaution": "其中 {count} 个不是 Antumi 建的，可能有智能体正在里面工作，请先确认{recent, plural, =0 {} other {（# 个在 24 小时内动过）}}。"
+    "externalCaution": "其中 {count} 个不是 Antumi 建的，可能有智能体正在里面工作，请先确认{recent, plural, =0 {} other {（# 个在 24 小时内动过）}}。",
+    "settings": "工作树设置"
   },
   "chatSurface": {
     "uncommittedProjectChangesMayIncludeYourOwnClick": "项目里还没提交的改动，也可能有你自己的；点开检查器看"
