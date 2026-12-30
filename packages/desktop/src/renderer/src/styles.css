@@ -521,33 +521,79 @@ body.stacked-panel-resizing * {
 .terminal-tab-strip {
   flex: 1;
   min-width: 0;
+  height: 34px;
   display: flex;
   align-items: center;
   gap: 2px;
 }
 
-.terminal-tabs {
+/* The tabs of the terminal and the browser. The open one is cut out of the header's bottom line and
+   flows into what it shows: the strip reaches down over that line, with room at its ends for the
+   tab's flared feet, which a scrolling box would clip. */
+/* A step darker than other dividers, or the tab's outline is lost on white. */
+.panel-tab-header { padding-bottom: 0; padding-left: 0; border-bottom-color: var(--border-2); }
+
+.panel-tabs {
   flex: 0 1 auto;
   min-width: 0;
+  height: 34px;
   display: flex;
+  align-self: flex-end;
+  align-items: flex-end;
   gap: 2px;
-  overflow-x: auto;
+  margin-bottom: -1px;
+  padding: 0 var(--radius);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--radius);
+}
+
+.panel-tabs::-webkit-scrollbar { display: none; }
+
+.panel-tab {
+  position: relative;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  padding-bottom: 2px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* The sticky surface: nearly solid over a wallpaper too, so the line does not show through. */
+.panel-tab[data-active] {
+  z-index: 1;
+  border-color: var(--border-2);
+  background: var(--surface-sticky);
+}
+
+.panel-tab[data-active]::before,
+.panel-tab[data-active]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--radius);
+  height: var(--radius);
+  pointer-events: none;
+}
+
+.panel-tab[data-active]::before {
+  left: calc(-1 * var(--radius));
+  background: radial-gradient(circle at 0 0, transparent calc(var(--radius) - 1.5px), var(--border-2) calc(var(--radius) - 1px) var(--radius), var(--surface-sticky) calc(var(--radius) + 0.5px));
+}
+
+.panel-tab[data-active]::after {
+  right: calc(-1 * var(--radius));
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--radius) - 1.5px), var(--border-2) calc(var(--radius) - 1px) var(--radius), var(--surface-sticky) calc(var(--radius) + 0.5px));
 }
 
 .terminal-tab-add {
   flex-shrink: 0;
-  margin-left: 2px;
 }
 
 .terminal-tab {
-  display: flex;
-  align-items: center;
   flex-shrink: 0;
-  border-radius: var(--radius-sm);
-}
-
-.terminal-tab[data-active] {
-  background: var(--surface-muted);
 }
 
 /* A tab an agent runs a command in: its icon before the command, and once it ends, a mark. */
@@ -567,7 +613,7 @@ body.stacked-panel-resizing * {
 
 .terminal-tab [role='tab'] {
   max-width: 160px;
-  padding: 4px 2px 4px 10px;
+  padding: 4px 2px 4px 8px;
   overflow: hidden;
   border: 0;
   background: transparent;
@@ -4349,7 +4395,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .statusbar .statusbar-feedback { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 24px; padding: 0 6px; }
 .statusbar .statusbar-feedback svg { width: 15px; height: 15px; }
 .statusbar .statusbar-feedback[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
-.feedback-issue-link { color: inherit; text-decoration: none; }
+.menu-link { color: inherit; text-decoration: none; }
 .feedback-community-dialog { width: min(420px, calc(100vw - 32px)); }
 .feedback-community-dialog .modal-body { gap: 12px; padding: 22px; }
 .feedback-community-description { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
@@ -4575,6 +4621,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 [data-level='critical'] { --level-color: var(--danger); }
 
 .usage-meter {
+  --quota-fill: var(--info);
   width: 44px;
   height: 5px;
   border-radius: 999px;
@@ -4587,11 +4634,24 @@ div.inspector-empty > p { margin: 0 0 8px; }
   height: 100%;
   border-radius: inherit;
   background: var(--level-color);
-  transition: width 0.3s;
 }
 
-.usage-meter[data-level='normal'] > span {
-  opacity: 0.6;
+.usage-meter[data-level='normal'],
+.usage-card-row[data-level='normal'] .usage-meter {
+  --level-color: var(--quota-fill);
+}
+
+.usage-meter > .usage-meter-fill {
+  --shine: light-dark(var(--surface), var(--text));
+  --stripe: color-mix(in srgb, var(--shine) 28%, transparent);
+  background:
+    repeating-linear-gradient(120deg, transparent 0 4px, var(--stripe) 4px 6px),
+    linear-gradient(90deg, var(--level-color), color-mix(in srgb, var(--level-color) 65%, var(--shine)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .usage-meter > span:first-child { transition: width 0.3s; }
+  .usage-meter > .usage-meter-time { transition: left 0.3s; }
 }
 
 .usage-window[data-level='warning'],
@@ -4745,7 +4805,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 /* Below the title, across the card: the card itself sits right above the status bar. */
-.usage-card-meter-hint { margin-left: auto; }
+.usage-card-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.usage-card-title .segmented { flex-shrink: 0; }
+.usage-card-title .segmented button { height: 22px; padding: 0 8px; font-size: 12px; }
 .usage-card-meter-info { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: help; }
 .usage-card-meter-info svg { width: 14px; height: 14px; }
 .usage-card-meter-info:hover, .usage-card-meter-info:focus-visible { background: var(--fill); color: var(--text-muted); }
@@ -10018,6 +10080,15 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* The agent menu keeps one size whichever agent, provider or model is picked: the list scrolls and the settings stay at the foot. The model-only menu is not held. */
 .menu:has(> .model-route:not(.model-route-models)) { width: 440px; height: min(420px, calc(100vh - 24px)); max-width: calc(100vw - 24px); }
 .menu:has(> .model-route .model-route-providers) { width: 600px; max-width: calc(100vw - 24px); }
+.menu:has(> .model-route > .model-route-permission) { height: min(462px, calc(100dvh - 24px)); max-height: 462px; min-width: min(340px, calc(100vw - 24px)); }
+.menu:has(> .model-route > .model-route-permission):has(.model-route-providers) { min-width: min(560px, calc(100vw - 24px)); }
+.model-route-permission { flex-shrink: 0; padding: 4px 8px; border-top: 1px solid var(--border); }
+.model-route-permission > .menu-item { min-height: 33px; }
+.model-route-permission > .menu-item .menu-item-title { flex-shrink: 0; }
+.model-route-permission > .menu-item .menu-item-path { margin-left: auto; }
+.model-route-permission[data-tone='bypass'] > .menu-item .menu-item-path { color: var(--danger); }
+.model-route-permission[data-tone='plan'] > .menu-item .menu-item-path { color: var(--warning-text); }
+.model-route-permission .submenu { width: min(300px, calc(100vw - 16px)); max-height: min(420px, calc(100dvh - 16px)); }
 .model-route { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .model-route-body { display: flex; flex: 1; min-width: 0; min-height: 0; }
 /* The agents, by their marks, above where they run. */
@@ -10048,6 +10119,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .model-route-providers > .menu-item { flex: none; width: calc(100% - 8px); margin: 4px; }
 .model-route-models { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .model-route-models > .chat-picker-scroll { min-height: 160px; }
+.model-route:has(> .model-route-permission) .model-route-models > .chat-picker-scroll,
+.model-route:has(> .model-route-permission) .model-route-empty { min-height: 0; }
 .model-route-settings { display: flex; flex-shrink: 0; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .model-route-setting { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .model-route-setting-icon { display: grid; flex-shrink: 0; place-items: center; width: 20px; color: var(--text-muted); }
@@ -11131,14 +11204,13 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* The browser panel: the strip of tabs as its top bar, the address, the page, a status line. The
    page is a native view main places over the stage; the stage marks where, and frames a tab held
    at a size of its own. */
-.browser-side-header { padding-left: 6px; }
 .browser-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.browser-tab-strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
-.browser-tabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.browser-tabs::-webkit-scrollbar { display: none; }
-.browser-tab { display: flex; align-items: center; flex: 0 1 180px; min-width: 64px; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
-.browser-tab:hover { background: var(--fill); }
-.browser-tab[data-active] { background: var(--surface-muted); color: var(--text); }
+.browser-tab-strip { flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 2px; }
+.browser-tab { flex: 0 1 180px; min-width: 64px; padding-right: 4px; color: var(--text-muted); }
+/* A pill behind the name, clear of the line a whole tab's fill would cover. */
+.browser-tab:not([data-active]) { isolation: isolate; }
+.browser-tab:not([data-active]):hover::before { content: ''; position: absolute; z-index: -1; inset: 3px 0 4px; border-radius: var(--radius-sm); background: var(--fill); }
+.browser-tab[data-active] { color: var(--text); }
 .browser-tab [role='tab'] { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 2px 0 8px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
 .browser-tab-close { flex-shrink: 0; }
 .browser-tab-icon { display: inline-flex; flex-shrink: 0; color: var(--text-3); }
@@ -11151,7 +11223,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .browser-tab-close { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: pointer; }
 .browser-tab-close svg { width: 11px; height: 11px; }
 .browser-tab-close:hover { background: var(--fill-2); color: var(--text); }
-.browser-tab-add { flex-shrink: 0; margin-left: 2px; }
+.browser-tab-add { flex-shrink: 0; }
 .browser-address { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 /* The native page covers anything drawn below the address bar. */
 .browser-address [data-tooltip]::after { top: auto; bottom: calc(100% + 6px); }
@@ -13253,6 +13325,19 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 :root[data-resting] .chat-turn-head-icon[data-live]::before { animation-play-state: paused; }
 
 /* How to spend the window's quota against its clock, under the window it is about. */
+.usage-card-model {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.usage-card-advice-line summary { display: flex; align-items: center; cursor: pointer; }
+.usage-card-advice-line summary::-webkit-details-marker { display: none; }
+.usage-card-advice-line summary svg { flex: none; width: 14px; height: 14px; margin-left: auto; color: var(--text-muted); }
+.usage-card-advice-line[open] summary svg { transform: rotate(180deg); }
+.usage-card-advice-line summary + div { margin-top: 4px; color: var(--text-muted); }
+
 .usage-card-advice-line {
   grid-column: 1 / -1;
   padding: 4px 8px;
@@ -13262,6 +13347,7 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 }
 
 .usage-card-advice-label {
+  flex: none;
   margin-right: 4px;
   color: var(--text-muted);
 }
