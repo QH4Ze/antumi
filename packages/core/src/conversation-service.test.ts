@@ -2503,7 +2503,7 @@ describe('ConversationService', () => {
     const manifest = { id: 'acme.board', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
     const open = (projectPaths: string[] = []) => pluginConversationMethods({
       chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-      settings: () => ({}), recentProjects: () => projectPaths, pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+      settings: () => ({}), recentProjects: () => projectPaths, pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, readyTask: async () => {}, archiveQuestion: async () => null
     })['conversations.create']!({ projects: projectPaths, agent: 'codex' }, { manifest, signal: AbortSignal.timeout(5000) })
     const refuseSignIn = async () => {
       await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ method: 'initialize' })))
@@ -3751,13 +3751,15 @@ describe('ConversationService', () => {
   it('hands off with the handoff prompt and the user\'s note as the first message, keeping only the note as said', async () => {
     const created = await codexOpens(service.create('codex', []))
     await service.stop(created.id)
-    const handed = await service.handoff(created.id, 'claude', 'watch the tests', false)
+    const handed = await service.handoff(created.id, 'claude', 'watch the tests', false, undefined, { ref: 'r-1' })
     const [first] = daemon.written(handed.sessionId!).filter((frame) => JSON.stringify(frame).includes('"type":"user"'))
     expect(JSON.stringify(first)).toContain('请先阅读 Antumi 移交文件')
     expect(JSON.stringify(first)).toContain('watch the tests')
     await settle()
     expect(service.messages(created.id).filter((message) => message.role === 'user').map((message) => message.text)).toEqual(['watch the tests'])
     expect(service.get(created.id).title).not.toContain('Antumi')
+    // By the ref it was given, which its sender is known by.
+    expect(service.chatPage(created.id).items.filter((item) => item.kind === 'user').map((item) => item.id)).toEqual(['u:r-1'])
   })
 
   it.each(['Look at these screenshots', ''])('attaches images to the first handoff message with note %j', async (note) => {
@@ -6167,7 +6169,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'routine says ABC-1')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, readyTask: async () => {}, archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
       await host['conversations.send']!({ id: created.id, text: 'plugin says ABC-1' }, { manifest, signal: AbortSignal.timeout(5000) })
@@ -6185,7 +6187,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'long work')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), readyTask: async () => {}, archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, access: { antumi: [{ scope: 'conversations:read' as const }], network: [], files: [], processes: [] }, env: [] }
       const caller = { manifest, signal: AbortSignal.timeout(5000) }

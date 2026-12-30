@@ -1,5 +1,5 @@
 import { t, tr } from '../i18n'
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { Terminal } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
 import { closeTerminal, openTerminal, toggleTerminalPanel, useCore, useWindowAndCore, useTerminalCommandsSupported, type CoreState, useHostKey } from '../core-store'
@@ -96,7 +96,7 @@ const TerminalTab = memo(function TerminalTab({ terminal, active }: { terminal: 
   const ownerProfile = useCore((s) => (terminal.conversationId ? s.conversations[terminal.conversationId]?.profile ?? null : null))
   const away = useOutOfReach()
   return (
-    <div className="terminal-tab" data-active={active || undefined} data-agent={terminal.conversationId ? true : undefined}>
+    <div className="panel-tab terminal-tab" data-active={active || undefined} data-agent={terminal.conversationId ? true : undefined}>
       <button
         type="button"
         role="tab"
@@ -125,12 +125,17 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
   const commandsSupported = useTerminalCommandsSupported()
   const away = useOutOfReach()
   const active = terminals.find((terminal) => terminal.id === activeId) ?? terminals.at(-1)
+  const strip = useRef<HTMLDivElement>(null)
+  // The strip has no scrollbar: the shown tab is scrolled into it when there are more than fit.
+  useEffect(() => {
+    strip.current?.querySelector<HTMLElement>('.terminal-tab[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active?.id, terminals.length])
   return (
     <aside className="side-panel terminal-panel" aria-label={t('SettingsPage.terminal')} data-maximized={maximized || undefined}>
-      <header className="terminal-panel-header">
+      <header className="terminal-panel-header panel-tab-header">
         <RowHostMark />
         <div className="terminal-tab-strip">
-          <div className="terminal-tabs" role="tablist" aria-label={t('SettingsPage.terminal')}>
+          <div className="panel-tabs" role="tablist" aria-label={t('SettingsPage.terminal')} ref={strip}>
             {terminals.map((terminal) => (
               <TerminalTab key={terminal.id} terminal={terminal} active={terminal.id === active?.id} />
             ))}

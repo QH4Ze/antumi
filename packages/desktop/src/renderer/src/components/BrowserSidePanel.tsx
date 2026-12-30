@@ -4,7 +4,8 @@ import { setBrowserMaximized, toggleBrowserPanel, useWindow } from '../window-st
 import { hideThisPanel } from '../panel-window-page'
 import { BrowserPanel, BrowserTabStrip } from './BrowserPanel'
 import { RowHostMark } from './HostMark'
-import { CloseIcon, MaximizeIcon, RestoreIcon } from './icons'
+import { CloseIcon, GearIcon, MaximizeIcon, RestoreIcon } from './icons'
+import { openHostSettings } from '../front-host'
 import { PanelWindowButton } from './PanelWindowButton'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useHostKey } from '../core-store'
@@ -20,7 +21,7 @@ export function BrowserSidePanel({ windowed = false }: { windowed?: boolean }) {
   const tabs = useBrowserPanelTabs(scope)
   return (
     <aside className="side-panel browser-side-panel" aria-label={t('BrowserSidePanel.browser')} data-maximized={maximized || undefined}>
-      <header className="terminal-panel-header browser-side-header">
+      <header className="terminal-panel-header panel-tab-header">
         <RowHostMark />
         <BrowserTabStrip scope={scope} {...tabs} />
         <PanelWindowButton kind="browser" windowed={windowed} />
@@ -33,6 +34,11 @@ export function BrowserSidePanel({ windowed = false }: { windowed?: boolean }) {
             onClick={() => setBrowserMaximized(!maximized)}
           >
             {maximized ? <RestoreIcon /> : <MaximizeIcon />}
+          </button>
+        )}
+        {!windowed && (
+          <button type="button" className="tool-button" aria-label={t('BrowserSidePanel.settings')} data-tooltip={t('BrowserSidePanel.settings')} onClick={() => openHostSettings(host, 'browser')}>
+            <GearIcon />
           </button>
         )}
         <button type="button" className="tool-button" aria-label={t('BrowserSidePanel.hideBrowser')} data-tooltip={[t('BrowserSidePanel.hideBrowserKeepsRunning'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? () => hideThisPanel(host) : toggleBrowserPanel}>
