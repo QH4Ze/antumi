@@ -9,29 +9,22 @@ import { checkMove, type Task } from './task'
 // the host itself. GitLab calls one a merge request. GitLab and CNB also support instances
 // the user signed in to.
 
+// One part of a repository's path as every host allows it, never `.` or `..`. No narrower than what
+// core reads from a remote: a link refused here takes the whole list it is in with it.
+const REPO_SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/
+
 // owner: the GitHub account, or the GitLab/CNB namespace, which nests (group/sub). origin: where a GitLab
 // instance other than gitlab.com is (scheme, host, port and the path it is installed under), whose
 // API is `<origin>/api/v4`. CNB uses its plugin's API address. Absent for the public default sites.
-const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/
-const SAFE_NAMESPACE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/
-
-function validRepoSegment(value: string): boolean {
-  return SAFE_SEGMENT.test(value) && value !== '.' && value !== '..'
-}
-
-function validRepoNamespace(value: string): boolean {
-  return SAFE_NAMESPACE.test(value) && value.split('/').every((part) => part !== '.' && part !== '..')
-}
-
 export const PullRequestRepo = z.object({
   host: PullRequestHostKind,
   owner: z.string().min(1).max(500),
   name: z.string().min(1).max(255),
   origin: z.string().url().max(500).optional()
-}).superRefine((value, ctx) => {
-  const ownerOk = value.host === 'github' ? validRepoSegment(value.owner) : validRepoNamespace(value.owner)
-  if (!ownerOk) ctx.addIssue({ code: 'custom', path: ['owner'], message: 'invalid repository owner' })
-  if (!validRepoSegment(value.name)) ctx.addIssue({ code: 'custom', path: ['name'], message: 'invalid repository name' })
+}).superRefine(({ host, owner, name }, ctx) => {
+  const owners = host === 'github' ? [owner] : owner.split('/')
+  if (!owners.every((part) => REPO_SEGMENT.test(part))) ctx.addIssue({ code: 'custom', path: ['owner'], message: 'invalid repository owner' })
+  if (!REPO_SEGMENT.test(name)) ctx.addIssue({ code: 'custom', path: ['name'], message: 'invalid repository name' })
 })
 export type PullRequestRepo = z.infer<typeof PullRequestRepo>
 

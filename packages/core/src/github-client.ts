@@ -157,10 +157,6 @@ export async function ghAccounts(signal: AbortSignal): Promise<GhAccount[]> {
 // a personal repo is never written to as a work account that can only read it. Every request is
 // pinned to api.github.com, follows no redirect, and gives up after TIMEOUT_MS; tokens never leave
 // this class.
-function repoPath(repo: PullRequestRepo): string {
-  return `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
-}
-
 export class GitHubClient implements PullRequestHost {
   private readonly readGhAccounts: NonNullable<Dependencies['ghAccounts']>
   private readonly fetch: typeof fetch
@@ -222,7 +218,7 @@ export class GitHubClient implements PullRequestHost {
   // Check runs and the older commit statuses on a commit, as one list.
   async checks(repo: PullRequestRepo, pull: string | Pick<HostPull, 'headSha'>): Promise<PullRequestCheck[]> {
     const sha = typeof pull === 'string' ? pull : pull.headSha
-    const path = `${repoPath(repo)}/commits/${sha}`
+    const path = `${repoPath(repo)}/commits/${encodeURIComponent(sha)}`
     const [runs, statuses] = await Promise.all([
       this.call(repo, 'GET', `${path}/check-runs?per_page=${PAGE}`).then((data) => CheckRuns.parse(data).check_runs),
       this.call(repo, 'GET', `${path}/status?per_page=${PAGE}`).then((data) => CombinedStatus.parse(data).statuses)
@@ -409,6 +405,7 @@ export class GitHubClient implements PullRequestHost {
 }
 
 const repoKey = (repo: PullRequestRepo) => `${repo.owner}/${repo.name}`.toLowerCase()
+const repoPath = (repo: PullRequestRepo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
 
 // Where GitHub keeps Actions logs; a redirect anywhere else is not followed.
 const LOG_HOSTS = ['.blob.core.windows.net', '.actions.githubusercontent.com']
