@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { createRpcClient, RpcRequest, type PluginInfo, type PluginInspection, type RpcConnection } from '@antumi/protocol'
 import { KeptDataChoice, PluginReview, updateAfterReview } from './PluginAccessConfirm'
+import { PluginAccessList } from './PluginAccessList'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -25,8 +26,24 @@ describe('PluginReview', () => {
     expect(shown).toContain('triage')
   })
 
+  it('names the environment variables its backend reads, with or without an access list', () => {
+    expect(drawn({ ...inspection, code: true, env: ['TRACKER_TOKEN'] })).toContain('TRACKER_TOKEN')
+    expect(drawn({ ...inspection, access: { antumi: [], network: [], files: [], processes: [] }, env: ['TRACKER_TOKEN'] })).toContain('TRACKER_TOKEN')
+  })
+
+  it('says nothing of variables that only name folders', () => {
+    expect(drawn({ ...inspection, env: ['APPDATA'] })).toBe(drawn(inspection))
+  })
+
   it('still names the servers a core from before gives only as contributions', () => {
     expect(drawn(inspection)).toContain('demo_docs')
+  })
+})
+
+describe('PluginAccessList', () => {
+  it('names the variables an update adds, even when it adds nothing else', () => {
+    const access = { antumi: [], network: [], files: [], processes: [], env: ['AWS_SECRET_ACCESS_KEY'] }
+    expect(renderToStaticMarkup(createElement(PluginAccessList, { access, added: true }))).toContain('AWS_SECRET_ACCESS_KEY')
   })
 })
 

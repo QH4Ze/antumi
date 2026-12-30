@@ -4,7 +4,7 @@ import type { Conversation } from './conversation'
 
 // A saved agent set to coordinate only (feature agent-coordinator). Its conversations work in its
 // projects as any other's, told not to change their code and to hand code work out as board tasks:
-// no mode or folder holds it there. It takes no work from others: no task, delegation or team seat.
+// no mode or folder holds it there. It takes no work from others: no task, no delegation, and no team seat but the leader's.
 // See docs/ARCHITECTURE.md, 只协调.
 
 type Coordinated = Pick<AgentProfile, 'capability' | 'audience'> & { coordinator?: boolean | undefined }
@@ -37,7 +37,8 @@ export function coordinating(conversation: Partial<Entry> & Pick<Conversation, '
   return coordinates(conversation.profile) && ownEntry(conversation)
 }
 
-// Whether a saved agent takes work others hand it: a delegation, a team seat, a task.
+// Whether a saved agent takes work others hand it: a delegation, a team member's seat, a task.
+// Leading a team is handing work out, which one that only coordinates does.
 export function takesWork(profile: Coordinated): boolean {
   return !coordinates(profile)
 }

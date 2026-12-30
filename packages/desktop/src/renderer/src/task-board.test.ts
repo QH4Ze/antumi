@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Task } from '@antumi/protocol'
+import { Conversation, workingReviews, type Task } from '@antumi/protocol'
 import { boardLanes, boardProjects, boardTasks, canDropOn, DONE_SHOWN, latestProjects, type BoardFilter } from './task-board'
 
 const task = (id: string, patch: Partial<Task> = {}): Task => ({
@@ -29,6 +29,30 @@ const task = (id: string, patch: Partial<Task> = {}): Task => ({
 const repo = (path: string) => ({ path, worktreePath: null, branch: null, startRef: null, start: null })
 const all: BoardFilter = { query: '', project: null, agent: null }
 const ids = (tasks: readonly Task[]) => tasks.map((each) => each.id)
+
+describe('reviews of pull requests', () => {
+  const source = (url: string) => ({ provider: 'github', instance: 'default', name: 'GitHub', key: 'acme/demo#1', url })
+  const review = (id: string, patch: Partial<Task> = {}) => task(id, { source: source('https://github.com/acme/demo/pull/1'), sourceInvestigationOnly: true, sourceInvestigationConversationId: `chat-${id}`, ...patch })
+  const chat = (id: string, patch: Partial<Conversation> = {}) => Conversation.parse({ id: '3f0c2a52-6a0e-4c5e-9d3b-0b7f3f1c2d4e', title: id, titleLocked: true, agent: 'claude', workspacePath: '/p', projectPaths: ['/p'], managedWorkspace: false, sessionId: 's', createdAt: 0, updatedAt: 0, ...patch })
+
+  it('show by how far they are, other tasks by their status', () => {
+    const tasks = [review('a'), review('b'), review('c'), review('gone'), review('merged', { status: 'done' }),
+      review('issue', { source: source('https://github.com/acme/demo/issues/1') }), review('opened', { sourceInvestigationOnly: false })]
+    const working = new Set(workingReviews(Object.fromEntries(tasks.map((each) => [each.id, each])), {
+      'chat-a': chat('a', { chat: { turn: 'running' } }), 'chat-b': chat('b', { chat: { turn: 'idle' } }), 'chat-c': chat('c', { chat: { turn: 'awaiting' } }),
+      'chat-issue': chat('issue', { chat: { turn: 'running' } })
+    }).split(' '))
+    expect([...working]).toEqual(['a'])
+    const { columns, rows } = boardTasks(tasks, all, 'title', { abandoned: false, allDone: false, working })
+    expect(columns.map((column) => [column.status, ids(column.tasks), column.total])).toEqual([
+      ['pending', ['issue', 'opened'], 2], ['running', ['a'], 1], ['review', ['b', 'c', 'gone'], 3], ['done', ['merged'], 1]
+    ])
+    expect(ids(boardLanes(rows, undefined, working)[0]![1].review ?? [])).toEqual(['b', 'c', 'gone'])
+    // Underneath it is still pending: the user may mark it done, nothing else.
+    expect(canDropOn({ b: tasks[1]! }, 'b', 'done')).toBe(true)
+    expect(canDropOn({ b: tasks[1]! }, 'b', 'running')).toBe(false)
+  })
+})
 
 describe('task board', () => {
   it('puts each task in its status column, abandoned ones only when asked', () => {

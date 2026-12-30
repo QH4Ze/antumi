@@ -1,3 +1,5 @@
+import { aboutAProject } from '../first-things'
+import { useProjectWanted } from '../project-wanted'
 import { askConfirm } from '../confirm-dialog'
 import { selectAgain, selectionOf, type TextSelection } from '../field-selection'
 import { SupportActions } from './ContactAuthor'
@@ -199,8 +201,9 @@ export function NewTaskDialog() {
     }
   }
 
+  const { wanted, ask: askForProject } = useProjectWanted(repos.length === 0 && aboutAProject(`${title}\n${details}`))
   async function submit() {
-    if (!canSubmit || submitting.current) {
+    if (!canSubmit || submitting.current || askForProject()) {
       return
     }
     submitting.current = true
@@ -349,6 +352,7 @@ export function NewTaskDialog() {
             projects={repos.map((repoPath) => ({ path: repoPath, worktreePath: null }))}
             onChange={(paths) => { touch('projects'); setRepos(paths) }}
             compact
+            wanted={wanted}
           />
           {moved?.projects && told.projects && <ProjectsHint was={moved.projects} all={repos.length === 0} />}
           <span className="new-task-agent-chip">

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, openSync } from 'node:fs'
+import { appendFileSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { CoreEndpoint } from '@antumi/protocol'
@@ -82,7 +82,7 @@ async function launch(names: ('daemon' | 'core')[]): Promise<ChildProcess | null
   const env = {
     // Without Windows' own Path, which a PATH beside it would leave the children to pick between.
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH')),
-    PATH: await loginShellPath(),
+    PATH: await loginShellPath(process.platform, process.env, undefined, undefined, (line) => appendFileSync(join(logs, 'core.log'), `[antumi] ${line}\n`)),
     // The Electron binary doubles as the Node that runs them; each strips or scopes the flag
     // before anything of the user's inherits it.
     ELECTRON_RUN_AS_NODE: '1',

@@ -29,6 +29,7 @@ export const gemini: AgentDescriptor = {
   environment: {
     role: '聊天界面以 `gemini --acp` 运行它，需要 Node.js 20 以上版本。',
     install: 'npm install -g @google/gemini-cli@latest',
+    signInCommand: 'gemini',
     signIn: '在终端运行 gemini 用 Google 账号登录，或设置 GEMINI_API_KEY',
     outdated: { status: '需要 Gemini CLI 0.66.0', hint: '，请使用 0.66.0 以上版本' }
   },

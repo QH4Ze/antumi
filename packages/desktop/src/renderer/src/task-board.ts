@@ -1,5 +1,5 @@
 import { getLanguage } from './i18n'
-import { checkMove, shortTaskId, type AgentKind, type Task, type TaskStatus } from '@antumi/protocol'
+import { boardStatus, checkMove, shortTaskId, type AgentKind, type Task, type TaskStatus } from '@antumi/protocol'
 import type { Preferences } from './preferences'
 
 export type TaskSort = Preferences['taskSort']
@@ -23,6 +23,8 @@ const COMPARE: Record<TaskSort, (a: Task, b: Task) => number> = {
   title: (a, b) => a.title.localeCompare(b.title, getLanguage())
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
 // Dragging changes status only. A cell in a different project is never a drop target.
 export function canDropOn(tasks: Readonly<Record<string, Task>>, id: string, target: TaskStatus, lane?: string | null): boolean {
   const task = tasks[id]
@@ -43,7 +45,7 @@ export function matchesFilter(task: Task, filter: BoardFilter): boolean {
 }
 
 // Cut done tasks once, before grouping, so every view shows the same tasks in the chosen order.
-export function boardTasks(tasks: readonly Task[], filter: BoardFilter, sort: TaskSort, options: { abandoned: boolean; allDone: boolean }) {
+export function boardTasks(tasks: readonly Task[], filter: BoardFilter, sort: TaskSort, options: { abandoned: boolean; allDone: boolean; working?: ReadonlySet<string> }) {
   const statuses = options.abandoned ? [...COLUMNS, 'abandoned' as const] : COLUMNS
   const shown = tasks.filter((task) => statuses.includes(task.status) && matchesFilter(task, filter)).sort(COMPARE[sort])
   let done = 0
@@ -53,7 +55,7 @@ export function boardTasks(tasks: readonly Task[], filter: BoardFilter, sort: Ta
     return options.allDone || done <= DONE_SHOWN
   })
   const columns = statuses.map((status) => {
-    const tasks = rows.filter((task) => task.status === status)
+    const tasks = rows.filter((task) => boardStatus(task, options.working ?? NONE) === status)
     return { status, tasks, total: status === 'done' ? done : tasks.length }
   })
   return { columns, rows, hidden: shown.length - rows.length }
@@ -61,12 +63,12 @@ export function boardTasks(tasks: readonly Task[], filter: BoardFilter, sort: Ta
 
 // A task can span projects, but belongs to exactly one lane, even with no project yet.
 // `laneOf`: which it is, where the path alone does not say.
-export function boardLanes(rows: readonly Task[], laneOf: (task: Task) => string | null = (task) => task.repos[0]?.path ?? null) {
+export function boardLanes(rows: readonly Task[], laneOf: (task: Task) => string | null = (task) => task.repos[0]?.path ?? null, working = NONE) {
   const lanes = new Map<string | null, Partial<Record<TaskStatus, Task[]>>>()
   for (const task of rows) {
     const project = laneOf(task)
     const lane = lanes.get(project) ?? {}
-    const cell = lane[task.status] ??= []
+    const cell = lane[boardStatus(task, working)] ??= []
     cell.push(task)
     lanes.set(project, lane)
   }

@@ -26,7 +26,7 @@ Antumi 的代码按开源协议授权（应用主体 AGPL-3.0-only，插件 SDK 
 
 ## 联系
 
-不确定自己的用法是否合适，或者想申请上面需要同意的用法，请在 [GitHub](https://github.com/flyhero/antumi/issues) 开一个 Issue 说明。
+不确定自己的用法是否合适，或者想申请上面需要同意的用法，请在 [GitHub](https://github.com/flyhero/antumi/issues) 开一个 Issue 说明；不便公开的，可以发邮件到 [hello@antumi.top](mailto:hello@antumi.top)。
 
 ---
 
@@ -56,4 +56,4 @@ Antumi's code is open source (the application under AGPL-3.0-only, the plugin SD
 
 ## Contact
 
-If you are unsure whether a use is fine, or want to ask for one of the uses above that need permission, open an [issue on GitHub](https://github.com/flyhero/antumi/issues).
+If you are unsure whether a use is fine, or want to ask for one of the uses above that need permission, open an [issue on GitHub](https://github.com/flyhero/antumi/issues). If you would rather not discuss it in public, email [hello@antumi.top](mailto:hello@antumi.top).

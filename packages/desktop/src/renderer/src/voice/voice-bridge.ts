@@ -12,9 +12,11 @@ import {
   type VoiceTestApiRequest,
   type VoiceTranscribeRequest
 } from '../../../shared/voice'
+import { inOverviewWindow } from '../overview-window-kind'
 
+// Main gives the microphone to its main window alone.
 export function canUseVoiceBridge(): boolean {
-  return typeof window !== 'undefined' && typeof window.antumi?.voiceTranscribe === 'function'
+  return !inOverviewWindow() && typeof window !== 'undefined' && typeof window.antumi?.voiceTranscribe === 'function'
 }
 
 export async function getVoiceInstallState(customModelDir?: string | null): Promise<VoiceInstallState | null> {

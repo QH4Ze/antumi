@@ -45,13 +45,13 @@ export function BrowserTabStrip({ scope, tabs, selectedId }: BrowserPanelTabs) {
   }, [selectedId, tabs.length])
   return (
     <div className="browser-tab-strip">
-    <div className="browser-tabs" role="tablist" aria-label={t('chatTools.tabs')} ref={strip}>
+    <div className="panel-tabs" role="tablist" aria-label={t('chatTools.tabs')} ref={strip}>
       {tabs.map((each) => {
         const owner = ownerName(each.conversationId)
         const agent = ownerAgent(each.conversationId)
         const profile = ownerProfile(each.conversationId)
         return (
-        <div key={each.id} className="browser-tab" data-tab-id={each.id} data-active={each.id === selectedId || undefined} data-loading={each.loading || undefined}>
+        <div key={each.id} className="panel-tab browser-tab" data-tab-id={each.id} data-active={each.id === selectedId || undefined} data-loading={each.loading || undefined}>
           <button type="button" role="tab" aria-selected={each.id === selectedId} aria-label={owner ? t('BrowserPanel.tabOfConversation', { value1: tabName(each), value2: owner }) : undefined} title={owner ? t('BrowserPanel.tabOwnerTooltip', { value1: owner, value2: each.url }) : each.url} onClick={() => selectBrowserTab(host, scope, each.id)}>
             <span className="browser-tab-icon" aria-hidden="true">{profile ? <ProfileAvatar profile={profile} /> : agent ? <AgentIcon agent={agent} /> : <GlobeIcon />}</span>
             <span className="browser-tab-name">{tabName(each)}</span>

@@ -28,6 +28,8 @@ describe('plugin approvals', () => {
   it('names what an inspection showed, the hash and the whole list included', () => {
     expect(inspectionApproval({ id: 'demo.plugin', version: '1.1.0', code: false, sources: [], pages: [], contributions: [], sha256: 'a'.repeat(64) }))
       .toEqual({ id: 'demo.plugin', version: '1.1.0', access: null, code: false, sha256: 'a'.repeat(64) })
+    expect(inspectionApproval({ id: 'demo.plugin', version: '1.1.0', code: true, sources: [], pages: [], contributions: [], env: ['API_TOKEN'] }))
+      .toEqual({ id: 'demo.plugin', version: '1.1.0', access: null, code: true, env: ['API_TOKEN'] })
   })
 
   it('names the update a row shows, and none before a version is known', () => {

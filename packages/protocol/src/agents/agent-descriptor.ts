@@ -169,6 +169,8 @@ export type AgentDescriptor = {
     role: string
     install: string
     signIn: string
+    // The command that starts its sign-in, where running one is all it takes.
+    signInCommand?: string
     // Can check the installed agent's native model catalog on demand instead of assuming a login.
     verifyNativeModels?: boolean
     // A CLI found, but too old to speak the protocol Antumi runs it with.

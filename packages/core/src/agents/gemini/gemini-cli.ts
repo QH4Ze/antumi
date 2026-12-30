@@ -16,16 +16,15 @@ import { parseJson } from '../../usage-source'
 import type { AgentDetection } from '../agent-adapter'
 import { AcpDriver } from '../acp/acp-driver'
 import { privateDir } from '../../stage-launch'
+import { geminiHome } from './gemini-home'
 import { copyHistorySettings, prepareIsolatedHistoryHome, seedHistorySetting } from '../isolated-history'
 import { geminiDialect } from './gemini-dialect'
+
+export { geminiHome }
 
 const execute = promisify(execFile)
 const Settings = z.looseObject({ security: z.looseObject({ auth: z.looseObject({ selectedType: z.string().optional() }).optional() }).optional() })
 const PRINT_API_KEY = "printf '\\0'; /usr/bin/printenv GEMINI_API_KEY; printf '\\0'"
-
-export function geminiHome(env = process.env, home = os.homedir()): string {
-  return path.join(env.GEMINI_CLI_HOME || home, '.gemini')
-}
 
 export async function geminiAuthType(env = process.env, home = os.homedir()): Promise<string | null> {
   const settings = Settings.safeParse(parseJson(await readFile(path.join(geminiHome(env, home), 'settings.json'), 'utf8').catch(() => null))).data
@@ -41,7 +40,7 @@ export async function geminiAuthEnv(platform = process.platform, env = process.e
   let key = env.GEMINI_API_KEY
   // Finder launches without the exports in ~/.zshrc. Keep the result scoped to Gemini.
   if (!key?.trim() && auth === 'gemini-api-key' && platform === 'darwin') {
-    const output = await runLoginShell(process.env.SHELL || '/bin/zsh', ['-i', '-l', '-c', PRINT_API_KEY], os.homedir())
+    const output = await runLoginShell(process.env.SHELL || '/bin/zsh', ['-i', '-l', '-c', PRINT_API_KEY], { cwd: os.homedir() })
     const fields = output.split('\0', 3)
     key = fields.length === 3 ? fields[1]?.replace(/\n$/, '') : undefined
   }

@@ -24,6 +24,8 @@ export interface Task {
   conversationId: string | null
   sourceInvestigationConversationId?: string | null
   sourceInvestigationOnly?: boolean
+  // Its issue is a pull or merge request, by its page's address (protocol's pullRequestPageHost).
+  pullRequest?: boolean
   // The mode the task keeps for its start; null plans first.
   permissionMode: string | null
   modelProvider: string | null
@@ -33,6 +35,16 @@ export interface Task {
   updatedAt: number
 }
 
+const PULL_REQUEST_PAGES = [
+  /^https?:\/\/[^/?#@]+\/[^/?#]+\/[^/?#]+\/pull\/[1-9]\d{0,9}(?:[/?#]|$)/i,
+  /^https?:\/\/[^/?#@]+\/[^?#]+?(?:\/-)?\/merge_requests\/[1-9]\d{0,9}(?:[/?#]|$)/i,
+  /^https?:\/\/[^/?#@]+\/[^?#]+?\/-\/pulls\/[1-9]\d{0,9}(?:[/?#]|$)/i
+]
+
+function isPullRequestPage(url: string): boolean {
+  return PULL_REQUEST_PAGES.some((page: RegExp) => page.test(url))
+}
+
 export function parseTask(value: JsonValue | undefined): Task | null {
   const record = recordOrNull(value)
   if (record === null) return null
@@ -40,6 +52,7 @@ export function parseTask(value: JsonValue | undefined): Task | null {
   if (id === null) return null
   const status = textOf(record['status'], 'pending')
   const launch = recordOrNull(record['launch'])
+  const source = recordOrNull(record['source'])
   const repos: string[] = []
   for (const repo of recordsOf(record['repos'])) {
     const path = textOrNull(repo['path'])
@@ -58,6 +71,7 @@ export function parseTask(value: JsonValue | undefined): Task | null {
     conversationId: textOrNull(record['conversationId']),
     ...(record['sourceInvestigationConversationId'] !== undefined ? { sourceInvestigationConversationId: textOrNull(record['sourceInvestigationConversationId']) } : {}),
     ...(record['sourceInvestigationOnly'] !== undefined ? { sourceInvestigationOnly: flagOf(record['sourceInvestigationOnly']) } : {}),
+    ...(source !== null && isPullRequestPage(textOf(source['url'], '')) ? { pullRequest: true } : {}),
     permissionMode: launch === null ? null : textOrNull(launch['permissionMode']),
     modelProvider: launch === null ? null : textOrNull(launch['modelProvider']),
     model: launch === null ? null : textOrNull(launch['model']),

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  agentDescriptor, agentSupportsReadOnly, cleanableOnceAway, pluginJsonBytes, resolveDefaultPermissionMode, workspaceReadOnlyFor,
+  agentDescriptor, agentSupportsReadOnly, cleanableOnceAway, parseHandoffMessage, pluginJsonBytes, resolveDefaultPermissionMode, workspaceReadOnlyFor,
   PLUGIN_ITEMS_PAGE_BYTES, PLUGIN_TEXT_LIMIT, PLUGIN_TOOL_EXCERPT,
   type AgentKind, type AgentProfile, type ChatItem, type ChatPermissionMode, type Conversation, type ManagedWorktree, type PluginChatItem,
   type PluginConversation, type PluginConversationState, type PluginManifest, type PluginRefusal, type PluginTurnState, type Terminal
@@ -56,7 +56,8 @@ export function pluginChatItem(item: ChatItem, plugin: (ref: string) => string |
   const base = { id: item.id, at: item.at }
   switch (item.kind) {
     case 'user': {
-      const { text, truncated } = clip(item.text, PLUGIN_TEXT_LIMIT)
+      // Without Antumi's own words to an agent taking over, as the chat shows it.
+      const { text, truncated } = clip(parseHandoffMessage(item.text)?.note ?? item.text, PLUGIN_TEXT_LIMIT)
       const sender = item.id.startsWith('u:') ? plugin(item.id.slice(2)) : null
       return { ...base, kind: 'user', text, truncated, images: item.images.length, ...(sender ? { plugin: sender } : {}) }
     }
@@ -110,7 +111,7 @@ export function itemsPage(read: (stage?: string, item?: string) => ChatPage, map
   return { items, before: page.before === null ? null : cursorOf(page.before) }
 }
 
-// Why a plugin may not write into a conversation: where the user could not type either, or where
+// Why a plugin may not put a card in a conversation or change its model: where the user could not type either, or where
 // what is said is not the user's to say (a chat platform's, a run core drives, one being fetched).
 // Null where it may.
 export type PluginSendTarget = Pick<Conversation, 'channel' | 'taskId' | 'archivedAt' | 'helperOf' | 'parentConversationId' | 'agentCallId' | 'squadRunId' | 'discussionId' | 'autoInvestigationId' | 'preparing'>
@@ -120,9 +121,9 @@ export function pluginSendBlocker(conversation: PluginSendTarget): string | null
   return pluginContextBlocker(conversation)
 }
 
-// Why a plugin may not add context to what the user sends there (plugin-prompt-context.ts): as for
-// its own messages, except in a task's conversation, where the user still writes and a task taken
-// from an issue is the likeliest to name one.
+// Why a plugin may not send a message there, or add context to what the user sends
+// (plugin-prompt-context.ts): as above, except in a task's conversation, where the user still
+// writes. A message also needs the task to take it (readyTaskChat).
 export function pluginContextBlocker(conversation: PluginSendTarget): string | null {
   if (conversation.channel) return 'channel-managed'
   if (conversation.archivedAt != null) return 'conversation-archived'
@@ -170,7 +171,9 @@ export async function archiveQuestion(deps: ArchiveQuestionDeps, id: string): Pr
 
 export type PluginConversationDeps = {
   // The service itself: send and create go through the same calls the user's do.
-  chats: Pick<ConversationService, 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived' | 'setOption'>
+  chats: Pick<ConversationService, 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived' | 'setOption' | 'handoff'>
+  // Readies a task's conversation for a message, or refuses it (readyTaskChat).
+  readyTask(taskId: string, id: string): Promise<void>
   // The user's own stop: the running turn, with what it handed out.
   interrupt(id: string): Promise<void>
   archiveQuestion(id: string): Promise<{ reason: string; message: string } | null>
@@ -284,8 +287,13 @@ export function pluginConversationMethods(deps: PluginConversationDeps): PluginH
     'conversations.send': async ({ id, text }, { manifest }) => {
       const conversation = await visible(id)
       deps.limits.take(manifest.id, 'message')
-      const blocker = pluginSendBlocker(conversation)
+      const blocker = pluginContextBlocker(conversation)
       if (blocker) return sendRefusal(blocker, conversation, manifest)
+      const { taskId } = conversation
+      if (taskId) {
+        const refused = await refusing(() => deps.readyTask(taskId, id))
+        if (refused) return conversation.plugin === manifest.id || reads(manifest) ? refused : refusal('conversation-unavailable', '这个会话不接受插件消息')
+      }
       const ref = randomUUID()
       return refusing(async () => {
         // Not a run nobody watches: what its agent asks from now on waits for the user.
@@ -293,8 +301,35 @@ export function pluginConversationMethods(deps: PluginConversationDeps): PluginH
         deps.origins.recordMessage(manifest.id, id, ref)
         try {
           // Its agent up in the mode it runs in now, the message waiting behind a turn that runs.
-          await chats.continue(id)
+          if (!taskId) await chats.continue(id)
           await chats.send(id, text, [], true, false, ref)
+        } catch (error) {
+          deps.origins.forgetMessage(id, ref)
+          throw error
+        }
+        return { ok: true as const, ref }
+      })
+    },
+    'conversations.handoff': async ({ id, agent, text, model }, { manifest }) => {
+      const conversation = await visible(id)
+      deps.limits.take(manifest.id, 'message')
+      // Who answers the user's own conversations stays theirs to say.
+      if (conversation.plugin !== manifest.id) return refusal('conversation-unavailable', '插件只能移交自己开的会话')
+      const blocker = pluginSendBlocker(conversation)
+      if (blocker) return refusal(blocker, SEND_BLOCKED[blocker])
+      if (conversation.profile) return refusal('profile-managed', '已保存的智能体的会话不能移交')
+      if (agent === conversation.agent) return refusal('conversation-same-agent', '会话已经由这个智能体负责')
+      if (deps.settings().disabledAgents?.includes(agent)) return refusal('agent-disabled', '这个智能体已被停用')
+      const ref = randomUUID()
+      return refusing(async () => {
+        const offered = await chats.startModesFor(agent, conversation.modelProvider ?? undefined, model ?? null)
+        // As the desktop hands over: in the mode the chat is in, never the default for new ones,
+        // which may allow more than the user has this one do.
+        const permissionMode = pluginStartMode(agent, { held: null, profile: null, offered, readOnly: workspaceReadOnlyFor(conversation), globalDefault: offered.find((mode) => mode === conversation.chatOptions?.permissionMode) })
+        chats.attend(id)
+        deps.origins.recordMessage(manifest.id, id, ref)
+        try {
+          await chats.handoff(id, agent, text, false, undefined, { permissionMode, model, ref })
         } catch (error) {
           deps.origins.forgetMessage(id, ref)
           throw error

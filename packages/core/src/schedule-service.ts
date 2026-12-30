@@ -598,6 +598,17 @@ export class ScheduleService {
     return this.rows("WHERE home_noted = 1 AND (status = 'failed' OR (status = 'started' AND finished_at IS NOT NULL AND outcome <> 'awaiting'))").map(publicRun)
   }
 
+  dismiss(id: string): void {
+    const run = this.found(id)
+    if (run.routineId) {
+      this.markSeen(id)
+      return
+    }
+    const at = this.now()
+    const changed = this.db.prepare("UPDATE scheduled_runs SET seen_at = ?, updated_at = ? WHERE id = ? AND status = 'failed' AND seen_at IS NULL").run(at, at, id).changes > 0
+    if (changed) this.announce()
+  }
+
   // Looking at a run sent into an agent's home conversation is looking at every run that ended
   // there: they are read in the one conversation.
   markSeen(id: string): boolean {

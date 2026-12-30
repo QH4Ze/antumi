@@ -14,7 +14,7 @@ import { askConfirm } from '../confirm-dialog'
 import { accountPickerOptions } from './AccountPicker'
 import { ChatPicker, modelMeta, type PickerOption } from './ChatPicker'
 import { ContextUsage } from './ContextUsage'
-import { ModelRoutePicker } from './ModelRoutePicker'
+import { ModelRoutePicker, type RoutePermission } from './ModelRoutePicker'
 import { RouteBadge, routeText } from './RouteBadge'
 import { agentLabel } from '../labels'
 import { useHostPlace } from '../host-place'
@@ -330,6 +330,15 @@ export function ChatOptionsBar({ conversation, state, compact = false, repairPer
     refreshing: refreshingCatalog,
     refreshFailed: refreshCatalogFailed
   }
+  const permissionPicker: RoutePermission | undefined = target
+    ? handoffPermission(id, target)
+    : optionsSupported && (repairPermission || modes.length > 0) ? {
+        ...permission,
+        buttonIcon: modeIcon(permission.value) ?? <ShieldCheckIcon />,
+        label: permissionLabel,
+        tone: modeTone(permission.value),
+        title: permissionHint
+      } : undefined
   const route = (
     <ModelRoutePicker
       agents={handoff?.agents.length ? handoff.agents : [{ value: agent, label: agentLabel(agent), icon: <AgentIcon agent={agent} /> }]}
@@ -340,6 +349,10 @@ export function ChatOptionsBar({ conversation, state, compact = false, repairPer
         else cancelHandoff(id)
       })}
       {...(target ? target.route : own)}
+      permission={!repairPermission && permissionPicker ? {
+        ...permissionPicker,
+        buttonIcon: !target && modeManaged ? <LockIcon /> : permissionPicker.buttonIcon
+      } : undefined}
       providerFixed={!target && Boolean(fixedRoute)}
       providersLocked={!target && Boolean(conversation.starting)}
       // The agent at work restarts on another provider, so the menu goes first; one taking over
@@ -359,17 +372,7 @@ export function ChatOptionsBar({ conversation, state, compact = false, repairPer
         {route}
         <span className="chat-dock-spacer" />
       </>}
-      {target ? <HandoffModePicker conversationId={id} target={target} /> : optionsSupported && (repairPermission || modes.length > 0) && (
-        <ChatPicker
-          {...permission}
-          buttonIcon={modeIcon(permission.value) ?? <ShieldCheckIcon />}
-          label={permissionLabel}
-          placeholder={permissionLabel}
-          tone={modeTone(permission.value)}
-          title={permissionHint}
-          align="end"
-        />
-      )}
+      {permissionPicker && <ChatPicker {...permissionPicker} placeholder={permissionPicker.label} align="end" />}
       {!target && repairPermission?.note && <span className="chat-repair-note">{repairPermission.note}</span>}
       {switchingPermission && (
         <span className="chat-suggestion-hint" role="status">{t('ChatOptionsBar.switchingPermission')}</span>
@@ -380,21 +383,17 @@ export function ChatOptionsBar({ conversation, state, compact = false, repairPer
 }
 
 // The permission mode the agent taking over starts in, where core takes it.
-function HandoffModePicker({ conversationId, target }: { conversationId: string; target: NonNullable<ComposerHandoff['target']> }) {
-  if (!target.mode) return null
-  return (
-    <ChatPicker
-      buttonIcon={modeIcon(target.mode) ?? <ShieldCheckIcon />}
-      label={t('ChatHandoff.permissionMode')}
-      value={target.mode}
-      placeholder={t('ChatHandoff.permissionMode')}
-      options={modeOptions(target.agent, target.modes)}
-      tone={modeTone(target.mode)}
-      align="end"
-      onChange={(value) => {
-        const picked = ChatPermissionMode.safeParse(value)
-        if (picked.success) chooseHandoffMode(conversationId, picked.data)
-      }}
-    />
-  )
+function handoffPermission(conversationId: string, target: NonNullable<ComposerHandoff['target']>): RoutePermission | undefined {
+  if (!target.mode) return undefined
+  return {
+    buttonIcon: modeIcon(target.mode) ?? <ShieldCheckIcon />,
+    label: t('ChatHandoff.permissionMode'),
+    value: target.mode,
+    options: modeOptions(target.agent, target.modes),
+    tone: modeTone(target.mode),
+    onChange: (value) => {
+      const picked = ChatPermissionMode.safeParse(value)
+      if (picked.success) chooseHandoffMode(conversationId, picked.data)
+    }
+  }
 }

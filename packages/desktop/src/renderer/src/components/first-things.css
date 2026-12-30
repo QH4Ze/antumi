@@ -1,0 +1,25 @@
+.first-things { display: grid; gap: 12px; }
+/* On the overview, clear of what is above and below, and of the box floating at its foot. */
+.overview-page > .first-things { margin: 12px 0 16px; }
+.overview-page:not(:has(> .overview-lanes)) > .first-things { margin-bottom: var(--dock-room); }
+.first-things-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.first-things-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.first-things-head > .button { margin-left: auto; }
+.first-things-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(280px, 100%), 40%), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.first-things-cards > li { display: flex; min-width: 0; }
+.first-thing { display: grid; flex: 1; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: start; align-content: start; gap: 4px 12px; min-width: 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+.first-thing:hover { border-color: var(--border-2); background: linear-gradient(var(--fill), var(--fill)), var(--surface); }
+.first-thing:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.first-thing-icon { display: grid; grid-row: span 2; align-self: center; color: var(--accent); }
+.first-thing-icon svg { width: 28px; height: 28px; }
+.first-thing-title { overflow-wrap: anywhere; font-weight: 600; }
+.first-thing-way { margin-top: 1px; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-muted); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.first-thing-body { grid-column: 2 / -1; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.first-things-note { margin: 0; font-size: 12px; }
+.first-things-draft { width: min(100%, 640px); text-align: left; }
+.first-things-draft .first-thing { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; align-content: center; padding: 8px 12px; border-radius: var(--radius); }
+.first-things-draft .first-thing-icon { grid-row: auto; }
+.first-things-draft .first-thing-icon svg { width: 20px; height: 20px; }
+.first-things-draft .first-thing-way { margin-top: 0; }
+.first-things-draft > .first-things-note { text-align: center; }
+@media (prefers-reduced-motion: reduce) { .first-thing { transition: none; } }
