@@ -40,6 +40,15 @@ describe('what waits on the user', () => {
   it('counts the tasks handed back for review', () => {
     expect(tasksToReview({ a: task('review'), b: task('running'), c: task('review') })).toBe(2)
   })
+
+  it('counts a pull request review once its agent has stopped', () => {
+    const working = chat({ chat: { turn: 'running' } })
+    const review = { ...task('pending'), sourceInvestigationOnly: true, sourceInvestigationConversationId: working.id,
+      source: { provider: 'github', instance: 'default', name: 'GitHub', key: 'acme/demo#1', url: 'https://github.com/acme/demo/pull/1' } }
+    expect(tasksToReview({ a: review }, byId(working))).toBe(0)
+    expect(tasksToReview({ a: review }, byId({ ...working, chat: { turn: 'idle' } }))).toBe(1)
+    expect(tasksToReview({ a: { ...review, source: { ...review.source, url: 'https://github.com/acme/demo/issues/1' } } }, byId(working))).toBe(0)
+  })
 })
 
 describe('answering where a waiting conversation is shown', () => {

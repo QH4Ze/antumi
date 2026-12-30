@@ -13,6 +13,7 @@ import { openQuickAdd, TaskQuickAdd } from './components/TaskQuickAdd'
 import { WorktreeManager } from './components/WorktreeManager'
 import { setLocale } from './i18n'
 import { useHostPreferences } from './host-preferences'
+import { setPreference } from './preferences'
 import { usePreferences } from './preferences'
 import { renderToStaticMarkup, TEST_HOST, testCore } from './test-host'
 import { useWindow } from './window-store'
@@ -106,6 +107,7 @@ describe('a window on one host', () => {
   })
 
   it('draws the new conversation page as before', () => {
+    setPreference('firstThingsHidden', true)
     useWindow.setState({ section: 'conversations', conversationDraft: true, conversationDraftHost: TEST_HOST, conversationDraftProjects: { paths: ['/code/app'] } })
     expect(draw(ConversationDraft, {})).toMatchSnapshot()
   })

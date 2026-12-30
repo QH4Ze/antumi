@@ -6,7 +6,7 @@ import { LoginNotice, LoginPrompt, SettingField, SourceId, SourceIssue, SourcePr
 import { TextTranslations, translationsOf } from './localization'
 import { WritebackRuleHints, WritebackType } from './source-writeback-rules'
 import { PluginBrowserRequest, PluginBrowserResult, PluginBrowserSite } from './plugin-browser'
-import { PluginAccess, PluginAccessAdded, readableAccess, readableAccessAdded } from './plugin-access'
+import { PluginAccess, PluginAccessAdded, PluginEnvNames, readableAccess, readableAccessAdded } from './plugin-access'
 import { ChatCommandFields } from './chat-commands'
 import { McpServerName } from './mcp'
 import { PluginSettingField, unlessProblem } from './plugin-settings'
@@ -161,7 +161,7 @@ export const PluginManifest = z.object({
   entry: z.object({ runtime: z.literal('node'), main: z.string().min(1).max(240) }).optional(),
   access: PluginAccess.optional(),
   browserSites: z.array(PluginBrowserSite).max(8).refine((sites) => new Set(sites.map((site) => site.id)).size === sites.length).optional(),
-  env: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32).default([])
+  env: PluginEnvNames.default([])
 }).superRefine((manifest, context) => {
   const { sources, pages, settings = [], events = [], schedules = [], commands = [], menus = {}, views = [], fileViewers = [], mentions = [], promptContext, memory, beforeTool, quotas = [], checkins = [], tools = [], mcpServers = [] } = manifest.contributes
   const coded = sources.length + pages.length + events.length + schedules.length + commands.length + views.length + mentions.length + quotas.length + (promptContext ? 1 : 0) + (memory ? 1 : 0) + (beforeTool ? 1 : 0)
@@ -264,7 +264,7 @@ export const PluginUpdate = z.object({
   latestVersion: PluginVersion.nullable(),
   checkedAt: z.number(),
   error: z.string().nullable(),
-  // What the available version asks for beyond the installed one (code and MCP servers included);
+  // What the available version asks for beyond the installed one (code, MCP servers and environment variables included);
   // updating to it needs the user's approval of it.
   accessAdded: readableAccessAdded.optional()
 })
@@ -385,18 +385,22 @@ export const PluginInspection = z.object({
   // What it adds over the version of the same plugin installed now, when one is.
   added: PluginAccessAdded.optional(),
   // The MCP servers it brings, as added has them, where it is not installed yet.
-  mcpServers: PluginAccessAdded.shape.mcpServers
+  mcpServers: PluginAccessAdded.shape.mcpServers,
+  // The environment variables its backend is given, installed or not: a version that adds nothing is
+  // reviewed whole. Empty for none, so that an install can be held to that too.
+  env: PluginEnvNames.optional()
 })
 export type PluginInspection = z.infer<typeof PluginInspection>
 // What a client showed before the user agreed to install or switch to a package: core installs that
 // package only, else refuses with 'plugin-package-changed' and installs nothing. sha256 is the one
 // plugins.inspect or the market gave. access and code are the whole list shown for a plugin not
-// installed yet (access null: it declares none). added is what it was shown to add to the installed
-// version: anything more is refused with 'plugin-access-widened', its payload a PluginWidenedRefusal.
+// installed yet (access null: it declares none), and env the variables shown for it. added is what
+// it was shown to add to the installed version: anything more is refused with
+// 'plugin-access-widened', its payload a PluginWidenedRefusal.
 export const PluginApproval = z.object({
   id: PluginId, version: PluginVersion,
   sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
-  access: PluginAccess.nullable().optional(), code: z.boolean().optional(),
+  access: PluginAccess.nullable().optional(), code: z.boolean().optional(), env: PluginEnvNames.optional(),
   added: PluginAccessAdded.optional()
 })
 export type PluginApproval = z.infer<typeof PluginApproval>

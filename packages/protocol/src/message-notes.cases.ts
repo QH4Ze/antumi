@@ -34,7 +34,7 @@ export const NOTE_CASES: Readonly<Record<MessageNoteKind, readonly NotedMessage[
     said(`（Antumi（运行你的应用）附上的配置更新，不是用户在对话里说的话：用户在 Antumi 的智能体设置里修改了你的配置。从这条消息起，你是「助理」。\n（配置更新到此为止。）\n\n${SAID}`),
     said(`（用户修改了你的配置。从这条消息起，你是「助理」。\n（配置说明到此为止。）\n\n${SAID}`)
   ],
-  renewedHome: [said(renewedHomeMessage('/tmp/handoff.md', SAID)), said(renewedHomeMessage('/tmp/handoff.md', SAID, 'provider'))],
+  renewedHome: [said(renewedHomeMessage('/tmp/handoff.md', SAID)), said(renewedHomeMessage('C:\\Users\\Wei Li\\handoff.md', SAID, 'provider'))],
   branchSwitch: [said(branchSwitchMessage(['app 现在在分支 main'], SAID))],
   answer: [
     { message: userAnswerMessage(asked, { q1: ['main'] }), shown: '发到哪个分支？\n→ main' },
@@ -61,7 +61,8 @@ export const HANDOFF_CASES: readonly { message: string; note: string | null }[] 
   { message: handoffMessage('/tmp/handoff.md'), note: '' },
   { message: handoffMessage('/tmp/handoff.md', SAID), note: SAID },
   { message: handoffMessage('/tmp/handoff.md', `${RENEWED_HOME_NOTE}\n\n${SAID}`), note: SAID },
-  { message: handoffMessage('/tmp/my handoff.md', SAID), note: null },
+  { message: handoffMessage('C:\\Users\\Wei Li\\handoff.md', SAID), note: SAID },
+  { message: handoffMessage('/tmp/hand\noff.md', SAID), note: null },
   { message: `帮我看看：${handoffMessage('/tmp/handoff.md')}`, note: null },
   { message: '请先阅读 Antumi 移交文件 再说', note: null },
   { message: SAID, note: null }

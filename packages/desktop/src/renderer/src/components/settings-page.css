@@ -6,7 +6,7 @@
 
 /* Wide windows keep the pane aligned with the app's sidebar. */
 .settings .settings-nav {
-  width: min(var(--sidebar-width, 320px), 40vw);
+  width: min(var(--sidebar-width, 280px), 40vw);
   background: var(--bg);
 }
 
@@ -66,6 +66,7 @@
 .settings .settings-row-label { font-size: 14px; font-weight: 500; }
 .settings .settings-row-description { margin-top: 4px; max-width: 60ch; text-wrap: pretty; }
 .settings .settings-row-control { margin-left: auto; }
+.settings .settings-row[data-revealed] { border-radius: var(--radius-xs); background: var(--accent-bg); box-shadow: 0 0 0 8px var(--accent-bg); scroll-margin-block: 48px; }
 .settings .settings-row:has(.palette-picker) .settings-row-text { flex-basis: 100%; }
 .settings .settings-row:has(.palette-picker) .settings-row-control { margin-left: 0; }
 .settings .settings-row:has(.backdrop-picker) { padding-top: 16px; }
@@ -228,7 +229,7 @@
 }
 
 @media (max-width: 1280px) {
-  .settings .settings-nav { width: min(var(--sidebar-width, 320px), 224px, 40vw); }
+  .settings .settings-nav { width: min(var(--sidebar-width, 280px), 224px, 40vw); }
   .settings .settings-nav-top { gap: 8px; padding-inline: 16px; }
   .settings .settings-groups { padding-inline: 8px; }
   .settings .settings-group-title { padding-inline: 8px; }

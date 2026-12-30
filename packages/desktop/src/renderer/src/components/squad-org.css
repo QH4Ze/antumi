@@ -144,3 +144,5 @@ button.squad-chart-seat:hover:not(:disabled), .squad-chart-add:hover:not(:disabl
 .squad-badge-options.squad-crest-options { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .squad-crest-options button { height: 44px; }
 .squad-crest-options .squad-crest { width: min(40px, 100%); height: 40px; }
+
+.squad-calls-off { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--warning) 9%, transparent); color: var(--warning-text); font-size: 13px; }

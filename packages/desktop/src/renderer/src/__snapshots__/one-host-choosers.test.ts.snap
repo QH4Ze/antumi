@@ -636,7 +636,7 @@ exports[`a window on one host > draws the quick add as before 1`] = `
 
 exports[`a window on one host > draws the settings navigation as before 1`] = `
 "<div class="settings">
-<aside class="settings-nav" aria-label="Settings categories" style="--sidebar-width:320px">
+<aside class="settings-nav" aria-label="Settings categories" style="--sidebar-width:280px">
 <div class="settings-nav-top">
 <h1>Settings</h1>
 <button type="button" class="settings-back">
@@ -1019,6 +1019,9 @@ exports[`a window on one host > draws the worktrees page as before 1`] = `
 <p class="muted">By default, cleanup deletes only worktree directories. Branches and commits are kept. Worktrees are recreated if you continue the task. Ignored files such as node_modules and .env are deleted with the directory.</p>
 </div>
 <button type="button" class="button primary worktrees-clean" disabled="">Clean selected (0)</button>
+<button type="button" class="tool-button" aria-label="Worktree settings" data-tooltip="Worktree settings">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+</button>
 <button type="button" class="tool-button" aria-label="Close" data-tooltip="Close">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 </button>

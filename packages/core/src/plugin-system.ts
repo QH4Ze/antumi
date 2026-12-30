@@ -17,6 +17,7 @@ import { PluginCheckinRecords } from './plugin-checkin-records'
 import { PluginCheckins } from './plugin-checkins'
 import { pluginCardMethods } from './plugin-chat-cards'
 import { archiveQuestion, pluginChatItem, pluginConversationMethods } from './plugin-conversations'
+import { readyTaskChat } from './plugin-task-chat'
 import { PluginData } from './plugin-data'
 import { PluginEvents } from './plugin-events'
 import { PluginHost } from './plugin-host'
@@ -81,7 +82,7 @@ export type PluginStartDeps = {
 
 // What the host's later method groups read, once the services they call exist.
 export type PluginHostDeps = {
-  tasks: Pick<TaskService, 'list' | 'find' | 'create' | 'update' | 'changes' | 'diff'> & TaskUserActDeps['tasks']
+  tasks: Pick<TaskService, 'list' | 'find' | 'create' | 'update' | 'changes' | 'diff' | 'checkResumeChat' | 'checkChatSend' | 'resumeChat'> & TaskUserActDeps['tasks']
   automatic(): { takeover(id: string): void; cancelRepairReply(id: string): void } | null | undefined
   squads: Pick<SquadService, 'complete' | 'list' | 'busy' | 'roster' | 'control' | 'runOf'>
   // Where a task's work comes from, for the memory store (memoryApplies).
@@ -90,7 +91,7 @@ export type PluginHostDeps = {
   profiles: Pick<AgentProfileService, 'saved' | 'heldMode' | 'list' | 'cancel' | 'cancelForParent'>
   projects: Pick<ProjectRegistry, 'recent'>
   chatSettings: Pick<ChatSettingsStore, 'current'>
-  conversations: Pick<ConversationService, 'setBeforeTool' | 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived' | 'setOption' | 'interrupt' | 'delegatesOf' | 'addPluginCard' | 'changes' | 'diff' | 'chatCatalog' | 'quickProviderFor'>
+  conversations: Pick<ConversationService, 'setBeforeTool' | 'list' | 'get' | 'chatPage' | 'attend' | 'continue' | 'leaveStaleLaunch' | 'send' | 'create' | 'discardFailed' | 'startModesFor' | 'rename' | 'setArchived' | 'setOption' | 'handoff' | 'interrupt' | 'delegatesOf' | 'addPluginCard' | 'changes' | 'diff' | 'chatCatalog' | 'quickProviderFor'>
   terminals: Pick<TerminalService, 'list'>
   worktrees: Pick<WorktreeService, 'list'>
   sources: Pick<SourceService, 'list' | 'inbox'>
@@ -252,6 +253,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       }))
       host.register(pluginConversationMethods({
         chats: core.conversations, origins, profiles, settings: () => chatSettings.current(), recentProjects: () => core.projects.recent(), pickedFolders: (id) => plugins.folders(id), limits,
+        readyTask: (taskId, id) => readyTaskChat({ tasks: core.tasks, chats: core.conversations, takeover: taskActs.takeover }, taskId, id),
         // As rpc-handlers' conversations.interrupt.
         interrupt: async (id) => {
           core.automatic()?.cancelRepairReply(id)

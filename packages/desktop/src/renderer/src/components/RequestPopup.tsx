@@ -2,8 +2,7 @@ import { taskPlanActions } from './task-plan-actions'
 import { getLanguage, t, useLocale } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { create } from 'zustand'
-import type { AgentKind, ChatItem, Conversation, Squad, Task } from '@antumi/protocol'
-import { pathShortener } from '../chat-state'
+import type { AgentKind, Conversation, Squad, Task } from '@antumi/protocol'
 import { useWatchedChatOf } from '../chat-watch'
 import { useHostOf } from '../front-host'
 import { HostScope } from '../host-scope'
@@ -16,18 +15,13 @@ import type { ActionableTarget } from '../attention'
 import { agentLabel } from '../labels'
 import { usePreferences } from '../preferences'
 import { followPopupComposition, islandActivity, popupKey, popupKind, popupLabel, popupQueue, type ActivityEntry, type PopupEntry, type PopupKind } from '../request-popup'
-import { ChatSurfaceContext, type ChatSurface } from './chat-surface'
-import { PendingRequests } from './ChatDock'
-import { ChatRoots } from './ChatMarkdown'
-import type { RequestItem } from './ChatRequestCards'
-import { ChatPaths } from './ChatToolCard'
+import type { ChatSurface } from './chat-surface'
 import { scheduleErrorToastDismiss } from './ErrorToast'
 import { CountHostMark, RowHostMark } from './HostMark'
 import { AgentIcon, ChevronRightIcon, CloseIcon, DocumentIcon, HelpIcon, LockIcon, PopInIcon } from './icons'
 import { ProfileAvatar } from './AgentAvatar'
 import { AntHead, AntMoodMark, antMood } from './AntHead'
-
-type StateItem = Extract<ChatItem, { kind: 'state' }>
+import { StandaloneRequests, useStandaloneRequests } from './StandaloneRequests'
 
 const NONE_CLOSED: ReadonlySet<string> = new Set()
 // Asked for, with nothing to show by then (answered in the meantime): the card stays down.
@@ -118,17 +112,8 @@ export function RequestPopup() {
   // The queue is of every host; the request on show is answered on its own.
   const host = useHostOf(entry?.conversationId ?? null)
   const items = useWatchedChatOf(host, entry?.conversationId ?? null)
-  const pending = useMemo(
-    () => items.filter((item): item is RequestItem => (item.kind === 'approval' || item.kind === 'question') && item.resolution === null),
-    [items, getLanguage()]
-  )
-  const tools = useMemo(() => new Map(items.flatMap((item) => (item.kind === 'tool' ? [[item.id, item] as const] : []))), [items, getLanguage()])
-  const state = useMemo(() => items.findLast((item): item is StateItem => item.kind === 'state') ?? null, [items, getLanguage()])
-  const roots = useMemo(
-    () => (conversation ? (conversation.projectPaths.length ? conversation.projectPaths : [conversation.workspacePath]) : []),
-    [conversation, getLanguage()]
-  )
-  const shorten = useMemo(() => pathShortener(roots), [roots, getLanguage()])
+  const requests = useStandaloneRequests(conversation, items)
+  const { pending } = requests
   const surface = useMemo(() => (entry ? popupSurface(host, entry, conversation, tasks, squads) : null), [host, entry, conversation, tasks, squads, getLanguage()])
 
   useEffect(() => (error ? scheduleErrorToastDismiss(dismissError).cancel : undefined), [error])
@@ -280,15 +265,9 @@ export function RequestPopup() {
               <button type="button" className="request-popup-close" aria-label={t('RequestPopup.collapseShowAgainForNewRequests')} title={t('RequestPopup.collapseShowAgainForNewRequests')} onClick={close}><CloseIcon /></button>
             </header>
             {error && <p className="request-popup-error" role="alert">{error}</p>}
-            <ChatSurfaceContext.Provider value={surface}>
-              <ChatPaths.Provider value={shorten}>
-                <ChatRoots.Provider value={roots}>
-                  {pending.length > 0
-                    ? <PendingRequests conversation={conversation} pending={pending} tools={tools} modes={state?.permissionModes ?? []} escapeToSkip={false} />
-                    : <p className="request-popup-loading">{t('DashboardPanel.loading')}</p>}
-                </ChatRoots.Provider>
-              </ChatPaths.Provider>
-            </ChatSurfaceContext.Provider>
+            {pending.length > 0
+              ? <StandaloneRequests conversation={conversation} requests={requests} surface={surface} />
+              : <p className="request-popup-loading">{t('DashboardPanel.loading')}</p>}
           </section>
           </HostScope>
         )}

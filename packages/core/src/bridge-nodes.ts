@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import { BridgeLink, type BridgeLinkState } from './bridge-link'
 import { bridgeKeyId, bridgePhoneUrl, bridgeUrl, ed25519Verifies, type BridgeNode } from './bridge-protocol'
+import { literalZone, type NetworkZone } from './network-zone'
 
 // The other bridges a computer's home bridge grants it (docs/MOBILE.md): it holds a link to each,
 // with the same id and key, showing the issuer's pass, so phones still reach it while the home
@@ -22,11 +23,23 @@ export function grantSignedBy(grant: BridgeGrant, issuer: string): boolean {
   return Boolean(payload && signature) && !rest.length && ed25519Verifies(issuer, `antumi-pass/1\n${payload}`, signature!)
 }
 
-// The nodes a grant names that this computer uses now: unexpired, not the home bridge itself, the first 3.
+const NEARNESS: Record<NetworkZone, number> = { public: 0, network: 1, self: 2 }
+
+// How near this computer an address says it is, a name counting as the internet; null if it cannot be dialled.
+function nearness(address: string): number | null {
+  const url = bridgeUrl(address)
+  return URL.canParse(url) ? NEARNESS[literalZone(new URL(url).hostname) ?? 'public'] : null
+}
+
+// The nodes a grant names that this computer uses now: unexpired, not the home bridge itself, no
+// nearer this computer than the home bridge is, the first 3.
 export function usableNodes(grant: BridgeGrant | null | undefined, home: string, now: number): BridgeNode[] {
   if (!grant || grant.exp <= now) return []
+  const nearest = nearness(home) ?? NEARNESS.public
   const seen = new Set([bridgeUrl(home)])
   return grant.nodes.filter((node) => {
+    const near = nearness(node.address)
+    if (near === null || near > nearest) return false
     const url = bridgeUrl(node.address)
     if (seen.has(url)) return false
     seen.add(url)

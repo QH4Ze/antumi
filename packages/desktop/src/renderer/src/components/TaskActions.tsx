@@ -22,6 +22,7 @@ import {
   type ChatPermissionMode,
   type ChatTurnActivity,
   type Task,
+  isReviewTask,
   type TaskStatus
 } from '@antumi/protocol'
 import { openChatWhileStarting, perform, selectTask, showView, updateTask, useCodingRulesEnabled, useConversationRuleSnapshots, useCore, useSchedulesSupported, useTaskCancelSupported, useTaskLaunchSupported, useTaskRedoInPlace, useTaskRowsSupported, useWireLogShown, useWorktreesSupported, usePerform, useHostKey } from '../core-store'
@@ -194,6 +195,7 @@ export function cardAction(task: Task, dependencies: readonly Task[], turn: Chat
   }
   switch (task.status) {
     case 'pending': {
+      if (isReviewTask(task)) return { label: t('WorktreeManager.openConversation'), reason: null, run: () => selectTask(task.id) }
       const blocker = checkStart(task, dependencies, profile)
       if (blocker === 'planning') return { label: t('TaskActions.viewPlanning'), reason: null, run: () => selectTask(task.id) }
       return {

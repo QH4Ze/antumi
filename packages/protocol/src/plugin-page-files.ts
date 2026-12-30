@@ -20,11 +20,11 @@ export function pluginPageType(path: string): string | null {
 // A plugin page runs its own files and nothing else: no inline script, since a page shows HTML from
 // the web (a forum's posts), which must stay inert even where the page's own sanitizer misses. It
 // fetches nothing; its backend is reached through the bridge. Pictures and media may come from the
-// web. The frame is sandboxed without an origin, so its files are named by where they come from,
-// not 'self'.
+// web, or be made here from what the backend read (data:, blob:). The frame is sandboxed without an
+// origin, so its files are named by where they come from, not 'self'.
 export const pluginPagePolicy = (source: string) => [
   "default-src 'none'", `script-src ${source}`, `style-src ${source} 'unsafe-inline'`, `img-src ${source} https: data: blob:`,
-  `media-src ${source} https:`, "connect-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'"
+  `media-src ${source} https: data: blob:`, "connect-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'"
 ].join('; ')
 
 // A file viewer's frame: handed the user's file, so nothing it holds may leave with it. Its own files

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { agentAdvice, forecastUsage, type AgentUsage, type QuotaAdvice, type UsageForecast, type UsageWindow } from '@antumi/protocol'
-import { MeterHint, UsageWindowRow } from './UsageBar'
+import { MeterHint, UsageWindowGroups, UsageWindowRow } from './UsageBar'
 import { renderToStaticMarkup } from '../test-host'
 
 vi.hoisted(() => {
@@ -19,11 +19,41 @@ const render = (props: Partial<Parameters<typeof UsageWindowRow>[0]> = {}) =>
   renderToStaticMarkup(createElement(UsageWindowRow, { window: weekly, now, display: 'used', showPace: true, forecast, advice: [slowDown], alternative: 'cursor', ...props }))
 
 describe('UsageWindowRow', () => {
+  it('groups interleaved windows under one model name and keeps general limits first', () => {
+    const model = 'Claude and GPT models'
+    const windows = [{ ...weekly, model }, weekly, { ...weekly, model, kind: 'session' as const, windowMinutes: 300 }]
+    const html = renderToStaticMarkup(createElement(UsageWindowGroups, {
+      windows,
+      children: (window, omitModel) => createElement(UsageWindowRow, {
+        key: String(window.model) + window.kind, window, now, display: 'used', showPace: false, forecast: undefined, advice: [], alternative: null, omitModel
+      })
+    }))
+    expect(html.split(model)).toHaveLength(2)
+    expect(html.indexOf('本周')).toBeLessThan(html.indexOf(model))
+    expect(html).toContain('5h')
+    expect(html.match(/class="usage-card-row"/g)).toHaveLength(3)
+  })
+
+  it('collapses everyday advice but leaves the run-out warning visible', () => {
+    const html = render({ advice: [{ ...slowDown, kind: 'switch-model', model: 'Opus' }] })
+    expect(html).toContain('<details class="usage-card-advice-line"')
+    expect(html).toContain('日常任务可换用其他模型')
+    expect(html.indexOf('usage-card-forecast')).toBeGreaterThan(0)
+    expect(html.indexOf('usage-card-forecast')).toBeLessThan(html.indexOf('<details'))
+    expect(render({ window: { ...weekly, usedPercent: 100 }, advice: [{ ...slowDown, kind: 'switch-model' }] })).not.toContain('<details')
+  })
+
   it('marks the time gone on the meter, so a fill past it reads as spending ahead', () => {
     const html = render()
     expect(html).toContain('style="width:36%"')
     expect(html).toMatch(/class="usage-meter-time" style="left:16\.6+\d*%"/)
     expect(html).toContain('title="已用 36%，时间已过 17%"')
+  })
+
+  it.each([[59, 'normal'], [60, 'warning'], [80, 'critical']] as const)('keeps the usage level at %i%% used in remaining mode', (usedPercent, level) => {
+    const html = render({ window: { ...weekly, usedPercent }, display: 'remaining', advice: [] })
+    expect(html).toContain(`class="usage-card-row" data-level="${level}"`)
+    expect(html).toContain(`class="usage-meter-fill" style="width:${100 - usedPercent}%"`)
   })
 
   it('flips the mark with the fill when remaining quota is shown', () => {

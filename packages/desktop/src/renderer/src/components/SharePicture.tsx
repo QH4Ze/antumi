@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { canCopyImages } from '../attachment-images'
 import { elementPng, type ElementImage } from '../element-image'
 import { t } from '../i18n'
 import { CheckIcon, CopyIcon, DownloadIcon } from './icons'
@@ -30,7 +31,7 @@ export function SharePictureActions({ card, image, fileName }: { card: RefObject
   return (
     <div className="usage-share-actions">
       {done === 'failed' && <p role="alert">{t('UsageShare.failed')}</p>}
-      <button type="button" className="button primary" onClick={() => void copy()}>{done === 'copied' ? <CheckIcon /> : <CopyIcon />}{done === 'copied' ? t('BranchStatus.copied') : t('ChatImages.copyImage')}</button>
+      {canCopyImages() && <button type="button" className="button primary" onClick={() => void copy()}>{done === 'copied' ? <CheckIcon /> : <CopyIcon />}{done === 'copied' ? t('BranchStatus.copied') : t('ChatImages.copyImage')}</button>}
       <button type="button" className="button" onClick={() => void save()}><DownloadIcon />{t('UsageShare.save')}</button>
     </div>
   )

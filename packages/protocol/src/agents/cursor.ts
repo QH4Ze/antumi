@@ -35,6 +35,7 @@ export const cursor: AgentDescriptor = {
   environment: {
     role: '聊天界面以 Cursor CLI 的 ACP 模式运行它；仅安装 Cursor 编辑器还不能执行任务。',
     install: '按照 cursor.com/docs/cli/installation 安装最新 Cursor CLI',
+    signInCommand: 'agent login',
     signIn: '在终端里运行 agent login',
     outdated: { status: '需要升级以支持 ACP', hint: '，并使用支持 ACP 的版本' }
   },

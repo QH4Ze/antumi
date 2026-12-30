@@ -48,6 +48,18 @@ const linkedRole = AgentProfile.parse({ id: id(10), name: 'Linked role', agent: 
   archivedAt: null, createdAt: 0, updatedAt: 0 })
 
 beforeEach(() => { testCore.setState(testCore.getInitialState(), true); useWindow.setState(useWindow.getInitialState(), true) })
+describe('team list and the built-in tools', () => {
+  it('links to them, and says so while handing work to teams is off', () => {
+    const list = () => renderToStaticMarkup(createElement(SquadsView))
+    expect(list()).not.toContain('团队工具设置')
+    testCore.setState({ chatSettings: { promptSuggestions: true, antumiTools: { squadCalls: true } } })
+    expect(list()).toContain('团队工具设置')
+    expect(list()).not.toContain('@团队 不起作用')
+    testCore.setState({ chatSettings: { promptSuggestions: true, antumiTools: { squadCalls: false } } })
+    expect(list()).toContain('@团队 不起作用')
+  })
+})
+
 describe('squad member settings', () => {
   it('prefills the lead and reviewer with read-only engines and preserves the first installed developer', () => {
     expect(members(['gemini', 'codex', 'codebuddy', 'antigravity']).map(({ agent, capability }) => [agent, capability])).toEqual([
