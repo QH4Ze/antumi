@@ -49,6 +49,20 @@ describe('environment check', () => {
   // These agents offer installation even when no companion app is present.
   const others = (installations: readonly { agent: string }[] = []) => installations.filter((each) => each.agent !== 'antigravity' && each.agent !== 'kimi' && each.agent !== 'gemini' && each.agent !== 'codebuddy' && each.agent !== 'codearts' && each.agent !== 'trae' && each.agent !== 'omp' && each.agent !== 'workbuddy' && each.agent !== 'mcode' && each.agent !== 'qoder' && each.agent !== 'qodercn' && each.agent !== 'kiro' && each.agent !== 'doubao')
 
+  it.skipIf(process.platform === 'win32')('finds a CLI in a directory the shell added since, only when asked to look again', async () => {
+    fakeTool('codex', 'codex-cli 0.156.1')
+    const rereadPath = vi.fn(async () => bin)
+    const service = new EnvironmentService({ pathEnv: '', rereadPath, platform: process.platform, applicationDirs: [root], signedIn: {} })
+    const codex = (environment: Awaited<ReturnType<typeof service.check>>) => environment.checks.find((check) => check.tool === 'codex')?.path
+    expect(codex(await service.check(true))).toBeNull()
+    expect(rereadPath).not.toHaveBeenCalled()
+    // A refresh asked beside it waits for the new PATH.
+    const [again, beside] = await Promise.all([service.recheck(), service.check(true)])
+    expect([codex(again), codex(beside)]).toEqual([path.join(bin, 'codex'), path.join(bin, 'codex')])
+    expect(again.searchPath).toEqual([bin])
+    expect(rereadPath).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps runtime details returned by the Antigravity detector', async () => {
     const runtime = { active: 'managed-acp' as const, available: ['agy-cli' as const] }
     vi.spyOn(antigravity, 'detect').mockResolvedValue({ status: 'missing', version: null, path: null, signedIn: null, runtime })

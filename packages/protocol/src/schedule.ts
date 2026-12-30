@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ChatReference } from './chat-reference'
-import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
+import { AttachmentId, DEFAULT_CHAT_IMAGES } from './attachments'
 import { AgentKind, checkStart, startKind, type StartBlocker, type Task } from './task'
 import { agentDescriptor } from './agents'
 import { RoutinePrecheckResult } from './routine-precheck'
@@ -23,7 +23,7 @@ const ConversationTarget = z.object({
   kind: z.literal('conversation'),
   conversationId: z.string().uuid(),
   text: z.string().trim().max(100000),
-  images: z.array(AttachmentId).max(MAX_CHAT_IMAGES).optional(),
+  images: z.array(AttachmentId).max(DEFAULT_CHAT_IMAGES).optional(),
   resumes: LimitRef.optional(),
   references: z.array(ChatReference).max(1000).optional(),
   // An empty message made while a plan waited: the plan approval it is to give, by its request id.
@@ -133,6 +133,11 @@ export function checkAutoRun(task: Task): AutoRunBlocker | null {
   const blocker = checkScheduleTask(task, [])
   if (blocker) return blocker
   return task.agent && !agentDescriptor(task.agent).capabilities.unattended ? 'agent-unattended-unsupported' : null
+}
+
+// A schedule that could not start, until the user dismisses it. A routine's runs are the routine's to tell of.
+export function failedUnseen(run: Pick<ScheduledRun, 'status' | 'target' | 'seenAt'>): boolean {
+  return run.status === 'failed' && run.target.kind !== 'routine' && run.seenAt == null
 }
 
 export function isScheduleOpen(run: Pick<ScheduledRun, 'status'>): boolean {

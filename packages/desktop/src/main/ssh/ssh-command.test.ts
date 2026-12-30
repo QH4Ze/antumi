@@ -144,6 +144,11 @@ describe('runOverSsh', () => {
     expect(calls[0]?.join(' ')).not.toContain('secret')
   })
 
+  it('leaves out what ssh prints on Windows as it closes', async () => {
+    const { host } = fakeHost(null, () => ({ code: 1, stderr: 'no space left\r\nclose - IO is still pending on closed socket. read:1, write:0, io:000002885B3E13D0\r\n' }))
+    expect(await runOverSsh(host, 'box', ['/bin/true'])).toMatchObject({ code: 1, stderr: 'no space left\r\n' })
+  })
+
   it('does not wait on streams a shared connection keeps open', async () => {
     const { host } = fakeHost('/tmp/x', () => ({ code: 0, stdout: 'done', holdStreams: true }))
     const started = Date.now()

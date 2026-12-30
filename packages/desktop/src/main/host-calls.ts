@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join } from 'node:path'
+import { promisify } from 'node:util'
 import type { CoreEndpoint } from '@antumi/protocol'
 import type { BackendAccess, HostKey } from '../shared/backend-location'
 import type { NativeRuleTrashResult } from '../shared/native-rule-trash'
@@ -48,7 +50,18 @@ export type HostCallsParts = {
 export type Picked = { path: string } | { local: string; unreachable: string } | null
 export type PutAnswer = { path: string } | { error: string }
 
+const execFileAsync = promisify(execFile)
 const SERVER_COPY_MAX_BYTES = 100 * 1024 * 1024
+
+// Marks a server's file copied here as a browser marks a download, so SmartScreen, Protected View and
+// Gatekeeper check it. Not every file system keeps the mark; the copy opens without it there.
+async function markRemoteCopy(filePath: string): Promise<void> {
+  if (process.platform === 'win32') {
+    await writeFile(`${filePath}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
+  } else if (process.platform === 'darwin') {
+    await execFileAsync('/usr/bin/xattr', ['-w', 'com.apple.quarantine', '0083;00000000;Antumi;', filePath]).catch(() => {})
+  }
+}
 
 export class HostCalls {
   constructor(private readonly hosts: Hosts, private readonly parts: HostCallsParts) {}
@@ -170,8 +183,8 @@ export class HostCalls {
   // folder, as VS Code's remote windows open one, so the default app shows it. Changes stay here. The
   // folder is the host's: one path on two servers is two files. Its name, and so the app that opens it,
   // comes from the path the user chose, never from the server; a link to another type of file is refused.
-  // The copy has no mark of having come from elsewhere, which the system would ask about, so one that
-  // may run is asked about here, before there is a copy.
+  // The copy is marked as come from elsewhere for the system's own checks. Those differ by system and
+  // Linux has none, so one that may run is still asked about here, before there is a copy.
   private async openCopy(host: HostKey, path: string, read: Promise<BackendFileRead>): Promise<string> {
     const found = await read
     if (found.kind === 'not-a-file') return this.parts.text('Native.serverFolderCannotOpen')
@@ -180,9 +193,10 @@ export class HostCalls {
     if (extname(basename(path)).toLowerCase() !== extname(basename(found.real)).toLowerCase()) return this.parts.text('Native.serverFileOtherType', { file: path, real: found.real })
     if (mayRunWhenOpened(basename(path), process.platform) && !await this.parts.confirmOpen(basename(path), host)) return ''
     const folder = join(this.parts.temp, 'antumi-server-files', createHash('sha256').update(JSON.stringify([host, path])).digest('hex').slice(0, 16))
-    await mkdir(folder, { recursive: true })
+    await mkdir(folder, { recursive: true, mode: 0o700 })
     const copy = join(folder, basename(path))
-    await writeFile(copy, found.bytes)
+    await writeFile(copy, found.bytes, { mode: 0o600 })
+    await markRemoteCopy(copy)
     return this.parts.shell.openPath(copy)
   }
 

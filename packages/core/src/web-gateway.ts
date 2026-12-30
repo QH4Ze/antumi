@@ -51,6 +51,8 @@ export type WebGatewayOptions = Omit<WebGatewayConfig, 'port'> & {
 type Session = { page: WebSocket; core: WebSocket; deviceId: string; origin: string; alive: boolean; end(code: number, reason: string): void }
 type Reader = { rpc: Promise<RpcConnection>; idle: NodeJS.Timeout | null; reading: number }
 
+const LOCAL_ORIGIN = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/
+
 class BodyTooLarge extends Error {}
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -71,6 +73,12 @@ export class WebGateway {
   private readonly sockets = new WebSocketServer({
     noServer: true,
     maxPayload: RPC_MAX_FRAME_BYTES,
+    // A history-heavy sidebar can exceed the startup deadline on a slow link.
+    perMessageDeflate: {
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+      zlibDeflateOptions: { level: 3 }
+    },
     // The token among the offered ones is never sent back.
     handleProtocols: () => WEB_SUBPROTOCOL
   })
@@ -142,7 +150,7 @@ export class WebGateway {
 
   setOrigins(origins: readonly string[]): void {
     this.origins = new Set(origins)
-    for (const session of this.sessions) if (session.origin.startsWith('https:') && !this.origins.has(session.origin)) session.end(1008, 'address removed')
+    for (const session of this.sessions) if (!LOCAL_ORIGIN.test(session.origin) && !this.origins.has(session.origin)) session.end(1008, 'address removed')
   }
 
   // Lets go of what pages left, and of pages that stopped answering.
@@ -160,14 +168,14 @@ export class WebGateway {
 
   // The origin this request was made to, from its Host: this machine's names on any port (an SSH
   // tunnel may end on another), or an address the user registered. Anything else is a name some
-  // site pointed at this machine. From another machine only a registered address will do: that is
-  // its proxy, while this machine's names would be a page over plain http.
+  // site pointed at this machine. From another machine only a registered address will do.
   private originOf(request: IncomingMessage): string | null {
     const host = request.headers.host?.toLowerCase()
     if (!host) return null
-    if (this.origins.has(`https://${host}`)) return `https://${host}`
+    for (const origin of [`https://${host}`, `http://${host}`]) if (this.origins.has(origin)) return origin
     if (!request.socket.remoteAddress?.startsWith('127.')) return null
-    return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host) ? `http://${host}` : null
+    const local = `http://${host}`
+    return LOCAL_ORIGIN.test(local) ? local : null
   }
 
   private deviceOf(token: string | undefined): WebGatewayDevice | null {

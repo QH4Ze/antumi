@@ -4,6 +4,7 @@ import os from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { rpcSchemas } from '@antumi/protocol'
 import type { Transcript, TranscriptSummary } from './agent-transcripts'
 import { AttachmentStore } from './attachment-store'
 import { ConversationService, type ConversationEvent } from './conversation-service'
@@ -127,6 +128,57 @@ describe('SessionImports', () => {
     expect((await imports.list()).map((session) => session.sessionId)).toEqual(['recent', 'boundary'])
     now += 1
     expect((await imports.list()).map((session) => session.sessionId)).toEqual(['recent'])
+  })
+
+  it('keeps legacy list requests and replies valid and rejects unknown ranges', () => {
+    const { params, result } = rpcSchemas['sessionImports.list']
+    expect(params.parse({})).toEqual({})
+    expect(params.parse({ discoverOnly: true })).toEqual({ discoverOnly: true })
+    expect(result.parse({ sessions: [] })).toEqual({ sessions: [] })
+    expect(params.safeParse({ range: 'invalid' }).success).toBe(false)
+  })
+
+  it.each(['30d', '90d', '180d', '365d'] as const)('includes the last activity exactly at the %s boundary', async (range) => {
+    now = Date.UTC(2026, 10, 1)
+    const since = now - Number.parseInt(range) * 86_400_000
+    summaries = [summary('before', { modifiedAt: since - 1 }), summary('edge', { modifiedAt: since })]
+    const page = await imports.listPage(range)
+    expect(page.sessions.map((session) => session.sessionId)).toEqual(['edge'])
+    expect(page.nextCursor).toBeUndefined()
+  })
+
+  it('pages through ties even if the scan order changes or the cursor session disappears', async () => {
+    now = Date.UTC(2026, 10, 1)
+    const ids = Array.from({ length: 1000 }, (_, i) => String(i).padStart(4, '0'))
+    summaries = ids.map((id) => summary(id, { modifiedAt: now - 30 * 86_400_000 }))
+    summaries.push(summary('older', { modifiedAt: 1 }))
+    expect(await imports.list()).toHaveLength(500)
+    const first = rpcSchemas['sessionImports.list'].result.parse(await imports.listPage('30d'))
+    expect(first.sessions).toHaveLength(500)
+    expect(first.nextCursor).toBeDefined()
+    now += 1
+    summaries = summaries.filter((s) => s.sessionId !== first.sessions.at(-1)!.sessionId).reverse()
+    summaries.push(summary('newer', { modifiedAt: now }))
+    const second = await imports.listPage('30d', first.nextCursor)
+    expect([...first.sessions, ...second.sessions].map((s) => s.sessionId)).toEqual(ids)
+    expect(second.nextCursor).toBeUndefined()
+  })
+
+  it('imports older history beyond the first page and still detects external updates', async () => {
+    now = Date.UTC(2026, 10, 1)
+    summaries.push(...Array.from({ length: 500 }, (_, i) => summary(String(i), { modifiedAt: now })))
+    expect((await imports.listPage('365d')).nextCursor).toBeUndefined()
+    const first = await imports.listPage('all')
+    expect(first.nextCursor).toBeDefined()
+    const older = () => imports.listPage('all', first.nextCursor)
+    const page = await older()
+    expect(page.sessions).toMatchObject([{ sessionId: SESSION, status: 'new' }])
+    expect(page.nextCursor).toBeUndefined()
+    const [conversation] = await imports.import(page.sessions)
+    expect(service.messages(conversation!.id).map((message) => message.text)).toEqual(['Fix the build', 'Fixed.'])
+    expect((await older()).sessions).toMatchObject([{ status: 'imported', conversationId: conversation!.id }])
+    summaries[0] = summary(SESSION, { modifiedAt: 2_000 })
+    expect((await older()).sessions).toMatchObject([{ status: 'updated' }])
   })
 
   it('keeps imported history when the external session falls outside the listing window', async () => {

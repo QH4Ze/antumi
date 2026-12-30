@@ -1,3 +1,4 @@
+import { failedUnseen } from '@antumi/protocol'
 import { t } from '../i18n'
 import { useHosts, type OfHost } from '../host-scope'
 import { setRoutinesOpen, useWindow } from '../window-store'
@@ -13,7 +14,7 @@ export function RoutinesEntry() {
   const open = useWindow((s) => s.routinesOpen && !s.marketOpen)
   const unread = total(useHosts((s) => s.routines.reduce((sum, routine) => sum + routine.unread, 0)))
   // A routine's runs are the routine's, counted above.
-  const failed = total(useHosts((s) => s.schedules.filter((run) => run.status === 'failed' && run.target.kind !== 'routine').length))
+  const failed = total(useHosts((s) => s.schedules.filter(failedUnseen).length))
   const supported = useHosts((s) => s.rpc?.features.includes('routines') ?? false).some(({ value }) => value)
   if (!supported) return null
   return (

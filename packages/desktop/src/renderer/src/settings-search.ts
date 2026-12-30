@@ -40,3 +40,11 @@ export function searchPanel<P extends SearchablePanel>(section: P & SectionParts
   const panels = sectionPanels(section)
   return panels.find((panel) => matchesTitle(panel.title, needle)) ?? panels.find((panel) => matches(panel, needle))
 }
+
+// Sections a search lists, and those it may open by itself. One found only by its contents (the actions on
+// the shortcuts page name most of the app) opens when nothing else was found.
+export function foundSections<S>(sections: readonly S[], named: (section: S) => boolean, byContents: (section: S) => boolean): { visible: S[]; openable: S[] } {
+  const visible = sections.filter((section) => named(section) || byContents(section))
+  const own = visible.filter(named)
+  return { visible, openable: own.length > 0 ? own : visible }
+}

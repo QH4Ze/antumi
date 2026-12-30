@@ -82,6 +82,8 @@ export type AgentDescriptor = {
     autoMode: boolean
     // Reads `@path` in a message itself; without it the agent gets the path to read.
     pathMentions: boolean
+    // Images one message to it may carry, as measured on its CLI or as its docs say. Unset: UNMEASURED_CHAT_IMAGES.
+    chatImages?: number
     // Takes a mode, model or effort switch while a turn runs.
     optionsWhileBusy: boolean
     // Loads a folder of Agent Skills Antumi built for its start (the skills library).
@@ -167,6 +169,8 @@ export type AgentDescriptor = {
     role: string
     install: string
     signIn: string
+    // The command that starts its sign-in, where running one is all it takes.
+    signInCommand?: string
     // Can check the installed agent's native model catalog on demand instead of assuming a login.
     verifyNativeModels?: boolean
     // A CLI found, but too old to speak the protocol Antumi runs it with.

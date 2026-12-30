@@ -85,6 +85,18 @@ it('blocks image handoffs on older cores while still allowing a text-only handof
   expect(readHandoff(conversation, []).blocker).toBeNull()
 })
 
+it('holds a handoff with more images than the agent taking over takes', () => {
+  const conversation = Conversation.parse({ id: '33333333-3333-4333-8333-333333333333', title: 'Review', titleLocked: false, agent: 'claude', workspacePath: '/project', projectPaths: ['/project'], managedWorkspace: false, sessionId: null, createdAt: 1, updatedAt: 1 })
+  const images = Array.from({ length: 11 }, (_, index) => ({ id: `${index.toString(16).padStart(64, '0')}.png`, width: 4, height: 3 }))
+  const connect = (features: string[]) => testCore.setState({ rpc: { ...createRpcClient(() => {}), features, close() {}, closed: new Promise(() => {}) } })
+  proposeHandoff(conversation.id, 'codex')
+  connect(['handoff-images', 'chat-image-limits'])
+  expect(readHandoff(conversation, images).blocker).toBeNull()
+  // An older core takes ten whoever the agent is.
+  connect(['handoff-images'])
+  expect(readHandoff(conversation, images).blocker).toContain('10')
+})
+
 it('sends the route the agent taking over would run on until the user chooses another', () => {
   const gateway = ModelProvider.parse({ id: 'gateway', name: 'Gateway', preset: 'custom', anthropic: { baseUrl: 'https://gateway.example.com', auth: 'auth_token', env: {} }, openai: null, models: [{ id: 'gw', label: null, contextWindow: null, maxOutput: null, efforts: [] }], defaultModel: 'gw', smallModel: 'gw', agents: ['claude'], hasKey: true, revision: 1, createdAt: 0, updatedAt: 0 })
   const relay = ModelProvider.parse({ id: 'relay', name: 'Relay', preset: 'custom', anthropic: null, openai: { responsesUrl: 'https://relay.example.com/v1', chatUrl: null }, models: [{ id: 'model', label: null, contextWindow: null, maxOutput: null, efforts: [] }], defaultModel: 'model', smallModel: 'model', agents: ['codex'], hasKey: true, revision: 1, createdAt: 0, updatedAt: 0 })

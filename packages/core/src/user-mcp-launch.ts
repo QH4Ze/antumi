@@ -8,7 +8,7 @@ import { renewSignIn } from './mcp-oauth'
 import { ReadOnlyToolFilter } from './mcp-read-only-filter'
 import { McpServerStore, type ResolvedMcpServer } from './mcp-servers'
 import { pluginEnvironment } from './plugin-process'
-import { GEMINI_RELAY_ENV } from './agents/antigravity/gemini-relay'
+import { GEMINI_RELAY_ENV } from './agents/antigravity/gemini-relay-env'
 import { PROVIDER_KEY_ENV, PROVIDER_MARK_ENV } from './provider-launch'
 
 // What an agent starts in place of one of the user's MCP servers (mcp-main --run): it reads the
@@ -97,7 +97,7 @@ function relay(input: Writable, output: Readable, filter: ReadOnlyToolFilter): v
       if (!message) continue
       const passed = filter.fromAgent(message)
       if ('reply' in passed) writeLine(passed.reply)
-      else input.write(`${JSON.stringify(passed.forward)}\n`)
+      else if ('forward' in passed) input.write(`${JSON.stringify(passed.forward)}\n`)
     }
     input.end()
   })()
@@ -146,6 +146,7 @@ async function bridge(server: ResolvedMcpServer, loadCredentials: () => Promise<
       writeLine(passed.reply)
       continue
     }
+    if (!('forward' in passed)) continue
     const sent = session.send(passed.forward, write).catch((error: unknown) => {
       console.error(`antumi mcp: ${error instanceof Error ? error.message : String(error)}`)
     })

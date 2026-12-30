@@ -21,10 +21,10 @@ Bring your existing accounts, and review their work from your desk or your phone
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/desktop-dark-en.webp" />
-  <img src="docs/assets/readme/desktop-en.webp" width="100%" alt="Antumi split view: one conversation delegates review, tests and a wider check to three agents, the other hands order export to a feature team" />
+  <img src="docs/assets/readme/desktop-en.webp" width="100%" alt="Antumi split view: one conversation delegates review, tests and a wider check to three agents, the other tries its change in the built-in browser, with each account's quota at the bottom left" />
 </picture>
 
-<sub>Left: review, tests and a wider check go to three agents. Right: a team builds a feature in parallel. All screenshots use sample data.</sub>
+<sub>Left: review, tests and a wider check go to three agents. Right: an agent tries its own change in the browser. Bottom: how much of each plan is used. All screenshots use sample data.</sub>
 
 </div>
 
@@ -101,6 +101,8 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
 ## Community and support
 
 Join the [Discord server](https://discord.gg/jch2nrv48n) to ask questions and share your setup, or [open an issue](https://github.com/flyhero/antumi/issues) to report a bug or request a feature. There is also a WeChat group on the [community page](https://antumi.top/en/contributors/).
+
+> Thanks to the [LINUX DO](https://linux.do) and [V2EX](https://www.v2ex.com) communities for their support.
 
 ## Sponsor
 

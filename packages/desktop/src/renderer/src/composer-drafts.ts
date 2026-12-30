@@ -51,6 +51,17 @@ function load(): Record<string, StoredDraft> {
 
 let drafts = load()
 
+// What was typed in another window that shows the same chats is here when its input next opens.
+export function followComposerDrafts(): () => void {
+  const adopt = (event: StorageEvent) => {
+    if (event.key !== STORAGE_KEY) return
+    drafts = load()
+    listeners.forEach((listener) => listener())
+  }
+  window.addEventListener('storage', adopt)
+  return () => window.removeEventListener('storage', adopt)
+}
+
 // The new-conversation page has a slot for each host: what is attached is in that host's core. This
 // machine has the one there was before there were several. A draft from then is of the only host there
 // is, so on a window without this machine it goes to the host it opens on, once.

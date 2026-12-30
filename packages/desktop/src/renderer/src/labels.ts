@@ -178,6 +178,8 @@ const REASON_TEXT: Record<string, string> = localized(() => ({
   'attachment-not-found': t('labels.imageFileNoLongerExists'),
   'attachment-busy': t('labels.tooManySimultaneousImageUploadsTryAgainShortly'),
   'too-many-images': t('labels.upTo20ImagesPerTask'),
+  'chat-too-many-images': t('ChatImages.tooManyForAgent'),
+  'chat-images-too-large': t('ChatImages.totalTooLarge'),
   'source-invalid-key': t('labels.invalidIssueKey'),
   'source-unknown': t('labels.taskSourceNotFound'),
   'source-none': t('labels.thisTaskWasNotImportedFromASource'),

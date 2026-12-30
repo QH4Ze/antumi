@@ -223,7 +223,7 @@ function readyFeatures(message: Record<string, unknown>): { type: 'ready'; featu
   return { type: 'ready', features: [BRIDGE_OFFLINE], outage }
 }
 
-// host or host:port, as the user gave it, to the bridge's base URL.
+// host or host:port, as the user gave it, to the bridge's base URL. A bridge speaks no TLS, on port 443 either.
 export function bridgeUrl(address: string): string {
   return /:\d+$/.test(address) ? `ws://${address}` : `ws://${address}:${BRIDGE_DEFAULT_PORT}`
 }

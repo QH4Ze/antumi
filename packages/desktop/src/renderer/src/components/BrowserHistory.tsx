@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { useEffect, useState } from 'react'
-import type { BrowserHistoryEntry } from '@antumi/protocol'
+import { defaultProjectColor, type BrowserHistoryEntry } from '@antumi/protocol'
 import { perform, useBrowserHistorySupported, useCore, useHostKey, usePerform } from '../core-store'
 import { openUserBrowserTab, useConversationNames } from '../browser-state'
 import { useOccludesBrowser } from '../browser-occlusion'
@@ -127,7 +127,7 @@ export function FrequentPages({ scope }: { scope: string }) {
           {entries.map((entry) => {
             const title = entry.title || hostOf(entry.url)
             return (
-              <li key={keyOf(entry)} className="browser-site">
+              <li key={keyOf(entry)} className="browser-site" data-project-color={defaultProjectColor(siteOf(entry.url)?.origin ?? entry.url)}>
                 <button type="button" className="browser-site-card" title={entry.url} onClick={() => void openUserBrowserTab(host, scope, entry.url)}>
                   <span className="browser-site-head">
                     <SiteIcon url={entry.url} />

@@ -100,6 +100,20 @@ describe('the HarmonyOS task board', () => {
     expect(allAccepted([task('d', 'done', 4)])).toBe(true)
   })
 
+  it('lists a pull request review by how far it is, an issue where it was', () => {
+    const analysed = (id: string, page: string): Task => parseTask(JSON.parse(JSON.stringify({ id, title: id, status: 'pending', repos: [], updatedAt: 1,
+      source: { url: page }, sourceInvestigationOnly: true, sourceInvestigationConversationId: `chat-${id}` })))!
+    const tasks = [analysed('working', 'https://github.com/a/b/pull/1'), analysed('stopped', 'https://gitlab.test/a/b/-/merge_requests/2'),
+      analysed('asking', 'https://cnb.cool/a/b/-/pulls/3'), analysed('issue', 'https://github.com/a/b/issues/4')]
+    const chats = new Map([
+      ['chat-working', conversation('chat-working', { sessionId: 's', chat: { turn: 'running' } })], ['chat-stopped', conversation('chat-stopped', { sessionId: 's', chat: { turn: 'idle' } })],
+      ['chat-asking', conversation('chat-asking', { sessionId: 's', chat: { turn: 'awaiting', request: approval('npm test') } })]
+    ])
+    const sections = taskSections(tasks, null, chats)
+    expect([sections.running, sections.review, sections.pending].map((each) => each.map(({ id }) => id))).toEqual([['working'], ['stopped', 'asking'], ['issue']])
+    expect(tasksToReview(tasks, chats)).toBe(2)
+  })
+
   it('narrows to the project of a task\'s first repo, and lists those projects by folder name', () => {
     const tasks = [
       task('a', 'pending', 1, ['/w/todo-web']), task('b', 'review', 2, ['/w/notes-app', '/w/todo-web']),

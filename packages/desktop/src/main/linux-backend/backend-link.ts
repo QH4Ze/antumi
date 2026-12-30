@@ -24,6 +24,8 @@ export type BackendLinkOptions = {
   onLink?: (up: boolean) => void
   // How long after the helper went before it is started again; doubles up to a minute.
   retryMs?: number
+  // How long a helper has to answer, logging in to its machine included.
+  answerMs?: number
 }
 
 // Only a tunnel that held this long ends the doubling: one that comes up and goes at once is tried
@@ -40,6 +42,8 @@ export class BackendLink {
   private ends: BackendLinkEnds | null = null
   private child: ChildProcess | null = null
   private link: TunnelHelperLink | null = null
+  // The start under way, to the ends above.
+  private opening: Promise<boolean> | null = null
   private retry: NodeJS.Timeout | null = null
   private failures = 0
   // Counts starts, so what an earlier helper reports late is told from the current one's.
@@ -54,14 +58,23 @@ export class BackendLink {
     return this.link?.localPort ?? null
   }
 
-  // Brings the tunnel to these ends, leaving one that already joins them as it is. A helper that
-  // goes is started again by itself; false when this start did not come up.
+  // Brings the tunnel to these ends, leaving one that already joins them, or is on its way to, as it
+  // is. A helper that goes is started again by itself; false when this start did not come up.
   async connect(ends: BackendLinkEnds): Promise<boolean> {
     if (this.stopped) return false
-    if (sameEnds(this.ends, ends) && this.link) return true
+    if (sameEnds(this.ends, ends)) {
+      if (this.link) return true
+      // Whoever looks for core asks again every second, sooner than a slow login is through.
+      if (this.opening) return this.opening
+    }
     this.ends = ends
     this.drop()
-    const run = ++this.run
+    const opening = this.open(ends, ++this.run).finally(() => { if (this.opening === opening) this.opening = null })
+    this.opening = opening
+    return opening
+  }
+
+  private async open(ends: BackendLinkEnds, run: number): Promise<boolean> {
     const log = this.options.log ?? ((line: string) => console.error(line))
     const label = this.options.label ?? 'backend'
     let child: ChildProcess
@@ -97,7 +110,8 @@ export class BackendLink {
           // The file core reads to find the browser host, naming the helper's port in its place.
           ...(ends.browserHost ? { listen: { endpointFile: `${this.place.home}/.antumi/browser/host.json`, endpoint: { token: ends.browserHost.token, protocolVersion: BROWSER_HOST_PROTOCOL_VERSION } } } : {})
         },
-        ...(ends.browserHost ? { appPort: ends.browserHost.port } : {})
+        ...(ends.browserHost ? { appPort: ends.browserHost.port } : {}),
+        ...(this.options.answerMs === undefined ? {} : { timeoutMs: this.options.answerMs })
       })
       if (run !== this.run) {
         link.close()

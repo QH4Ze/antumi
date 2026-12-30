@@ -113,6 +113,10 @@ export function unsavedTaskText(taskId: string, field: Field): string | undefine
   return useUnsavedEdits.getState().edits[keyOf(taskId, field)]?.value
 }
 
+export function useUnsavedTaskText(taskId: string, field: Field): string | undefined {
+  return useUnsavedEdits((s) => s.edits[keyOf(taskId, field)]?.value)
+}
+
 // One state for the task's text as a whole, the most urgent first.
 export function useTaskSaveState(taskId: string): SaveState | null {
   return useUnsavedEdits((s) => {

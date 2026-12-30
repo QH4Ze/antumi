@@ -32,11 +32,12 @@ export const claude: AgentDescriptor = {
   readOnlyMode: 'ask',
   // Its classifier decides what needs asking; edits alone where the model lacks it.
   unattendedModes: ['auto', 'acceptEdits'],
-  capabilities: { unattended: true, usageRanking: true, bypass: true, autoMode: true, pathMentions: true, optionsWhileBusy: true, skills: true, userMcp: true, modelProviders: ['anthropic'], accounts: true, serviceTiers: true, lockdown: { images: true }, managedSteer: true, backgroundWake: true, turnMetrics: { ttfb: true, tps: true } },
+  capabilities: { unattended: true, usageRanking: true, bypass: true, autoMode: true, chatImages: 100, pathMentions: true, optionsWhileBusy: true, skills: true, userMcp: true, modelProviders: ['anthropic'], accounts: true, serviceTiers: true, lockdown: { images: true }, managedSteer: true, backgroundWake: true, turnMetrics: { ttfb: true, tps: true } },
   mcpStepChecklist: true,
   environment: {
     role: '聊天界面以 `claude -p` 运行它；没装也可以只用 Codex。',
     install: 'npm install -g @anthropic-ai/claude-code',
+    signInCommand: 'claude',
     signIn: '在终端里运行 claude，按提示登录'
   },
   usageWhere: '在 claude.ai 网页版或 Claude Desktop 的 设置 → Usage 里使用',

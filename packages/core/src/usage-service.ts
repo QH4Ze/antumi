@@ -1,9 +1,11 @@
-import { AGENT_KINDS, DEFAULT_ACCOUNT, agentDescriptor, usageAccount, usageReadable, type AgentKind, type AgentUsage, type GlobalResets, type ResetCreditOutcome } from '@antumi/protocol'
+import { AGENT_KINDS, DEFAULT_ACCOUNT, agentDescriptor, usageAccount, usageReadable, type AgentKind, type AgentUsage, type GlobalResets, type QuotaReads, type ResetCreditOutcome } from '@antumi/protocol'
 import { replaceWindows, UsageFetchError, type ResetCreditUse, type UsageIdentity, type UsageReport, type UsageSource } from './usage-source'
 
 const POLL_MS = 15 * 60_000
 // Manual refreshes and session exits come in bursts, and the provider endpoints are rate-limited too.
 const MIN_REFRESH_MS = 30_000
+// A little under the hour, so the poll that falls on it is not a moment early.
+const HOURLY_MS = 59 * 60_000
 
 // The readings one client is sent: those in the window kinds it reads (`kinds`, kept per client and
 // replaced by what it names), since an older client fails to parse a whole list over one it does not know.
@@ -47,13 +49,18 @@ export class UsageService {
   // Reads that did not come from a poll, so stop can wait for them too.
   private readonly reads = new Set<Promise<void>>()
   private readonly manualRefreshListeners: Array<() => void> = []
-  private inFlight: Promise<AgentUsage[]> | null = null
-  private lastRefresh = Number.NEGATIVE_INFINITY
+  // By slot: the refresh under way, which another asking waits for, and when the newest read of any
+  // kind began.
+  private readonly refreshing = new Map<string, Promise<void>>()
+  private readonly readAt = new Map<string, number>()
   private timer: ReturnType<typeof setInterval> | undefined
   private decorate: (entry: AgentUsage) => AgentUsage = (entry) => entry
   private stopped = false
   // The agents the user turned off: none of their accounts is read until turned on again.
   private paused: ReadonlySet<AgentKind> = new Set()
+
+  // How often the user has each agent read (ChatSettings.quotaReads); one left out is on auto.
+  private frequency: Readonly<Record<string, QuotaReads>> = {}
 
   constructor(
     private readonly sources: Partial<Record<AgentKind, UsageSource>>,
@@ -66,6 +73,8 @@ export class UsageService {
   list(): AgentUsage[] {
     return [...this.usage.values()]
   }
+
+  private dress(entry: AgentUsage): AgentUsage { return this.decorate(this.marked(entry)) }
 
   decorateWith(decorate: (entry: AgentUsage) => AgentUsage): void { this.decorate = decorate }
 
@@ -85,14 +94,38 @@ export class UsageService {
       if (agents.some((agent) => !previous.has(agent) && key.startsWith(keyOf(agent, '')))) this.dropSlot(key)
     }
     if (this.stopped) return
-    for (const account of this.polled()) if (previous.has(account.agent)) void this.track(this.refreshAccount(account))
+    for (const account of this.polled()) if (previous.has(account.agent) && this.readsOf(account.agent) !== 'manual') void this.track(this.refreshAccount(account))
+  }
+
+  // Marks what is held as read that often from now on, and reads at once what is now due.
+  setReads(reads: Readonly<Record<string, QuotaReads>>): void {
+    const previous = this.frequency
+    this.frequency = reads
+    const changed = new Set(AGENT_KINDS.filter((agent) => (previous[agent] ?? 'auto') !== this.readsOf(agent)))
+    if (changed.size === 0) return
+    for (const [key, held] of this.usage) {
+      if (!changed.has(held.agent)) continue
+      const next = this.marked(held)
+      this.usage.set(key, next)
+      this.emit(next)
+    }
+    if (this.timer) void this.refresh(false, changed)
+  }
+
+  readsOf(agent: AgentKind): QuotaReads {
+    return this.frequency[agent] ?? 'auto'
+  }
+
+  private marked({ reads: _, ...entry }: AgentUsage): AgentUsage {
+    const reads = this.readsOf(entry.agent)
+    return reads === 'auto' ? entry : { ...entry, reads }
   }
 
   async stop(): Promise<void> {
     this.stopped = true
     clearInterval(this.timer)
     // A read already under way cleans up before we are done; none is started after this.
-    await Promise.all([this.inFlight, ...this.reads])
+    await Promise.all(this.reads)
   }
 
   // The user asked to refresh: the usage, and whatever else rides it.
@@ -116,27 +149,36 @@ export class UsageService {
     }
   }
 
-  // A call within MIN_REFRESH_MS of the previous one answers with the numbers already held.
+  // An account read within MIN_REFRESH_MS answers with the numbers already held.
   // manual: the user asked for it, so sources may bypass a signed-out cooldown.
-  refresh(manual = false): Promise<AgentUsage[]> {
-    if (this.stopped) return Promise.resolve(this.list())
-    if (this.inFlight) {
-      return this.inFlight
-    }
-    if (this.now() - this.lastRefresh < MIN_REFRESH_MS) {
-      return Promise.resolve(this.list())
-    }
-    this.lastRefresh = this.now()
+  // agents: whose accounts to read; all of them without it.
+  async refresh(manual = false, agents?: ReadonlySet<AgentKind>): Promise<AgentUsage[]> {
+    if (this.stopped) return this.list()
     const accounts = this.polled()
     // An account no longer kept is no longer shown, and a read already under way for it is dropped.
     const kept = new Set(accounts.map((account) => keyOf(account.agent, account.id)))
     for (const key of new Set([...this.usage.keys(), ...this.tokens.keys(), ...this.identities.keys()])) if (!kept.has(key)) this.dropSlot(key)
-    this.inFlight = Promise.all(accounts.map((account) => this.track(this.refreshAccount(account, manual))))
-      .then(() => this.list())
-      .finally(() => {
-        this.inFlight = null
-      })
-    return this.inFlight
+    await Promise.all(accounts.filter((account) => !agents || agents.has(account.agent)).map((account) => this.refreshDue(account, manual)))
+    return this.list()
+  }
+
+  // One account's numbers likely moved: what ran on it ended, or said so.
+  async refreshOne(agent: AgentKind, id: string): Promise<void> {
+    if (this.stopped) return
+    const account = this.polled().find((each) => each.agent === agent && each.id === id)
+    if (account) await this.refreshDue(account)
+  }
+
+  private refreshDue(account: UsageAccount, manual = false): Promise<void> {
+    const key = keyOf(account.agent, account.id)
+    const under = this.refreshing.get(key)
+    if (under) return under
+    const reads = manual ? 'auto' : this.readsOf(account.agent)
+    if (reads === 'manual') return Promise.resolve()
+    if (this.now() - (this.readAt.get(key) ?? Number.NEGATIVE_INFINITY) < (reads === 'hourly' ? HOURLY_MS : MIN_REFRESH_MS)) return Promise.resolve()
+    const work = this.track(this.refreshAccount(account, manual)).finally(() => { this.refreshing.delete(key) })
+    this.refreshing.set(key, work)
+    return work
   }
 
   // Spends one of the agent's resets, then reads its usage again at once, rate limit or not: what
@@ -162,14 +204,14 @@ export class UsageService {
       }
       throw error
     } finally {
-      await this.inFlight
+      await this.refreshing.get(keyOf(agent, account))
       if (this.sources[agent]) await this.track(this.refreshAccount(target, true))
     }
   }
 
-  // Reads one account now, whatever was read lately: it was just signed in.
+  // Reads one account now, whatever was read lately: it was just signed in. Not one read only by hand.
   async readAccount(agent: AgentKind, id: string): Promise<void> {
-    if (this.stopped) return
+    if (this.stopped || this.readsOf(agent) === 'manual') return
     const account = this.polled().find((each) => each.agent === agent && each.id === id)
     if (account) await this.track(this.refreshAccount(account, true))
   }
@@ -197,7 +239,7 @@ export class UsageService {
       return
     }
     if (report.windows.length > 0) {
-      const next: AgentUsage = this.decorate({
+      const next: AgentUsage = this.dress({
         agent,
         account,
         status: 'ok',
@@ -214,7 +256,7 @@ export class UsageService {
       this.emit(next)
     }
     if (report.refresh) {
-      void this.refresh()
+      void this.refreshOne(agent, account)
     }
   }
 
@@ -235,6 +277,7 @@ export class UsageService {
     // Taken before anything waits: whatever answer comes back later belongs to this read alone.
     const token = {}
     this.tokens.set(key, token)
+    this.readAt.set(key, this.now())
     // Both checked, because the list can lose the slot without this read being forgotten first.
     const mine = () => this.tokens.get(key) === token
     const present = () => this.accounts().some((each) => each.agent === account.agent && each.id === account.id)
@@ -256,7 +299,7 @@ export class UsageService {
       ...(snapshot && snapshot.signedIn !== null ? { signedIn: snapshot.signedIn } : {}),
       ...(manual ? { manual: true } : {})
     }
-    const next = this.decorate({ ...(await this.read(context)), globalResets: this.globals.get(account.agent) ?? null })
+    const next = this.dress({ ...(await this.read(context)), globalResets: this.globals.get(account.agent) ?? null })
     if (!mine()) return
     if (!present()) { this.dropSlot(key); return }
     this.usage.set(key, next)
@@ -285,7 +328,7 @@ export class UsageService {
   }
 
   private publishCleared(account: Pick<UsageAccount, 'agent' | 'id'>, signedIn = true): void {
-    const cleared = this.decorate({
+    const cleared = this.dress({
       agent: account.agent,
       account: account.id,
       status: signedIn ? 'ok' : 'signed-out',

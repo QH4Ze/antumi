@@ -79,6 +79,7 @@ import type { DiscussionService } from './discussion-service'
 import type { DiscussionPresetService } from './discussion-preset-service'
 import { AgentDeviceApps } from './agent-device-apps'
 import { AgentTerminals } from './agent-terminals'
+import { AgentUploads } from './agent-uploads'
 import { AgentCliInstaller } from './agent-cli-installation'
 import { dashboardSince, summarizeDashboard } from './dashboard-stats'
 import { PortService } from './port-service'
@@ -523,6 +524,7 @@ export function createRpcHandlers(
       return conversations.askDeviceApp(id, `${what} · ${name}`, name)
     }
   )
+  const agentUploads = new AgentUploads((id) => conversations.get(id).agent, browser, (id, site, files) => conversations.askUpload(id, site, files))
   // A page of chat items as clients see them: a usage limit with what core means to do about it.
   const page = (id: string, before: string | undefined, limit: number | undefined, connection: Connection, beforeItem?: string) => {
     const result = conversations.chatPage(id, before, limit, beforeItem)
@@ -967,11 +969,12 @@ export function createRpcHandlers(
     'squads.dispatch': ({ id, memberId, instruction, capability, retryOf, scope, workspace }) => squadService().dispatch(id, memberId, instruction, capability, retryOf, scope, workspace),
     'squads.steer': async ({ id, workId, text }) => { await squadService().steer(id, workId, text); return OK },
     'squads.finish': async ({ id, summary }) => { await squadService().finish(id, summary); return OK },
-    'git.openProject': async ({ path }) => {
+    'git.openProject': async ({ path, folder }) => {
       const project = await git.openProject(path)
-      projects.remember([project.project])
+      projects.remember([folder ?? project.project])
       return project
     },
+    'git.repositories': ({ path }) => git.repositories(path),
     'git.status': (target) => git.status(target),
     'git.favorite': async ({ ref, favorite, ...target }) => { await git.favorite(target, ref, favorite); return OK },
     'git.history': ({ ref, offset, query, tips, ...target }) => git.history(target, ref, offset, query, tips),
@@ -1203,8 +1206,9 @@ export function createRpcHandlers(
     'mcpServers.signOut': async ({ name }) => { await mcpServerStore().signOut(name); return OK },
     'mcpServers.importable': () => mcpServerStore().importable(),
     'mcpServers.import': ({ items, agents }) => mcpServerStore().import(items, agents),
-    'sessionImports.list': async ({ discoverOnly }) => {
+    'sessionImports.list': async ({ discoverOnly, range, cursor }) => {
       if (discoverOnly && process.platform === 'darwin') return { sessions: [], sources: await imports().discover() }
+      if (range && !discoverOnly) return { ...await imports().listPage(range, cursor), warnings: imports().diagnostics() }
       return { sessions: await imports().list(), warnings: imports().diagnostics() }
     },
     'workbenchImports.detect': () => workbenchImports().detect(),
@@ -1292,7 +1296,7 @@ export function createRpcHandlers(
     'system.agentCliStatus': ({ agent, refresh }) => maintenance().list(agent, refresh),
     'system.upgradeAgentCli': ({ agent }) => maintenance().upgrade(agent),
     'system.cancelAgentCliUpgrade': ({ agent }) => maintenance().cancel(agent),
-    'system.environment': ({ refresh }) => environment.check(refresh ?? false),
+    'system.environment': ({ refresh }) => refresh ? environment.recheck() : environment.check(),
     'system.installAgentCli': ({ agent }) => cliInstaller.install(agent),
     'tasks.list': ({ status }, connection) => service.list(status).filter((task) => readsTask(connection, task)),
     'tasks.get': ({ id }, connection) => {
@@ -1332,8 +1336,8 @@ export function createRpcHandlers(
     'tasks.branches': ({ id }) => service.branches(id),
     'tasks.changes': ({ id }) => service.changes(id),
     'tasks.diff': ({ id, repo, file }) => service.diff(id, repo, file),
-    'conversations.list': ({ includeTasks, includeSquads, includeDelegates, includeWaitingMembers }, connection) =>
-      conversations.list(includeTasks, includeSquads, includeDelegates, includeWaitingMembers).filter((chat) => readsAgent(connection, chat.agent)),
+    'conversations.list': ({ includeTasks, includeSquads, includeDelegates, includeWaitingMembers, membersOnly }, connection) =>
+      conversations.list(includeTasks, includeSquads, includeDelegates, includeWaitingMembers, membersOnly).filter((chat) => readsAgent(connection, chat.agent)),
     'conversations.get': ({ id }) => conversations.get(id),
     'conversations.startReport': ({ id }) => conversations.startReport(id),
     'conversations.configuration': ({ id }) => conversations.configuration(id),
@@ -1608,7 +1612,7 @@ export function createRpcHandlers(
     'browser.select': ({ conversationId, tabId, ...params }) => browser.select(conversationId, tabId, params),
     'browser.wait': ({ conversationId, tabId, ...params }) => browser.wait(conversationId, tabId, params),
     'browser.console': ({ conversationId, tabId, sinceNavigation, requestId }) => browser.console(conversationId, tabId, sinceNavigation ?? false, requestId),
-    'browser.upload': ({ conversationId, tabId, ref, files }) => browser.upload(conversationId, tabId, ref, files),
+    'browser.upload': ({ conversationId, tabId, ref, files }) => agentUploads.run(conversationId, tabId, ref, files),
     'browser.downloads': ({ conversationId, tabId }, connection) => browser.downloads(connection, conversationId, tabId),
     'browser.downloadAction': async ({ id, action }, connection) => { await browser.downloadAction(connection, id, action); return OK },
     'browser.close': async ({ conversationId, tabId }) => {
@@ -1856,6 +1860,7 @@ export function createRpcHandlers(
     'schedules.cancel': ({ id }) => schedules.cancel(id),
     'schedules.runNow': ({ id }) => schedules.runNow(id),
     'schedules.clear': () => { schedules.clear(); return OK },
+    'schedules.dismiss': ({ id }) => { schedules.dismiss(id); return OK },
     'mobile.routines': () => routines.list().map(routineSummary),
     'routines.list': () => routines.list(),
     'routines.previewCron': ({ expression }) => routines.previewCron(expression),

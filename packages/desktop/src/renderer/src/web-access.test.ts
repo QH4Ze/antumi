@@ -17,14 +17,24 @@ it('quotes a server a shell would read otherwise', () => {
 
 describe('readOrigins', () => {
   it('reads addresses however they are separated, each once', () => {
-    expect(readOrigins('https://a.example.com/, https://b.example.com，https://a.example.com')).toEqual({ origins: ['https://a.example.com', 'https://b.example.com'], problem: null })
-    expect(readOrigins('  ')).toEqual({ origins: [], problem: null })
+    expect(readOrigins('https://a.example.com/, https://b.example.com，https://a.example.com', true)).toEqual({ origins: ['https://a.example.com', 'https://b.example.com'], problem: null })
+    expect(readOrigins('  ', true)).toEqual({ origins: [], problem: null })
   })
 
   it('names the address that will not do', () => {
-    for (const address of ['http://192.168.1.2:7840', 'antumi.example.com', 'https://example.com/antumi']) expect(readOrigins(`https://a.example.com ${address}`).problem).toEqual({ kind: 'invalid', address })
-    expect(readOrigins(Array.from({ length: 9 }, (_, index) => `https://a${index}.example.com`).join(' ')).problem).toEqual({ kind: 'too-many' })
+    for (const address of ['192.168.1.2:7840', 'antumi.example.com', 'https://example.com/antumi', 'http://192.168.1.2:7840/antumi']) expect(readOrigins(`https://a.example.com ${address}`, true).problem).toEqual({ kind: 'invalid', address })
+    expect(readOrigins(Array.from({ length: 9 }, (_, index) => `https://a${index}.example.com`).join(' '), true).problem).toEqual({ kind: 'too-many' })
   })
+})
+
+it('takes plain http at a local network IP, where core does', () => {
+  const address = 'http://192.168.1.2:7840'
+  expect(readOrigins(address, true)).toEqual({ origins: [address], problem: null })
+  expect(readOrigins(address, false).problem).toEqual({ kind: 'http-outdated', address })
+  for (const other of ['http://antumi.example.com', 'http://8.8.8.8:7840/']) expect(readOrigins(other, true).problem).toEqual({ kind: 'http', address: other })
+  const links = (lanProxy: boolean) => signInLinks({ port: 7840, origins: [address], lanProxy }, 'c0de', false).map((link) => link.address)
+  expect(links(true)).toEqual(['http://localhost:7840', address])
+  expect(links(false)).toEqual(['http://localhost:7840'])
 })
 
 it('drops a link once a browser that was not there has signed in', () => {

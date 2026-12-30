@@ -1,4 +1,5 @@
 import { editAgentProfile, openAgentProfile } from './AgentProfiles'
+import type { MouseEvent } from 'react'
 import { t } from '../i18n'
 import { agentDescriptor, canReuseConversation, ChatPermissionMode, conversationCrashed, conversationLink, holdsPullRequests, isHelper, isLocked, MAX_TASK_REPOS, shortTaskId, withoutAddedContext, type AgentKind, type ChatReference, type ChatImage, type ChatItem, type Conversation, type RpcConnection, type RpcResult, type Terminal } from '@antumi/protocol'
 import { loadAgentProfiles, openBeside, openConversationDraft, perform, readsByInstruction, reusableAgentAccount, reusableAgentProfile, selectConversation, selectTask, showView, stopTerminals, useConversationArchiveSupported, useConversationPinSupported, useCore, useHostKey } from '../core-store'
@@ -112,19 +113,21 @@ export function deferredStartSupported(host: HostKey | null): boolean {
 
 // A conversation core just made, opened on its first message. Created with deferStart, it shows
 // the message at once while the agent starts; an older core started it already. Resolves whether
-// the message is in its hands, so the input it came from knows to clear.
-export async function openWithFirstMessage(host: HostKey | null, created: Conversation, text: string, images: readonly ChatImage[], deferred: boolean, references?: ChatReference[]): Promise<boolean> {
+// the message is in its hands, so the input it came from knows to clear. show: where it opens, its
+// own page unless the caller has another place for it.
+export async function openWithFirstMessage(host: HostKey | null, created: Conversation, text: string, images: readonly ChatImage[], deferred: boolean, references?: ChatReference[], show: (id: string) => void = selectConversation): Promise<boolean> {
+  // Core tells of it in its own time; it is shown now.
+  coreOf(host).setState((state) => (state.conversations[created.id] ? state : { conversations: { ...state.conversations, [created.id]: created } }))
   const { rpc } = coreOf(host).getState()
   if (deferred && rpc) {
     keepInitialMessage(created.id, text, images, references)
-    coreOf(host).setState((state) => ({ conversations: { ...state.conversations, [created.id]: created } }))
-    selectConversation(created.id)
+    show(created.id)
     void sendInitialMessage(host, created.id, rpc)
     return true
   }
   const ids = images.map((image) => image.id)
   const sent = await perform(host, (rpc) => rpc.call('conversations.send', { id: created.id, text, ...(rpc.features.includes('chat-references') ? { references } : {}), ...(ids.length ? { images: ids } : {}) }))
-  selectConversation(created.id)
+  show(created.id)
   return sent !== null
 }
 
@@ -380,6 +383,18 @@ export async function deleteConversation(conversation: Conversation): Promise<bo
   return deleted
 }
 
+// What a conversation may be put to, whatever its host supports: pinned while not put away, and put
+// away unless it goes with its task, its group chat or its caller; not while its agent is at it.
+export function conversationPlacing(conversation: Conversation): { pin: boolean; archive: boolean; archived: boolean; busy: boolean } {
+  const archived = conversation.archivedAt != null
+  return {
+    pin: !archived && !conversation.taskId && !isLocked(conversation),
+    archive: !conversation.taskId && !conversation.discussionId && !conversation.parentConversationId,
+    archived,
+    busy: conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting'
+  }
+}
+
 // The row's right-click menu: the header's actions, and the one place a conversation is deleted.
 export function ConversationContextMenu({ conversation, at, onClose, onRename, onHandoff, split = null, onOpenSource = null }: {
   conversation: Conversation
@@ -402,13 +417,12 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
   // A chat-platform conversation is changed from its agent, and a helper's title is fixed: core refuses both.
   const locked = isLocked(conversation)
   const helper = isHelper(conversation)
-  const pinnable = useConversationPinSupported() && !conversation.taskId && !locked
+  const { archived, busy, ...may } = conversationPlacing(conversation)
+  const pinnable = useConversationPinSupported() && may.pin
   const pinned = conversation.pinnedAt != null
   // A delegated agent's conversation goes with its caller's: it is neither put away nor handed off alone.
   const member = Boolean(conversation.parentConversationId)
-  const archivable = useConversationArchiveSupported() && !conversation.taskId && !conversation.discussionId && !member
-  const archived = conversation.archivedAt != null
-  const busy = conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting'
+  const archivable = useConversationArchiveSupported() && may.archive
   const profilesSupported = useCore((state) => state.rpc?.features.includes('agent-profiles') ?? false)
   const learnedSupported = useCore((state) => state.rpc?.features.includes('skills-learned') ?? false)
   const savedProfile = useCore((state) => conversation.profile && state.agentProfiles[conversation.profile.id] ? conversation.profile.id : null)
@@ -425,7 +439,7 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
     <ContextMenu at={at} label={t('ConversationActions.actionsForConversation', { value1: conversation.title })} onClose={onClose}>
       {split && <MenuItem label={split === 'right' ? t('ConversationActions.openInRightSplitPane') : t('ConversationActions.openInOtherPane')} icon={<SplitIcon />} hint={t('ConversationActions.click', { PRIMARY_KEY_LABEL: PRIMARY_KEY_LABEL })} onSelect={pick(() => openBeside(conversation.id))} />}
       {onOpenSource && <MenuItem label={t('ConversationList.openSource')} icon={<ArrowUpIcon />} onSelect={pick(onOpenSource)} />}
-      {pinnable && !archived && <MenuItem label={pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin')} icon={<PinIcon />} onSelect={pick(() => void pinConversation(conversation.id, !pinned))} />}
+      {pinnable && <MenuItem label={pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin')} icon={<PinIcon />} onSelect={pick(() => void pinConversation(conversation.id, !pinned))} />}
       {!locked && !helper && <MenuItem label={t('ConversationActions.rename')} icon={<PencilIcon />} onSelect={pick(onRename)} />}
       <MenuItem label={t('ConversationActions.copyConversationLink')} icon={<LinkIcon />} onSelect={pick(() => copyConversationLink(conversation.id))} />
       <MenuItem label={t('ConversationActions.copyConversationId')} icon={<CopyIcon />} hint={`${shortTaskId(conversation.id)}…`} onSelect={pick(() => copyConversationId(conversation.id))} />
@@ -462,5 +476,43 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
       )}
       {deletable && <MenuItem label={t('ConversationActions.deleteConversation')} icon={<TrashIcon />} danger onSelect={pick(() => void deleteConversation(conversation))} />}
     </ContextMenu>
+  )
+}
+
+export type RowQuickAction = {
+  kind: 'pin' | 'archive'
+  label: string
+  active?: boolean
+  disabled?: boolean
+  title?: string
+  onClick: () => void
+}
+
+// Beside the row, over its age: a right click on them is one on the row.
+export function RowQuickActions({ actions, withFold = false, onContextMenu }: { actions: readonly RowQuickAction[]; withFold?: boolean; onContextMenu?: (event: MouseEvent<HTMLElement>) => void }) {
+  if (actions.length === 0) return null
+  return (
+    <span className="conversation-row-actions" data-count={actions.length} data-with-fold={withFold || undefined} onContextMenu={onContextMenu}>
+      {actions.map((action) => (
+        <button
+          key={action.kind}
+          type="button"
+          className="icon-button conversation-row-action"
+          data-kind={action.kind}
+          data-active={action.active || undefined}
+          aria-label={action.label}
+          title={action.title ?? action.label}
+          disabled={action.disabled}
+          onClick={(event) => {
+            event.stopPropagation()
+            // Its row may be gone by a double click's second, which would put the next one away.
+            if (event.detail > 1) return
+            action.onClick()
+          }}
+        >
+          {action.kind === 'pin' ? <PinIcon /> : <ArchiveIcon />}
+        </button>
+      ))}
+    </span>
   )
 }

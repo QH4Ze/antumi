@@ -1,5 +1,7 @@
 import { ChatBackdrop } from './ChatBackdrop'
 import { useDiscussionAttachments } from './DiscussionAttachments'
+import { aboutAProject } from '../first-things'
+import { useProjectWanted } from '../project-wanted'
 import { getLanguage, t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MAX_DISCUSSION_MEMBERS, MAX_DISCUSSION_TEXT, MIN_DISCUSSION_MEMBERS, type AgentKind, type Discussion, type DiscussionFormat, type DiscussionPreset } from '@antumi/protocol'
@@ -291,11 +293,13 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error))
     } finally {
-      if (shown.current) setMoving(false)
+      // Also with settings over the page, which it comes back from.
+      setMoving(false)
     }
   }
+  const { wanted, ask: askForProject } = useProjectWanted(projectPaths.length === 0 && aboutAProject(topic))
   const start = async () => {
-    if (!canStart) return
+    if (!canStart || askForProject()) return
     const blockedMember = members[blockedModeIndex]
     if (blockedMember) {
       setEditing(blockedMember.key)
@@ -467,7 +471,7 @@ export function DiscussionDraft({ from, preset = null }: { from: Discussion | nu
           <div className="chat-dock">
             <div className="chat-dock-header chat-draft-projects">
               <HostPicker value={host} onChange={(next) => { if (next) void setHost(next) }} label={t('BackendLocation.title')} upOnly placement="above" disabled={busy || attachments.waiting} />
-              <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={(paths) => { setProjectsTold(false); setProjectPaths(paths) }} locked={busy} />
+              <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={(paths) => { setProjectsTold(false); setProjectPaths(paths) }} locked={busy} wanted={wanted} />
               {moved?.projects && projectsTold && <ProjectsHint was={moved.projects} all={projectPaths.length === 0} />}
               <div className="discussion-draft-options">
                 <label className="switch" data-tooltip={t('DiscussionDraft.useMemberABWithoutRevealingAgentOr')}>

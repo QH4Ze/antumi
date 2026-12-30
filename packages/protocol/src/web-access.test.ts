@@ -33,10 +33,11 @@ describe('what a signed-in browser may call', () => {
 })
 
 describe('web addresses', () => {
-  it('takes https origins alone', () => {
+  it('takes https origins, and http at a local network IP alone', () => {
     expect(WebOrigin.parse(' https://Antumi.Example.com/ ')).toBe('https://antumi.example.com')
     expect(WebOrigin.parse('https://a.ts.net:8443')).toBe('https://a.ts.net:8443')
-    for (const bad of ['http://a.example', 'https://a.example/path', 'https://u:p@a.example', 'https://a.example/?q', 'a.example', '']) expect(WebOrigin.safeParse(bad).success, bad).toBe(false)
+    for (const lan of ['http://10.205.7.231:7840', 'http://192.168.1.3:7840', 'http://172.31.0.2:7840', 'http://100.64.0.1:7840']) expect(WebOrigin.parse(`${lan}/`)).toBe(lan)
+    for (const bad of ['http://a.example', 'http://8.8.8.8:7840', 'http://172.32.0.1:7840', 'http://100.128.0.1', 'http://10.evil.example', 'http://10.0.0.1.evil.example', 'http://10.0.0.1/path', 'http://[fd00::1]:7840', 'ftp://10.0.0.1', 'https://a.example/path', 'https://u:p@a.example', 'https://a.example/?q', 'a.example', '']) expect(WebOrigin.safeParse(bad).success, bad).toBe(false)
   })
 
   it('carries the sign-in code in the fragment', () => {

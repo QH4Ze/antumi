@@ -1,7 +1,7 @@
 import { webview, WebNetErrorList } from '@kit.ArkWeb';
 import { http } from '@kit.NetworkKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { filePreviewPath, isPreviewUrl, PREVIEW_SCHEME, previewHeaders, previewMimeType } from './FilePreview';
+import { filePreviewPath, isPreviewUrl, PREVIEW_SCHEME, previewEncoding, previewHeaders, previewMimeType } from './FilePreview';
 
 // The page names a file as antumi-preview://<host>/<escaped path>, the scheme desktop main serves.
 // A file of this machine is read here; one of the backend's is fetched from the host's own origin,
@@ -68,6 +68,8 @@ export class PreviewScheme {
     response.setNetErrorCode(WebNetErrorList.NET_OK);
     response.setStatus(200);
     response.setMimeType(mimeType);
+    const encoding = previewEncoding(mimeType);
+    if (encoding !== '') response.setEncoding(encoding);
     for (const header of previewHeaders()) {
       response.setHeaderByName(header.headerKey, header.headerValue, true);
     }

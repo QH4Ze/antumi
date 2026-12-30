@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createRpcClient, rpcSchemas, type Conversation, type RpcConnection } from '@antumi/protocol'
-import { attentionSummaryMode, fetchAttentionSummaries, replaySummaryChanges } from './attention-summaries'
+import { attentionSummaryMode, attentionSummaryParams, fetchAttentionSummaries, replaySummaryChanges } from './attention-summaries'
 
 const chat: Conversation = {
   id: '00000000-0000-4000-8000-000000000001', title: 'Task chat', titleLocked: true,
@@ -25,9 +25,9 @@ describe('attention summaries', () => {
 
   it('loads task summaries on first connection and again after reconnecting', async () => {
     for (const turn of ['awaiting', 'idle'] as const) {
-      const { rpc, sent, answer } = connection()
+      const { rpc, sent, answer } = connection(['task-conversation-summaries', 'conversation-members'])
       const loading = fetchAttentionSummaries(rpc)
-      expect(sent[0]).toMatchObject({ method: 'conversations.list', params: { includeTasks: true } })
+      expect(sent[0]).toMatchObject({ method: 'conversations.list', params: { includeTasks: true, includeWaitingMembers: true } })
       answer([{ ...chat, chat: { turn } }])
       expect((await loading)[chat.id]?.chat?.turn).toBe(turn)
     }
@@ -40,6 +40,16 @@ describe('attention summaries', () => {
     expect(sent[0]?.params).toEqual({})
     answer([])
     expect(await loading).toEqual({})
+  })
+
+  it.each([
+    [['task-conversation-summaries', 'agent-profiles', 'squads', 'conversation-members'], { includeTasks: true, includeWaitingMembers: true }],
+    [['task-conversation-summaries', 'agent-profiles', 'squads', 'waiting-members'], { includeTasks: true, includeDelegates: true, includeSquads: true }],
+    [['task-conversation-summaries', 'agent-profiles'], { includeTasks: true, includeDelegates: true }],
+    [['task-conversation-summaries'], { includeTasks: true }],
+    [[], {}]
+  ] as const)('leaves members out of the first list only where core lists them apart: %j', (features, expected) => {
+    expect(attentionSummaryParams({ features: [...features] })).toEqual(expected)
   })
 
   it('keeps changes and deletions arriving while a snapshot is loading', async () => {

@@ -28,7 +28,7 @@ import type { BrowserSiteStore } from './browser-sites'
 import { clip } from './chat-items'
 import { Rejection } from './rejection'
 import type { Connection } from './rpc-server'
-import { browserUploadFiles } from './browser-upload'
+import { browserUploadFiles, type UploadFile } from './browser-upload'
 
 // tabs with conversationId null are the user's own, for whoever watches all of them.
 export type BrowserEvent =
@@ -587,11 +587,19 @@ export class BrowserService {
     return this.action(conversationId, 'wait', { tabId, ...params })
   }
 
-  async upload(conversationId: string, tabId: string, ref: string, files: string[]): Promise<BrowserAction> {
+  // The site a file given to the tab now would go to; rejects where the agent may not use the tab.
+  uploadSite(conversationId: string, tabId: string): string {
+    this.checkAgentTab(conversationId, tabId)
+    const url = this.tabs.get(tabId)?.url ?? ''
+    return browserHostOf(url) ?? url
+  }
+
+  // site: the one the files were cleared for. The page may have gone elsewhere since.
+  async upload(conversationId: string, tabId: string, ref: string, files: readonly UploadFile[], site: string): Promise<BrowserAction> {
     const link = await this.agentTab(conversationId, tabId)
     return this.whileActing(conversationId, tabId, async () => {
       const payload = await browserUploadFiles(files)
-      this.checkAgentTab(conversationId, tabId)
+      if (this.uploadSite(conversationId, tabId) !== site) throw new Rejection('browser-upload-moved', '没有上传：标签页已经转到另一个网站。先看最新快照，确认要传给它再上传。')
       return this.hostAction(link, 'upload', { tabId, ref, files: payload })
     }, (result) => this.page(conversationId, result))
   }

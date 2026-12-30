@@ -111,7 +111,7 @@ struct Index {
   }
 
   private review(): number {
-    return tasksToReview(this.live().tasks.values());
+    return tasksToReview(this.live().tasks.values(), this.live().conversations);
   }
 
   private operates(): boolean {

@@ -1,4 +1,4 @@
-import { conversationAsking, conversationWaiting, openRequestOf, type Conversation, type ConversationRequest, type Discussion, type Task } from '@antumi/protocol'
+import { conversationAsking, conversationWaiting, openRequestOf, isReviewTask, reviewWorking, type Conversation, type ConversationRequest, type Discussion, type Task } from '@antumi/protocol'
 import { t } from './i18n'
 import { folderName, isCommandRequest, relativePath, where } from './labels'
 import { isListedMobileConversation } from './listed-conversations'
@@ -24,8 +24,10 @@ export function waitingConversations(conversations: Readonly<Record<string, Conv
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-export function tasksToReview(tasks: Readonly<Record<string, Pick<Task, 'status'>>>): number {
-  return Object.values(tasks).filter((task) => task.status === 'review').length
+// With the pull request reviews the board shows there, which wait on the user once their agent stops.
+export function tasksToReview(tasks: Readonly<Record<string, Pick<Task, 'status'> & Partial<Task>>>, conversations: Readonly<Record<string, Conversation>> = {}): number {
+  return Object.values(tasks).filter((task) => task.status === 'review'
+    || (isReviewTask(task) && !reviewWorking(conversations[task.sourceInvestigationConversationId ?? '']))).length
 }
 
 function plainApproval(request: ConversationRequest | null | undefined): request is ConversationRequest {

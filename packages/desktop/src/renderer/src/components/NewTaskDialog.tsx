@@ -1,3 +1,6 @@
+import { aboutAProject } from '../first-things'
+import { useProjectWanted } from '../project-wanted'
+import { askConfirm } from '../confirm-dialog'
 import { selectAgain, selectionOf, type TextSelection } from '../field-selection'
 import { SupportActions } from './ContactAuthor'
 import { ProviderPicker } from './ProviderPicker'
@@ -128,7 +131,43 @@ export function NewTaskDialog() {
     return () => element?.close()
   }, [])
 
-  const close = () => closeNewTask()
+  const close = async () => {
+    if (busy) return
+    const changed = sourceDraft
+      ? title !== draft?.title || details !== (proposal?.details ?? draft?.details ?? '')
+      : Boolean(title.trim() || details.trim() || dependsOn.length)
+    if (changed || images.length || uploading) {
+      const focused = document.activeElement
+      const discard = await askConfirm({
+        message: t('FileEditor.hasUnsavedChangesCloseAndDiscardThem', { value1: t('SettingsPage.newTask') }),
+        confirm: t('ConfirmDialog.discardAndClose'), danger: true
+      })
+      if (!dialog.current) return
+      if (!discard) {
+        // Back to where the user was writing: the question took the focus with it.
+        const inside = focused instanceof HTMLElement && focused !== dialog.current && dialog.current.contains(focused)
+        const field = inside ? focused : titleInput.current
+        field?.focus()
+        return
+      }
+    }
+    closeNewTask()
+  }
+
+  // Taken here, not from the dialog's own cancel: Chromium lets that be refused only so often, then
+  // closes the dialog anyway, with the app still counting it open. On the window, after the menus
+  // and panels inside, which prevent the key they close on.
+  useEffect(() => {
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      // The backdrop of whichever modal is in front is what lies at the corner.
+      if (!dialog.current || document.elementFromPoint(0, 0)?.closest('dialog') !== dialog.current) return
+      event.preventDefault()
+      if (!event.repeat) void close()
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  })
 
   // The task set to another host: what is chosen looked up there, the images put there.
   const setHost = async (next: HostKey) => {
@@ -162,8 +201,9 @@ export function NewTaskDialog() {
     }
   }
 
+  const { wanted, ask: askForProject } = useProjectWanted(repos.length === 0 && aboutAProject(`${title}\n${details}`))
   async function submit() {
-    if (!canSubmit || submitting.current) {
+    if (!canSubmit || submitting.current || askForProject()) {
       return
     }
     submitting.current = true
@@ -202,7 +242,7 @@ export function NewTaskDialog() {
       titleInput.current?.focus()
     } else {
       selectTask(task.id)
-      close()
+      closeNewTask()
     }
   }
 
@@ -216,7 +256,7 @@ export function NewTaskDialog() {
   // The dialog element itself is only hit on the backdrop; its content fills it.
   const onBackdrop = (event: MouseEvent) => {
     if (event.target === dialog.current) {
-      close()
+      void close()
     }
   }
 
@@ -226,10 +266,8 @@ export function NewTaskDialog() {
       className="modal new-task-dialog"
       data-expanded={expanded || undefined}
       aria-labelledby={`${ids}-heading`}
-      onCancel={(event) => {
-        event.preventDefault()
-        close()
-      }}
+      closedby="none"
+      onCancel={(event) => event.preventDefault()}
       onKeyDown={onKeyDown}
       onClick={onBackdrop}
       onPaste={(event) => {
@@ -260,7 +298,7 @@ export function NewTaskDialog() {
             <button type="button" className="icon-button" aria-label={expanded ? t('NewTaskDialog.restoreWindow') : t('NewTaskDialog.expandWindow')} onClick={() => setExpanded((value) => !value)}>
               {expanded ? <RestoreIcon /> : <MaximizeIcon />}
             </button>
-            <button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={close}>
+            <button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={() => void close()}>
               <CloseIcon />
             </button>
           </div>
@@ -314,6 +352,7 @@ export function NewTaskDialog() {
             projects={repos.map((repoPath) => ({ path: repoPath, worktreePath: null }))}
             onChange={(paths) => { touch('projects'); setRepos(paths) }}
             compact
+            wanted={wanted}
           />
           {moved?.projects && told.projects && <ProjectsHint was={moved.projects} all={repos.length === 0} />}
           <span className="new-task-agent-chip">

@@ -81,7 +81,8 @@ import { AgentProxySettings } from './AgentProxySettings'
 import { GitInstallHint } from './GitInstallHint'
 import { checkStatusText } from '../environment-text'
 import { settingsSectionOf, sourceSearchTerms, SOURCES_SECTION } from '../source-settings-route'
-import { matches, matchesOwnOnly, matchesTerms, matchesTitle, searchPanel, sectionPanels } from '../settings-search'
+import { TEAM_TOOLS_LINK } from '../settings-links'
+import { foundSections, matches, matchesOwnOnly, matchesTerms, matchesTitle, searchPanel, sectionPanels } from '../settings-search'
 import { SourceSettingsList } from './SourceSettingsList'
 import { projectName } from './ProjectPicker'
 import { Segmented, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
@@ -110,9 +111,10 @@ import { UpdateSettings } from './UpdateNotice'
 import { SettingsUpdateCount } from './SettingsUpdateCount'
 import { PetSettings } from './PetSettings'
 import { AppearanceSettings } from './AppearanceSettings'
-import { KeyboardShortcutSettings } from './KeyboardShortcutSettings'
+import { KeyboardShortcutSettings, matchingShortcuts } from './KeyboardShortcutSettings'
 import './settings-page.css'
 import { coreOf } from '../hosts'
+import { PROJECT_EMAIL } from '../project-contact'
 import type { HostKey } from '../../../shared/backend-location'
 
 function NativeNotificationRows() {
@@ -556,13 +558,14 @@ const TOOL_GROUP_TEXT: Record<AntumiToolGroup, ToolGroupText> = {
 // The count leads, so a long description still shows how much a group adds.
 const withCount = (count: number, description: string) => `${t('AntumiToolSettings.count', { count })} · ${description}`
 
-function ToolGroupRow({ group, on }: { group: AntumiToolGroup; on: boolean }) {
+function ToolGroupRow({ group, on, revealed }: { group: AntumiToolGroup; on: boolean; revealed?: boolean }) {
   const host = useHostKey()
   const text = TOOL_GROUP_TEXT[group]()
   // Known only where this window follows the emulators; unknown says nothing.
   const emulatorsOff = useCore((s) => group === 'devices' && s.devices?.enabled === false)
   return (
     <SettingsRow
+      revealed={revealed}
       label={text.label}
       description={withCount(ANTUMI_TOOL_COUNTS[group], emulatorsOff ? `${text.description} ${t('AntumiToolSettings.devicesOff')}` : text.description)}
       control={(labelId) => (
@@ -579,7 +582,9 @@ function AntumiToolSettings() {
   const emulators = useCore((s) => s.rpc?.features.includes('devices') ?? false)
   const on = antumiToolsOn(groups)
   // Folded like the per-agent limits: what is on still reads at a glance.
-  const [managementOpen, setManagementOpen] = useState(false)
+  // A link about teams opens it, for the row that edits them.
+  const forTeams = useWindow((s) => s.settingsSection === TEAM_TOOLS_LINK)
+  const [managementOpen, setManagementOpen] = useState(forTeams)
   const managing = MANAGEMENT_TOOL_GROUPS.filter((group) => on[group])
   const managementCount = MANAGEMENT_TOOL_GROUPS.reduce((sum, group) => sum + ANTUMI_TOOL_COUNTS[group], 0)
   return (
@@ -613,7 +618,7 @@ function AntumiToolSettings() {
       )}
       {/* A group an older core does not name is one it serves whatever is set. */}
       {groups !== undefined && ANTUMI_TOOL_GROUPS.filter((group) => groups[group] !== undefined && !isManagementToolGroup(group) && (group !== 'devices' || emulators)).map((group) => (
-        <ToolGroupRow key={group} group={group} on={on[group]} />
+        <ToolGroupRow key={group} group={group} on={on[group]} revealed={forTeams && group === 'squadCalls'} />
       ))}
       {groups !== undefined && (
         <SettingsRow
@@ -629,7 +634,7 @@ function AntumiToolSettings() {
         />
       )}
       {groups !== undefined && managementOpen && MANAGEMENT_TOOL_GROUPS.map((group) => (
-        <ToolGroupRow key={group} group={group} on={on[group]} />
+        <ToolGroupRow key={group} group={group} on={on[group]} revealed={forTeams && group === 'squads'} />
       ))}
     </>
   )
@@ -1104,7 +1109,7 @@ const SECTIONS: readonly Section[] = localized(() => ([
     group: t('ChatFontPicker.other'),
     title: t('SupportSettings.title'),
     description: t('SupportSettings.description'),
-    keywords: [t('SupportSettings.wechat'), t('SupportSettings.sponsor'), t('SupportSettings.openSponsor'), t('ContactAuthor.title'), t('ProjectStar.title'), t('SupportSettings.share'), t('SupportSettings.copyShare'), t('SettingsPage.projectWebsite'), t('SupportSettings.feedback'), t('SupportSettings.community'), 'star', 'GitHub', 'share', 'feedback', 'support', 'community', 'issues'],
+    keywords: [t('SupportSettings.wechat'), t('SupportSettings.sponsor'), t('SupportSettings.openSponsor'), t('ContactAuthor.title'), t('ProjectStar.title'), t('SupportSettings.share'), t('SupportSettings.copyShare'), t('SettingsPage.projectWebsite'), t('SupportSettings.website'), t('SupportSettings.copyEmail', { email: PROJECT_EMAIL }), t('SupportSettings.feedback'), t('SupportSettings.community'), 'star', 'GitHub', 'share', 'feedback', 'support', 'community', 'issues'],
     Icon: MegaphoneIcon,
     grouped: true,
     Body: SupportSettings
@@ -1601,19 +1606,26 @@ export function SettingsPage() {
   if (requestedId === WORKBUDDY_PLUGINS_TAB) activeId = 'skills'
   if (requestedId === 'startup' || requestedId === 'window-tray' || requestedId === 'storage') activeId = 'general'
   if (requestedId === 'git') activeId = 'about'
+  if (requestedId === TEAM_TOOLS_LINK) activeId = 'antumi-tools'
   const [query, setQuery] = useState('')
   useEffect(() => { setQuery('') }, [requestedId])
   const needle = query.trim().toLowerCase()
+  const shortcuts = usePreferences((state) => state.panelShortcuts)
+  const shortcutRpc = useCore((state) => state.rpc)
+  const shortcutRows = needle ? matchingShortcuts(shortcuts, shortcutRpc, needle) : null
+  const shortcutMatches = shortcutRows !== null && (shortcutRows.actions.length > 0 || shortcutRows.visibleReferences.length > 0)
   const danmakuMatches = needle !== '' && matchesTerms([...DANMAKU_SEARCH_TERMS, ...DANMAKU_OWN_TERMS], needle)
   const webhookMatches = webhooks && needle !== '' && matchesTerms(webhookSearchTerms(), needle)
-  const visible = needle ? sections.filter((section) => matches(section, needle)
-    || searchPanel(section, needle) || (section.id === 'notifications' && (danmakuMatches || webhookMatches))) : sections
+  const { visible, openable } = foundSections(sections,
+    (section) => !needle || matches(section, needle) || searchPanel(section, needle) !== undefined
+      || (section.id === 'notifications' && (danmakuMatches || webhookMatches)),
+    (section) => section.id === 'keyboard-shortcuts' && shortcutMatches)
   const exact = needle ? visible.find((section) => [section, ...sectionPanels(section)]
     .some((item) => matchesTitle(item.title, needle))) : undefined
-  const active = exact ?? visible.find((section) => section.id === activeId
+  const active = exact ?? openable.find((section) => section.id === activeId
     || sectionPanels(section).some((panel) => panel.id === activeId))
     // One this host has no such settings, where another did: its first, not this computer's.
-    ?? (several && !needle ? visible.find((section) => section.place !== 'computer') : undefined) ?? visible[0]
+    ?? (several && !needle ? visible.find((section) => section.place !== 'computer') : undefined) ?? openable[0]
   const panel = active && (searchPanel(active, needle)
     ?? sectionPanels(active).find((item) => item.id === activeId)
     ?? active.tabs?.[0]
@@ -1624,7 +1636,7 @@ export function SettingsPage() {
   )
   const selectedId = webhookSelected ? 'webhooks' : danmakuSelected ? 'danmaku' : panel?.id
   // A row opened by a link or a search scrolls itself into view.
-  const rowSelected = active?.rows?.some((row) => row.id === selectedId) ?? false
+  const rowSelected = requestedId === TEAM_TOOLS_LINK || (active?.rows?.some((row) => row.id === selectedId) ?? false)
   useEffect(() => { if (!rowSelected) content.current?.scrollTo({ top: 0 }) }, [selectedId])
   const select = (id: string) => {
     useWindow.setState({ settingsSection: id, settingsCodingRulesProject: null })

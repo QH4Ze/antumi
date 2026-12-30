@@ -12,7 +12,7 @@ import {
   Discussion,
   MAX_ATTACHMENT_BYTES,
   MAX_CHAT_FILES,
-  MAX_CHAT_IMAGES,
+  DEFAULT_CHAT_IMAGES,
   RPC_ERROR,
   RpcError,
   usageAccount, USAGE_WINDOW_KINDS, type MobileAccounts,
@@ -690,6 +690,10 @@ export async function setPalette(palette: PaletteName): Promise<void> {
 export async function setAppearance(appearance: AppearanceChoice): Promise<void> {
   applyLook(paletteOf(useSession.getState().settings.palette), appearance)
   await updateSettings({ appearance }).catch(() => say(t('settingsSaveFailed')))
+}
+
+export async function setHideNavigationBar(hideNavigationBar: boolean): Promise<void> {
+  await updateSettings({ hideNavigationBar }).catch(() => say(t('settingsSaveFailed')))
 }
 
 async function updateSettings(change: Partial<Settings>): Promise<void> {
@@ -1877,7 +1881,7 @@ export function setDraftText(id: string, text: string): void {
 
 // While a turn runs, the message waits its turn (queue); otherwise the agent must be idle.
 export async function send(id: string, text: string, images: readonly string[] = [], queue = false, references: readonly ChatReference[] = []): Promise<boolean> {
-  if (images.length > MAX_CHAT_IMAGES) { say(t('draftImagesFull', { count: MAX_CHAT_IMAGES })); return false }
+  if (images.length > DEFAULT_CHAT_IMAGES) { say(t('draftImagesFull', { count: DEFAULT_CHAT_IMAGES })); return false }
   return (await call('conversations.send', {
     id, text, ref: randomUUID(), ...(images.length ? { images: [...images] } : {}), ...(queue ? { queue: true } : {}), ...(references.length ? { references: [...references] } : {})
   })) !== null
@@ -1889,7 +1893,7 @@ export function submitDraft(id: string, expandedText?: string, steer = false): v
   const draft = useSession.getState().drafts[id] ?? EMPTY_DRAFT
   const files = draft.files ?? []
   if (!draft.text.trim() && !draft.images.length && files.length === 0) return
-  if (draft.images.length > MAX_CHAT_IMAGES) { say(t('draftImagesFull', { count: MAX_CHAT_IMAGES })); return }
+  if (draft.images.length > DEFAULT_CHAT_IMAGES) { say(t('draftImagesFull', { count: DEFAULT_CHAT_IMAGES })); return }
   if (files.length > MAX_CHAT_FILES) { say(t('draftFilesFull', { count: MAX_CHAT_FILES })); return }
   if (viewsOnly()) { say(t('viewOnly')); return }
   const { current: origin, status, conversations } = useSession.getState()
@@ -1974,7 +1978,7 @@ export function restoreDelivery(id: string, ref: string): void {
   if (!message) return
   const draft = drafts[id] ?? EMPTY_DRAFT
   const images = [...new Map([...draft.images, ...message.images].map((image) => [image.id, image])).values()]
-  if (images.length > MAX_CHAT_IMAGES) { say(t('restoreImagesFull')); return }
+  if (images.length > DEFAULT_CHAT_IMAGES) { say(t('restoreImagesFull')); return }
   const files = [...new Map([...(draft.files ?? []), ...uploadedFiles(message.references)].map((file) => [file.path, file])).values()]
   if (files.length > MAX_CHAT_FILES) { say(t('restoreFilesFull', { count: MAX_CHAT_FILES })); return }
   const restoredText = textWithoutUploadedFiles(message.text, message.references)
@@ -2365,8 +2369,9 @@ export function imageUri(id: string): Promise<string | null> {
   return loading
 }
 
-// A page an agent showed, whole. It is read anew each time: the file may have changed since.
-export async function readPreview(ref: MobilePreviewRef, signal?: AbortSignal): Promise<{ html: string; omitted: number }> {
+// A page an agent showed or a Markdown document it wrote, whole. It is read anew each time: the file may have
+// changed since.
+export async function readPreview(ref: MobilePreviewRef, signal?: AbortSignal): Promise<{ text: string; omitted: number }> {
   const link = connection
   if (!link) throw new Error(t('offline'))
   const { id, size, omitted } = await link.call('mobile.openPreview', ref)
@@ -2379,7 +2384,7 @@ export async function readPreview(ref: MobilePreviewRef, signal?: AbortSignal): 
     if (part.length !== length) throw new Error(t('incompatibleResponse'))
     bytes.set(part, offset)
   }
-  return { html: new TextDecoder().decode(bytes), omitted }
+  return { text: new TextDecoder().decode(bytes), omitted }
 }
 
 export function discardImageUri(id: string, uri: string): void {

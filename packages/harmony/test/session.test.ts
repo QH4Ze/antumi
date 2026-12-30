@@ -496,7 +496,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
       const read = await phone.previewPage(route, () => true)
       expect(read?.failure).toBe('')
       expect(read?.omitted).toBe(2)
-      expect(read?.html === page).toBe(true)
+      expect(read?.text === page).toBe(true)
       expect(offsets).toEqual([0, 512 * 1024, 1024 * 1024])
       expect(asked).toEqual([{ conversationId: ID, stageId: STAGE, itemId: 't9', path: '/Users/me/web/报告.html' }])
     })
@@ -512,7 +512,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
       const phone = await phoneOn(() => { throw new Rejection(reason) })
       for (const [each, words] of reasons) {
         reason = each
-        expect(await phone.previewPage(route, () => true), each).toEqual({ html: '', omitted: 0, failure: words })
+        expect(await phone.previewPage(route, () => true), each).toEqual({ text: '', omitted: 0, failure: words })
       }
     })
 

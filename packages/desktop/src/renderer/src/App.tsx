@@ -1,10 +1,10 @@
 import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
-import { useEffect } from 'react'
+import { Activity, useEffect, useState, type ReactNode } from 'react'
 import { selectTask, useCore, useSplitPanes } from './core-store'
 import { BesideScope, ConfigurationScope, EachHost, FrontScope, ItemScope, OpenedScope } from './components/HostScopes'
 import { useEachHost } from './host-scope'
-import { conversationDraftKey, maximizedUtilityPanel, setSettingsOpen, useWindow } from './window-store'
+import { conversationDraftKey, maximizedUtilityPanel, setSettingsOpen, useWindow, type DraftCarry } from './window-store'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
 import { SourceInboxView } from './components/SourceInboxView'
@@ -45,9 +45,12 @@ import { SaveDiscussionPresetDialog } from './components/SaveDiscussionPresetDia
 import { BackendLocationMenu } from './components/BackendLocationMenu'
 import { OverviewEntry } from './components/OverviewEntry'
 import { OverviewView } from './components/OverviewView'
+import { StatsEntry, useStatsShown } from './components/StatsEntry'
+import { StatsView } from './components/StatsView'
 import { GuideView } from './components/GuideView'
 import { SetupGuide } from './components/SetupGuide'
-import { useFirstRunSetup } from './setup-controller'
+import { useFirstRunSetup, useWelcoming } from './setup-controller'
+import { WelcomePage } from './components/WelcomePage'
 import { WindowBrand } from './components/WindowBrand'
 import { ErrorToast } from './components/ErrorToast'
 import { FeatureTour } from './components/FeatureTour'
@@ -73,6 +76,19 @@ function leavesTask(event: KeyboardEvent): boolean {
   if (s.settingsOpen || s.marketOpen || w.newTaskOpen || w.taskLaunchId || s.worktreesOpen || s.routinesOpen || s.overviewOpen || s.inboxOpen) return false
   const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog')
   return !typing && !modalOverlayOpen()
+}
+
+// A settings link is a round trip for a form, not a request to restart it.
+// Hidden activities disconnect effects (including modal dialogs and keyboard listeners).
+// carry: what a draft is opened with, read only as it mounts. One that changes while settings covers
+// the page asks for a new draft (the Git panel's, say), so the page is not the one to come back to.
+export function WorkspacePage({ settingsOpen, draft, carry = null, children }: { settingsOpen: boolean; draft: boolean; carry?: DraftCarry | null; children: ReactNode }) {
+  const [kept, setKept] = useState({ carry, covered: settingsOpen, visit: 0 })
+  if (kept.carry !== carry || kept.covered !== settingsOpen) {
+    setKept({ carry, covered: settingsOpen, visit: kept.covered && kept.carry !== carry ? kept.visit + 1 : kept.visit })
+  }
+  if (!draft) return settingsOpen ? null : children
+  return <Activity key={kept.visit} mode={settingsOpen ? 'hidden' : 'visible'}>{children}</Activity>
 }
 
 const projectNames = (state: HostPreferences) => state.projectNames
@@ -109,7 +125,8 @@ export function App() {
   const conversationDraft = useWindow((s) => s.conversationDraft)
   const conversationDraftFrom = useWindow((s) => s.conversationDraftFrom)
   const draftProfileId = useWindow((s) => s.draftProfileId)
-  const productHelpDraft = useWindow((s) => s.conversationDraftCarry?.productHelp === true)
+  const draftCarry = useWindow((s) => s.conversationDraftCarry)
+  const productHelpDraft = draftCarry?.productHelp === true
   const selectedDiscussionId = useWindow((s) => s.selectedDiscussionId)
   const pluginPage = useWindow((s) => s.pluginPage)
   const draftMode = useWindow((s) => s.conversationDraftMode)
@@ -118,6 +135,7 @@ export function App() {
   const saveDiscussionPresetTarget = useWindow((s) => s.saveDiscussionPresetTarget)
   const view = useWindow((s) => s.view)
   const error = useWindow((s) => s.error)
+  const overviewChatOpen = useWindow((s) => s.overviewChat !== null)
   const newTaskHost = useWindow((s) => s.newTaskHost)
   const draftHost = useWindow((s) => s.conversationDraftHost)
   const newTaskOpen = useWindow((s) => s.newTaskOpen)
@@ -127,6 +145,7 @@ export function App() {
   const worktreesOpen = useWindow((s) => s.worktreesOpen)
   const routinesOpen = useWindow((s) => s.routinesOpen)
   const overviewOpen = useWindow((s) => s.overviewOpen)
+  const statsShown = useStatsShown()
   const guideOpen = useWindow((s) => s.guideOpen)
   const inboxOpen = useWindow((s) => s.inboxOpen)
   const terminalPanelOpen = useWindow((s) => s.terminalPanelOpen)
@@ -141,17 +160,22 @@ export function App() {
   // The market given the whole window: no sidebar, title bar or status bar.
   const focused = useWindow((s) => s.marketOpen && s.marketFocused && !s.settingsOpen)
   const menuCollapsed = useMenuCollapsed()
+  const welcoming = useWelcoming()
   const maximizedUtility = useWindow(maximizedUtilityPanel)
+  const editingDraft = !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen &&
+    (routinesOpen || (section === 'conversations' && !selectedConversationId && conversationDraft))
 
   // With the menu collapsed to icons, the title bar, the icons and the status bar frame the pages,
   // which sit on a card below the title bar.
-  const framed = menuCollapsed && !settingsOpen && !focused && !maximizedUtility
+  const framed = !welcoming && menuCollapsed && !settingsOpen && !focused && !maximizedUtility
   useEffect(() => { compactTitleBar(framed) }, [framed])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || recordingPanelShortcut()) return
       if (event.key === 'Escape' && closesSettings(event)) {
+        // The page under it may bring back its dialog at once, which this key would then cancel.
+        event.preventDefault()
         setSettingsOpen(false)
       } else if (event.key === 'Escape' && escapesMarket(event)) {
         event.preventDefault()
@@ -180,17 +204,16 @@ export function App() {
 
   return (
     <div className="app" data-framed={framed || undefined} data-focused={focused || undefined} style={{ '--sidebar-navigation-width': `${!menuCollapsed ? 0 : marketOpen && marketMenuWide ? NAMED_NAVIGATION_WIDTH : COLLAPSED_NAVIGATION_WIDTH}px` }}>
-      <main className="workspace" data-utility-maximized={maximizedUtility}>
-        {settingsOpen ? (
-          <ConfigurationScope><SettingsPage /></ConfigurationScope>
-        ) : (
-          <>
+      {welcoming ? <FrontScope><WelcomePage /></FrontScope> : <main className="workspace" data-utility-maximized={maximizedUtility}>
+        {settingsOpen && <ConfigurationScope><SettingsPage /></ConfigurationScope>}
+        {!settingsOpen && (
             <Sidebar>
               {!menuCollapsed && <>
                 <BackendLocationMenu />
                 <OverviewEntry />
                 <InboxEntry />
                 <RoutinesEntry />
+                <StatsEntry />
                 <PluginPageEntries />
                 <SquadsEntry />
               </>}
@@ -200,10 +223,12 @@ export function App() {
               <ConversationList />
               {!menuCollapsed && <MarketEntry />}
             </Sidebar>
+        )}
+        <WorkspacePage settingsOpen={settingsOpen} draft={editingDraft} carry={draftCarry}>
             {marketOpen ? (
               <ConfigurationScope><PluginMarketPage /></ConfigurationScope>
             ) : overviewOpen ? (
-              guideOpen ? <FrontScope><GuideView /></FrontScope> : <OverviewView />
+              guideOpen ? <FrontScope><GuideView /></FrontScope> : statsShown ? <StatsView /> : <OverviewView />
             ) : inboxOpen ? (
               <SourceInboxView />
             ) : worktreesOpen ? (
@@ -238,8 +263,7 @@ export function App() {
             ) : (
               <TaskBoard />
             )}
-          </>
-        )}
+        </WorkspacePage>
         <PluginPageStack open={!settingsOpen && !marketOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && section === 'plugin' ? pluginPage : null} />
         {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen || devicesPanelOpen || utilityPanelOrder.some(isPluginPanel)) && (
           <FrontScope><UtilityPanelDock
@@ -248,25 +272,25 @@ export function App() {
             order={utilityPanelOrder}
           /></FrontScope>
         )}
-      </main>
+      </main>}
       <EachHost><HostUpkeep /></EachHost>
-      <FrontScope><FrontUpkeep /><SetupGuide /></FrontScope>
+      <FrontScope><FrontUpkeep />{!welcoming && <SetupGuide />}</FrontScope>
       <FrontScope><ReleaseNotesDialog /></FrontScope>
       {/* After the workspace: where drag regions overlap, the later one wins, and the sidebar and
           pane headers under it are drag regions. */}
       {framed && <FrontScope><TitleBar /></FrontScope>}
-      {!settingsOpen && !focused && !maximizedUtility && <WindowBrand />}
-      {!focused && <FrontScope><StatusBar panelsInTitleBar={framed} /></FrontScope>}
+      {!welcoming && !settingsOpen && !focused && !maximizedUtility && <WindowBrand />}
+      {!welcoming && !focused && <FrontScope><StatusBar panelsInTitleBar={framed} /></FrontScope>}
       {search && <FrontScope><SearchPalette initial={search} /></FrontScope>}
       {newTaskOpen && <OpenedScope host={newTaskHost}><NewTaskDialog /></OpenedScope>}
       {taskLaunchId && <ItemScope id={taskLaunchId}><TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} /></ItemScope>}
       {saveDiscussionPresetTarget && <ItemScope id={saveDiscussionPresetTarget.id}><SaveDiscussionPresetDialog key={saveDiscussionPresetTarget.id} discussion={saveDiscussionPresetTarget} /></ItemScope>}
       <EachHost><SignIn /><ProjectTrustDialog /></EachHost>
-      {error && !newTaskOpen && !taskLaunchId && !saveDiscussionPresetTarget && <ErrorToast message={error} />}
+      {error && !overviewChatOpen && !newTaskOpen && !taskLaunchId && !saveDiscussionPresetTarget && <ErrorToast message={error} />}
       <PluginCommandNotice />
       <BackendLocationOverlay />
       <FrontScope><FeatureTour /></FrontScope>
-      {canShowPet() && <AppPet />}
+      {canShowPet() && !welcoming && <AppPet />}
       <AppDanmaku />
     </div>
   )

@@ -9,6 +9,8 @@ import { catalogEntries, type Catalog } from '../../shared/message-arguments'
 // keys), or when it matches a key built from a template. Templates are declared here: a new one
 // fails until added, and a declared one that no longer occurs fails too.
 const DYNAMIC_KEYS = [
+  'SettingsPage.quotaReadsOption.*',
+  'SettingsPage.quotaReadsHint.*',
   'AnnualReview.title.*',
   'AnnualReview.reason.*',
   'AnnualReview.work.*',

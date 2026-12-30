@@ -173,6 +173,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
             onBack={clearInspectorFile}
             edit={selected.edit}
             navigation={diffNavigation}
+            withoutGit={heads.some((head) => head.path === selected.project && head.branch === null)}
           />
         ) : (
           <ChangeList changes={changes} onOpen={(project, file) => showInspectorFile('conversation', conversation.id, project, file)} />

@@ -77,6 +77,11 @@ export function createAgentProfile(host: HostKey): void {
   rememberConfigurationHost(host)
   useProfileEditor.of(host).setState({ templatesOpen: true, importOpen: false })
 }
+// What the page was last set to open on: an agent's page, or the start of a new one.
+export function openedAgentProfile(host: HostKey): { id: string; section: ProfileEditorSection | null } | 'new' | null {
+  const { view, profile, section, templatesOpen } = useProfileEditor.of(host).getState()
+  return templatesOpen ? 'new' : view === 'editor' && profile ? { id: profile.id, section: section ?? null } : null
+}
 export function AgentsView() {
   const tabsId = useId()
   // A team opened again with what could not be saved, on a page its computer has not answered.

@@ -2229,6 +2229,11 @@ export class Session {
     return this.hasFeature('mobile-previews')
   }
 
+  // One that also gives them the Markdown documents its agents wrote (mobile-documents).
+  documentsSupported(): boolean {
+    return this.hasFeature('mobile-documents')
+  }
+
   // A page show_preview showed, whole and self-contained, read from core in chunks; what went wrong
   // where it cannot be. null once nobody wants it: `wanted` says so when its page has closed or
   // asked again.
@@ -2261,7 +2266,7 @@ export class Session {
       }
       if (!wanted()) return null
       if (this.rpc !== rpc) return previewFailed(say('preview_offline'))
-      return { html: text.join(''), omitted: numberOf(info['omitted'], 0), failure: '' }
+      return { text: text.join(''), omitted: numberOf(info['omitted'], 0), failure: '' }
     } catch (error) {
       if (!wanted()) return null
       return previewFailed(this.rpc !== rpc ? say('preview_offline') : previewFailureText(asError(error)))
@@ -2385,14 +2390,14 @@ export interface ImageBytes {
 
 // A page show_preview showed as the preview page draws it, or why there is none ('' where there is).
 export interface PreviewPage {
-  html: string
+  text: string
   // How many files it names that did not come with it.
   omitted: number
   failure: string
 }
 
 function previewFailed(failure: string): PreviewPage {
-  return { html: '', omitted: 0, failure: failure }
+  return { text: '', omitted: 0, failure: failure }
 }
 
 function previewFailureText(error: Error): string {

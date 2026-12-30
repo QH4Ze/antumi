@@ -290,7 +290,7 @@ export interface AgentAdapter {
   }
   // How long its handshake may take, where the host's own wait is too short.
   readonly startTimeoutMs?: number
-  // Who asks before Antumi's MCP tools run a terminal command: the agent itself, or Antumi in the chat.
+  // Who asks before Antumi's MCP tools run a terminal command or upload a file: the agent itself, or Antumi in the chat.
   readonly mcpApproval: 'agent' | 'antumi'
   // What its model calls one of Antumi's MCP tools, where that differs from the tool's own name so
   // much that the own name in an instruction gets called as is (OpenCode's antumi_antumi_agent_list).
