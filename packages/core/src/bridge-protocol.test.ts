@@ -17,10 +17,8 @@ describe('the bridge\'s messages to a computer', () => {
     ]) expect(bridgeControl(JSON.stringify(bad))).toBeNull()
   })
 
-  it('uses wss for explicit secure schemes and port 443', () => {
-    expect(bridgeUrl('bridge.example:443')).toBe('wss://bridge.example:443')
-    expect(bridgeUrl('wss://bridge.example:8443/')).toBe('wss://bridge.example:8443')
-    expect(bridgeUrl('https://bridge.example/')).toBe('wss://bridge.example')
+  it('is dialled without TLS whatever its port', () => {
     expect(bridgeUrl('bridge.example')).toBe('ws://bridge.example:7830')
+    expect(bridgeUrl('bridge.example:443')).toBe('ws://bridge.example:443')
   })
 })

@@ -14,12 +14,22 @@ export function addressZone(address: string): NetworkZone {
   return publicNetworkAddress(address) ? 'public' : 'network'
 }
 
+// The zone a URL's host names by itself; null for a name to look up.
+export function literalZone(hostname: string): NetworkZone | null {
+  const host = bareHost(hostname)
+  if (host === 'localhost' || host.endsWith('.localhost')) return 'self'
+  return isIP(host) ? addressZone(host) : null
+}
+
+function bareHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+}
+
 // The zones a URL's host leads to; none for a name only a proxy can look up. A name answered with 198.18.0.0/15 (a proxy in
 // fake-IP mode) or 64:ff9b::/96 (NAT64) says nothing of where it leads, and counts as the internet.
 export async function hostZones(hostname: string): Promise<NetworkZone[]> {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
-  if (host === 'localhost' || host.endsWith('.localhost')) return ['self']
-  if (isIP(host)) return [addressZone(host)]
-  const found = await dns.lookup(host, { all: true }).catch(() => [])
+  const literal = literalZone(hostname)
+  if (literal) return [literal]
+  const found = await dns.lookup(bareHost(hostname), { all: true }).catch(() => [])
   return found.map(({ address }) => /^(198\.1[89]\.|64:ff9b::)/.test(address) ? 'public' : addressZone(address))
 }

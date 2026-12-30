@@ -223,12 +223,9 @@ function readyFeatures(message: Record<string, unknown>): { type: 'ready'; featu
   return { type: 'ready', features: [BRIDGE_OFFLINE], outage }
 }
 
-// host or host:port, as the user gave it, to the bridge's base URL.
+// host or host:port, as the user gave it, to the bridge's base URL. A bridge speaks no TLS, on port 443 either.
 export function bridgeUrl(address: string): string {
-  if (/^wss?:\/\//i.test(address)) return address.replace(/\/+$/, '')
-  if (/^https:\/\//i.test(address)) return `wss://${address.slice('https://'.length).replace(/\/+$/, '')}`
-  const scheme = /:443$/.test(address) ? 'wss' : 'ws'
-  return /:\d+$/.test(address) ? `${scheme}://${address}` : `${scheme}://${address}:${BRIDGE_DEFAULT_PORT}`
+  return /:\d+$/.test(address) ? `ws://${address}` : `ws://${address}:${BRIDGE_DEFAULT_PORT}`
 }
 
 // The order phones are given a computer's bridges in: nodes first, its own bridge last. A phone
