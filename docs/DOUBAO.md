@@ -8,14 +8,15 @@ Antumi 通过官方 `doubao acp serve`（`@bytedance/doubao-cli`）接入豆包 
 - 在终端运行 `doubao login` 登录，或在「设置 → 账号」的豆包一栏点击「登录」或菜单里的「重新登录」。
 - 豆包 CLI 底层依赖本机共享服务，因此 Antumi 只管理本机单个豆包账号，不做多账号切换。
 
-## 额度余额（仅 Windows）
+## 额度余额（Windows / Linux）
 
-在 Windows 上，Antumi 通过只读读取本机豆包 CLI 登录态（`%LOCALAPPDATA%\doubao_cli\doubao-cli-pc-login` 下的 `device` 与 `<user_id>/session`，格式为 `DCSW1` + Windows DPAPI 密文），在短生命周期 PowerShell 子进程中离线解密 Cookie（仅保留在内存、不落盘、不写回任何 CLI 文件），向 `POST https://www.doubao.com/alice/commerce/sale/subscription/quota/summary/` 查询当前可用额度余额（`quota_remaining_amount`）与订阅方案（`current_subscription.display`）。
+Antumi 只读读取本机豆包 CLI 登录态（`%LOCALAPPDATA%\doubao_cli\doubao-cli-pc-login` 或 `${XDG_DATA_HOME:-~/.local/share}/doubao_cli/doubao-cli-pc-login` 下的 `device` 与 `<user_id>/session`），离线解密 Cookie（仅保留在内存、不落盘、不写回任何 CLI 文件），向 `POST https://www.doubao.com/alice/commerce/sale/subscription/quota/summary/` 查询当前可用点数/额度余额（`quota_remaining_amount`）与订阅方案（`current_subscription.display`）。
 
-- 余额请求只用 CLI 自己的设备号（`device` 里的 id），不读取豆包桌面端文件，也不涉及签名。
-- 解密结果按 `device` / `session` 文件的修改时间与大小缓存：文件未变时轮询不会再次启动 PowerShell 解密。
+- 解密方式按平台区分：Windows 容器为 `DCSW1` + Windows DPAPI，在短生命周期 PowerShell 子进程里解密；Linux 容器为 `DCSL2`（`魔数 5B + nonce 12B + 密文 + tag 16B` 的 AES-256-GCM，AAD 为 entropy JSON），用同级 `doubao_cli/keys/` 下的 32 字节 `.key` 文件在进程内只读解密，不启动外部进程、不读钥匙串。
+- 余额请求只用 CLI 自己的设备号（`device` 里的 id），不读取豆包桌面端文件，也不涉及签名；请求参数沿用接口协议常量（`os=windows`、`channel=win`），Linux 实测同样返回完整 `quota_remaining_amount`。
+- 解密结果按 `device` / `session` 文件的修改时间与大小缓存：文件未变时轮询不会再次解密。
 - 余额作为钱包读数显示在「设置 → 账号」和桌面端底栏，不参与自动例程的按周期额度排序。
-- 非 Windows 平台没有余额读数；登录态解密失败时显示刷新失败，而不是未登录。都不影响对话。
+- macOS 暂没有余额读数；登录态解密失败时显示刷新失败，而不是未登录。都不影响对话。
 
 ## 今日签到状态（只读，仅 Windows）
 
@@ -32,22 +33,23 @@ Antumi 通过官方 `doubao acp serve`（`@bytedance/doubao-cli`）接入豆包 
 ## 参考与验证
 
 - 在 Windows 11（豆包 CLI 2.41.1 + 豆包桌面端 2.40.20）实测验证了 PowerShell `.NET ProtectedData::Unprotect` 只读解密 `DCSW1` 登录态、`POST /alice/commerce/sale/subscription/quota/summary/` 额度余额查询，以及从本机桌面端动态读取 `pc_version` / `runtime_version` 后的 `launch → v3/detail` 只读签到状态查询（显示「今日已签到 · 连续 2 天」，与豆包桌面端一致）。
-- macOS 与 Linux 的豆包 CLI 凭据存储格式尚未实测，因此当前版本仅在 Windows 上开放余额与签到状态，其他平台静默降级，不产出读数。
+- 在 Linux（CachyOS，豆包 CLI 原生客户端）实测验证了 `DCSL2` AES-256-GCM 本地密钥容器只读解密、`device` / `session` 二进制结构复用，以及带完整协议参数请求 `quota/summary` 返回 `quota_remaining_amount` 余额；Linux 的 `quota/summary` 若不带完整参数只回百分比窗口，故沿用现有 `buildDoubaoRequestContext` 参数不变。
+- macOS 的豆包 CLI 凭据存储格式尚未实测，因此当前版本仅在 Windows 和 Linux 开放余额（签到状态仍仅 Windows），其他平台静默降级，不产出读数。
 
-## 跨平台适配参考（macOS / Linux，未实测）
+## 跨平台适配参考
 
-当前实现已将平台相关代码隔离在 `doubao-auth.ts`（凭据位置与解密）和 `doubao-api.ts`（只读请求参数与请求头），上层余额解析、签到状态与桌面端 UI 均平台无关。以下为后续在 macOS / Linux 上补齐适配时的参考方向（**尚未在真实环境实测，接入前需实机核验**）：
+当前实现已将平台相关代码隔离在 `doubao-auth.ts`（凭据位置与解密）和 `doubao-api.ts`（只读请求参数与请求头），上层余额解析、签到状态与桌面端 UI 均平台无关。以下为补齐 macOS 余额和其他平台签到状态时的参考方向（**macOS 部分尚未实测，接入前需实机核验**）：
 
 1. **CLI 登录目录**（已从 `@bytedance/doubao-cli/scripts/runtime.cjs` 核对）：
    - macOS：`~/Library/Application Support/doubao_cli/doubao-cli-pc-login`
    - Linux：`${XDG_DATA_HOME:-~/.local/share}/doubao_cli/doubao-cli-pc-login`
    - `doubao-auth.ts` 中的 `doubaoCliLoginRoot()` 已预留三平台路径。
-2. **凭据解密差异（待实测）**：
+2. **凭据解密差异**：
    - Windows 使用 `DCSW1` + DPAPI 加密 `device` 与 `<user_id>/session`。
+   - Linux 实测为 `DCSL2` AES-256-GCM 容器，密钥为同级 `doubao_cli/keys/<64位大写hex>.key`（32 字节），AAD 为 `deviceEntropy()` / `sessionEntropy()` JSON；容器不记录密钥文件名，逐个尝试本地密钥即可，解密后 `parseDeviceId()` 与 `parseCookieJar()` 可直接复用。
+   - 旧版 Linux CLI 用系统钥匙串（Secret Service）保护登录态，新版会提示迁移；Antumi 不读钥匙串，未迁移的登录态显示刷新失败，需按 CLI 的提示迁移后才能读取。
    - macOS 通常将主密钥或会话保存在 **macOS Keychain**（或使用本地密钥容器文件配合 Keychain 密钥）；接入时需注意避免在后台轮询时触发系统 Keychain 授权弹窗（符合 Antumi 只读不打扰原则）。
-   - Linux 通常使用 **libsecret / Secret Service**（GNOME Keyring / KWallet）或本地密钥派生容器。
-   - 解密出明文后，4 字节对齐的 `device` / Cookie 二进制结构大概率与 Windows 一致，可直接复用 `parseDeviceId()` 与 `parseCookieJar()`。
-3. **只读请求的平台差异（待实测）**：
-   - 非 Windows 上豆包网页接口可能期望不同的 `os`、`channel`、`User-Agent` 等字段，需要在实机抓包里核对后按平台调整 `doubao-api.ts` 的只读静态参数。
-   - 签到状态查询需要的 `pc_version` / `runtime_version` 当前取自本机豆包桌面端的 manifest 与前端日志；其他平台需要补充对应客户端版本来源，或在拿不到版本时保持只读状态不可用。
+3. **只读请求的平台差异**：
+   - 余额接口在 Linux 上沿用 Windows 的协议参数（`os=windows`、`channel=win`）即可返回 `quota_remaining_amount`，实测无需改动。
+   - 签到状态查询需要的 `pc_version` / `runtime_version` 当前取自本机豆包桌面端的 manifest 与前端日志；其他平台需要补充对应客户端版本来源，目前 Linux / macOS 保持签到状态不可用。
    - 「打开豆包」按钮目前只实现 Windows 的本地可执行文件查找（从注册的协议命令读取）与启动，其他平台可按实测改为打开对应客户端或网页。

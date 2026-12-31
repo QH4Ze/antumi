@@ -1,17 +1,24 @@
 import { execFile } from 'node:child_process'
+import { createDecipheriv } from 'node:crypto'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
 import type { AccountAuthCommand } from '../../agent-command'
 
-// Doubao CLI stores its PC login session under %LOCALAPPDATA%\doubao_cli\doubao-cli-pc-login on
-// Windows: `device` and `<user_id>/session` are `DCSW1` + Windows DPAPI ciphertext with fixed JSON
-// additional entropy. Antumi reads these files strictly read-only and keeps decrypted cookies in
-// memory alone.
+// Doubao CLI stores its PC login session under doubao-cli-pc-login (`%LOCALAPPDATA%\doubao_cli` on
+// Windows, `${XDG_DATA_HOME:-~/.local/share}/doubao_cli` on Linux): `device` and `<user_id>/session`
+// use fixed JSON additional entropy. Windows containers are `DCSW1` + DPAPI ciphertext; Linux
+// containers are `DCSL2` + AES-256-GCM, with 32-byte local keys beside the login folder in `keys/`.
+// Antumi reads these files strictly read-only and keeps decrypted cookies in memory alone.
 
 const CLI_AID = '1072024'
 const DCSW1_PREFIX = Buffer.from('DCSW1', 'ascii')
+const DCSL2_PREFIX = Buffer.from('DCSL2', 'ascii')
+const DCSL2_NONCE_BYTES = 12
+const DCSL2_TAG_BYTES = 16
+// Well above what sign-ins leave behind: a key past the limit would never be tried.
+const MAX_LOCAL_KEY_FILES = 256
 const DPAPI_TIMEOUT_MS = 10_000
 const DPAPI_MAX_BUFFER = 2 * 1024 * 1024
 
@@ -33,6 +40,7 @@ export type DoubaoAuthDeps = {
   env?: NodeJS.ProcessEnv
   home?: string
   loginRoot?: string
+  keysRoot?: string
   unprotect?: (cipher: Buffer, entropy: string) => Promise<Buffer>
 }
 
@@ -81,6 +89,42 @@ export function unprotectDcsw1(raw: Buffer, entropy: string, unprotect: (cipher:
     return Promise.reject(new Error('Invalid Doubao CLI credential container'))
   }
   return unprotect(raw.subarray(DCSW1_PREFIX.length), entropy)
+}
+
+// Linux `DCSL2` container: magic (5B) || nonce (12B) || ciphertext || tag (16B), AAD = entropy JSON.
+// A container does not name its key file, so authenticated decryption tries the local keys.
+export function unprotectDcsl2(raw: Buffer, entropy: string, keys: readonly Buffer[]): Buffer {
+  const minLength = DCSL2_PREFIX.length + DCSL2_NONCE_BYTES + DCSL2_TAG_BYTES
+  if (raw.length < minLength || !raw.subarray(0, DCSL2_PREFIX.length).equals(DCSL2_PREFIX)) {
+    throw new Error('Invalid Doubao CLI Linux credential container')
+  }
+  const nonce = raw.subarray(DCSL2_PREFIX.length, DCSL2_PREFIX.length + DCSL2_NONCE_BYTES)
+  const cipher = raw.subarray(DCSL2_PREFIX.length + DCSL2_NONCE_BYTES, raw.length - DCSL2_TAG_BYTES)
+  const tag = raw.subarray(raw.length - DCSL2_TAG_BYTES)
+  const aad = Buffer.from(entropy, 'utf8')
+  for (const key of keys) {
+    if (key.length !== 32) continue
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', key, nonce)
+      decipher.setAAD(aad)
+      decipher.setAuthTag(tag)
+      return Buffer.concat([decipher.update(cipher), decipher.final()])
+    } catch {
+      // This key did not seal the container; try the next one.
+    }
+  }
+  throw new Error('Doubao CLI Linux credential decryption failed')
+}
+
+async function readLocalKeys(keysRoot: string): Promise<Buffer[]> {
+  const entries = await readdir(keysRoot).catch(() => [] as string[])
+  const names = entries.filter((name) => /^[0-9a-f]{64}\.key$/i.test(name)).sort().slice(0, MAX_LOCAL_KEY_FILES)
+  const loaded = await Promise.all(names.map((name) => readFile(path.join(keysRoot, name)).catch(() => null)))
+  const keys: Buffer[] = []
+  for (const key of loaded) {
+    if (key !== null && key.length === 32) keys.push(key)
+  }
+  return keys
 }
 
 // Decrypted `device` payload layout: u32 totalLen, u32 fieldCount, followed by 4-byte aligned
@@ -224,8 +268,8 @@ export async function hasDoubaoCredentials(deps: Pick<DoubaoAuthDeps, 'platform'
   const root = deps.loginRoot ?? doubaoCliLoginRoot(deps.env, platform, deps.home)
   const uid = await resolveActiveDoubaoUserId(root)
   if (uid) return true
-  // On non-Windows, Doubao CLI may keep credentials outside this folder; return null rather than falsely claiming signed out.
-  return platform === 'win32' ? false : null
+  // On macOS, Doubao CLI may keep credentials outside this folder; return null rather than falsely claiming signed out.
+  return platform === 'win32' || platform === 'linux' ? false : null
 }
 
 export async function doubaoLoginCommand(): Promise<AccountAuthCommand> {
@@ -243,6 +287,8 @@ type SessionCacheEntry = {
 // Usage and check-in status poll every so often: decrypt again only when the CLI rewrote device or session.
 type Unprotect = (cipher: Buffer, entropy: string) => Promise<Buffer>
 const sessionCaches = new WeakMap<Unprotect, SessionCacheEntry>()
+// Linux decryption needs no PowerShell callback; a sentinel shares the same mtime/size cache map.
+const linuxCacheKey: Unprotect = async (cipher) => cipher
 
 function fileKey(info: { mtimeMs: number; size: number }): string {
   return `${info.mtimeMs}:${info.size}`
@@ -250,7 +296,7 @@ function fileKey(info: { mtimeMs: number; size: number }): string {
 
 export async function readDoubaoCliSession(deps: DoubaoAuthDeps = {}): Promise<DoubaoCliSession | 'unsupported-sign-in' | null> {
   const platform = deps.platform ?? process.platform
-  if (platform !== 'win32') return 'unsupported-sign-in'
+  if (platform !== 'win32' && platform !== 'linux') return 'unsupported-sign-in'
   const root = deps.loginRoot ?? doubaoCliLoginRoot(deps.env, platform, deps.home)
   const userId = await resolveActiveDoubaoUserId(root)
   if (!userId) return null
@@ -261,20 +307,29 @@ export async function readDoubaoCliSession(deps: DoubaoAuthDeps = {}): Promise<D
   const deviceKey = fileKey(deviceStat)
   const sessionKey = fileKey(sessionStat)
   const unprotect = deps.unprotect ?? dpapiUnprotectWindows
-  const cached = sessionCaches.get(unprotect)
+  const cacheSlot = platform === 'linux' ? linuxCacheKey : unprotect
+  const cached = sessionCaches.get(cacheSlot)
   if (cached && cached.root === root && cached.userId === userId && cached.deviceKey === deviceKey && cached.sessionKey === sessionKey) {
     return cached.session
   }
   const [deviceRaw, sessionRaw] = await Promise.all([readFile(devicePath).catch(() => null), readFile(sessionPath).catch(() => null)])
   if (!deviceRaw || !sessionRaw) return null
-  const devicePlain = await unprotectDcsw1(deviceRaw, deviceEntropy(), unprotect)
+  let devicePlain: Buffer
+  let sessionPlain: Buffer
+  if (platform === 'linux') {
+    const keys = await readLocalKeys(deps.keysRoot ?? path.join(path.dirname(root), 'keys'))
+    devicePlain = unprotectDcsl2(deviceRaw, deviceEntropy(), keys)
+    sessionPlain = unprotectDcsl2(sessionRaw, sessionEntropy(parseDeviceId(devicePlain), userId), keys)
+  } else {
+    devicePlain = await unprotectDcsw1(deviceRaw, deviceEntropy(), unprotect)
+    sessionPlain = await unprotectDcsw1(sessionRaw, sessionEntropy(parseDeviceId(devicePlain), userId), unprotect)
+  }
   const deviceId = parseDeviceId(devicePlain)
-  const sessionPlain = await unprotectDcsw1(sessionRaw, sessionEntropy(deviceId, userId), unprotect)
   const cookies = parseCookieJar(sessionPlain)
   const sessionToken = cookies.sessionid || cookies.sessionid_ss || ''
   if (!sessionToken) return null
   const cookieHeader = Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; ')
   const session: DoubaoCliSession = { userId, deviceId, cookies, cookieHeader, sessionToken }
-  sessionCaches.set(unprotect, { root, userId, deviceKey, sessionKey, session })
+  sessionCaches.set(cacheSlot, { root, userId, deviceKey, sessionKey, session })
   return session
 }

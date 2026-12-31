@@ -1,3 +1,4 @@
+import { createCipheriv, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -10,6 +11,7 @@ import {
   parseDeviceId,
   readDoubaoCliSession,
   sessionEntropy,
+  unprotectDcsl2,
   unprotectDcsw1,
   type DoubaoCliSession
 } from './doubao-auth'
@@ -63,6 +65,28 @@ function writeLogin(root: string, userId: string, deviceId: string, cookie = 'se
   const sessionPlain = Buffer.concat([encodeField('sessionid'), encodeField(cookie), encodeField('.doubao.com')])
   writeFileSync(path.join(root, 'device'), Buffer.concat([Buffer.from('DCSW1'), devicePlain]))
   writeFileSync(path.join(root, userId, 'session'), Buffer.concat([Buffer.from('DCSW1'), sessionPlain]))
+}
+
+function encryptDcsl2(plain: Buffer, entropy: string, key: Buffer): Buffer {
+  const nonce = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, nonce)
+  cipher.setAAD(Buffer.from(entropy, 'utf8'))
+  const encrypted = Buffer.concat([cipher.update(plain), cipher.final()])
+  return Buffer.concat([Buffer.from('DCSL2'), nonce, encrypted, cipher.getAuthTag()])
+}
+
+function writeLinuxLogin(root: string, userId: string, deviceId: string, deviceKey: Buffer, sessionKey: Buffer, cookie = 'sess-l1'): void {
+  const keysRoot = path.join(path.dirname(root), 'keys')
+  mkdirSync(keysRoot, { recursive: true })
+  // device is sealed with deviceKey, session with sessionKey: the reader must try both keys.
+  writeFileSync(path.join(keysRoot, 'a'.repeat(64) + '.key'), sessionKey)
+  writeFileSync(path.join(keysRoot, 'b'.repeat(64) + '.key'), deviceKey)
+  mkdirSync(path.join(root, userId), { recursive: true })
+  writeFileSync(path.join(root, 'account'), JSON.stringify({ format: 1, user_id: userId }))
+  const devicePlain = Buffer.concat([Buffer.alloc(8), encodeField(deviceId)])
+  const sessionPlain = Buffer.concat([encodeField('sessionid'), encodeField(cookie), encodeField('.doubao.com')])
+  writeFileSync(path.join(root, 'device'), encryptDcsl2(devicePlain, deviceEntropy(), deviceKey))
+  writeFileSync(path.join(root, userId, 'session'), encryptDcsl2(sessionPlain, sessionEntropy(deviceId, userId), sessionKey))
 }
 
 describe('Doubao CLI auth parsing', () => {
@@ -122,6 +146,38 @@ describe('Doubao CLI auth parsing', () => {
     expect(refreshed).toMatchObject({ sessionToken: 'sess-2-longer' })
     expect(calls).toBe(4)
   })
+
+  it('reads Linux DCSL2 containers with sibling keys/*.key and authenticates AAD and tags', async () => {
+    const root = path.join(dir, 'doubao-cli-pc-login')
+    const deviceKey = randomBytes(32)
+    const sessionKey = randomBytes(32)
+    writeLinuxLogin(root, '1000012345', '2000098765', deviceKey, sessionKey)
+
+    expect(await hasDoubaoCredentials({ platform: 'linux', loginRoot: root })).toBe(true)
+    expect(await hasDoubaoCredentials({ platform: 'linux', loginRoot: path.join(dir, 'missing-linux') })).toBe(false)
+    expect(await readDoubaoCliSession({ platform: 'darwin', loginRoot: root })).toBe('unsupported-sign-in')
+
+    const session = await readDoubaoCliSession({ platform: 'linux', loginRoot: root })
+    expect(session).toMatchObject({ userId: '1000012345', deviceId: '2000098765', sessionToken: 'sess-l1' })
+
+    // Only file changes trigger a new decryption.
+    expect(await readDoubaoCliSession({ platform: 'linux', loginRoot: root })).toMatchObject({ sessionToken: 'sess-l1' })
+    writeLinuxLogin(root, '1000012345', '2000098765', deviceKey, sessionKey, 'sess-l2-updated')
+    const refreshed = await readDoubaoCliSession({ platform: 'linux', loginRoot: root })
+    expect(refreshed).toMatchObject({ sessionToken: 'sess-l2-updated' })
+
+    const wrongAad = deviceEntropy().replace('device-identity', 'other-purpose')
+    expect(() => unprotectDcsl2(Buffer.from('DCSW1xxxx'), deviceEntropy(), [deviceKey])).toThrow()
+    const devRaw = encryptDcsl2(Buffer.concat([Buffer.alloc(8), encodeField('2000098765')]), deviceEntropy(), deviceKey)
+    expect(() => unprotectDcsl2(devRaw, wrongAad, [deviceKey])).toThrow()
+    expect(() => unprotectDcsl2(devRaw, deviceEntropy(), [randomBytes(32)])).toThrow()
+    // A container whose keys are unreadable is a failed reading, not a sign-out.
+    const lockedRoot = path.join(dir, 'locked', 'doubao-cli-pc-login')
+    writeLinuxLogin(lockedRoot, '1000012345', '2000098765', deviceKey, sessionKey)
+    await expect(readDoubaoUsage(undefined, undefined, {
+      readSession: () => readDoubaoCliSession({ platform: 'linux', loginRoot: lockedRoot, keysRoot: path.join(dir, 'locked', 'empty-keys') })
+    })).rejects.toMatchObject({ code: 'request-failed' })
+  })
 })
 
 describe('Doubao quota balance reading', () => {
@@ -151,8 +207,8 @@ describe('Doubao quota balance reading', () => {
       .rejects.toMatchObject({ code: 'request-failed' })
   })
 
-  it('has a balance to read only on Windows', () => {
-    expect(Boolean(doubao.usage)).toBe(process.platform === 'win32')
+  it('has a balance to read on Windows and Linux, not macOS', () => {
+    expect(Boolean(doubao.usage)).toBe(process.platform === 'win32' || process.platform === 'linux')
   })
 
   it('uses only the CLI device id for the balance request', async () => {
