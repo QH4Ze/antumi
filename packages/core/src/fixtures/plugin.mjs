@@ -102,6 +102,22 @@ lines.on('line', (line) => {
     answerEvent(id, method)
     return
   }
+  // background stays: logged with its start and, once its input ends, its stop. backgroundExit ms after it starts
+  // it exits with backgroundError on stderr; ignoresStop keeps it there after its input ends. backgroundHostCalls: so many storage.keys, one after another, then logs what each came to.
+  if (method === 'background') {
+    const log = (what) => appendFileSync(new URL('./background.log', import.meta.url), `${JSON.stringify({ what, params, pid: process.pid })}\n`)
+    log('start')
+    if (behavior.ignoresStop) { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000) }
+    lines.on('close', () => log('stop'))
+    if (behavior.backgroundExit !== undefined) setTimeout(() => { if (behavior.backgroundError) process.stderr.write(behavior.backgroundError); process.exitCode = 3; process.stdin.destroy() }, behavior.backgroundExit)
+    if (behavior.backgroundHostCalls) {
+      const codes = []
+      const next = () => send({ type: 'host', id: `h${codes.length}`, method: 'storage.keys', params: {} })
+      onHostResult = (answer) => { codes.push(answer.error?.code ?? 'ok'); if (codes.length < behavior.backgroundHostCalls) next(); else log(codes) }
+      next()
+    }
+    return
+  }
   if (runHostCalls(id, method)) return
   if (method === 'login') {
     loginId = id

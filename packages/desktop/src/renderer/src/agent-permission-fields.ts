@@ -1,4 +1,4 @@
-import { agentDescriptor, agentMode, checkChannelConnections, checkChannelProfile, heldMode, routineProfileRun, savesMemoryDirectly, type AgentKind, type AgentPermissions, type AgentProfileFields, type ChannelProfileBlocker, type DelegationMode } from '@antumi/protocol'
+import { agentDescriptor, agentMode, checkChannelConnections, checkChannelProfile, groupsMayAsk, heldMode, routineProfileRun, savesMemoryDirectly, type AgentKind, type AgentPermissions, type AgentProfileFields, type ChannelProfileBlocker, type DelegationMode } from '@antumi/protocol'
 
 // What the editor reads and writes of an agent's permissions. It always names them (null for none),
 // so core knows this writer knows them, and keeps delegationMode the same as the mode, as core does:
@@ -68,7 +68,10 @@ export function newlyAllowed(saved: Permitted | null, next: Permitted): { bypass
   }
 }
 
-// Whether saving a connection opens it, which is said aloud first: new and open, or locked as saved and open now.
-export function opensConnection(saved: { open?: boolean } | null, open: boolean): boolean {
-  return open && saved?.open !== true
+type Opening = { open?: boolean; allowedPlaces?: readonly string[]; allowGroupMembers?: boolean }
+
+// Whether saving a connection opens it to more people, which is said aloud first: new and open,
+// locked as saved and open now, or open already and now to everyone in its groups.
+export function opensConnection(saved: Opening | null, next: Opening): boolean {
+  return next.open === true && (saved?.open !== true || (groupsMayAsk(next) && !groupsMayAsk(saved)))
 }

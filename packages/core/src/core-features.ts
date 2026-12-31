@@ -93,7 +93,7 @@ export function enabledCoreFeatures(gates: CoreFeatureGates): CoreFeature[] {
   requireAll(gates.wechat, ['wechat-remote', 'wechat-agents'])
   requireAll(gates.channels, [
     'channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports',
-    'channel-task-cards', 'channel-platform-tools', 'channel-follow-ups',
+    'channel-task-cards', 'channel-platform-tools', 'channel-follow-ups', 'channel-group-members',
     'channel-owner', 'channel-open', 'channel-connection-open', 'channel-task-profile'
   ])
   requireAll(gates.attachmentSweeper, ['attachment-sweep'])

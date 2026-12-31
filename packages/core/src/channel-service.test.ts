@@ -1010,6 +1010,14 @@ describe('ChannelService', () => {
       expect(channels.openings(profile.id)).toContain(true)
       await expect(channels.save({ ...base, id: alone.id, allowedUsers: ['U1'] })).rejects.toMatchObject({ reason: 'agent-no-lockdown' })
     })
+
+    it('holds a save that leaves allowGroupMembers out to what is kept of it', async () => {
+      profiles = [{ ...developer, agent: 'opencode' }]
+      const base = { profileId: profile.id, platform: 'feishu' as const, open: false, ownerOpen: true }
+      const alone = await channels.save({ ...base, allowGroupMembers: true })
+      await expect(channels.save({ ...base, id: alone.id, allowedPlaces: ['C1'] })).rejects.toMatchObject({ reason: 'agent-no-lockdown' })
+      expect(await channels.save({ ...base, id: alone.id, allowedPlaces: ['C1'], allowGroupMembers: false })).toMatchObject({ allowedPlaces: ['C1'], allowGroupMembers: false })
+    })
   })
 
   it('takes an event once, however often it is delivered', async () => {
@@ -1036,6 +1044,21 @@ describe('ChannelService', () => {
     expect(channels.requests(channel.id, null, 10).items).toEqual([])
     expect(posts()).toEqual(['你没有向我提问的权限。要开通，把你的 ID `U9` 和这里的 ID `C1` 发给我的主人。', '你没有向我提问的权限。要开通，把你的 ID `U1` 和这里的 ID `C9` 发给我的主人。'])
     expect(store.outcomes(channel.id)).toEqual(['refused:acl', 'refused:acl', 'refused:acl', 'dropped:tenant', 'dropped:ignorable', 'dropped:ignorable'])
+  })
+
+  it('lets anyone in an allowed group ask when allowGroupMembers is on, and keeps direct messages named', async () => {
+    await ask({ user: 'U9' })
+    expect(store.outcomes(channel.id)).toEqual(['refused:acl'])
+    channel = await channels.save({ ...channel, allowGroupMembers: true })
+    await ask({ user: 'U9' })
+    await ask({ user: 'U9', kind: 'direct', place: 'D1' })
+    await ask({ user: 'U9', place: 'C9' })
+    expect(store.outcomes(channel.id)).toEqual(['refused:acl', 'accepted', 'refused:acl', 'refused:acl'])
+    expect(channels.requests(channel.id, null, 10).items.map((request) => request.asker)).toEqual(['U9'])
+    // A save from a client that does not know the field keeps it.
+    const { allowGroupMembers: _unknown, ...older } = channel
+    channel = await channels.save(older)
+    expect(channel.allowGroupMembers).toBe(true)
   })
 
   it('takes a direct message only where direct messages are let', async () => {

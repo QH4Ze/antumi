@@ -1,8 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   MAX_CODING_RULES,
-  type CodingRule,
-  type CodingRuleScope
+  type CodingRule
 } from '@antumi/protocol'
 import {
   CODING_RULE_IMPORT_ACCEPT,
@@ -17,12 +16,10 @@ import { useOccludesBrowser } from '../browser-occlusion'
 import { saveCodingRule, useHostKey } from '../core-store'
 import { precedenceLabel } from '../coding-rules-presentation'
 import { t } from '../i18n'
-import { projectName } from './ProjectPicker'
-import { Segmented } from './SettingsControls'
+import { RuleProjectField, RuleScopeField, useRuleTarget } from './CodingRuleTarget'
 import { CloseIcon, DocumentIcon } from './icons'
 import { NamedTitle } from './HostPicker'
 import './coding-rules.css'
-import { ChatPicker } from './ChatPicker'
 
 export function importFormatLabel(format: CodingRuleImportFormat): string {
   switch (format) {
@@ -75,8 +72,6 @@ export function importWarningText(warning: CodingRuleImportWarning): string {
 
 type StagedRule = { key: string; rule: ImportedCodingRule; selected: boolean }
 
-const CUSTOM_PROJECT = '__custom__'
-
 export function CodingRuleImportDialog({
   existingRules,
   projects,
@@ -99,15 +94,12 @@ export function CodingRuleImportDialog({
   const titleId = useId()
   const descriptionId = useId()
   const pasteId = useId()
-  const scopeId = useId()
 
   const [dragging, setDragging] = useState(false)
   const [pasteText, setPasteText] = useState('')
   const [staged, setStaged] = useState<StagedRule[]>([])
   const [errors, setErrors] = useState<string[]>([])
-  const [targetScope, setTargetScope] = useState<CodingRuleScope>('global')
-  const [customProjectMode, setCustomProjectMode] = useState(projects.length === 0)
-  const [projectPath, setProjectPath] = useState(projects[0] ?? '')
+  const target = useRuleTarget(projects)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -186,8 +178,7 @@ export function CodingRuleImportDialog({
   const selected = staged.filter((entry) => entry.selected)
   const remaining = Math.max(0, MAX_CODING_RULES - existingRules.length)
   const overCapacity = selected.length > remaining
-  const resolvedProject = targetScope === 'project' ? (projectPath.trim() || null) : null
-  const canSaveDirectly = selected.length > 0 && !overCapacity && !saving && (targetScope === 'global' || Boolean(resolvedProject))
+  const canSaveDirectly = selected.length > 0 && !overCapacity && !saving && (target.scope === 'global' || Boolean(target.projectPath))
 
   const saveSelected = async () => {
     if (!canSaveDirectly) return
@@ -198,8 +189,8 @@ export function CodingRuleImportDialog({
         name: entry.rule.name,
         description: entry.rule.description,
         content: entry.rule.content,
-        scope: targetScope,
-        projectPath: resolvedProject,
+        scope: target.scope,
+        projectPath: target.projectPath,
         agents: entry.rule.agents,
         workMode: entry.rule.workMode,
         precedence: entry.rule.precedence,
@@ -352,51 +343,8 @@ export function CodingRuleImportDialog({
               </ul>
 
               <div className="coding-rules-form-grid">
-                <div className="coding-rules-field">
-                  <span id={scopeId} className="coding-rules-field-label">{t('CodingRules.importTargetScope')}</span>
-                  <Segmented
-                    labelId={scopeId}
-                    value={targetScope}
-                    options={[
-                      { value: 'global' as const, label: t('CodingRules.scopeGlobal') },
-                      { value: 'project' as const, label: t('CodingRules.scopeProject') }
-                    ]}
-                    onChange={(next) => {
-                      setTargetScope(next)
-                      if (next === 'project' && !projectPath && projects[0]) {
-                        setProjectPath(projects[0])
-                        setCustomProjectMode(false)
-                      }
-                    }}
-                  />
-                </div>
-
-                {targetScope === 'project' && (
-                  <div className="coding-rules-field">
-                    <span className="coding-rules-field-label">{t('CodingRules.fieldProject')}</span>
-                    {projects.length > 0 && (
-                      <ChatPicker label={t('CodingRules.fieldProject')} value={customProjectMode ? CUSTOM_PROJECT : projectPath} placeholder="" size="field" placement="below"
-                        options={[...projects.map((folder) => ({ value: folder, label: `${projectName(host, folder)} — ${folder}` })), { value: CUSTOM_PROJECT, label: t('CodingRules.fieldProjectCustom') }]}
-                        onChange={(value) => {
-                          if (value === CUSTOM_PROJECT) {
-                            setCustomProjectMode(true)
-                          } else {
-                            setCustomProjectMode(false)
-                            setProjectPath(value)
-                          }
-                        }} />
-                    )}
-                    {(customProjectMode || projects.length === 0) && (
-                      <input
-                        className="input mono"
-                        value={projectPath}
-                        onChange={(event) => setProjectPath(event.target.value)}
-                        placeholder={t('CodingRules.fieldProjectPlaceholder')}
-                        spellCheck={false}
-                      />
-                    )}
-                  </div>
-                )}
+                <RuleScopeField target={target} label={t('CodingRules.importTargetScope')} />
+                <RuleProjectField target={target} />
               </div>
 
               {overCapacity && (

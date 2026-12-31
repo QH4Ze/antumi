@@ -12,6 +12,7 @@ import type { CredentialStore } from './credential-store'
 import type { EnvironmentService } from './environment-check'
 import type { ModelProviderStore } from './model-providers'
 import { pluginAgentMethods } from './plugin-agents'
+import { PluginBackgrounds } from './plugin-backgrounds'
 import { PluginBadges, pluginBadgeMethods } from './plugin-badges'
 import { PluginCheckinRecords } from './plugin-checkin-records'
 import { PluginCheckins } from './plugin-checkins'
@@ -113,6 +114,8 @@ export type PluginSystem = {
   readonly service: PluginService
   // Read from start on, which main calls once core listens.
   readonly quotas: Pick<PluginQuotas, 'start' | 'refresh'>
+  // The processes plugins keep, started likewise.
+  readonly backgrounds: Pick<PluginBackgrounds, 'start'>
   readonly checkins: Pick<PluginCheckins, 'list' | 'set' | 'inspect' | 'claim'>
   // Second phase: the host's method groups that call services made after the plugins load, and
   // prompt context. Returns what the RPC layer reads.
@@ -139,6 +142,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
   let beforeTool: PluginBeforeTool | undefined
   let quotas: PluginQuotas | undefined
   let checkins: PluginCheckins | undefined
+  let backgrounds: PluginBackgrounds | undefined
   const data = new PluginData(path.join(home, 'plugin-data'))
   const settings = new PluginSettingsStore(path.join(home, 'plugin-settings.json'), deps.credentials)
   await settings.load()
@@ -164,6 +168,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       beforeTool?.rebuild()
       quotas?.sync()
       checkins?.sync()
+      backgrounds?.sync()
       // Uninstalled, a plugin is no longer allowed to check in; what it claimed is remembered.
       void checkinRecords.retain(new Set(list.map((plugin) => plugin.id))).catch((error: unknown) => console.error(`[plugins] could not forget an uninstalled plugin's check-ins: ${error instanceof Error ? error.message : String(error)}`))
       // A plugin turned off or removed takes its badges with it; all of them turned off together only
@@ -190,7 +195,8 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       },
       promptContext: { paused: (id) => promptContext?.paused(id) ?? null, reset: (id) => promptContext?.reset(id) },
       memory: { paused: (id) => memory?.paused(id) ?? null, reset: (id) => memory?.reset(id) },
-      beforeTool: { paused: (id) => beforeTool?.paused(id) ?? null, reset: (id) => beforeTool?.reset(id) }
+      beforeTool: { paused: (id) => beforeTool?.paused(id) ?? null, reset: (id) => beforeTool?.reset(id) },
+      background: { state: (id) => backgrounds?.state(id) ?? null, restart: (id) => backgrounds?.restart(id) }
     })
   await plugins.load()
   const started = new PluginEvents({
@@ -214,6 +220,8 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
   })
   checkins = dailyCheckins
   dailyCheckins.sync()
+  const kept = new PluginBackgrounds({ targets: () => plugins.backgroundTargets(), run: (id, signal) => plugins.runBackground(id, signal), changed: () => plugins.refresh() })
+  backgrounds = kept
   // Listeners that raise nothing until the events exist, so they are set only now.
   sources.setArrivals({
     listening: () => started.listening('source.itemArrived'),
@@ -235,6 +243,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
     service: plugins,
     quotas: quotaReads,
     checkins: dailyCheckins,
+    backgrounds: kept,
     attachHost(core: PluginHostDeps): PluginRpcParts {
       const { chatSettings, profiles } = core
       // A plugin's reads and writes of Antumi's own data (plugin-host-records.ts), each group under its
@@ -373,6 +382,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
     },
     async close() {
       started.close()
+      await kept.close()
       await dailyCheckins.stop()
       await quotaReads.stop()
       await plugins.close()
