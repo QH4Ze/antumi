@@ -65,7 +65,8 @@ describe('unattendedAnswer', () => {
     expect(unattendedAnswer(approval({ title: 'ls' }), 'acceptEdits', 'only', 'ls\nrm -rf build')).toEqual({ decision: 'deny', message: `${READ_ONLY_DENIAL}\n没通过的是这一段：rm -rf build` })
     expect(unattendedAnswer(approval({ title: 'ls' }), 'acceptEdits', 'only', null)).toEqual({ decision: 'deny', message: READ_ONLY_DENIAL })
     expect(unattendedAnswer(approval({ tool: 'commandExecution', title: 'npm test' }), 'acceptEdits', 'allow', 'npm test')).toEqual({ decision: 'deny', message: `${READ_ONLY_DENIAL}\n没通过的是这一段：npm test` })
-    expect(unattendedAnswer(approval({ title: 'cd /work/web' }), 'acceptEdits', 'only', 'cd /work/web && rg foo', [], { roots: ['/work/web'], nullInput: true })).toEqual({ decision: 'allow' })
+    const root = process.platform === 'win32' ? 'C:/work/web' : '/work/web'
+    expect(unattendedAnswer(approval({ title: `cd ${root}` }), 'acceptEdits', 'only', `cd ${root} && rg foo`, [], { roots: [root], nullInput: true })).toEqual({ decision: 'allow' })
     expect(unattendedAnswer(approval({ tool: 'Read', title: 'src/a.ts' }), 'acceptEdits', 'only')).toEqual({ decision: 'allow' })
     expect(unattendedAnswer(approval({ tool: 'mcp__antumi__browser_click', title: 'Submit' }), 'acceptEdits', 'only')).toEqual({ decision: 'deny', message: READ_ONLY_DENIAL })
     // An investigation the source lets open a task: core checks it, so a planning agent's ask passes.

@@ -159,7 +159,10 @@ describe('Kiro CLI ACP v3', () => {
   })
 
   it('locks read-only stages to Supervised (autopilot=off) and automatically denies file writes', () => {
-    const driver = kiro.createDriver('stage', { ...OPTIONS, extraDirs: ['/other'], readOnly: true, preferred: { permissionMode: 'acceptEdits' } })
+    const drive = process.platform === 'win32' ? 'C:' : ''
+    const cwd = `${drive}/work`
+    const other = `${drive}/other`
+    const driver = kiro.createDriver('stage', { ...OPTIONS, cwd, extraDirs: [other], readOnly: true, preferred: { permissionMode: 'acceptEdits' } })
     const [init] = driver.due()
     driver.apply({ dir: 'out', at: 1000, frame: init })
     driver.apply(session[1]!)
@@ -314,9 +317,10 @@ describe('Kiro CLI ACP v3', () => {
       })
       return items(driver, 'approval').at(-1)
     }
-    expect(inFolder(12, 'cd /work && git log -1')).toMatchObject({ resolution: null })
-    expect(inFolder(13, 'git -C /other log -1')).toMatchObject({ resolution: null })
-    expect(inFolder(14, 'git -C /other/evil log -1')).toMatchObject({ resolution: 'denied', detail: expect.stringContaining('「git -C /other/evil log -1」') })
+    expect(inFolder(12, `cd ${cwd} && git log -1`)).toMatchObject({ resolution: null })
+    expect(inFolder(13, `git -C ${other} log -1`)).toMatchObject({ resolution: null })
+    const nested = `git -C ${other}/evil log -1`
+    expect(inFolder(14, nested)).toMatchObject({ resolution: 'denied', detail: expect.stringContaining(`「${nested}」`) })
   })
 
   it('normalizes Kiro MCP tool names (@server/tool, mcp__server__tool, mcp_server_tool) and parses dialect helpers', () => {

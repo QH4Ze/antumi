@@ -192,7 +192,7 @@ describe('automatic source investigations', () => {
   describe('GitHub team hub', () => {
     const leaderId = crypto.randomUUID()
     const config = { ...enabled, squadId: crypto.randomUUID(), permissionMode: 'bypass' as const }
-    const proposal: SourceTaskProposal = { title: 'Repair', details: 'Test first', agent: 'cursor', model: 'override', profileId: crypto.randomUUID(), repos: [{ path: '/project' }] }
+    const proposal: SourceTaskProposal = { title: 'Repair', details: 'Test first', agent: 'cursor', model: 'override', profileId: crypto.randomUUID(), repos: [{ path: path.normalize('/project') }] }
     beforeEach(() => {
       team = Squad.parse({ id: config.squadId, name: 'Delivery', leaderId, archivedAt: null, createdAt: 1, updatedAt: 1, members: [
         { id: leaderId, name: 'Lead', agent: 'claude', model: 'opus', effort: 'max', modelProvider: 'corp' },

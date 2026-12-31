@@ -1,7 +1,6 @@
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { app, BrowserWindow, clipboard, Menu, net, screen, session, shell, WebContentsView, type BrowserWindowConstructorOptions, type DownloadItem, type Event, type HandlerDetails, type Session, type WebContents, type WindowOpenHandlerResponse } from 'electron'
-import { chromium } from 'playwright-core'
 import { BROWSER_HOST_PROTOCOL_VERSION, writePrivateJson, type BrowserHostEvent, type BrowserHostResult } from '@antumi/protocol/node'
 import { BROWSER_VIEWPORT, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
@@ -14,7 +13,7 @@ import { startHostServer, type HostServer } from './host-server'
 import { startTabProxy } from './tab-cdp-proxy'
 import { askingInUserTabs, guardTabPermissions, type TabPermissionAsk } from './tab-permissions'
 import { TabRegistry, type Tab } from './tabs'
-import { chromeUserAgent, mobileClientHints, mobileRequestHeaders, mobileUserAgent, nextSiteUserAgent, siteUserAgent, type SiteUserAgent, type SiteUserAgents } from './user-agent'
+import { chromeUserAgent, mobileClientHints, mobileRequestHeaders, mobileUserAgent, nextSiteUserAgent, siteUserAgent, type SiteUserAgents } from './user-agent'
 import { applyViewport, applyViewportScale, deviceOf } from './viewport'
 import type { WindowSlot } from './window-slot'
 import { bindBrowserShortcuts } from './browser-shortcuts'
@@ -35,6 +34,10 @@ const REFUSED_ADDRESS = '其他电脑上的插件不能打开这台电脑或本�
 // For the agent, in Chromium's place; the interface has its own words for the reason (labels.ts).
 const REFUSED_SCHEME = 'a tab of another computer opens only web pages (http, https), not files or pages of this computer'
 const READY: BrowserStatus = { state: 'ready', running: true }
+
+// Loaded with the first tab: most launches never open the browser.
+let playwrightChromium: Promise<typeof import('playwright-core')['chromium']> | null = null
+const loadChromium = () => (playwrightChromium ??= import('playwright-core').then((module) => module.chromium))
 
 function finishWithin(work: Promise<unknown>, ms: number): Promise<void> {
   if (ms <= 0) {
@@ -412,6 +415,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, parti
   const openTab = async (machine: MachineTabs, conversationId: string | null, viewport: BrowserViewport | null, userOwned: boolean, within?: string): Promise<Tab> => {
     const registry = machine.tabs
     const partition = within ?? await partitionOf(machine)
+    const chromium = await loadChromium()
     // Off the panel a tab rests as a hidden page does (see WindowSlot), its frames and timers held
     // back, so a video or an animation left open costs nothing; keepAwake lifts that for the agent.
     const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, ...pageDialogs() } })

@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import type { PetMetadata, PluginContribution, PluginInfo, RpcConnection } from '@antumi/protocol'
+import { MAX_PLUGIN_BACKGROUNDS, type PetMetadata, type PluginContribution, type PluginInfo, type RpcConnection } from '@antumi/protocol'
 import { useHostKey } from '../host-scope'
 import { useCore, usePluginPagesSupported } from '../core-store'
 import { setSettingsOpen as openSettings } from '../window-store'
@@ -82,10 +82,12 @@ export function PluginInstalledRow({ plugin, pets, busy, updating, status, marke
   const memoryOn = useCore((state) => state.rpc?.features.includes('plugin-memory') ?? false)
   const otherMemory = useCore((state) => plugin.memoryTurnsOff ? state.plugins?.find((each) => each.id === plugin.memoryTurnsOff) : undefined)
   const beforeToolOn = useCore((state) => state.rpc?.features.includes('plugin-before-tool') ?? false)
+  const backgroundOn = useCore((state) => state.rpc?.features.includes('plugin-background') ?? false)
+  const background = backgroundOn ? plugin.backgroundState : undefined
   const mentionsOn = useCore((state) => state.rpc?.features.includes('plugin-mentions') ?? false)
   const quotasOn = useCore((state) => state.rpc?.features.includes(PLUGIN_QUOTAS_FEATURE) ?? false)
   const checkinsOn = useCore((state) => state.rpc?.features.includes(PLUGIN_CHECKINS_FEATURE) ?? false)
-  const runs = pluginRunsLines(plugin, { events: eventsOn, promptContext: promptContextOn, memory: memoryOn, beforeTool: beforeToolOn, mentions: mentionsOn, quotas: quotasOn, checkins: checkinsOn })
+  const runs = pluginRunsLines(plugin, { events: eventsOn, promptContext: promptContextOn, memory: memoryOn, beforeTool: beforeToolOn, background: backgroundOn, mentions: mentionsOn, quotas: quotasOn, checkins: checkinsOn })
   const at = { pluginId: plugin.id }
   const name = pluginName(plugin)
   const otherMemoryName = otherMemory ? otherPluginName(otherMemory, plugin) : plugin.memoryTurnsOff ?? ''
@@ -103,6 +105,7 @@ export function PluginInstalledRow({ plugin, pets, busy, updating, status, marke
     {scan && <span className="plugin-tag" data-scanned={scan.kind === 'scanned' ? '' : undefined}>{statusText(scan)}</span>}
     {plugin.code !== undefined && <span className="plugin-tag">{plugin.code ? t('PluginAccess.hasCode') : t('PluginAccess.noCode')}</span>}
     {memoryOn && plugin.memory && plugin.enabled && !plugin.problem && !plugin.memoryPaused && !plugin.settingsMissing && <span className="plugin-tag">{t('PluginMemory.mark')}</span>}
+    {background?.state === 'running' && <span className="plugin-tag">{t('PluginBackground.running')}</span>}
     {plugin.enabled && plugin.problem && <span className="plugin-tag" data-warn>{t('PluginSettings.failedToStart')}</span>}
     {flag && <span className="plugin-tag" data-warn>{t('PluginMarket.flaggedMark')}</span>}
     {update && <span className="plugin-tag" data-update>{t('PluginSettings.updateMark', { version: update.latestVersion ?? '' })}</span>}
@@ -147,6 +150,12 @@ export function PluginInstalledRow({ plugin, pets, busy, updating, status, marke
         {beforeToolOn && plugin.beforeToolPaused && <div className="plugin-paused" role="status">
           <span className="update-error">{t('PluginBeforeTool.paused', { error: plugin.beforeToolPaused.error })}</span>
           <button type="button" className="button" disabled={busy} onClick={() => void run((connection) => connection.call('plugins.resumeBeforeTool', { id: plugin.id }), t('PluginBeforeTool.resumed'), at)}>{t('PluginEvents.resume')}</button>
+        </div>}
+        {background?.state === 'restarting' && <p className="plugin-note" role="status">{t('PluginBackground.restarting', { error: background.error ?? '' })}</p>}
+        {background?.state === 'waiting' && <p className="plugin-note" role="status">{t('PluginBackground.waiting', { count: MAX_PLUGIN_BACKGROUNDS })}</p>}
+        {background?.state === 'paused' && <div className="plugin-paused" role="status">
+          <span className="update-error">{t('PluginBackground.paused', { error: background.error ?? '' })}</span>
+          <button type="button" className="button" disabled={busy} onClick={() => void run((connection) => connection.call('plugins.resumeBackground', { id: plugin.id }), '', at)}>{t('PluginBackground.start')}</button>
         </div>}
         {updating && <p className="plugin-updating" role="status"><span className="chat-spinner" aria-hidden="true" />{t('PluginSettings.checkingAndUpdating')}</p>}
         {status && <p className="settings-status plugin-update-status" role="status" data-ok>{status}</p>}

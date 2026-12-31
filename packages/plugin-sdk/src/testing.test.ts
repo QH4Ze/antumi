@@ -248,3 +248,31 @@ describe('testPlugin host', () => {
     })
   })
 })
+
+describe('testPlugin with a background', () => {
+  const manifest = {
+    id: 'demo.stays', version: '1.0.0', engines: { antumi: '>=0.27.0 <1.0.0' }, entry: { runtime: 'node', main: 'main.js' },
+    access: { antumi: [] }, contributes: { background: { label: 'Inbox' } }
+  }
+
+  it('runs until it is stopped, past the host calls one call may make', async () => {
+    let ended = false
+    const plugin = testPlugin({
+      manifest,
+      background: async ({ host, signal }) => {
+        signal.addEventListener('abort', () => { ended = true })
+        for (let index = 0; index < 100; index++) await host.storage.set('count', index)
+      }
+    })
+    const running = await plugin.background()
+    expect(plugin.storage.get('count')).toBe(99)
+    expect(ended).toBe(false)
+    running.stop()
+    expect(ended).toBe(true)
+  })
+
+  it('rejects when the handler throws, and goes with the declaration alone', async () => {
+    await expect(testPlugin({ manifest, background: () => { throw new Error('port taken') } }).background()).rejects.toThrow('port taken')
+    await expect(testPlugin({ manifest }).background()).rejects.toThrow('contributes.background')
+  })
+})

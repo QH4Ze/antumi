@@ -236,7 +236,6 @@ describe('overview to-dos', () => {
 
     const updated = vi.fn()
     const singleCheck = vi.fn()
-    const groups1 = [group('g1', [['a', 'user', true], ['b', 'user', true]])]
     const batchCheck = vi.fn().mockResolvedValue({
       failed: [{ conversationId: id(2), groupId: 'g2', itemId: 'c', reason: 'todo-not-found' }]
     })

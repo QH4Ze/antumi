@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +17,11 @@ beforeEach(() => {
   vi.stubEnv('CODEBUDDY_API_KEY', '')
   vi.stubEnv('CODEBUDDY_AUTH_TOKEN', undefined)
 })
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); rmSync(root, { recursive: true, force: true }) })
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+})
 
 describe('CodeBuddy Code CLI', () => {
   it('tells missing, unresponsive, signed-out and signed-in executables apart', async () => {
@@ -82,7 +87,7 @@ process.stdin.on('data', (chunk) => {
     if (message.method === 'session/new') process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { sessionId: 's', models: signedIn ? { currentModelId: 'glm', availableModels: [{ modelId: 'glm', name: 'GLM' }] } : { availableModels: [] } } }) + '\\n')
   }
 })
-setTimeout(() => process.exit(0), 8000)
+setTimeout(() => process.exit(0), 8000).unref()
 `)
     vi.stubEnv('PATH', bin + path.delimiter + (process.env.PATH ?? ''))
     const env = { CODEBUDDY_AUTH_TOKEN: 'tok', CODEBUDDY_API_KEY: '', CODEBUDDY_INTERNET_ENVIRONMENT: 'internal', CODEBUDDY_CONFIG_DIR: path.join(root, 'home') }

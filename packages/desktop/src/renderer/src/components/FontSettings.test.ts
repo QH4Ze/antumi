@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { useChatTypeface } from '../chat-typeface'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
+import { ChatFontPicker } from './ChatFontPicker'
+import { CodeFontPicker } from './CodeFontPicker'
 import { CjkFontPicker } from './CjkFontPicker'
 import { Resettable } from './SettingsControls'
 import { renderToStaticMarkup } from '../test-host'
@@ -65,4 +67,16 @@ describe('CjkFontPicker', () => {
     expect(html).toMatch(/aria-checked="true"[^>]*>其他</)
     expect(html).toContain('font-family:&quot;LXGW WenKai&quot;">LXGW WenKai<')
   })
+})
+
+it('keeps a remembered chat family hidden on a preset and shows the code family independently', () => {
+  usePreferences.setState({ chatFont: 'serif', chatFontFamily: 'Remembered', codeFontFamily: 'Test Mono' })
+  const chat = () => renderToStaticMarkup(createElement(ChatFontPicker, { labelId: 'chat' }))
+  const code = () => renderToStaticMarkup(createElement(CodeFontPicker, { labelId: 'code' }))
+  expect(chat()).not.toContain('font-picker-button')
+  expect(code()).toContain('>Test Mono<')
+  usePreferences.setState({ chatFont: 'custom', codeFontFamily: '' })
+  expect(chat()).toContain('>Remembered<')
+  expect(code()).toMatch(/aria-checked="true"[^>]*>Geist Mono</)
+  expect(code()).not.toContain('font-picker-button')
 })

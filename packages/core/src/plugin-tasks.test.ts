@@ -98,7 +98,7 @@ describe('plugin tasks', () => {
     expect(await call('tasks.create', { title: 'Elsewhere', projects: ['/code/other'] })).toEqual({ result: { ok: false, reason: 'project-not-recent', message: expect.any(String) } })
     expect(await call('tasks.create', { title: 'Relative', projects: ['code/app'] })).toMatchObject({ result: { ok: false, reason: 'repo-path-not-absolute' } })
     const created = await call('tasks.create', { title: 'Here', projects: ['/code/app'], agent: 'claude' })
-    expect(created).toMatchObject({ result: { ok: true, task: { title: 'Here', status: 'pending', agent: 'claude', plugin: 'acme.board', projects: [{ path: '/code/app' }] } } })
+    expect(created).toMatchObject({ result: { ok: true, task: { title: 'Here', status: 'pending', agent: 'claude', plugin: 'acme.board', projects: [{ path: path.normalize('/code/app') }] } } })
     expect(service.list().find((task) => task.title === 'Here')?.plugin).toBe('acme.board')
     // No mode, model or account can be given: they are not in the params.
     await expect(call('tasks.create', { title: 'Mode', launch: { permissionMode: 'bypass' } })).resolves.toMatchObject({ result: { ok: true } })

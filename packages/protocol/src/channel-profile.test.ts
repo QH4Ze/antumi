@@ -46,5 +46,7 @@ describe('channelOpenings', () => {
   it('counts everyone else\'s only once someone else is named', () => {
     expect(channelOpenings({ open: false, ownerOpen: true, allowedUsers: [] })).toEqual([true])
     expect(channelOpenings({ open: false, ownerOpen: true, allowedUsers: ['U1'] })).toEqual([true, false])
+    expect(channelOpenings({ open: false, ownerOpen: true, allowedUsers: [], allowedPlaces: ['C1'] })).toEqual([true])
+    expect(channelOpenings({ open: false, ownerOpen: true, allowedUsers: [], allowedPlaces: ['C1'], allowGroupMembers: true })).toEqual([true, false])
   })
 })

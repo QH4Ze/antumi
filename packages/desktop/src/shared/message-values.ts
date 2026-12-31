@@ -748,6 +748,7 @@ export interface MessageValues {
   "AgentChannels.runOpenHint": { how: unknown }
   "AgentChannels.runRequired": NoValues
   "AgentChannels.confirmOpen": { platform: unknown; how: unknown }
+  "AgentChannels.confirmOpenGroups": { platform: unknown; how: unknown }
   "AgentChannels.openConfirm": NoValues
   "AgentChannels.openTimeout": NoValues
   "AgentChannels.openTimeoutFollow": NoValues
@@ -881,6 +882,9 @@ export interface MessageValues {
   "AgentChannels.followUpsScope": { scope: unknown }
   "AgentChannels.followUpsChip": NoValues
   "AgentChannels.allowDirect": NoValues
+  "AgentChannels.allowGroupMembers": NoValues
+  "AgentChannels.allowGroupMembersHint": NoValues
+  "AgentChannels.groupMembersChip": NoValues
   "AgentChannels.step5": NoValues
   "AgentChannels.dailyPerUser": NoValues
   "AgentChannels.dailyTotal": NoValues
@@ -8372,6 +8376,9 @@ export interface MessageValues {
   "PluginRuns.mention": NoValues
   "PluginRuns.tool": NoValues
   "PluginRuns.beforeTool": NoValues
+  "PluginRuns.background": NoValues
+  "PluginRuns.memory": { size: unknown }
+  "PluginRuns.since": { time: unknown }
   "PluginRuns.quota": NoValues
   "PluginRuns.checkinInspect": NoValues
   "PluginRuns.checkinClaim": NoValues
@@ -8498,6 +8505,15 @@ export interface MessageValues {
   "PluginMemory.nameWithId": { name: unknown; id: unknown }
   "PluginMemory.paused": { error: unknown }
   "PluginMemory.resumed": NoValues
+  "PluginBackground.added": NoValues
+  "PluginBackground.stays": { label: unknown }
+  "PluginBackground.running": NoValues
+  "PluginBackground.restarting": { error: unknown }
+  "PluginBackground.waiting": { count: unknown }
+  "PluginBackground.paused": { error: unknown }
+  "PluginBackground.start": NoValues
+  "PluginBackground.installTitle": { name: unknown }
+  "PluginBackground.installBody": NoValues
   "PluginBeforeTool.when": { actions: unknown; label: unknown }
   "PluginBeforeTool.whenMatching": { actions: unknown; condition: unknown; label: unknown }
   "PluginBeforeTool.command": NoValues

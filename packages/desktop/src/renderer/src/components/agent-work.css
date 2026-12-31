@@ -48,6 +48,6 @@
 .agent-work-said { margin-left: 8px; color: var(--text-muted); font-size: 12px; }
 /* The overview's to-do lines, in this page's rows: what can be done with each is always in view. */
 .agent-work-suggestions .overview-todo-line { min-height: 40px; margin: 0; font-size: 14px; }
-.agent-work-suggestions .overview-todo-line .overview-todo-text { color: var(--text); }
+.agent-work-suggestions .overview-todo-line:not([data-owner='agent'], [data-done]) .overview-todo-text { color: var(--text); }
 .agent-work-suggestions .overview-todo-line .overview-todo-group { display: none; }
 .agent-work-suggestions .overview-todo-line .overview-actions { position: static; margin-left: auto; padding: 0; background: none; opacity: 1; }

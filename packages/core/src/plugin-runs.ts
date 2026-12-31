@@ -11,11 +11,13 @@ const NOTABLE_WAIT_MS = 100
 // A shorter value would mask pieces of ordinary words.
 const MIN_SECRET = 4
 const MASK = '•••'
+// Of what a process that stays wrote, the latest lines.
+const MAX_RUNNING_LINES = 100
 
 const NAMES: { [M in PluginMethod]: (params: PluginParams<M>) => string | undefined } = {
   page: (params) => params.method, command: (params) => params.id, view: (params) => params.id, schedule: (params) => params.id, quota: (params) => params.id, checkinInspect: (params) => params.id, checkinClaim: (params) => params.id,
   event: (params) => [...new Set(params.events.map((event) => event.name))].join(', '), mention: (params) => params.source,
-  tool: (params) => params.name, beforeTool: (params) => params.tool, context: () => undefined, memoryRecall: () => undefined, memoryRemember: () => undefined, handshake: () => undefined,
+  background: () => undefined, tool: (params) => params.name, beforeTool: (params) => params.tool, context: () => undefined, memoryRecall: () => undefined, memoryRemember: () => undefined, handshake: () => undefined,
   envCredential: (params) => params.source, normalizeSettings: (params) => params.source, normalizeKey: (params) => params.source, login: (params) => params.source,
   list: (params) => params.source, fetch: (params) => params.source, comments: (params) => params.source, image: (params) => params.source,
   transitions: (params) => params.source, transition: (params) => params.source, comment: (params) => params.source
@@ -45,12 +47,14 @@ function encodeForUrl(value: string): string {
 }
 
 type Kept = { run: PluginRun; bytes: number }
-type Log = { totals: PluginRunLog['totals']; kept: Kept[]; bytes: number }
+type Log = { totals: PluginRunLog['totals']; kept: Kept[]; bytes: number; running?: { at: number; lines: readonly string[]; pid?: number } }
 
 // One call as it goes on. Its lines come masked and cut already (stderrLines).
 export type PluginRunRecording = {
   // Its turn came: from here on it runs.
   started(): void
+  // The process that stays is up under this pid.
+  running(pid: number): void
   line(text: string): void
   // mask: applied to the error, and to the lines once more, for a secret known only by now.
   ended(outcome: PluginRun['outcome'], error: string | undefined, mask: (text: string) => string): void
@@ -70,10 +74,16 @@ export class PluginRuns {
     const at = this.now()
     let started: number | undefined
     const lines: string[] = []
+    const running: Log['running'] = { at, lines }
     return {
       started: () => { started = this.now() },
-      line: (text) => { lines.push(text) },
+      running: (pid) => { into.running = Object.assign(running, { pid }) },
+      line: (text) => {
+        lines.push(text)
+        if (method === 'background' && lines.length > MAX_RUNNING_LINES) lines.shift()
+      },
       ended: (outcome, error, mask) => {
+        if (into.running === running) into.running = undefined
         const end = this.now()
         const waited = (started ?? end) - at
         const name = NAMES[method](params)?.slice(0, MAX_NAME)
@@ -83,7 +93,8 @@ export class PluginRuns {
         }
         into.totals.runs += 1
         if (outcome === 'failed' || outcome === 'timeout') into.totals.failures += 1
-        into.totals.durationMs += run.durationMs
+        // How long it stayed is no cost to compare calls by.
+        if (method !== 'background') into.totals.durationMs += run.durationMs
         const bytes = Buffer.byteLength(JSON.stringify(run))
         into.kept.push({ run, bytes })
         into.bytes += bytes
@@ -92,9 +103,12 @@ export class PluginRuns {
     }
   }
 
+  // The process that stays, while it does.
+  runningPid(id: string): number | undefined { return this.logs.get(id)?.running?.pid }
+
   read(id: string): PluginRunLog {
     const log = this.logs.get(id)
-    return { totals: { ...(log?.totals ?? { runs: 0, failures: 0, durationMs: 0 }) }, runs: (log?.kept ?? []).map(({ run }) => run).reverse() }
+    return { ...(log?.running ? { running: { at: log.running.at, output: [...log.running.lines] } } : {}), totals: { ...(log?.totals ?? { runs: 0, failures: 0, durationMs: 0 }) }, runs: (log?.kept ?? []).map(({ run }) => run).reverse() }
   }
 
   forget(id: string): void { this.logs.delete(id) }

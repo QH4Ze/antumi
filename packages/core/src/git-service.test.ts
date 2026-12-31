@@ -708,6 +708,34 @@ describe('Git management', () => {
     })
   })
 
+  describe('remote branches with awkward names', () => {
+    it('pulls from a branch whose name reads as an option', async () => {
+      const name = '--upload-pack=antumi-no-such-program'
+      const before = git(repo, 'rev-parse', 'HEAD')
+      const ahead = commit('remote.txt', 'remote\n')
+      git(repo, 'push', '-q', 'origin', `${ahead}:refs/heads/${name}`)
+      git(repo, 'reset', '-q', '--hard', before)
+      git(repo, 'fetch', '-q')
+      git(repo, 'branch', '-q', `--set-upstream-to=refs/remotes/origin/${name}`, 'main')
+      expect(await service.execute(target, { kind: 'pull' })).toMatchObject({ state: 'done' })
+      expect(git(repo, 'rev-parse', 'HEAD')).toBe(ahead)
+      await expect(service.execute(target, { kind: 'delete', ref: `refs/remotes/origin/${name}` })).rejects.toMatchObject({ reason: 'invalid-branch-name' })
+    })
+
+    it('pulls and deletes the branch, not a tag of the same name', async () => {
+      const before = git(repo, 'rev-parse', 'HEAD')
+      const ahead = commit('remote.txt', 'remote\n')
+      git(repo, 'push', '-q', 'origin', `${before}:refs/tags/v1`, `${ahead}:refs/heads/v1`)
+      git(repo, 'reset', '-q', '--hard', before)
+      git(repo, 'fetch', '-q')
+      git(repo, 'branch', '-q', '--set-upstream-to=refs/remotes/origin/v1', 'main')
+      await service.execute(target, { kind: 'pull' })
+      expect(git(repo, 'rev-parse', 'HEAD')).toBe(ahead)
+      await service.execute(target, { kind: 'delete', ref: 'refs/remotes/origin/v1' })
+      expect(git(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/main\nrefs/tags/v1')
+    })
+  })
+
   describe('push', () => {
     const upstreamOf = (branch: string) => git(repo, 'rev-parse', '--abbrev-ref', `${branch}@{upstream}`)
 
