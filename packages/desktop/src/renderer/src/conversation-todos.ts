@@ -1,15 +1,18 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { openTodoCount, type TodoGroup } from '@antumi/protocol'
 import { useCore, usePerform } from './core-store'
 import { useHosts } from './host-scope'
 import type { CoreState } from './host-store'
+import type { OpenTodos } from './conversation-list-items'
 
 // Each conversation's to-dos as core last told: read once a conversation's panel wants them, then
 // kept current by todos.changed.
 const useTodoStore = create<Record<string, readonly TodoGroup[]>>()(() => ({}))
 
 const NONE: readonly TodoGroup[] = []
+const NO_OPEN_TODOS: OpenTodos = {}
 
 export function receiveTodos(conversationId: string, groups: readonly TodoGroup[]): void {
   useTodoStore.setState({ [conversationId]: groups })
@@ -35,7 +38,15 @@ export function useAllTodos(): Readonly<Record<string, readonly TodoGroup[]>> {
   return useTodoStore((s) => s)
 }
 
-const overviewShown = (s: CoreState): boolean => (s.rpc?.features.includes('todo-overview') ?? false) && s.chatSettings?.userTodos !== false
+// Which conversations have something left to do. Not `wanted`, it answers none, so a change to a list
+// redraws nobody.
+export function useOpenTodos(wanted: boolean): OpenTodos {
+  return useTodoStore(useShallow((s): OpenTodos => wanted
+    ? Object.fromEntries(Object.entries(s).flatMap(([id, groups]) => openTodoCount(groups) > 0 ? [[id, true as const]] : []))
+    : NO_OPEN_TODOS))
+}
+
+export const overviewShown = (s: CoreState): boolean => (s.rpc?.features.includes('todo-overview') ?? false) && s.chatSettings?.userTodos !== false
 
 // On any host: each one's to-dos are read at connect only where it keeps them so.
 export function useTodoOverviewShown(): boolean {

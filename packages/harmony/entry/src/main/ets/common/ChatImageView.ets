@@ -4,6 +4,7 @@ import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ChatImage } from '../model/chat';
+import { ReplyImageRef } from '../model/reply-images';
 import { ImageBytes, Session } from '../session/session';
 import { say } from '../model/words';
 import { PALETTE_KEY, Radius, Space, currentColors } from './Theme';
@@ -34,6 +35,8 @@ export struct ChatImageView {
   @Prop picture: ChatImage;
   @Prop longSide: number = 220;
   session: Session | null = null;
+  // The reply that links this picture, where it came from one: core holds its bytes only a while.
+  source: ReplyImageRef | null = null;
   @State pixels: image.PixelMap | null = null;
   @State failed: boolean = false;
   @State viewing: boolean = false;
@@ -59,7 +62,14 @@ export struct ChatImageView {
     const session = this.session;
     if (session === null) return;
     try {
-      const bytes = await session.image(this.picture.id);
+      let bytes = await session.image(this.picture.id);
+      if (bytes === null && this.source !== null && await session.findReplyImage(this.source)) {
+        const found = session.replyImageInfo(this.source);
+        if (found !== undefined && found !== null) {
+          this.picture = found;
+          bytes = await session.image(found.id);
+        }
+      }
       if (bytes === null) {
         this.failed = true;
         return;

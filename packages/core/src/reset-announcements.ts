@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AGENT_KINDS, agentDescriptor, type AgentKind, type GlobalReset, type GlobalResets, type ResetSource } from '@antumi/protocol'
-import { fetchUsageJson } from './usage-source'
+import { fetchUsageJson, UsageFetchError } from './usage-source'
 
 // limitreset.net: a free, keyless community API that gathers the resets services announce for
 // everyone (OpenAI's on X, for Codex), every product in one reply. It asks to be credited.
@@ -16,6 +16,8 @@ const SITES = new Map<string, { source: ResetSource; statusUrl: string }>([
 ])
 // limitreset.net checks Codex Resets often; this long without a success, its Codex news is stale.
 const SOURCE_STALE_MS = 6 * 60 * 60_000
+// limitreset.net answers 404 while its owner has the API off: asked once a day then, to notice it return.
+const OFF_MS = 24 * 60 * 60_000
 const HEADERS = { 'User-Agent': 'Antumi (+https://github.com/flyhero/antumi)' }
 // Announcements come every few days, and land hours after; an hour apart misses nothing worth having.
 const POLL_MS = 60 * 60_000
@@ -130,6 +132,7 @@ export class ResetAnnouncements {
   private timer: ReturnType<typeof setInterval> | undefined
   private last = Number.NEGATIVE_INFINITY
   private inFlight: Promise<void> | null = null
+  private offUntil = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly enabled: () => boolean,
@@ -168,7 +171,10 @@ export class ResetAnnouncements {
   }
 
   private async read(): Promise<void> {
-    const body = await this.fetchJson(STATUS_URL).catch((error: unknown) => failed('limitreset.net', error))
+    const body = this.now() < this.offUntil ? null : await this.fetchJson(STATUS_URL).catch((error: unknown) => {
+      if (error instanceof UsageFetchError && error.details?.httpStatus === 404) this.offUntil = this.now() + OFF_MS
+      return failed('limitreset.net', error)
+    })
     await Promise.all(tracked().map(async (agent) => {
       const product = agentDescriptor(agent).resetTracker ?? ''
       const told = body === null ? null : parseResetStatus(body, product, this.now())

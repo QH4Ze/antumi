@@ -13,7 +13,10 @@ import { computerId, parseWebScanRequest } from '../link/web-scan'
 import type { WebScan, WebScanRequest } from '../link/web-scan'
 import { appendChatText, chatItemKey, mergeChatItems, parseCachedChatItem, parseChatItems, prependChatItems, replaceChatStage } from '../model/chat'
 import type { ChatImage, ChatItem } from '../model/chat'
+import { finalImageRefusal, replyImageKey } from '../model/reply-images'
+import type { ReplyImageRef } from '../model/reply-images'
 import { parseCachedConversation, parseConversation } from '../model/conversation'
+import { CONNECTOR, setConnectors } from '../model/connectors'
 import { parseAccounts } from '../model/accounts'
 import { USAGE_WINDOW_KINDS, parseProvider, parseUsage } from '../model/usage'
 import { isGit, parseCatalog, readyAgents } from '../model/start'
@@ -267,6 +270,7 @@ export class Session {
   private readonly listeners: Set<() => void> = new Set<() => void>()
   private readonly outgoing: Map<string, Promise<void>> = new Map<string, Promise<void>>()
   private readonly images: Map<string, Promise<ImageBytes | null>> = new Map<string, Promise<ImageBytes | null>>()
+  private readonly replyImages: Map<string, ChatImage | null> = new Map<string, ChatImage | null>()
   private backgroundAt: number | null = null
   // Bumped by each notification of agents, routines and chat defaults: a list read before one
   // arrived is older than what it said, and is not kept.
@@ -429,8 +433,10 @@ export class Session {
 
   private clearHeld(): void {
     this.welcome = null
+    this.replyImages.clear()
     this.tasks = new Map<string, Task>()
     this.providers = []
+    setConnectors(null)
     this.usage = null
     this.accounts = null
     this.agents = null
@@ -808,7 +814,7 @@ export class Session {
     }
     await Promise.all([groups, this.loadUsage(rpc), this.loadAccounts(rpc), this.loadRoutines(rpc), this.loadChatDefaults(rpc)])
     // Apart from the rest too: the list of conversations does not wait on the agents.
-    await Promise.all([this.loadAgents(rpc), this.loadMemoryPending(rpc)])
+    await Promise.all([this.loadAgents(rpc), this.loadMemoryPending(rpc), this.loadConnectors(rpc)])
     for (const id of Array.from(this.memoriesShown)) void this.readMemories(id)
   }
 
@@ -822,6 +828,18 @@ export class Session {
       this.changed()
     } catch (error) {
       console.info(`[antumi] open conversation not read again: ${asError(error).message}`)
+    }
+  }
+
+  // What a connected agent is called and drawn as, read only where a conversation runs one.
+  private async loadConnectors(rpc: RpcClient): Promise<void> {
+    if (!Array.from(this.conversations.values()).some((each: Conversation) => each.agent === CONNECTOR)) return
+    try {
+      const environment = await rpc.call('system.environment', {})
+      if (this.rpc !== rpc) return
+      if (setConnectors(environment)) this.changed()
+    } catch (error) {
+      console.error(`[antumi] connected agents not read: ${asError(error).message}`)
     }
   }
 
@@ -1362,7 +1380,10 @@ export class Session {
       if (this.disabledAgents === null) await this.loadChatDefaults(rpc)
       // Unknown which are turned off: none is offered rather than one the user turned off.
       if (this.disabledAgents === null || this.rpc !== rpc) return null
-      return readyAgents(await rpc.call('system.environment', {}), this.providers, this.disabledAgents)
+      const environment = await rpc.call('system.environment', {})
+      if (this.rpc !== rpc) return null
+      if (setConnectors(environment)) this.changed()
+      return readyAgents(environment, this.providers, this.disabledAgents)
     } catch {
       return null
     }
@@ -2222,6 +2243,39 @@ export class Session {
     const bytes = concatBytes(parts)
     if (bytes.length !== size) return null
     return { mime: mime, width: width, height: height, bytes: bytes }
+  }
+
+  // One that gives a phone the local pictures a reply links (mobile-reply-images).
+  replyImagesSupported(): boolean {
+    return this.hasFeature('mobile-reply-images')
+  }
+
+  // What a reply's picture was last found to be: undefined until asked, null once core refused it
+  // for good.
+  replyImageInfo(ref: ReplyImageRef): ChatImage | null | undefined {
+    return this.replyImages.get(replyImageKey(ref))
+  }
+
+  // Asked of core each time, which then holds the bytes for image() to read; false when it could
+  // not be had just now.
+  async findReplyImage(ref: ReplyImageRef): Promise<boolean> {
+    const rpc = this.rpc
+    if (rpc === null) return false
+    try {
+      const params: JsonRecord = { conversationId: ref.conversationId, stageId: ref.stageId, itemId: ref.itemId, path: ref.path }
+      const info = recordOrNull(await rpc.call('mobile.replyImage', params))
+      const id = info === null ? null : textOrNull(info['id'])
+      const width = info === null ? 0 : numberOf(info['width'], 0)
+      const height = info === null ? 0 : numberOf(info['height'], 0)
+      if (this.rpc !== rpc || id === null || width <= 0 || height <= 0) return false
+      this.replyImages.set(replyImageKey(ref), { id: id, width: width, height: height })
+      return true
+    } catch (error) {
+      const failure = asError(error)
+      if (this.rpc !== rpc || !(failure instanceof RpcError) || !finalImageRefusal(failure.reason)) return false
+      this.replyImages.set(replyImageKey(ref), null)
+      return true
+    }
   }
 
   // A computer that lets a phone open the pages its agents showed (mobile-previews).

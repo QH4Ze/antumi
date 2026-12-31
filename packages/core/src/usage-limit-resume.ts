@@ -1,7 +1,7 @@
 import { quotaVerdict, type AgentKind, type AgentUsage, type ChatItem, type Conversation, type LimitRef } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
 import { Rejection } from './rejection'
-import { GRACE_MS, ScheduleService, type LimitRun } from './schedule-service'
+import { GRACE_MS, ScheduleService, type LimitRun, type PinnedAccount } from './schedule-service'
 
 // A limit item older than this when core first sees it was replayed from a log written before
 // core knew to act on it: it is shown, not acted on.
@@ -26,7 +26,7 @@ export class UsageLimitResumes {
   constructor(
     private readonly schedules: ScheduleService,
     private readonly conversations: Pick<ConversationService, 'get' | 'chatItem' | 'stages'>,
-    private readonly usage: { list(): AgentUsage[] },
+    private readonly usage: { list(pinned?: PinnedAccount): AgentUsage[] },
     // Items with core's plan for them, for the clients watching the conversation.
     private readonly emit: (conversationId: string, items: ChatItem[]) => void,
     private readonly now: () => number = Date.now,
@@ -140,11 +140,13 @@ export class UsageLimitResumes {
     if (item?.kind === 'usageLimit') this.emit(conversationId, [withRun(item, this.schedules.runForLimit(limit))])
   }
 
-  // When the window holding the agent back lifts, by core's latest reading of its usage. A
+  // When the window holding the agent back lifts, by core's latest reading of its usage:
+  // of the account chosen for the conversation, else the agent's active one. A
   // conversation on a model provider is held back by the provider's limit, which that says nothing of.
-  private resetFromUsage({ agent, route }: Pick<Conversation, 'agent' | 'route'>): number | null {
+  private resetFromUsage({ agent, route, chatOptions }: Pick<Conversation, 'agent' | 'route' | 'chatOptions'>): number | null {
     if (route?.reason === 'served') return null
-    const verdict = quotaVerdict(this.usage.list().find((usage) => usage.agent === agent), this.now())
+    const account = chatOptions?.account
+    const verdict = quotaVerdict(this.usage.list(account ? { agent, account } : undefined).find((usage) => usage.agent === agent), this.now())
     return verdict.state === 'exhausted' ? (verdict.window?.resetsAt ?? null) : null
   }
 

@@ -9,6 +9,21 @@ export function urlPath(path: string): string {
   return rooted.split('/').map((part, index) => (index === 1 && /^[a-zA-Z]:$/.test(part) ? part : encodeURIComponent(part))).join('/')
 }
 
+// Send the original Markdown destination for an exact match. Decode local paths once
+// on each side and never turn a network URL into a file.
+export function replyImagePath(href: string): string | null {
+  if (href.length > 32_768 || !/\.(?:png|jpe?g|gif|webp)$/i.test(href)) return null
+  let file: string
+  try {
+    file = decodeURIComponent(href.replace(/^file:\/\/(?=\/)/i, ''))
+  } catch {
+    return null
+  }
+  if (/^[\\/]{2}|[\x00-\x1f\x7f?#]/.test(file)) return null
+  file = file.replace(/^\/(?=[a-z]:\/)/i, '')
+  return file.replace(/^[a-z]:[\\/]/i, '').includes(':') ? null : file
+}
+
 // Matches UNC / network share prefixes, including Windows mixed separators like /\host or \/host.
 // A WSL distro's share is this machine's own, and where a project opened on Windows may live.
 export function isNetworkSharePath(path: string): boolean {

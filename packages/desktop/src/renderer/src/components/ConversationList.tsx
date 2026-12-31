@@ -5,7 +5,8 @@ import { shallow } from 'zustand/shallow'
 import { ConversationSort, type Conversation, type ItemOrigin, type LineageNode, type OriginKind } from '@antumi/protocol'
 import { markConversationsRead, openBeside, perform, selectConversation, selectTask, useCore, useSplitPanes } from '../core-store'
 import { useWindow } from '../window-store'
-import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
+import { arrangeItems, compareItems, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemOrigin, itemSourceKey, itemTitle, mergePriorities, shownFamilies, shownRows, sortItems, type ItemGroup, type ListItem } from '../conversation-list-items'
+import { overviewShown, useOpenTodos } from '../conversation-todos'
 import { foldedChildren, originSource, type OriginTarget } from '../conversation-list-lineage'
 import { arrangePart, listFeatures, listPreferences, listRows, listState, mergedProjectOrder, mergeGroups, type HostGroup, type ListPart } from '../conversation-list-hosts'
 import { foldGroup, useGroupFolds } from '../conversation-group-folds'
@@ -248,6 +249,7 @@ function AutoArchiveLink({ separated, onClose }: { separated: boolean; onClose: 
 function ViewMenu({ at, trigger, archived, kinds, hosts, groupBy, onClose }: ViewMenuProps & { archived: number; kinds: readonly Kinds[]; hosts: ShownHosts; groupBy: GroupBy }) {
   const shownKinds = usePreferences((p) => p.conversationKinds)
   const sortBy = usePreferences((p) => p.conversationSort)
+  const activityFirst = usePreferences((p) => p.conversationActivityFirst)
   const showArchived = usePreferences((p) => p.showArchivedConversations)
   const density = usePreferences((p) => p.conversationDensity)
   const [open, setOpen] = useState<'kinds' | 'host' | 'group' | 'sort' | 'density' | null>(null)
@@ -313,6 +315,7 @@ function ViewMenu({ at, trigger, archived, kinds, hosts, groupBy, onClose }: Vie
           />
         ))}
       </MenuSubmenu>
+      {sortBy !== 'manual' && <MenuCheckboxItem label={t('ConversationList.activityFirst')} checked={activityFirst} onSelect={() => setPreference('conversationActivityFirst', !activityFirst)} />}
       {archived > 0 && (
         <>
           <div className="menu-separator" role="separator" />
@@ -471,6 +474,8 @@ export const ConversationList = memo(function ConversationList() {
   const groupBy = savedGroup === 'host' && !several ? 'project' : savedGroup
   const savedSort = usePreferences((p) => p.conversationSort)
   const sortBy = savedSort === 'manual' ? 'recent' : savedSort
+  // An order set by hand stays as it was set.
+  const activityFirst = usePreferences((p) => p.conversationActivityFirst) && savedSort !== 'manual'
   const savedKinds = usePreferences((p) => p.conversationKinds)
   const hostFilter = useShownHosts('conversationHiddenHosts')
   const showArchived = usePreferences((p) => p.showArchivedConversations)
@@ -480,6 +485,9 @@ export const ConversationList = memo(function ConversationList() {
   const stateOf = (host: HostKey) => states.find((each) => each.host === host)?.value
   const onlyHost = hostFilter.shown.length === 1 ? hostFilter.shown[0] : undefined
   const preferences = useEachHost(useHostPreferences.of, listPreferences, shallow)
+  // A host's to-dos count only where its core gathers them and the user keeps them on.
+  const openTodos = useOpenTodos(activityFirst)
+  const todoHosts = useHosts(overviewShown)
   // Group chats are listed beside conversations where core runs them, and started tasks where core
   // sends their chats; the view menu can keep to one kind.
   const offers = states.map(({ value }) => listFeatures(value, several))
@@ -504,10 +512,11 @@ export const ConversationList = memo(function ConversationList() {
   const inputs = useKept(states.flatMap(({ host, value: state }) => {
     const saved = preferences.find((each) => each.host === host)?.value
     const held = rows.find((each) => each.host === host)?.value
-    return saved && held ? [{ host, value: { state, preferences: saved, rows: held, current: host === currentHost ? current : null, hits: messageHits.of(host) } }] : []
+    const todosShown = todoHosts.find((each) => each.host === host)?.value ?? false
+    return saved && held ? [{ host, value: { state, preferences: saved, rows: held, current: host === currentHost ? current : null, hits: messageHits.of(host), ...(todosShown && activityFirst ? { openTodos } : {}) } }] : []
   }), shallow)
   const names = useHostLinks((links) => links)
-  const view = { by: groupBy, sort: savedSort, kinds, showArchived, query: needle, several }
+  const view = { by: groupBy, sort: savedSort, kinds, showArchived, query: needle, several, activityFirst }
   const eachPart = useWorkedOut(inputs, [...Object.values(view), getLanguage(), groupBy === 'host' ? names : null], (input, host) => arrangePart(input, host, view))
   const parts = eachPart.map(({ value }) => value)
   const projects = useMergedProjects()
@@ -515,7 +524,7 @@ export const ConversationList = memo(function ConversationList() {
   const partOf = (host: HostKey) => eachPart.find((each) => each.host === host)?.value
   const agents = useMemo(() => eachPart.flatMap(({ value }) => value.agents), [eachPart])
   const discussions = useMemo(
-    () => inOrder(eachPart.map(({ value }) => value.discussions.map(discussionItem)), compareItems(sortBy)).flatMap((item) => item.kind === 'discussion' ? [item.discussion] : []),
+    () => inOrder(eachPart.map(({ value }) => value.discussions.map(discussionItem)), compareItems(sortBy, mergePriorities(eachPart.map(({ value }) => value.priorities)))).flatMap((item) => item.kind === 'discussion' ? [item.discussion] : []),
     [eachPart, sortBy]
   )
   // The same list until a part changes, for the archive's own memo to go on.

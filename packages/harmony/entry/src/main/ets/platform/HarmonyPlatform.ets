@@ -7,7 +7,9 @@ import { fileIo } from '@kit.CoreFileKit';
 import { utf8Decode, utf8Encode } from '../link/bytes';
 import { MobileHello } from '../link/pairing';
 import { Session, SessionPlatform, SessionStore } from '../session/session';
+import { connectorsRevision } from '../model/connectors';
 import { useWords } from '../model/words';
+import { CONNECTORS_KEY } from '../common/Ui';
 import { harmonySocket } from './HarmonySocket';
 import { pushToken } from './HmsKits';
 import { LOCKED_KEY } from './AppLock';
@@ -183,6 +185,7 @@ export function appSession(context: common.UIAbilityContext): Session {
   shared = session;
   session.subscribe(() => {
     if (AppStorage.get<boolean>(LOCKED_KEY) !== session.locked) AppStorage.setOrCreate<boolean>(LOCKED_KEY, session.locked);
+    if (AppStorage.get<number>(CONNECTORS_KEY) !== connectorsRevision()) AppStorage.setOrCreate<number>(CONNECTORS_KEY, connectorsRevision());
   });
   followBadge(session);
   session.boot();

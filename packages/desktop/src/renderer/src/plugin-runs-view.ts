@@ -5,7 +5,7 @@ import { eventText } from './plugin-events-view'
 const SOURCE_KINDS = {
   login: 'PluginRuns.login', list: 'PluginRuns.list', fetch: 'PluginRuns.fetch', comments: 'PluginRuns.comments', image: 'PluginRuns.image',
   transitions: 'PluginRuns.transitions', transition: 'PluginRuns.transition', comment: 'PluginRuns.comment',
-  normalizeSettings: 'PluginRuns.normalizeSettings', normalizeKey: 'PluginRuns.normalizeKey', envCredential: 'PluginRuns.envCredential'
+  normalizeSettings: 'PluginRuns.normalizeSettings', normalizeKey: 'PluginRuns.normalizeKey', envCredential: 'PluginRuns.envCredential', renewCredential: 'PluginRuns.renewCredential'
 } as const satisfies Record<string, MessageKey>
 const KINDS = {
   ...SOURCE_KINDS, page: 'PluginRuns.page', event: 'PluginRuns.event', schedule: 'PluginRuns.schedule', command: 'PluginRuns.command',

@@ -4,6 +4,8 @@
 // tasks), quotes, fenced code, tables, rules, and inline bold, italic, strikethrough, code and
 // links. Anything else stays as its text.
 
+import { replyImagePath } from './reply-images'
+
 export interface Run {
   text: string
   bold: boolean
@@ -12,6 +14,8 @@ export interface Run {
   code: boolean
   // A link's target; the run is its label.
   link: string | null
+  // The destination, as written, of a link to a local picture or of one embedded (reply-images.ts).
+  image?: string
 }
 
 export interface Block {
@@ -63,6 +67,17 @@ export function safeMarkdownLink(raw: string): string | null {
   return link.replace(/^[a-z]+/i, (scheme: string) => scheme.toLowerCase())
 }
 
+// A link's or a picture's destination and title, as marked reads them: in angle brackets it may
+// hold spaces, bare it may hold balanced parentheses.
+const DESTINATION = '\\(\\s*(<[^<>\\n]+>|(?:\\\\\\S|\\([^\\s()]*\\)|[^\\s)\\\\])+)(?:\\s+(?:"[^"]*"|\'[^\']*\'))?\\s*\\)'
+const LINK = new RegExp(`^\\[([^\\]]*)\\]${DESTINATION}`)
+const PICTURE = new RegExp(`^!\\[([^\\]]*)\\]${DESTINATION}`)
+
+function destination(written: string): string {
+  const bare = written.startsWith('<') && written.endsWith('>') ? written.slice(1, -1) : written
+  return bare.replace(/\\([!-\/:-@\[-`{-~])/g, '$1')
+}
+
 // Runs of one line or paragraph. Markers that never close stay as text.
 export function inline(source: string): Run[] {
   const out: Run[] = []
@@ -71,10 +86,12 @@ export function inline(source: string): Run[] {
   const merged: Run[] = []
   for (const each of out) {
     const last = merged.length > 0 ? merged[merged.length - 1] : null
-    if (last !== null && last.bold === each.bold && last.italic === each.italic && last.strike === each.strike && last.code === each.code && last.link === each.link) {
+    if (last !== null && last.bold === each.bold && last.italic === each.italic && last.strike === each.strike && last.code === each.code && last.link === each.link && last.image === each.image) {
       last.text += each.text
-    } else if (each.text.length > 0) {
-      merged.push(run(each.text, each.bold, each.italic, each.strike, each.code, each.link))
+    } else if (each.text.length > 0 || each.image !== undefined) {
+      const made = run(each.text, each.bold, each.italic, each.strike, each.code, each.link)
+      if (each.image !== undefined) made.image = each.image
+      merged.push(made)
     }
   }
   return merged
@@ -109,10 +126,16 @@ function parseInline(source: string, bold: boolean, italic: boolean, strike: boo
       }
     }
     if (link === null && ch === '[') {
-      const found = /^\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/.exec(rest)
+      const found = LINK.exec(rest)
       if (found !== null) {
         flush()
-        parseInline(found[1], bold, italic, strike, safeMarkdownLink(found[2]), out)
+        const target = destination(found[2])
+        const first = out.length
+        parseInline(found[1], bold, italic, strike, safeMarkdownLink(target), out)
+        if (replyImagePath(target) !== null) {
+          if (out.length === first) out.push(run('', bold, italic, strike, false, null))
+          for (let each = first; each < out.length; each++) out[each].image = target
+        }
         i += found[0].length
         continue
       }
@@ -130,9 +153,13 @@ function parseInline(source: string, bold: boolean, italic: boolean, strike: boo
       }
     }
     if (ch === '!' && source[i + 1] === '[') {
-      const found = /^!\[([^\]]*)\]\([^)]*\)/.exec(rest)
+      const found = PICTURE.exec(rest)
       if (found !== null) {
-        plain += `[${found[1]}]`
+        flush()
+        const made = run(found[1].length > 0 ? `[${decode(found[1])}]` : '', bold, italic, strike, false, link)
+        const target = destination(found[2])
+        if (replyImagePath(target) !== null) made.image = target
+        out.push(made)
         i += found[0].length
         continue
       }

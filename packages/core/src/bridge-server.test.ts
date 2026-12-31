@@ -409,6 +409,168 @@ describe('the bridge', () => {
     expect(await closed).toBe(1001)
     expect(control.messages).toEqual([control.ready, { type: 'closing' }])
   })
+
+  it('applies event-driven backpressure without spawning polling intervals when a receiver stalls', async () => {
+    const { address, server } = await bridge(undefined, undefined, { limits: { highWater: 16 * 1024 } })
+    const who = bridgeIdentity()
+    const control = await signedHello(address, who)
+    stops.push(() => control.socket.close())
+    let acceptSocket: WebSocket | null = null
+    const received: number[] = []
+    control.socket.on('message', (data) => {
+      const message = JSON.parse(data.toString())
+      if (message.type !== 'incoming') return
+      void signedHello(address, who, { stream: message.stream }).then(({ socket }) => {
+        acceptSocket = socket
+        stops.push(() => socket.close())
+        socket.pause()
+        socket.on('message', (payload: Buffer) => received.push(payload.length))
+      })
+    })
+    const { socket: caller } = await phoneTo(address, who.id)
+    await until(() => (acceptSocket && server.streamCount(who.id) === 1 ? true : undefined))
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval')
+    const pauseSpy = vi.spyOn(WebSocket.prototype, 'pause')
+    const resumeSpy = vi.spyOn(WebSocket.prototype, 'resume')
+    try {
+      const payload = Buffer.alloc(60 * 1024)
+      let sent = 0
+      const serverResumes = () => resumeSpy.mock.instances.filter((socket) => socket !== acceptSocket).length
+      // Fill the receiver's TCP window until the bridge holds the sender paused under sustained backpressure.
+      while (sent < 512) {
+        for (let i = 0; i < 64; i++) {
+          caller.send(payload)
+          sent++
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        if (pauseSpy.mock.calls.length > serverResumes()) break
+      }
+      expect(pauseSpy.mock.calls.length).toBeGreaterThan(serverResumes())
+      expect(intervalSpy).not.toHaveBeenCalled()
+      acceptSocket!.resume()
+      await until(() => (received.length === sent ? true : undefined), 10_000)
+      expect(received).toEqual(Array(sent).fill(60 * 1024))
+      expect(serverResumes()).toBe(pauseSpy.mock.calls.length)
+    } finally {
+      intervalSpy.mockRestore()
+      pauseSpy.mockRestore()
+      resumeSpy.mockRestore()
+    }
+  }, 15_000)
+
+  it('clears the hello timeout when a computer disconnects before sending hello', async () => {
+    const { address } = await bridge()
+    const setSpy = vi.spyOn(globalThis, 'setTimeout')
+    const clearSpy = vi.spyOn(globalThis, 'clearTimeout')
+    try {
+      const silent = new WebSocket(`ws://${address}/v1/computer/${bridgeIdentity().id}`)
+      silent.on('error', () => {})
+      await new Promise<void>((resolve) => silent.once('open', resolve))
+      const helloIndex = setSpy.mock.calls.findIndex(([, delay]) => delay === 5_000)
+      expect(helloIndex).toBeGreaterThanOrEqual(0)
+      const helloTimer = setSpy.mock.results[helloIndex]?.value
+      expect(helloTimer).toBeDefined()
+      silent.close()
+      await new Promise<void>((resolve) => silent.once('close', () => resolve()))
+      await until(() => (clearSpy.mock.calls.some(([timer]) => timer === helloTimer) ? true : undefined))
+      expect(clearSpy).toHaveBeenCalledWith(helloTimer)
+    } finally {
+      setSpy.mockRestore()
+      clearSpy.mockRestore()
+    }
+  })
+
+  it('closes a rate-limited stream promptly when its computer is removed', async () => {
+    const { address, server } = await bridge()
+    const who = bridgeIdentity()
+    const control = await signedHello(address, who)
+    stops.push(() => control.socket.close())
+    let acceptSocket: WebSocket | null = null
+    control.socket.on('message', (data) => {
+      const message = JSON.parse(data.toString())
+      if (message.type !== 'incoming') return
+      void signedHello(address, who, { stream: message.stream }).then(({ socket }) => {
+        acceptSocket = socket
+        stops.push(() => socket.close())
+      })
+    })
+    server.meter.setLimit(who.id, { rate: 100_000 })
+    const { socket } = await phoneTo(address, who.id)
+    await until(() => (acceptSocket && server.streamCount(who.id) === 1 ? true : undefined))
+    const pauseSpy = vi.spyOn(WebSocket.prototype, 'pause')
+    try {
+      // Trigger rate-limit pauses on both directions simultaneously before cutting the computer.
+      socket.send(Buffer.alloc(60_000))
+      socket.send(Buffer.alloc(60_000))
+      await until(() => (new Set(pauseSpy.mock.instances).size >= 1 ? true : undefined), 2_000)
+      acceptSocket!.send(Buffer.alloc(40_000))
+      await until(() => (new Set(pauseSpy.mock.instances).size >= 2 ? true : undefined), 2_000)
+      const started = Date.now()
+      server.remove(who.id)
+      await until(() => (server.phoneCount() === 0 ? true : undefined), 3_000)
+      expect(Date.now() - started).toBeLessThan(2_000)
+    } finally {
+      pauseSpy.mockRestore()
+    }
+  })
+
+  it('closes a phone promptly when its computer is removed while its accept socket is stalled', async () => {
+    const { address, server } = await bridge(undefined, undefined, { limits: { highWater: 16 * 1024 } })
+    const who = bridgeIdentity()
+    const control = await signedHello(address, who)
+    stops.push(() => control.socket.close())
+    let acceptSocket: WebSocket | null = null
+    control.socket.on('message', (data) => {
+      const message = JSON.parse(data.toString())
+      if (message.type !== 'incoming') return
+      void signedHello(address, who, { stream: message.stream }).then(({ socket }) => {
+        acceptSocket = socket
+        stops.push(() => socket.close())
+        socket.pause()
+      })
+    })
+    const { socket: caller } = await phoneTo(address, who.id)
+    await until(() => (acceptSocket && server.streamCount(who.id) === 1 ? true : undefined))
+    const closed = new Promise<number>((resolve) => caller.once('close', (code) => resolve(code)))
+    const payload = Buffer.alloc(60 * 1024)
+    let sent = 0
+    while (caller.bufferedAmount === 0 && sent < 512) {
+      for (let i = 0; i < 64; i++) {
+        caller.send(payload)
+        sent++
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    expect(caller.bufferedAmount).toBeGreaterThan(0)
+    const started = Date.now()
+    server.remove(who.id)
+    expect(await closed).toBe(BRIDGE_CLOSE.removed.code)
+    await until(() => (server.phoneCount() === 0 ? true : undefined), 2_000)
+    expect(Date.now() - started).toBeLessThan(2_000)
+  }, 15_000)
+
+  it('stops promptly even with silent, partial-header, or refused-upgrade TCP sockets open', async () => {
+    const server = new BridgeServer({ port: 0, host: '127.0.0.1' })
+    const port = await server.start()
+    const silent = connect(port, '127.0.0.1')
+    const partial = connect(port, '127.0.0.1', () => {
+      partial.write('GET / HTTP/1.1\r\n')
+    })
+    const refused = connect({ port, host: '127.0.0.1', allowHalfOpen: true }, () => {
+      refused.write('GET /nobody HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')
+    })
+    for (const socket of [silent, partial, refused]) socket.on('error', () => {})
+    await Promise.all([
+      new Promise<void>((resolve) => silent.once('connect', resolve)),
+      new Promise<void>((resolve) => partial.once('connect', resolve)),
+      new Promise<void>((resolve) => refused.once('data', () => resolve()))
+    ])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const started = Date.now()
+    await server.stop()
+    expect(Date.now() - started).toBeLessThan(1_000)
+    for (const socket of [silent, partial, refused]) socket.destroy()
+  })
 })
 
 function structuredCopy<T>(value: T): T {

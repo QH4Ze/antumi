@@ -9,7 +9,7 @@ import {
   type BrowserConsole,
   type BrowserDownload,
   type BrowserDownloadAction,
-  type BrowserCaptureMode,
+  type BrowserCaptureOptions,
   type BrowserPageContext,
   type BrowserNavigateTo,
   type BrowserNavigation,
@@ -417,9 +417,9 @@ export class BrowserService {
     return this.describe(shared)
   }
 
-  async capture(connection: Connection, tabId: string, mode: BrowserCaptureMode, accent?: string): Promise<BrowserPageContext | null> {
+  async capture(connection: Connection, tabId: string, options: BrowserCaptureOptions): Promise<BrowserPageContext | null> {
     return this.controlTab(connection, tabId, async (link) => {
-      const captured = await link.request('capture', { tabId, mode, accent })
+      const captured = await link.request('capture', { tabId, ...options })
       if (!captured) return null
       const { jpeg, ...context } = captured
       if (!jpeg) return context

@@ -13,7 +13,7 @@ import { pngBytes } from './image-fixtures'
 import { SourceConfigStore } from './source-config'
 import { SourceError } from './source-error'
 import { LoginFlows } from './source-login-flow'
-import type { SourceProvider, SourceSettings } from './source-provider'
+import type { SourceCredential, SourceProvider, SourceSettings } from './source-provider'
 import { SourceService } from './source-service'
 import { ProjectRegistry } from './project-registry'
 import { TaskService } from './task-service'
@@ -167,6 +167,108 @@ describe('SourceService', () => {
       return finished?.flowId === flowId ? finished : undefined
     })
   }
+
+  describe('a credential that expires', () => {
+    let renewals: string[]
+    // Takes only tokens in valid, and answers with what renew says.
+    async function expiring(renew: (credential: SourceCredential) => Promise<SourceCredential | null>): Promise<Set<string>> {
+      const valid = new Set(['good'])
+      const { list, fetch } = demo
+      const held = (credential: SourceCredential) => { if (!valid.has(credential.payload.token ?? '')) throw new SourceError('auth-failed', 'expired') }
+      renewals = []
+      demo.list = async (settings, credential, signal) => { held(credential); return list(settings, credential, signal) }
+      demo.fetch = async (settings, credential, key, signal, options) => { held(credential); return fetch(settings, credential, key, signal, options) }
+      demo.renewCredential = async (_settings, credential) => { renewals.push(credential.payload.token ?? ''); return renew(credential) }
+      await service.saveSettings({ provider: 'demo', instance: 'default', settings: { site: 'https://demo.test' } })
+      await signIn()
+      await until(() => service.inbox('demo', 'default').refreshedAt !== null || undefined)
+      return valid
+    }
+
+    it('is renewed once for all the calls it fails, kept, and used from then on', async () => {
+      const valid = await expiring(async () => { valid.add('new'); return { kind: 'token', payload: { token: 'new' } } })
+      valid.clear()
+      const shown = await Promise.all(['D-1', 'D-2'].map((key) => service.issue('demo', 'default', key)))
+      expect(shown.map(({ issue }) => issue.key)).toEqual(['D-1', 'D-2'])
+      expect(renewals).toEqual(['good'])
+      expect(credentials.get('demo', 'default')).toMatchObject({ payload: { token: 'new' }, account: 'Ann (good)' })
+      clock += 60_000
+      expect((await service.refresh('demo', 'default')).problem).toBeNull()
+      // What was found stays: it is the same account.
+      expect(keys(service.inbox('demo', 'default'))).toEqual(['D-1', 'D-2', 'D-3'])
+      expect(renewals).toHaveLength(1)
+    })
+
+    it('tries once with what it was given, and reports that failure', async () => {
+      const valid = await expiring(async () => ({ kind: 'token', payload: { token: 'refused' } }))
+      valid.clear()
+      await expect(service.issue('demo', 'default', 'D-1')).rejects.toMatchObject({ reason: 'source-auth-failed' })
+      expect(renewals).toEqual(['good'])
+      expect(credentials.get('demo', 'default')?.payload).toEqual({ token: 'refused' })
+    })
+
+    it('is left as it is when it cannot be renewed, now or at all', async () => {
+      let answer: () => Promise<null> = async () => { throw new SourceError('request-failed', 'offline') }
+      const valid = await expiring(() => answer())
+      valid.clear()
+      await expect(service.issue('demo', 'default', 'D-1')).rejects.toMatchObject({ reason: 'source-request-failed' })
+      answer = async () => null
+      await expect(service.issue('demo', 'default', 'D-1')).rejects.toMatchObject({ reason: 'source-auth-failed' })
+      expect(credentials.get('demo', 'default')?.payload).toEqual({ token: 'good' })
+    })
+
+    it('does not come back after the user signed out meanwhile', async () => {
+      let answer = (_credential: SourceCredential) => {}
+      const valid = await expiring(() => new Promise((resolve) => { answer = resolve }))
+      valid.clear()
+      const shown = service.issue('demo', 'default', 'D-1')
+      await until(() => renewals.length > 0 || undefined)
+      await service.disconnect('demo', 'default')
+      answer({ kind: 'token', payload: { token: 'new' } })
+      await expect(shown).rejects.toThrow()
+      expect(credentials.get('demo', 'default')).toBeNull()
+    })
+
+    it('does not undo a sign-out still being written', async () => {
+      let answer = (_credential: SourceCredential) => {}
+      const valid = await expiring(() => new Promise((resolve) => { answer = resolve }))
+      valid.clear()
+      const shown = service.issue('demo', 'default', 'D-1')
+      const refused = expect(shown).rejects.toThrow()
+      await until(() => renewals.length > 0 || undefined)
+      const out = service.disconnect('demo', 'default')
+      answer({ kind: 'token', payload: { token: 'new' } })
+      await Promise.all([out, refused])
+      expect(credentials.get('demo', 'default')).toBeNull()
+    })
+
+    it('never sends what the user signed in with anew to the site from before', async () => {
+      const valid = await expiring(async () => null)
+      const sent: string[] = []
+      Object.assign(demo, { writeback: 1 })
+      demo.transitions = async (settings, credential) => {
+        sent.push(`${settings.site} ${credential.payload.token}`)
+        throw new SourceError('auth-failed', 'expired')
+      }
+      demo.transition = async () => ({ status: 'Doing', statusCategory: 'doing' })
+      demo.comment = async () => ({ id: '7', url: null })
+      const writer = service.writer({ provider: 'demo', instance: 'default', name: 'Demo', key: 'D-1', url: 'https://demo.test/issues/D-1' })
+      valid.add('better')
+      await service.saveSettings({ provider: 'demo', instance: 'default', settings: { site: 'https://other.test' } })
+      await signIn('better')
+      expect(credentials.get('demo', 'default')?.payload).toEqual({ token: 'better' })
+      await expect(writer?.transitions()).rejects.toMatchObject({ reason: 'source-auth-failed' })
+      expect(sent).toEqual(['https://demo.test good'])
+    })
+
+    it('is not asked for one from the environment', async () => {
+      const valid = await expiring(async () => null)
+      env.DEMO_TOKEN = 'from-env'
+      valid.clear()
+      await expect(service.issue('demo', 'default', 'D-1')).rejects.toMatchObject({ reason: 'source-auth-failed' })
+      expect(renewals).toEqual([])
+    })
+  })
 
   it('writes back only through a provider that can, and keeps its rules when settings are saved', async () => {
     await service.saveSettings({ provider: 'demo', instance: 'default', settings: { site: 'https://demo.test' } })

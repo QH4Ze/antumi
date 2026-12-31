@@ -8,7 +8,7 @@ import { moveSidebarItem, PINNED_PROJECT_ORDER_SCOPE, PROJECT_ORDER_SCOPE, sideb
 const HOST_A: HostKey = 'local'
 const HOST_B: HostKey = 'ssh:box'
 
-const chat = (id: number, project: string) => Conversation.parse({
+const chat = (id: number, project: string, patch: Partial<Conversation> = {}) => Conversation.parse({
   id: `${String(id).padStart(8, '0')}-0000-4000-8000-000000000000`,
   title: `会话 ${id}`,
   titleLocked: false,
@@ -18,7 +18,8 @@ const chat = (id: number, project: string) => Conversation.parse({
   managedWorkspace: false,
   sessionId: null,
   createdAt: id,
-  updatedAt: id
+  updatedAt: id,
+  ...patch
 })
 
 const stateOf = (conversations: Conversation[]): ListState => ({
@@ -127,5 +128,80 @@ describe('multi-host pinned project order', () => {
     ], view, projects)
 
     expect(groups.map((group) => [group.project, group.pinned])).toEqual([['/srv/zeta', true], ['/code/alpha', true], ['/code/beta', undefined]])
+  })
+})
+
+describe('activity priority across hosts', () => {
+  const view = { by: 'project' as const, sort: 'title' as const, kinds: 'all' as const, showArchived: false, query: '', several: true, activityFirst: true }
+
+  it('ranks a merged project by the activities of all its rows when the option is on', () => {
+    const alpha = chat(1, '/a/alpha')
+    const zetaA = chat(2, '/z/zeta')
+    const zetaB = chat(3, '/z/zeta', { sessionId: 's', chat: { turn: 'running' } })
+    const stateA = stateOf([alpha, zetaA])
+    const stateB = stateOf([zetaB])
+    const projects = mergeProjects([
+      { host: HOST_A, value: { '/a/alpha': 'repo:alpha', '/z/zeta': 'repo:zeta' } },
+      { host: HOST_B, value: { '/z/zeta': 'repo:zeta' } }
+    ])
+    const run = (options: typeof view) => mergeGroups([
+      arrangePart({ state: stateA, preferences: prefs(), rows: listRows(stateA, true), current: null, hits: null }, HOST_A, options),
+      arrangePart({ state: stateB, preferences: prefs(), rows: listRows(stateB, true), current: null, hits: null }, HOST_B, options)
+    ], options, projects)
+    const groups = run(view)
+    expect(groups.map((group) => group.project)).toEqual(['/z/zeta', '/a/alpha'])
+    expect(groups[0]?.priority).toBe(2)
+    expect(run({ ...view, activityFirst: false }).map((group) => group.project)).toEqual(['/a/alpha', '/z/zeta'])
+  })
+
+  it('orders rows by activity inside merged groups without changing the group order', () => {
+    const idle = chat(1, '/a/alpha')
+    const active = chat(2, '/z/zeta', { sessionId: 's', chat: { turn: 'running' } })
+    const stateA = stateOf([idle])
+    const stateB = stateOf([active])
+    const agentView = { ...view, by: 'agent' as const }
+    const groups = mergeGroups([
+      arrangePart({ state: stateA, preferences: prefs(), rows: listRows(stateA, true), current: null, hits: null }, HOST_A, agentView),
+      arrangePart({ state: stateB, preferences: prefs(), rows: listRows(stateB, true), current: null, hits: null }, HOST_B, agentView)
+    ], agentView)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]?.agent).toBe('claude')
+    expect(groups[0]?.items.map((item) => item.id)).toEqual([active.id, idle.id])
+    expect(groups[0]?.priority).toBe(2)
+  })
+
+  it('keeps the pinned group first when grouped by computer and another computer is active', () => {
+    const pinned = chat(1, '/a/alpha', { pinnedAt: 1 })
+    const active = chat(2, '/z/zeta', { sessionId: 's', chat: { turn: 'running' } })
+    const stateA = stateOf([pinned])
+    const stateB = stateOf([active])
+    const hostView = { ...view, by: 'host' as const }
+    const groups = mergeGroups([
+      arrangePart({ state: stateA, preferences: prefs(), rows: listRows(stateA, true), current: null, hits: null }, HOST_A, hostView),
+      arrangePart({ state: stateB, preferences: prefs(), rows: listRows(stateB, true), current: null, hits: null }, HOST_B, hostView)
+    ], hostView)
+    expect(groups[0]?.key).toBe('pinned')
+    expect(groups[0]?.items.map((item) => item.id)).toEqual([pinned.id])
+    expect(groups[1]?.host).toBe(HOST_B)
+  })
+
+  it('counts open to-dos only when the option is on and leaves manual order alone', () => {
+    const viewOne = { ...view, several: false }
+    const alpha = chat(1, '/a/alpha')
+    const zeta = chat(2, '/z/zeta')
+    const state = stateOf([alpha, zeta])
+    const part = (options: typeof viewOne, openTodos?: Readonly<Record<string, true>>) =>
+      arrangePart({ state, preferences: prefs(), rows: listRows(state, false), current: null, hits: null, ...(openTodos ? { openTodos } : {}) }, HOST_A, options)
+    expect(part(viewOne).groups.map((group) => group.project)).toEqual(['/a/alpha', '/z/zeta'])
+    expect(part(viewOne, { [zeta.id]: true }).groups.map((group) => group.project)).toEqual(['/z/zeta', '/a/alpha'])
+    expect(part({ ...viewOne, activityFirst: false }, { [zeta.id]: true }).groups.map((group) => group.project)).toEqual(['/a/alpha', '/z/zeta'])
+
+    const activeAlpha = chat(1, '/a/alpha', { sessionId: 's', chat: { turn: 'running' } })
+    const idleZeta = chat(2, '/z/zeta')
+    const manualState = stateOf([activeAlpha, idleZeta])
+    const manual = { ...viewOne, sort: 'manual' as const, activityFirst: true }
+    const order = { projects: ['project:/z/zeta', 'project:/a/alpha'], rows: {}, children: {} }
+    const manualPart = arrangePart({ state: manualState, preferences: prefs({ conversationSidebarOrder: order }), rows: listRows(manualState, false), current: null, hits: null }, HOST_A, manual)
+    expect(manualPart.groups.map((group) => group.project)).toEqual(['/z/zeta', '/a/alpha'])
   })
 })

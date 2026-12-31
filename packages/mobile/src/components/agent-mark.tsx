@@ -1,6 +1,8 @@
+import { Image } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Stop, SvgXml } from 'react-native-svg'
 import type { AgentKind } from '@antumi/protocol'
 import { AGENT_BRAND_ARTWORK } from './agent-brand-artwork'
+import { connectorFor } from '../labels'
 
 // The desktop's marks and brand artwork, with simplified traced outlines for CodeArts.
 
@@ -38,6 +40,8 @@ const MARKS: Record<AgentKind, Mark> = {
   kiro: { viewBox: '0 0 32 32', paths: [{ d: 'M17.383 5.422a7.556 7.556 0 0 1 6.008 3.805c.148.257.406.796.52 1.085.394 1 .632 2.157.769 3.75.035.38.05 1.965.023 2.407-.125 2.168-.625 4.183-1.515 6.078a9.77 9.77 0 0 1-.801 1.437c-.93 1.305-2.320 2.332-3.480 2.570-.895.184-1.602-.1-2.048-.827a3.420 3.420 0 0 1-.25-.528c-.035-.097-.062-.129-.086-.09-.003.008-.09.075-.191.153-.95.722-2.02 1.175-3.059 1.293-.273.03-.859.023-1.085-.016-.715-.121-1.286-.441-1.649-.93a2.563 2.563 0 0 1-.328-.632c-.117-.36-.156-.813-.117-1.227.054-.55.226-1.184.484-1.766a.48.48 0 0 0 .043-.117 2.11 2.11 0 0 0-.137.055c-.363.16-.898.305-1.308.351-.844.098-1.426-.14-1.715-.699-.106-.203-.149-.39-.16-.676-.008-.261.008-.43.066-.656.059-.23.121-.367.403-.89.382-.72.492-.946.636-1.348.328-.899.48-1.723.688-3.754.148-1.469.254-2.14.433-2.766.028-.09.078-.277.114-.414.796-3.074 3.113-5.183 6.148-5.601.129-.016.309-.04.399-.047.238-.016.96-.02 1.195 0ZM16.754 11.336a.815.815 0 0 0-.375.219c-.176.18-.293.441-.356.804-.039.235-.058.602-.039.868.028.406.082.64.204.894.128.262.304.426.546.496.106.031.383.031.5 0 .422-.113.703-.531.801-1.191a4.822 4.822 0 0 0-.012-.95c-.062-.378-.183-.675-.359-.863a.808.808 0 0 0-.648-.293.804.804 0 0 0-.262.016ZM20.375 11.328a1.01 1.01 0 0 0-.363.188c-.164.144-.293.402-.364.718-.05.23-.07.426-.07.743 0 .32.02.511.07.742.11.496.352.808.688.898.121.031.379.031.5 0 .402-.105.68-.5.781-1.11.035-.198.047-.648.024-.87-.063-.63-.293-1.059-.649-1.23a1.513 1.513 0 0 0-.219-.079 1.362 1.362 0 0 0-.398 0Z', evenOdd: true }] },
   // PenguinHarness' mark (penguin.ooo favicon), in one colour with eyes, beak and belly cut out.
   penguin: { viewBox: '0 0 24 24', paths: [{ d: 'M12 1.8c-4.4 0-7.6 3.4-7.6 8.1 0 1.9.5 3.6 1.4 5-1 1.4-1.5 3-1.5 4.7 0 2.6 3.1 4.1 7.7 4.1s7.7-1.5 7.7-4.1c0-1.7-.5-3.3-1.5-4.7.9-1.4 1.4-3.1 1.4-5C19.6 5.2 16.4 1.8 12 1.8ZM9.3 7.05a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3ZM14.7 7.05a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3ZM12 9.1l1.5 1.4-1.5 1.5-1.5-1.5L12 9.1ZM12 12.6c-2.7 0-4.6 2.4-4.6 5.1 0 2.4 1.9 3.7 4.6 3.7s4.6-1.3 4.6-3.7c0-2.7-1.9-5.1-4.6-5.1Z', evenOdd: true }] },
+  // Material's extension icon, Apache 2.0: any agent an outside manifest brings.
+  connector: { viewBox: '0 0 24 24', paths: [{ d: 'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z' }] },
 }
 
 // A mark with a brand colour of its own keeps it in both themes, as on the desktop: Claude's orange.
@@ -46,7 +50,11 @@ const MARKS: Record<AgentKind, Mark> = {
 const OWN_COLOR: Partial<Record<AgentKind, string>> = { claude: '#D97757' }
 
 // color: what a one-colour mark is drawn in; one with a colour of its own ignores it.
-export function AgentMark({ agent, size, color }: { agent: AgentKind; size: number; color: string }) {
+export function AgentMark({ agent, backend, size, color }: { agent: AgentKind; backend?: string | null; size: number; color: string }) {
+  // A connector draws its own icon when it ships a PNG (React Native does not draw SVG images); an
+  // SVG icon keeps the kind's generic mark.
+  const icon = connectorFor(agent, backend)?.icon
+  if (icon && !icon.startsWith('data:image/svg+xml')) return <Image source={{ uri: icon }} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
   const mark = MARKS[agent]
   if ('xml' in mark) return <SvgXml xml={mark.xml} width={size} height={size} color={color} />
   return (

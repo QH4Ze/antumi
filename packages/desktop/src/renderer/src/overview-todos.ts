@@ -5,6 +5,10 @@ import { MAX_TODO_BATCH_ITEMS, conversationProject, isHelper, projectColorKey, t
 // A list nobody has touched for this long is called out, so old ones do not bury new ones.
 export const STALE_TODO_MS = 7 * 86_400_000
 
+// What is done at all is nearly always done within three days; past that a to-do folds away as an
+// earlier one, still open and still in its conversation.
+export const EARLIER_TODO_MS = 3 * 86_400_000
+
 // conversationId: the one it is kept in, which the entry it shows under may hold several of.
 export type TodoLine = { conversationId: string; groupId: string; group: string; note: string | null; item: TodoItem }
 export type TodoGrouping = 'conversation' | 'project'
@@ -38,7 +42,13 @@ export type TodoEntry = {
   stale: boolean
 }
 
-export type OverviewTodos = { entries: TodoEntry[]; mine: number; agents: number; archived: number }
+// current: the open ones that are not earlier, shown or not. earlier: the rest.
+export type OverviewTodos = { entries: TodoEntry[]; mine: number; agents: number; current: number; earlier: number; archived: number }
+
+// Out of the way unless asked for: left alone for days, or an agent's to do rather than the user's.
+// Never a patrol's: its next run does not write down again what is still open, so it would be lost.
+const isEarlier = (item: TodoItem, now: number): boolean =>
+  item.owner === 'agent' || now - Math.max(item.createdAt, item.handedAt ?? 0) > EARLIER_TODO_MS
 
 export type TodoProjectItem = {
   key: string
@@ -88,7 +98,7 @@ export function todoKey(conversationId: string, groupId: string, itemId: string)
 
 // What is left to do across conversations and task chats. A conversation that is part of another
 // (a helper, a group chat's member, a squad's member) or a routine's run is not listed on its own,
-// save the runs of a patrol (`patrols`, titles by routine id), whose to-dos are what it is for; an archived one only when asked for, and counted apart either way. `kept` names items checked off
+// save the runs of a patrol (`patrols`, titles by routine id), whose to-dos are what it is for; an archived one only when asked for, and counted apart either way, and so are earlier ones (isEarlier). `kept` names items checked off
 // here, kept on show so the list holds still under the user's hand.
 export function overviewTodos(
   todos: Readonly<Record<string, readonly TodoGroup[]>>,
@@ -97,27 +107,37 @@ export function overviewTodos(
   now: number,
   withArchived = false,
   kept: ReadonlySet<string> = new Set(),
-  patrols: ReadonlyMap<string, string> = new Map()
+  patrols: ReadonlyMap<string, string> = new Map(),
+  withEarlier = false
 ): OverviewTodos {
   const entries: TodoEntry[] = []
+  let current = 0
+  let earlier = 0
   let archived = 0
   for (const [conversationId, groups] of Object.entries(todos)) {
     const conversation = conversations[conversationId]
     if (!conversation || isHelper(conversation) || conversation.discussionId || conversation.squadRunId || conversation.parentConversationId) continue
     const patrol = conversation.routineId ? patrols.get(conversation.routineId) : undefined
     if (conversation.routineId && patrol === undefined) continue
-    const shown = groups.flatMap((group) => group.items
+    const listed = groups.flatMap((group) => group.items
       .filter((item) => !item.done || kept.has(todoKey(conversationId, group.id, item.id)))
       .map((item) => ({ conversationId, groupId: group.id, group: group.title, note: group.note, item })))
-    const open = shown.filter((line) => !line.item.done).length
-    if (shown.length === 0) continue
+    const open = listed.filter((line) => !line.item.done).length
     if (conversation.archivedAt != null) {
       archived += open
       if (!withArchived) continue
     }
+    const byPatrol = (item: TodoItem) => patrol !== undefined || (item.run !== undefined && patrols.has(item.run.routineId))
+    const recent = listed.filter((line) => byPatrol(line.item) || !isEarlier(line.item, now))
+    const openRecent = recent.filter((line) => !line.item.done).length
+    current += openRecent
+    earlier += open - openRecent
+    const shown = withEarlier ? listed : recent
+    if (shown.length === 0) continue
     const task = conversation.taskId ? tasks[conversation.taskId] : undefined
     const projectPath = task?.repos[0]?.path ?? conversationProject(conversation) ?? null
-    const live = groups.filter((group) => group.items.some((item) => !item.done || kept.has(todoKey(conversationId, group.id, item.id))))
+    const shownGroups = new Set(shown.map((line) => line.groupId))
+    const live = groups.filter((group) => shownGroups.has(group.id))
     const updatedAt = Math.max(...live.map((group) => group.updatedAt))
     const addedAt = Math.max(...live.flatMap((group) => group.items.map((item) => item.createdAt)))
     entries.push({
@@ -142,6 +162,8 @@ export function overviewTodos(
     entries: merged,
     mine: merged.reduce((sum, entry) => sum + entry.mine, 0),
     agents: merged.reduce((sum, entry) => sum + entry.agents, 0),
+    current,
+    earlier,
     archived
   }
 }

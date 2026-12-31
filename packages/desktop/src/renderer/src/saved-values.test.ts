@@ -15,7 +15,7 @@ const THIS_COMPUTERS = [
   'archivedConversationSort', 'archivedConversationsOpen', 'autoTranslate', 'backdropBlur', 'backdropFit', 'backdropGlassBlur', 'backdropMode',
   'backdropOpacity', 'backdropPreset', 'backdropScope', 'backdropSurfaceOpacity', 'browserCaptureStyles',
   'browserHistoryAgents', 'changedFilesView', 'chatCjkFontFamily', 'chatFont', 'chatFontFamily', 'chatFontSize', 'chatLineHeight',
-  'chatParagraphSpacing', 'chatWidth', 'codeCjkFontFamily', 'codeFontFamily', 'colorPrompt', 'conversationDensity', 'conversationGroup',
+  'chatParagraphSpacing', 'chatWidth', 'codeCjkFontFamily', 'codeFontFamily', 'colorPrompt', 'conversationActivityFirst', 'conversationDensity', 'conversationGroup',
   'conversationKinds', 'conversationListWidth', 'conversationSort', 'diffLayout', 'discussionSideBySide', 'effortSkin', 'fileTreeWidth', 'foldTurns',
   'gitBranchWidth', 'gitDetailWidth', 'gitGroupByDirectory', 'gitPushRejectedUpdate', 'gitShowRecent', 'gitShowTags', 'helperContext', 'island',
   'language', 'letters', 'markdownTheme', 'markdownThemePacks', 'notifications', 'openBrowserOnTab', 'palette', 'panelShortcuts', 'pauseBackgroundAnimations',

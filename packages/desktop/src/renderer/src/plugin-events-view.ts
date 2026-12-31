@@ -60,7 +60,8 @@ export function beforeToolText(declaration: NonNullable<PluginInfo['beforeTool']
   const label = translation(declaration.translations)?.label ?? declaration.label
   const actions = declaration.match.kinds.map((kind) => t(TOOL_KIND_TEXT[kind])).join(t('PluginBeforeTool.or'))
   const condition = matchText(declaration.match)
-  return condition ? t('PluginBeforeTool.whenMatching', { actions, condition, label }) : t('PluginBeforeTool.when', { actions, label })
+  const text = condition ? t('PluginBeforeTool.whenMatching', { actions, condition, label }) : t('PluginBeforeTool.when', { actions, label })
+  return declaration.members ? `${text}${t('PluginBeforeTool.members')}` : text
 }
 
 // The process a plugin keeps running, in words.

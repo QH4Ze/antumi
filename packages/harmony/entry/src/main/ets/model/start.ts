@@ -49,10 +49,11 @@ const AGENTS: Record<string, AgentStart> = {
   qodercn: { startModes: ['ask', 'acceptEdits', 'auto'], defaultStartMode: 'ask', bypass: true, autoMode: true, setup: 'account' },
   kiro: { startModes: ['ask', 'acceptEdits'], defaultStartMode: 'ask', bypass: false, autoMode: false, setup: 'account' },
   openclaw: { startModes: ['ask'], defaultStartMode: 'ask', bypass: false, autoMode: false, setup: 'account' },
-  penguin: { startModes: ['ask'], defaultStartMode: 'ask', bypass: false, autoMode: false, setup: 'provider' }
+  penguin: { startModes: ['ask'], defaultStartMode: 'ask', bypass: false, autoMode: false, setup: 'provider' },
+  connector: { startModes: ['ask'], defaultStartMode: 'ask', bypass: false, autoMode: false, setup: 'first-use' }
 }
 
-export const AGENT_ORDER = ['claude', 'codex', 'cursor', 'opencode', 'pi', 'dsh', 'antigravity', 'zcode', 'kimi', 'gemini', 'codebuddy', 'codearts', 'trae', 'omp', 'hermes', 'workbuddy', 'mcode', 'qoder', 'qodercn', 'kiro', 'openclaw', 'penguin']
+export const AGENT_ORDER = ['claude', 'codex', 'cursor', 'opencode', 'pi', 'dsh', 'antigravity', 'zcode', 'kimi', 'gemini', 'codebuddy', 'codearts', 'trae', 'omp', 'hermes', 'workbuddy', 'mcode', 'qoder', 'qodercn', 'kiro', 'openclaw', 'penguin', 'connector']
 
 // The modes an agent starts in with this model: its own, auto where the model takes it, then
 // bypass where the agent has one (protocol's startModes).

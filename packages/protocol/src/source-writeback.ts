@@ -3,6 +3,7 @@ import { ModelProviderId } from './model-provider-id'
 import { z } from 'zod'
 import { ISSUE_STATUS_CATEGORIES, SourceId, SourceKey } from './source'
 import { SourceUpdateTarget } from './source-comments'
+import { TextTranslations } from './localization'
 
 // Writing back to the issue a task or an investigation came from: moving its status and posting
 // comments. A plugin offers it with writeback: 1; see docs/SOURCE-WRITEBACK.md.
@@ -21,6 +22,19 @@ export const SOURCE_REPORT_LIMIT = 600
 
 const StatusCategory = z.enum(ISSUE_STATUS_CATEGORIES)
 
+// A number the tracker wants with a move and does not have: hours spent, hours left. A plugin
+// names one only while it is missing, so a rule's move that needs none goes ahead by itself.
+export const SourceTransitionInput = z.object({
+  key: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
+  type: z.literal('number'),
+  label: z.string().min(1).max(100),
+  translations: TextTranslations.optional()
+})
+export type SourceTransitionInput = z.infer<typeof SourceTransitionInput>
+// What the user filled in, by the inputs' keys: always more than zero.
+export const SourceTransitionValues = z.record(SourceTransitionInput.shape.key, z.number().positive())
+export type SourceTransitionValues = z.infer<typeof SourceTransitionValues>
+
 // One status the issue can move to now. id is the plugin's own (a Jira transition, a Linear state)
 // and goes back to it unread; action is what the tracker calls the move, when it names one.
 export const SourceTransitionOption = z.object({
@@ -29,7 +43,9 @@ export const SourceTransitionOption = z.object({
   action: z.string().min(1).max(100).optional(),
   category: StatusCategory,
   // The status the move ends in, by the tracker's id for it, where it has one.
-  toStatusId: z.string().min(1).max(500).optional()
+  toStatusId: z.string().min(1).max(500).optional(),
+  // What has to be filled in before this move, all of it.
+  inputs: z.array(SourceTransitionInput).min(1).max(5).optional()
 })
 export type SourceTransitionOption = z.infer<typeof SourceTransitionOption>
 
@@ -114,7 +130,9 @@ export const SourceWrite = z.object({
   // issue (trigger manual, origin report). A plain string, so one a later core adds still parses.
   purpose: z.string().max(64).optional(),
   // Whom a question mentions, for a plugin that writes mentions itself; kept so a retry does too.
-  mentions: z.array(SourceUser).max(20).optional()
+  mentions: z.array(SourceUser).max(20).optional(),
+  // What a failed move asks for, to be filled in as it is tried again.
+  inputs: z.array(SourceTransitionInput).max(5).optional()
 })
 export const SOURCE_WRITE_QUESTION = 'question'
 export type SourceWrite = z.infer<typeof SourceWrite>

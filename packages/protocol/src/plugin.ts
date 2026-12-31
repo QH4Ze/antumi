@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { SourceCommentOptions, SourceCommentPage, SourceCommentState } from './source-comments'
-import { MAX_WRITEBACK_COMMENT, SourceCommentResult, SourceStatusResult, SourceTransitions, SourceUser } from './source-writeback'
+import { MAX_WRITEBACK_COMMENT, SourceCommentResult, SourceStatusResult, SourceTransitions, SourceTransitionValues, SourceUser } from './source-writeback'
 import { MAX_ATTACHMENT_BYTES, MAX_TASK_IMAGES } from './attachments'
 import { LoginNotice, LoginPrompt, SettingField, SourceId, SourceIssue, SourceProblem } from './source'
 import { TextTranslations, translationsOf } from './localization'
@@ -27,6 +27,7 @@ import { MAX_PLUGIN_TOOLS, PluginTool, PluginToolArgs, PluginToolName, PluginToo
 import { PluginBackgroundDeclaration, PluginBackgroundState } from './plugin-background'
 import { PluginBeforeToolAnswer, PluginBeforeToolDeclaration, PluginToolCall, BeforeToolKind, BEFORE_TOOL_SCOPES } from './plugin-before-tool'
 import { PluginPromptContextAnswer, PluginPromptContextDeclaration, PROMPT_CONTEXT_MESSAGE_LIMIT, PROMPT_CONTEXT_SCOPES } from './plugin-prompt-context'
+import { PluginPageId } from './plugin-page-badges'
 import { MEMORY_SCOPES, PluginMemoryAnswer, PluginMemoryDeclaration, PluginMemoryMessage } from './plugin-memory'
 
 export const PLUGIN_PROTOCOL_VERSION = 1
@@ -38,13 +39,14 @@ export const PluginSource = z.object({ id: SourceId, name: z.string().min(1).max
   // With writeback: comment takes mentions and writes them as the tracker's own (SDK 0.8.0); without
   // it, core puts the names before the text as plain @name.
   commentMentions: z.literal(1).optional(),
+  // It can renew what it signed in with once that expires (renewCredential), without asking the user.
+  credentialRenewal: z.literal(1).optional(),
   // With writeback: how settings offer each stage's status (docs/SOURCE-WRITEBACK.md).
   writebackRules: WritebackRuleHints.optional(),
   // With writeback: the issue types the tracker has, where they are fixed, each with its own stages.
   writebackTypes: z.array(WritebackType).max(32).optional() })
 // A page the plugin draws itself, which the desktop shows in a sandboxed frame. entry is its HTML,
 // in a directory of its own inside the package: everything in that directory is served to the frame.
-export const PluginPageId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
 // A platform's own logo in its own colours, never recoloured: an .svg or .png in the package, on
 // the plugin's top-level icon only. Core checks the file when it reads the package (an SVG may carry
 // no script, event handler or reference outside itself) and hands clients its bytes as a data URL.
@@ -74,7 +76,10 @@ export const PluginPage = z.object({
   icon: PluginIcon.optional(),
   // settings: drawn in the plugin's settings dialog, under its fields, instead of the sidebar.
   // Absent is the sidebar; an older client ignores it and shows the page there.
-  placement: z.enum(['sidebar', 'settings']).optional()
+  placement: z.enum(['sidebar', 'settings']).optional(),
+  // Shown right after the inbox in the sidebar; absent keeps the page in its usual place. An older
+  // client ignores it and keeps the usual place; older cores drop the key (plugin-engines.ts).
+  afterInbox: z.boolean().optional()
 })
 export type PluginPage = z.infer<typeof PluginPage>
 const distinct = (values: string[]) => new Set(values).size === values.length
@@ -195,6 +200,7 @@ export const PluginManifest = z.object({
   const unless = unlessProblem(settings)
   if (unless) context.addIssue({ code: 'custom', path: ['contributes', 'settings'], message: unless })
   if (pages.filter((page) => page.placement === 'settings').length > 1) context.addIssue({ code: 'custom', path: ['contributes', 'pages'], message: 'At most one page may be the settings page' })
+  if (pages.some((page) => page.placement === 'settings' && page.afterInbox !== undefined)) context.addIssue({ code: 'custom', path: ['contributes', 'pages'], message: 'A settings page has no sidebar entry to place after the inbox' })
   for (const view of views) if (pages.some((page) => page.id === view.id)) context.addIssue({ code: 'custom', path: ['contributes', 'views'], message: `View ${view.id} has the id of a page` })
   for (const viewer of fileViewers) if ([...pages, ...views].some((each) => each.id === viewer.id)) context.addIssue({ code: 'custom', path: ['contributes', 'fileViewers'], message: `File viewer ${viewer.id} has the id of a page or view` })
   for (const event of events) {
@@ -356,7 +362,8 @@ export const PluginInfo = z.object({
   // promptContext; and that it failed too often, until plugins.resumeBeforeTool.
   beforeTool: z.object({
     label: PluginBeforeToolDeclaration.shape.label, translations: PluginBeforeToolDeclaration.shape.translations,
-    match: z.object({ kinds: z.array(BeforeToolKind), keywords: z.array(z.string()).optional(), pattern: z.string().optional() })
+    match: z.object({ kinds: z.array(BeforeToolKind), keywords: z.array(z.string()).optional(), pattern: z.string().optional() }),
+    members: PluginBeforeToolDeclaration.shape.members
   }).optional().catch(undefined),
   beforeToolPaused: z.object({ error: z.string().max(500), at: z.number() }).optional(),
   // That it keeps a process running while it is on (feature plugin-background), and how that one
@@ -467,6 +474,9 @@ export const pluginMethods = {
   normalizeKey: { params: z.object({ source: SourceId, key: z.string() }), result: z.string() },
   envCredential: { params: z.object({ source: SourceId }), result: PluginCredential.nullable() },
   login: { params: z.object({ source: SourceId, settings: Settings }), result: z.object({ credential: PluginCredential, account: z.string().max(200) }) },
+  // Asked of a source declaring credentialRenewal after a call failed as auth-failed: the credential
+  // to keep and try again with, or null when only the user can sign in again.
+  renewCredential: { params: z.object({ source: SourceId, settings: Settings, credential: PluginCredential }), result: PluginCredential.nullable() },
   list: { params: z.object({ source: SourceId, settings: Settings, credential: PluginCredential }), result: z.array(SourceIssue).max(200) },
   // images false: the issue's text alone, its images fetched by a later call; a plugin that leaves
   // them out says how many in imagesDeferred. Older plugins ignore it and send the images anyway.
@@ -478,7 +488,8 @@ export const pluginMethods = {
   // Writing back (writeback: 1): the statuses the issue can move to now, a move to one of them by
   // its id, and a comment. writeId is unique per write, for a tracker that can dedupe by it.
   transitions: { params: z.object({ source: SourceId, settings: Settings, credential: PluginCredential, key: z.string() }), result: SourceTransitions },
-  transition: { params: z.object({ source: SourceId, settings: Settings, credential: PluginCredential, key: z.string(), id: z.string().min(1).max(500) }), result: SourceStatusResult },
+  // values: what the user filled in for the option's inputs; an older SDK ignores it.
+  transition: { params: z.object({ source: SourceId, settings: Settings, credential: PluginCredential, key: z.string(), id: z.string().min(1).max(500), values: SourceTransitionValues.optional() }), result: SourceStatusResult },
   // mentions: whom to notify, sent only to a source declaring commentMentions.
   comment: { params: z.object({ source: SourceId, settings: Settings, credential: PluginCredential, key: z.string(), markdown: z.string().min(1).max(MAX_WRITEBACK_COMMENT), writeId: z.string().uuid(), mentions: z.array(SourceUser).max(20).optional() }), result: SourceCommentResult },
   // context: absent from a core before it; an older SDK ignores it.
@@ -520,7 +531,7 @@ export type PluginParams<M extends PluginMethod> = z.output<(typeof pluginMethod
 export type PluginResult<M extends PluginMethod> = z.output<(typeof pluginMethods)[M]['result']>
 export const PluginCall = z.object({
   type: z.literal('call'), id: z.string(),
-  method: z.enum(['handshake', 'normalizeSettings', 'normalizeKey', 'envCredential', 'login', 'list', 'fetch', 'comments', 'image', 'transitions', 'transition', 'comment', 'page', 'event', 'schedule', 'command', 'view', 'mention', 'context', 'memoryRecall', 'memoryRemember', 'tool', 'beforeTool', 'quota', 'checkinInspect', 'checkinClaim', 'background']),
+  method: z.enum(['handshake', 'normalizeSettings', 'normalizeKey', 'envCredential', 'login', 'renewCredential', 'list', 'fetch', 'comments', 'image', 'transitions', 'transition', 'comment', 'page', 'event', 'schedule', 'command', 'view', 'mention', 'context', 'memoryRecall', 'memoryRemember', 'tool', 'beforeTool', 'quota', 'checkinInspect', 'checkinClaim', 'background']),
   params: z.unknown()
 })
 export const PluginAnswer = z.object({ type: z.literal('answer'), id: z.string(), value: z.string() })

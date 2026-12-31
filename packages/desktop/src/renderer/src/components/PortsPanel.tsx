@@ -1,7 +1,7 @@
 import { t, tr } from '../i18n'
-import { agentLabel } from '../labels'
+import { useAgentIdentity } from '../agent-identity'
 import { useCallback, useEffect, useState } from 'react'
-import type { ListeningPort } from '@antumi/protocol'
+import type { Conversation, ListeningPort } from '@antumi/protocol'
 import { useCore, useHostKey } from '../core-store'
 import { setPortsMaximized, showTerminal, togglePortsPanel, useWindow } from '../window-store'
 import { openPort, portGroups, portKey, stopPorts, stopTargets, usePorts } from '../port-state'
@@ -111,10 +111,7 @@ export function PortsPanel() {
           <section key={group.id} className="port-group">
             <div className="port-group-title">
               <span>{group.title}</span>
-              {group.conversation && <span className="port-owner">
-                {group.conversation.profile ? <ProfileAvatar profile={group.conversation.profile} /> : <AgentIcon agent={group.conversation.agent} />}
-                {group.conversation.profile?.name ?? agentLabel(group.conversation.agent)}
-              </span>}
+              {group.conversation && <PortOwner conversation={group.conversation} />}
             </div>
             {group.ports.map((port) => <PortRow key={host + portKey(port)} port={port} siblings={port.canStop ? byProcess.get(port.pid) ?? [] : []} />)}
           </section>
@@ -126,4 +123,12 @@ export function PortsPanel() {
       </footer>
     </aside>
   )
+}
+
+function PortOwner({ conversation }: { conversation: Conversation }) {
+  const { label, icon } = useAgentIdentity(conversation)
+  return <span className="port-owner">
+    {conversation.profile ? <ProfileAvatar profile={conversation.profile} /> : <AgentIcon agent={conversation.agent} icon={icon} />}
+    {conversation.profile?.name ?? label}
+  </span>
 }

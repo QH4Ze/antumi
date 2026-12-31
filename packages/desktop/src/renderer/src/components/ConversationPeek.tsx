@@ -6,7 +6,7 @@ import { conversationState, timeAgo } from '../conversation-state'
 import { DISCUSSION_FORMATS } from '../discussion-formats'
 import { discussionProgress, MEMBER_STATUS_LABEL } from '../discussions'
 import { getLanguage, t } from '../i18n'
-import { agentLabel } from '../labels'
+import { useAgentIdentity } from '../agent-identity'
 import { conversationActivity } from '../work-activity'
 import { AgentIcon } from './icons'
 import { ProfileAvatar } from './AgentAvatar'
@@ -113,14 +113,15 @@ export function ConversationPeek({ conversation, row }: { conversation: Conversa
   const state = activity?.detail ?? conversationState(conversation).label
   const worktree = !conversation.managedWorkspace && conversation.projectPaths.length > 0 && conversation.workspacePath !== conversation.projectPaths[0]
   const model = conversation.chatOptions?.model
+  const identity = useAgentIdentity(conversation)
   return (
     <PeekPanel row={row} label={t('ConversationPeek.details')}>
       <div className="conversation-peek-title">{conversation.title}</div>
       <dl>
         <dt>{t('ConversationPeek.agent')}</dt>
         <dd className="conversation-peek-agent">
-          {conversation.profile ? <ProfileAvatar profile={conversation.profile} /> : <AgentIcon agent={conversation.agent} />}
-          <span>{[agentLabel(conversation.agent), conversation.profile?.name, model].filter(Boolean).join(' · ')}</span>
+          {conversation.profile ? <ProfileAvatar profile={conversation.profile} /> : <AgentIcon agent={conversation.agent} icon={identity.icon} />}
+          <span>{[identity.label, conversation.profile?.name, model].filter(Boolean).join(' · ')}</span>
         </dd>
         <dt>{t('ConversationPeek.status')}</dt>
         <dd className="conversation-live" data-state={activity?.state}>{state}</dd>

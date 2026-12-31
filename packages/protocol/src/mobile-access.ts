@@ -18,9 +18,10 @@ export const MOBILE_METHODS: Partial<Record<RpcMethod, MobileAccess>> = {
   'modelProviders.list': 'view',
   'attachments.stat': 'view',
   'attachments.read': 'view',
-  // Only what the conversation's show_preview calls showed (core checks); previews.read, which
-  // reads any page, script or JSON in the project, stays on the computer.
+  // Only previews, documents and linked images core verifies against the conversation.
+  // previews.read, which reads any page, script or JSON in the project, stays on the computer.
   'mobile.openPreview': 'view',
+  'mobile.replyImage': 'view',
   'mobile.readPreview': 'view',
   'tasks.list': 'view',
   'mobile.routines': 'view',

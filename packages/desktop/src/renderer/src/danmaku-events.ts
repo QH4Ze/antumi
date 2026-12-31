@@ -4,7 +4,7 @@ import {
   type DanmakuSnapshot, type Discussion, type SquadRun, type Task
 } from '@antumi/protocol'
 import { doingText, memberProgress } from './squad-progress'
-import { agentLabel } from './labels'
+import { conversationAgentLabel } from './agent-identity'
 import type { DanmakuScope } from './danmaku-preferences'
 import type { Section } from './window-store'
 
@@ -273,7 +273,7 @@ export function collectActivities(slice: DanmakuCoreSlice, scope: DanmakuScope, 
       mode: 'task',
       title: clampText(task.title, 80) || 'Task',
       agent: conv.agent,
-      actor: clampText(conv.profile?.name ?? agentLabel(conv.agent), 60) || undefined,
+      actor: clampText(conv.profile?.name ?? conversationAgentLabel(conv), 60) || undefined,
       action: clampText(action, 100) || null,
       state,
       elapsedSec: elapsedSince(conv.chat?.turnStartedAt ?? conv.updatedAt, now),
@@ -306,9 +306,9 @@ export function collectActivities(slice: DanmakuCoreSlice, scope: DanmakuScope, 
     map.set(`conversation:${conv.id}`, {
       key: `conversation:${conv.id}`,
       mode: isDelegated || openDelegations > 0 ? 'delegation' : 'conversation',
-      title: clampText(title, 80) || agentLabel(conv.agent),
+      title: clampText(title, 80) || conversationAgentLabel(conv),
       agent: conv.agent,
-      actor: clampText(conv.profile?.name ?? agentLabel(conv.agent), 60) || undefined,
+      actor: clampText(conv.profile?.name ?? conversationAgentLabel(conv), 60) || undefined,
       action: clampText(action, 100) || null,
       state,
       elapsedSec: elapsedSince(conv.chat?.turnStartedAt ?? conv.updatedAt, now),

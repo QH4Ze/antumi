@@ -1,8 +1,8 @@
 import { ConversationSourceFix } from './SourceFixStatus'
 import { useEffect, useId, useState } from 'react'
-import { MAX_WRITEBACK_COMMENT, SOURCE_WRITE_QUESTION, type SourceTransitions, type SourceUpdateTarget, type SourceWrite, type SourceWritePlan, type TaskStatus } from '@antumi/protocol'
+import { MAX_WRITEBACK_COMMENT, SOURCE_WRITE_QUESTION, type SourceTransitionInput, type SourceTransitions, type SourceTransitionValues, type SourceUpdateTarget, type SourceWrite, type SourceWritePlan, type TaskStatus } from '@antumi/protocol'
 import { useCore, useHostKey, usePerform } from '../core-store'
-import { t } from '../i18n'
+import { t, translated } from '../i18n'
 import { dayAndTime } from '../labels'
 import { parenthesized } from '../text-punctuation'
 import { coreOf } from '../hosts'
@@ -44,6 +44,21 @@ function guardNote(write: SourceWrite): string | null {
   return write.guard === 'unknown' ? t('SourceWriteback.guard.unknown') : write.guard === 'unassigned' ? t('SourceWriteback.guard.unassigned') : null
 }
 
+// What was typed for a move's inputs, of those that are numbers above zero.
+export function filledIn(inputs: readonly SourceTransitionInput[], typed: Readonly<Record<string, string>>): SourceTransitionValues {
+  return Object.fromEntries(inputs.flatMap(({ key }) => {
+    const value = Number(typed[key])
+    return Number.isFinite(value) && value > 0 ? [[key, value]] : []
+  }))
+}
+
+function MoveInputs({ inputs, typed, disabled, onChange }: { inputs: readonly SourceTransitionInput[]; typed: Readonly<Record<string, string>>; disabled: boolean; onChange: (typed: Record<string, string>) => void }) {
+  return inputs.map((input) => <label key={input.key} className="source-writeback-input">
+    <span>{translated(input).label}</span>
+    <input className="input" type="number" inputMode="decimal" min={0} step="any" value={typed[input.key] ?? ''} disabled={disabled} onChange={(event) => onChange({ ...typed, [input.key]: event.target.value })} />
+  </label>)
+}
+
 // Writing back to the issue a task or an investigation came from: moving its status, posting a
 // comment (by default the summary its agent drafted), and what has been written so far.
 export function SourceWritebackPanel({ target }: { target: SourceUpdateTarget }) {
@@ -54,13 +69,15 @@ export function SourceWritebackPanel({ target }: { target: SourceUpdateTarget })
   const ids = useId()
   const [transitions, setTransitions] = useState<SourceTransitions | null>(null)
   const [choice, setChoice] = useState('')
+  // What is typed for a move's inputs: by the record it is for, or the option's id by hand.
+  const [typed, setTyped] = useState<Record<string, Record<string, string>>>({})
   const [draft, setDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [showReport, setShowReport] = useState(false)
   const [plan, setPlan] = useState<SourceWritePlan | null>(null)
   const planned = useCore((state) => state.rpc?.features.includes('source-writeback-lanes') ?? false)
   const stage = useCore((state) => (target.kind === 'task' ? NEXT_STAGE[state.tasks[target.id]?.status ?? 'done'] : undefined))
-  useEffect(() => { setTransitions(null); setDraft(null); setChoice('') }, [target.kind, target.id])
+  useEffect(() => { setTransitions(null); setDraft(null); setChoice(''); setTyped({}) }, [target.kind, target.id])
   // A plan is of the issue as it was when asked, and of one stage: gone once either moves on.
   useEffect(() => { setPlan(null) }, [target.kind, target.id, stage, view?.writes.length])
   if (!view || !source) return null
@@ -69,9 +86,11 @@ export function SourceWritebackPanel({ target }: { target: SourceUpdateTarget })
     const loaded = await perform((rpc) => rpc.call('sources.writebackTransitions', { target }))
     if (loaded) { setTransitions(loaded); setChoice(loaded.options[0]?.id ?? '') }
   })
+  const inputs = transitions?.options.find((option) => option.id === choice)?.inputs ?? []
+  const filled = filledIn(inputs, typed[choice] ?? {})
   const move = () => act(async () => {
-    const write = await perform((rpc) => rpc.call('sources.writebackTransition', { target, id: choice }))
-    if (write) setTransitions(null)
+    const write = await perform((rpc) => rpc.call('sources.writebackTransition', { target, id: choice, ...(inputs.length ? { values: filled } : {}) }))
+    if (write) { setTransitions(null); setTyped({}) }
   })
   const post = () => act(async () => {
     const text = draft?.trim()
@@ -79,7 +98,10 @@ export function SourceWritebackPanel({ target }: { target: SourceUpdateTarget })
     const write = await perform((rpc) => rpc.call('sources.writebackComment', { target, markdown: text }))
     if (write && write.state !== 'failed') setDraft(null)
   })
-  const retry = (id: string) => act(() => perform((rpc) => rpc.call('sources.writebackRetry', { id })))
+  const retry = (write: SourceWrite) => act(() => {
+    const values = filledIn(write.inputs ?? [], typed[write.id] ?? {})
+    return perform((rpc) => rpc.call('sources.writebackRetry', { id: write.id, ...(Object.keys(values).length ? { values } : {}) }))
+  })
   const preview = () => act(async () => {
     if (!stage) return
     const loaded = await perform((rpc) => rpc.call('sources.writebackPlan', { target, trigger: stage }))
@@ -100,7 +122,8 @@ export function SourceWritebackPanel({ target }: { target: SourceUpdateTarget })
             : <>
               <ChatPicker label={t('SourceWriteback.changeStatus')} value={choice} placeholder="" size="large" placement="below" disabled={busy} onChange={setChoice}
                 options={transitions.options.map((option) => ({ value: option.id, label: option.action && option.action !== option.name ? `${option.name}${parenthesized(option.action)}` : option.name }))} />
-              <button type="button" className="button" disabled={busy || !choice} onClick={() => void move()}>{t('SourceWriteback.apply')}</button>
+              <MoveInputs inputs={inputs} typed={typed[choice] ?? {}} disabled={busy} onChange={(next) => setTyped({ ...typed, [choice]: next })} />
+              <button type="button" className="button" disabled={busy || !choice || inputs.some((input) => filled[input.key] === undefined)} onClick={() => void move()}>{t('SourceWriteback.apply')}</button>
               <button type="button" className="button ghost" disabled={busy} onClick={() => setTransitions(null)}>{t('SourceWriteback.cancel')}</button>
             </>
           : <button type="button" className="button ghost" disabled={busy} aria-busy={busy || undefined} onClick={() => void loadStatuses()}>{t('SourceWriteback.changeStatus')}</button>}
@@ -138,15 +161,22 @@ export function SourceWritebackPanel({ target }: { target: SourceUpdateTarget })
     {view.writes.length > 0 && <ul className="source-writeback-history">
       {view.writes.slice(0, 10).map((write) => {
         const notes = [write.reason, guardNote(write)].filter(Boolean).join(' · ')
+        const retryable = write.state === 'failed' || write.state === 'uncertain'
+        const asks = retryable && write.inputs?.length ? write.inputs : null
         return <li key={write.id} data-state={write.state}>
           <span className="source-writeback-what">
             <span>{writeLabel(write)}</span>
             {write.url && <a className="link-button" href={write.url} target="_blank" rel="noreferrer">{t('SourceWriteback.open')}</a>}
-            {(write.state === 'failed' || write.state === 'uncertain') && <button type="button" className="link-button" disabled={busy} onClick={() => void retry(write.id)}>{t('SourceWriteback.retry')}</button>}
+            {retryable && !asks && <button type="button" className="link-button" disabled={busy} onClick={() => void retry(write)}>{t('SourceWriteback.retry')}</button>}
           </span>
           <span className="source-writeback-state">{t(`SourceWriteback.state.${write.state}`)}</span>
           <time className="source-writeback-time" dateTime={new Date(write.createdAt).toISOString()}>{dayAndTime(write.createdAt)}</time>
           {notes && <span className="source-writeback-note">{notes}</span>}
+          {/* Tried again with nothing filled in too: it may have been filled in on the platform meanwhile. */}
+          {asks && <form className="source-writeback-fill" onSubmit={(event) => { event.preventDefault(); void retry(write) }}>
+            <MoveInputs inputs={asks} typed={typed[write.id] ?? {}} disabled={busy} onChange={(next) => setTyped({ ...typed, [write.id]: next })} />
+            <button type="submit" className="button" disabled={busy}>{t('SourceWriteback.retry')}</button>
+          </form>}
         </li>
       })}
     </ul>}

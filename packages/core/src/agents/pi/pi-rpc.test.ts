@@ -268,9 +268,15 @@ describe('Pi over RPC', () => {
     const driver = new PiRpc('stage', { ...OPTIONS, resume: '/gone.jsonl' })
     driver.apply({ dir: 'exit', at: 1, code: 1, stderr: 'Error: Session not found: /gone.jsonl' })
     expect(driver.sessionLost()).toBe(true)
+    const invalid = new PiRpc('stage', { ...OPTIONS, resume: '/archived.jsonl' })
+    invalid.apply({ dir: 'exit', at: 1, code: 1, stderr: 'Error: Session file is not a valid pi session: /archived.jsonl' })
+    expect(invalid.sessionLost()).toBe(true)
     const other = new PiRpc('stage', { ...OPTIONS, resume: '/s.jsonl' })
     other.apply({ dir: 'exit', at: 1, code: 1, stderr: 'TypeError: boom' })
     expect(other.sessionLost()).toBe(false)
+    const fresh = new PiRpc('stage', OPTIONS)
+    fresh.apply({ dir: 'exit', at: 1, code: 1, stderr: 'Error: Session file is not a valid pi session: /archived.jsonl' })
+    expect(fresh.sessionLost()).toBe(false)
   })
 
   it('shows its tools as the chat labels them, with diffs from what they were given', () => {

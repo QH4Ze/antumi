@@ -1,5 +1,5 @@
 import type { SourceCommentState, SourceCommentOptions, SourceCommentPage } from '@antumi/protocol'
-import type { LoginNotice, LoginPrompt, SettingField, SourceCommentResult, SourceIssue, SourceStatusResult, SourceTransitions, SourceUser, WritebackRuleHints, WritebackType } from '@antumi/protocol'
+import type { LoginNotice, LoginPrompt, SettingField, SourceCommentResult, SourceIssue, SourceStatusResult, SourceTransitions, SourceTransitionValues, SourceUser, WritebackRuleHints, WritebackType } from '@antumi/protocol'
 
 // The seam a task source plugs into. Core owns everything around it (settings and credential
 // storage, polling, the inbox, turning issues into tasks); a provider only talks to its tracker.
@@ -43,7 +43,7 @@ export type SourceProvider = {
   // With writeback: the issue types the tracker has, where they are fixed, each with its own stages.
   readonly writebackTypes?: readonly WritebackType[]
   transitions?(settings: SourceSettings, credential: SourceCredential, key: string, signal: AbortSignal): Promise<SourceTransitions>
-  transition?(settings: SourceSettings, credential: SourceCredential, key: string, id: string, signal: AbortSignal): Promise<SourceStatusResult>
+  transition?(settings: SourceSettings, credential: SourceCredential, key: string, id: string, signal: AbortSignal, values?: SourceTransitionValues): Promise<SourceStatusResult>
   // With commentMentions: 1, comment takes whom to mention and writes them as the tracker's own.
   readonly commentMentions?: 1
   comment?(settings: SourceSettings, credential: SourceCredential, key: string, comment: { markdown: string; writeId: string; mentions?: readonly SourceUser[] }, signal: AbortSignal): Promise<SourceCommentResult>
@@ -60,6 +60,9 @@ export type SourceProvider = {
     settings: SourceSettings,
     signal: AbortSignal
   ): Promise<{ credential: SourceCredential; account: string }>
+  // With credentialRenewal: a new credential for one that stopped working, or null when only the user
+  // can sign in again.
+  renewCredential?(settings: SourceSettings, credential: SourceCredential, signal: AbortSignal): Promise<SourceCredential | null>
   list(settings: SourceSettings, credential: SourceCredential, signal: AbortSignal): Promise<SourceIssue[]>
   // images false: the text alone, the images left to a later call, if the provider can; one that
   // cannot sends them anyway.

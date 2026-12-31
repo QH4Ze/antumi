@@ -1,5 +1,5 @@
 import { PLUGIN_SCOPES_READ, withFirstScopes, type PluginInfo } from '@antumi/protocol'
-import type { PluginBadges } from './plugin-badges'
+import type { PluginBadges, PluginPageBadges } from './plugin-badges'
 import type { PluginEvents } from './plugin-events'
 import type { PluginOrigins } from './plugin-origins'
 import { pluginPageEventMethods } from './plugin-page-events'
@@ -22,6 +22,8 @@ export type PluginRpcParts = {
   origins?: Pick<PluginOrigins, 'decorate'>
   // The badges plugins put on tasks and conversations (feature plugin-badges).
   badges?: Pick<PluginBadges, 'list'>
+  // The counts and errors plugins put on their own sidebar pages (feature plugin-page-badges).
+  pageBadges?: Pick<PluginPageBadges, 'list'>
   // The quotas plugins read (feature plugin-quotas).
   quotas?: Pick<PluginQuotas, 'list'>
   // The daily check-ins plugins offer (feature plugin-checkins).
@@ -48,6 +50,7 @@ export function pluginFeatureReady(feature: string, plugins: PluginService | und
     (!['plugin-host', 'plugin-settings', 'plugin-events', 'plugin-commands', 'plugin-views', 'plugin-chat-cards', 'plugin-background'].includes(feature) || Boolean(plugins?.hostReady())) &&
     (feature !== 'plugin-page-events' || Boolean(plugins?.hostReady() && parts?.pages)) &&
     (feature !== 'plugin-badges' || Boolean(plugins?.hostReady() && parts?.badges)) &&
+    (feature !== 'plugin-page-badges' || Boolean(plugins?.hostReady() && parts?.pageBadges)) &&
     (feature !== 'plugin-quotas' || Boolean(plugins?.hostReady() && parts?.quotas)) &&
     (feature !== 'plugin-checkins' || Boolean(plugins?.hostReady() && parts?.checkins)) &&
     (feature !== 'plugin-mentions' || Boolean(plugins?.hostReady())) &&
@@ -136,6 +139,10 @@ export function pluginRpcHandlers(plugins: PluginService | undefined, parts: Plu
     'plugins.badges': () => {
       if (!badges) throw new Rejection('plugins-unavailable')
       return { badges: badges.list() }
+    },
+    'plugins.pageBadges': () => {
+      if (!parts?.pageBadges) throw new Rejection('plugins-unavailable')
+      return { badges: parts.pageBadges.list() }
     },
     'plugins.quotas': () => {
       if (!parts?.quotas) throw new Rejection('plugins-unavailable')

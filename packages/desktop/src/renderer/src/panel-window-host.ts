@@ -76,7 +76,7 @@ function applyPanelWindows(message: PanelWindowsMessage): void {
 
 function applyDelivery(action: PanelDelivery['action']): boolean {
   if (action.type === 'quote') return addQuote(action.conversationId, null, action.text, action.note) !== null
-  if (action.type === 'browser-context') return insertBrowserContext(frontHost(), action.tab, action.text, action.images)
+  if (action.type === 'browser-context') return insertBrowserContext(frontHost(), action.tab, action.text, action.images, action)
   if (action.type === 'open-page') {
     void openFileInBrowser(action.host ?? hostOf(action.conversationId) ?? frontHost(), action.path, action.conversationId)
     return true

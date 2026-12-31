@@ -14,13 +14,12 @@ const argumentsFor = {
 }
 
 const descriptions: Record<TodoToolKind, string> = {
-  list: '列出这条会话的待办，每组和每项都带 id；定时任务的会话还列出它之前的运行记下、还没做完的，不要重复记。只读。',
+  list: '列出这条会话的待办和 id；定时任务的会话还列出之前的运行记下、没做完的。只读。',
   add:
-    '把要用户之后处理的事记成待办。一组一个标题（如「真机验证」），每项一句话说清做什么；同标题、还没做完的组会合并，已有的项不重复记。' +
-    '智能体能接手的（改代码、补测试、查资料），每项都带上 ask；有对应网页（PR、issue、讨论串）的带上 link，同一件事也靠它认出来。回复里照常说明这些事。',
+    '把只有用户本人能做的事记成待办，你能做的和可选的不记。一组一个标题，每项一句话，同一次上线或验证合成一项；同标题、没做完的组会合并，已有的项不重复记。' +
+    '巡视这类只看不改的运行也记智能体能接手的，带上 ask。有对应网页（PR、issue）的带上 link，同一件事靠它认出来。',
   check:
-    '把待办里的一项标成已完成（done: false 改回）；不给 item 就是整组。你做完了某一项，或用户说办完了，就调用它，只在回复里说不算勾掉；' +
-    `定时任务的运行也可以勾掉之前记下、现在已经不成立的。id 来自 ${todoToolName('list')} 或 ${todoToolName('add')} 的结果。`
+    `勾掉待办：你做完了、用户说办完了，或它已经不成立（包括定时任务之前的运行记下的）；只在回复里说不算勾掉。id 来自 ${todoToolName('list')} 或 ${todoToolName('add')} 的结果。`
 }
 
 const schemas: Record<TodoToolKind, object> = {
@@ -28,16 +27,16 @@ const schemas: Record<TodoToolKind, object> = {
   add: {
     type: 'object',
     properties: {
-      title: { type: 'string', description: '这一组的标题，几个字' },
-      note: { type: 'string', description: '什么时候或为什么，几个字，如「上线前」「可选」' },
-      group: { type: 'string', description: '要加到的已有组的 id' },
+      title: { type: 'string', description: '几个字，如「真机验证」' },
+      note: { type: 'string', description: '什么时候或为什么，如「上线前」「部署后」' },
+      group: { type: 'string', description: '要加到的已有组 id' },
       items: {
         type: 'array',
         description: '每项一句话，或 { text, owner, ask, link }',
         items: {
           anyOf: [
             { type: 'string' },
-            { type: 'object', properties: { text: { type: 'string' }, owner: { type: 'string', enum: ['user', 'agent'], description: '谁来做：user（默认），或 Agent 能代做的填 agent' }, ask: { type: 'string', description: '用户把这件事交给智能体时会说的那句话，用用户的口吻，不看这条会话也明白，500 字以内' }, link: { type: 'string' } }, required: ['text'], additionalProperties: false }
+            { type: 'object', properties: { text: { type: 'string' }, owner: { type: 'string', enum: ['user', 'agent'], description: '默认 user；agent 只用于只看不改的运行' }, ask: { type: 'string', description: '用户把这件事交给智能体时会说的一句话，单独看也明白' }, link: { type: 'string' } }, required: ['text'], additionalProperties: false }
           ]
         }
       }
@@ -49,8 +48,8 @@ const schemas: Record<TodoToolKind, object> = {
     type: 'object',
     properties: {
       group: { type: 'string', description: '组 id' },
-      item: { type: 'string', description: '这一项的 id；不给就是整组' },
-      done: { type: 'boolean', description: 'true 标成已完成（默认），false 改回未完成' }
+      item: { type: 'string', description: '项 id；不给就是整组' },
+      done: { type: 'boolean', description: '默认 true；false 改回未完成' }
     },
     required: ['group'],
     additionalProperties: false

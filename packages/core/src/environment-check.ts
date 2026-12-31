@@ -6,6 +6,9 @@ import { homedir } from 'node:os'
 import { promisify } from 'node:util'
 import { agentCliInstallations } from './agent-cli-installation'
 import { adapterOf } from './agents'
+import { findOnPath } from './find-on-path'
+export { findOnPath } from './find-on-path'
+import type { AgentDetection } from './agents/agent-adapter'
 import { launchFile, nodeLaunchHost } from '@antumi/protocol/node'
 import { AGENT_KINDS, agentDescriptor, ENVIRONMENT_TOOLS, isAgentKind, type DetectedAgent, type Environment, type EnvironmentCheck, type EnvironmentTool } from '@antumi/protocol'
 
@@ -14,8 +17,6 @@ const execFileAsync = promisify(execFile)
 const VERSION_TIMEOUT_MS = 5_000
 // Looked again only when asked, or this long after: an install does not come and go.
 const RESULT_TTL_MS = 5 * 60_000
-// What a CLI on Windows is called, in the order a shell tries them.
-const WINDOWS_EXTENSIONS = ['.exe', '.cmd', '.bat', '.ps1']
 
 type Discoverable = { id: string; name: string; commands: readonly string[]; applications: Partial<Record<NodeJS.Platform, readonly string[]>> }
 
@@ -69,20 +70,6 @@ async function macDeveloperToolsInstalled(): Promise<boolean> {
   } catch {
     return false
   }
-}
-
-// The first of the directories holding an executable of that name; null when none does.
-export async function findOnPath(name: string, pathEnv: string, platform: NodeJS.Platform): Promise<string | null> {
-  const names = platform === 'win32' ? WINDOWS_EXTENSIONS.map((extension) => `${name}${extension}`) : [name]
-  for (const dir of pathEnv.split(delimiter).filter(Boolean)) {
-    for (const file of names) {
-      const candidate = join(dir, file)
-      // Windows has no execute bit; existing is as much as can be asked.
-      const executable = await access(candidate, platform === 'win32' ? constants.F_OK : constants.X_OK).then(() => true, () => false)
-      if (executable) return candidate
-    }
-  }
-  return null
 }
 
 async function gitInstaller(pathEnv: string, platform: NodeJS.Platform): Promise<EnvironmentCheck['gitInstaller']> {
@@ -158,6 +145,9 @@ async function probeAgentCli(file: string, platform: NodeJS.Platform): Promise<N
   }
 }
 
+// One tool's check, and the agents the user added to it, where its kind takes them.
+type Looked = { check: EnvironmentCheck; added?: AgentDetection['added'] }
+
 // Keeps the last look at the machine, so the sidebar and the settings page read one answer.
 export class EnvironmentService {
   private last: Environment | null = null
@@ -224,10 +214,13 @@ export class EnvironmentService {
           ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter((dir): dir is string => Boolean(dir))
         ] : platform === 'linux' ? ['/usr/share', '/opt', '/usr/bin', '/usr/local/bin', join(homedir(), '.local/share'), join(homedir(), '.local/bin'), join(homedir(), 'Applications')] : []
     )
-    const [checks, otherAgents] = await Promise.all([
+    const [looked, otherAgents] = await Promise.all([
       Promise.all(ENVIRONMENT_TOOLS.map((tool) => this.checkTool(tool))),
       discoverOtherAgents(pathEnv, platform, applicationDirs)
     ])
+    // Someone who connected no agent of their own never meets that kind.
+    const checks = looked.filter(({ check, added }) => check.tool === 'git' || !agentDescriptor(check.tool).dynamicBackends || added?.connectors).map(({ check }) => check)
+    const connectors = looked.find(({ added }) => added)?.added
     const detectedAgents: DetectedAgent[] = [
       ...checks.flatMap((check) => {
         if (check.tool === 'git' || !check.path) return []
@@ -256,42 +249,46 @@ export class EnvironmentService {
     ]
     const previous = this.last
     const cliInstallations = agentCliInstallations({ checks, detectedAgents }, platform)
-    this.last = { checks, detectedAgents, cliInstallations, searchPath: pathEnv.split(delimiter).filter(Boolean), checkedAt: this.now() }
-    if (!previous || JSON.stringify({ checks: previous.checks, detectedAgents: previous.detectedAgents, searchPath: previous.searchPath }) !==
-      JSON.stringify({ checks, detectedAgents, searchPath: this.last.searchPath })) this.options.changed?.(this.last)
+    this.last = { checks, detectedAgents, cliInstallations, ...connectors, searchPath: pathEnv.split(delimiter).filter(Boolean), checkedAt: this.now() }
+    if (!previous || JSON.stringify({ checks: previous.checks, detectedAgents: previous.detectedAgents, searchPath: previous.searchPath, connectors: previous.connectors, connectorProblems: previous.connectorProblems }) !==
+      JSON.stringify({ checks, detectedAgents, searchPath: this.last.searchPath, connectors: this.last.connectors, connectorProblems: this.last.connectorProblems })) this.options.changed?.(this.last)
     return this.last
   }
 
-  private async checkTool(tool: EnvironmentTool): Promise<EnvironmentCheck> {
+  private async checkTool(tool: EnvironmentTool): Promise<Looked> {
     if (isAgentKind(tool)) {
-      if (agentCliAccess.blocked(tool)) return this.last?.checks.find((check) => check.tool === tool) ?? { tool, status: 'unknown', path: null, version: null, signedIn: null }
+      if (agentCliAccess.blocked(tool)) {
+        const check = this.last?.checks.find((each) => each.tool === tool) ?? { tool, status: 'unknown', path: null, version: null, signedIn: null }
+        const { connectors, connectorProblems } = this.last ?? {}
+        return { check, ...(agentDescriptor(tool).dynamicBackends ? { added: { connectors, connectorProblems } } : {}) }
+      }
       return agentCliAccess.use(tool, () => this.detectTool(tool))
     }
     return this.detectTool(tool)
   }
 
-  private async detectTool(tool: EnvironmentTool): Promise<EnvironmentCheck> {
+  private async detectTool(tool: EnvironmentTool): Promise<Looked> {
     const { pathEnv, options: { platform, signedIn, authentication } } = this
     const adapter = isAgentKind(tool) ? adapterOf(tool) : undefined
     const detect = adapter?.detect
     if (detect) {
       // One agent whose detection throws (a Windows shim only a shell could run) is that agent's
       // problem, not every agent's: it is reported unknown and the rest are still checked.
-      const detected = await detect(pathEnv, platform).catch(async () => ({
+      const { added, ...detected } = await detect(pathEnv, platform).catch(async (): Promise<AgentDetection> => ({
         status: 'unknown' as const, version: null, path: await findOnPath(tool, pathEnv, platform).catch(() => null), signedIn: null, problem: 'probe-failed' as const
       }))
       const login = detected.status === 'ok' && adapter?.nativeAccountLogin ? { nativeAccountLogin: true as const } : {}
       if (detected.status === 'ok' && detected.signedIn !== true) {
         const auth = authentication?.[tool]
         const identity = auth ? await auth().catch(() => ({ signedIn: null })) : { signedIn: signedIn[tool] ? await signedIn[tool](detected.signedIn).catch(() => null) : null }
-        if (identity.signedIn === true || (detected.signedIn === null && identity.signedIn !== null)) return { tool, ...detected, ...login, ...identity }
+        if (identity.signedIn === true || (detected.signedIn === null && identity.signedIn !== null)) return { check: { tool, ...detected, ...login, ...identity }, added }
       }
-      return { tool, ...detected, ...login }
+      return { check: { tool, ...detected, ...login }, added }
     }
     const path = await findOnPath(tool, pathEnv, platform)
     if (!path || (tool === 'git' && platform === 'darwin' && await (this.options.macGitStub ?? isMacGitStub)(path))) {
       const installer = tool === 'git' && await gitInstaller(pathEnv, platform)
-      return { tool, status: 'missing', version: null, path: null, signedIn: null, ...(installer && { gitInstaller: installer }) }
+      return { check: { tool, status: 'missing', version: null, path: null, signedIn: null, ...(installer && { gitInstaller: installer }) } }
     }
     const version = await this.version(path)
     const status = version === null ? 'unknown' : 'ok'
@@ -299,13 +296,15 @@ export class EnvironmentService {
     const auth = authentication?.[tool]
     const identity = auth ? await auth().catch(() => ({ signedIn: null })) : { signedIn: signedIn[tool] ? await signedIn[tool]().catch(() => null) : null }
     return {
-      tool,
-      status,
-      version,
-      path,
-      ...login,
-      ...identity,
-      ...(version === null ? { problem: 'probe-failed' as const } : {})
+      check: {
+        tool,
+        status,
+        version,
+        path,
+        ...login,
+        ...identity,
+        ...(version === null ? { problem: 'probe-failed' as const } : {})
+      }
     }
   }
 

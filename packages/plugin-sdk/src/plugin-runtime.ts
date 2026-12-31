@@ -230,6 +230,7 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
   if (manifest.contributes.sources.some((entry) => entry.commentSync === 1 && !sources.get(entry.id)?.comments)) throw new Error('Comment sync capability requires a comments implementation')
   if (manifest.contributes.sources.some((entry) => { const source = sources.get(entry.id); return entry.writeback === 1 && !(source?.transitions && source.transition && (source.comment || entry.writebackComment === false)) })) throw new Error('Writeback capability requires transitions, transition and comment implementations')
   if (manifest.contributes.sources.some((entry) => entry.commentMentions === 1 && (entry.writeback !== 1 || !sources.get(entry.id)?.comment))) throw new Error('Comment mentions capability requires writeback and a comment implementation')
+  if (manifest.contributes.sources.some((entry) => entry.credentialRenewal === 1 && !sources.get(entry.id)?.renewCredential)) throw new Error('Credential renewal capability requires a renewCredential implementation')
   const env = options.env ?? process.env
   const controller = new AbortController()
   let closed = false
@@ -487,6 +488,10 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
       }
       case 'envCredential': return source.envCredential?.(env) ?? null
       case 'login': return source.login(session, pluginSchemas.login.params.parse(params).settings, signal)
+      case 'renewCredential': {
+        const { settings, credential } = pluginSchemas.renewCredential.params.parse(params)
+        return (await source.renewCredential?.(settings, credential, signal)) ?? null
+      }
       case 'list': {
         const { settings, credential } = pluginSchemas.list.params.parse(params)
         return source.list(settings, credential, signal)
@@ -508,9 +513,9 @@ export function pluginRuntime(options: PluginRegistration & Pick<SourceOptions, 
         return source.transitions(settings, credential, key, signal)
       }
       case 'transition': {
-        const { settings, credential, key, id } = pluginSchemas.transition.params.parse(params)
+        const { settings, credential, key, id, values } = pluginSchemas.transition.params.parse(params)
         if (!source.transition) throw new SourceError('request-failed', '来源不支持回写')
-        return source.transition(settings, credential, key, id, signal)
+        return source.transition(settings, credential, key, id, signal, { ...(values ? { values } : {}) })
       }
       case 'comment': {
         const { settings, credential, key, markdown, writeId, mentions } = pluginSchemas.comment.params.parse(params)

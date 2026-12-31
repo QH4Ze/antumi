@@ -1,5 +1,6 @@
 import { flagOf, numberOf, numberOrNull, recordOrNull, textOf, textOrNull, textsOf } from '../link/json'
 import type { JsonValue } from '../link/json'
+import { connectorName } from './connectors'
 import { say } from './words'
 
 // The fields of core's Conversation (packages/protocol/src/conversation.ts) the phone shows, read
@@ -19,6 +20,8 @@ export interface Conversation {
   id: string
   title: string
   agent: string
+  // Which one of its kind it runs, for an agent the user connected (model/connectors.ts); else null.
+  backend: string | null
   projectPaths: string[]
   sessionId: string | null
   updatedAt: number
@@ -121,6 +124,7 @@ export function parseConversation(value: JsonValue | undefined): Conversation | 
     id: id,
     title: textOf(record['title'], ''),
     agent: agent,
+    backend: textOrNull(record['backend']),
     projectPaths: textsOf(record['projectPaths']),
     sessionId: textOrNull(record['sessionId']),
     updatedAt: numberOf(record['updatedAt'], 0),
@@ -180,6 +184,7 @@ export function parseCachedConversation(value: JsonValue | undefined): Conversat
     id: id,
     title: textOf(record['title'], ''),
     agent: agent,
+    backend: textOrNull(record['backend']),
     projectPaths: textsOf(record['projectPaths']),
     sessionId: textOrNull(record['sessionId']),
     updatedAt: numberOf(record['updatedAt'], 0),
@@ -262,12 +267,14 @@ const AGENT_NAMES: Record<string, string> = {
   qodercn: 'Qoder CN（国内版）',
   kiro: 'Kiro CLI',
   openclaw: 'OpenClaw',
-  penguin: 'PenguinHarness'
+  penguin: 'PenguinHarness',
+  connector: '自定义智能体'
 }
 
-// An agent a newer core added shows by its id.
-export function agentName(agent: string): string {
-  return AGENT_NAMES[agent] ?? agent
+// An agent a newer core added shows by its id. backend: a conversation's own, where it is one's
+// agent that is named.
+export function agentName(agent: string, backend: string | null = null): string {
+  return connectorName(agent, backend) ?? AGENT_NAMES[agent] ?? agent
 }
 
 export function folderName(path: string): string {
@@ -277,7 +284,8 @@ export function folderName(path: string): string {
 
 export function where(conversation: Conversation): string {
   const project = conversation.projectPaths.length > 0 ? folderName(conversation.projectPaths[0]) : null
-  return project === null ? agentName(conversation.agent) : `${agentName(conversation.agent)} · ${project}`
+  const agent = agentName(conversation.agent, conversation.backend)
+  return project === null ? agent : `${agent} · ${project}`
 }
 
 // A path the agent named, shown from the conversation's project; macOS reports /tmp and /var

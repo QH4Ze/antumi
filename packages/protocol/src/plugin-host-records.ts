@@ -373,6 +373,8 @@ export const pluginDataMethods = {
 // What notify asks a client to show (notification plugins.notification). Sent only to a client
 // that declared it reads it (system.hello `reads`), and never to a phone.
 export const PLUGIN_NOTIFICATIONS_READ = 'plugin-notifications'
+// plugins.pageBadgesChanged, likewise only to a client that declares it and never to a phone.
+export const PLUGIN_PAGE_BADGES_READ = 'plugin-page-badges'
 // The same for views (plugin-views.ts), each sent only to a client declaring it and never to a
 // phone: plugins.viewChanged; plugins.badgesChanged; chat cards as they are, which any other
 // client gets as an info notice saying their fallback.

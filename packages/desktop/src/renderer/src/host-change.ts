@@ -230,7 +230,11 @@ export async function moveDraft(from: HostKey, to: HostKey, draft: ComposerDraft
   const images = await moveChatImages(from, to, draft.images)
   if (!images) return null
   const { value, left } = await moveText(from, to, draft, projects)
-  return { draft: { ...value, images }, left }
+  const quotes = draft.quotes?.map((quote) => {
+    const image = quote.image && images[draft.images.findIndex(({ id }) => id === quote.image)]?.id
+    return image ? { ...quote, image } : quote
+  })
+  return { draft: { ...value, images, ...(quotes?.length ? { quotes } : {}) }, left }
 }
 
 export async function moveChatImages(from: HostKey, to: HostKey, images: readonly ChatImage[]): Promise<ChatImage[] | null> {
@@ -254,4 +258,4 @@ export async function swapDrafts(from: { host: HostKey; slot: string | null }, t
   return moved
 }
 
-const isEmpty = ({ text, images }: ComposerDraft) => !text && images.length === 0
+const isEmpty = ({ text, images, quotes }: ComposerDraft) => !text && images.length === 0 && !quotes?.length

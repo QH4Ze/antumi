@@ -20,20 +20,24 @@ import { radius, space, type, useTheme } from '../theme'
 export function useStartChoices(initialAgent?: AgentKind) {
   const [projects, setProjects] = useState<string[] | null>(null)
   const [project, setProject] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const choices = useReadyAgents(undefined, initialAgent)
   // Asked again on each connection, so a sheet opened while reconnecting fills in once online.
   const welcome = useSession((state) => state.welcome)
   useEffect(() => {
     if (!welcome) return
     let live = true
+    setFailed(false)
     void recentProjects().then((list) => {
       if (!live) return
+      if (!list) return setFailed(true)
       setProjects(list)
       setProject((current) => current ?? list[0] ?? null)
     })
     return () => { live = false }
-  }, [welcome])
-  return { projects, project, setProject, ...choices }
+  }, [welcome, attempt])
+  return { projects, project, setProject, projectsFailed: failed && projects === null, retryProjects: () => setAttempt((current) => current + 1), ...choices }
 }
 
 export function useReadyAgents(exclude?: AgentKind, initial?: AgentKind) {
@@ -90,8 +94,9 @@ export function AgentPicker({ title, agents, agent, onPick, failed = false, onRe
 }
 
 // Recent projects in a sheet, several for one conversation or task: the first picked is the
-// primary, where the agent works; picking it away hands that to the next. The last one stays.
-export function ProjectsSheet({ projects, picked, onChange, onClose, browse = false }: { browse?: boolean; projects: readonly string[]; picked: readonly string[]; onChange: (picked: string[]) => void; onClose: () => void }) {
+// primary, where the agent works; picking it away hands that to the next. Conversations may also
+// explicitly choose no project.
+export function ProjectsSheet({ projects, picked, onChange, onClose, browse = false, allowNone = false }: { browse?: boolean; allowNone?: boolean; projects: readonly string[]; picked: readonly string[]; onChange: (picked: string[]) => void; onClose: () => void }) {
   const [trail, setTrail] = useState<string[] | null>(null)
   if (trail) return <Sheet title={t('otherFolder')} onClose={onClose}>
     <Button label={t('back')} onPress={() => setTrail(trail.length ? trail.slice(0, -1) : null)} />
@@ -107,6 +112,7 @@ export function ProjectsSheet({ projects, picked, onChange, onClose, browse = fa
   }
   return (
     <Sheet title={t('projects')} onClose={onClose}>
+      {allowNone && <Button label={t('noProject')} onPress={() => { onChange([]); onClose() }} />}
       {browse && <Button label={t('otherFolder')} onPress={() => setTrail([])} />}
       {projects.length > 0 && <Muted>{t('projectsHint')}</Muted>}
       <ChoiceList

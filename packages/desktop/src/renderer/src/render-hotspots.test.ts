@@ -2,8 +2,9 @@ import { container } from './test-dom'
 import { act, createElement, Profiler, type ProfilerOnRenderCallback } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ChatSettings, type ChatItem } from '@antumi/protocol'
+import { ChatSettings, TodoList, type ChatItem } from '@antumi/protocol'
 import { useChat } from './chat-state'
+import { receiveTodos } from './conversation-todos'
 import { AgentRequests } from './components/AgentRequests'
 import { useChatMentionMenu } from './components/ChatMentionMenu'
 import { ConversationChat } from './components/ConversationChat'
@@ -182,6 +183,25 @@ describe('render hotspots', () => {
     expect(counts.listHeaders).toBe(0)
 
     await act(() => setLanguage('zh-CN'))
+    expect(counts.listHeaders).toBe(1)
+  })
+
+  it('redraws ConversationList for to-dos only while activity orders it, and only when one opens or closes', () => {
+    connected(HERE, { conversations: byId(chat(1, 'Chat 1'), chat(2, 'Chat 2')) })
+    const todos = (...done: boolean[]) => act(() => receiveTodos(uuid(1), TodoList.parse([{
+      id: 'g', title: 'After', note: null, createdAt: 1, updatedAt: 1,
+      items: done.map((each, i) => ({ id: `${i}`, text: `To-do ${i}`, owner: 'user', done: each, createdAt: 1, doneAt: each ? 2 : null }))
+    }])))
+    act(() => root.render(createElement(ConversationList)))
+    counts.listHeaders = 0
+    todos(false, false)
+    expect(counts.listHeaders).toBe(0)
+
+    act(() => usePreferences.setState({ conversationActivityFirst: true }))
+    counts.listHeaders = 0
+    todos(true, false)
+    expect(counts.listHeaders).toBe(0)
+    todos(true, true)
     expect(counts.listHeaders).toBe(1)
   })
 })

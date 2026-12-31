@@ -1,4 +1,4 @@
-import type { AccountCheckin, AgentAuthentication, AgentCliInstallation, AgentKind, ChatCatalog, ChatModel, ChatModelRequest, ChatPermissionMode, EnvironmentCheck, FileRewind, KnowledgeBase } from '@antumi/protocol'
+import type { AccountCheckin, AgentAuthentication, AgentCliInstallation, AgentKind, ChatCatalog, ChatModel, ChatModelRequest, ChatPermissionMode, Environment, EnvironmentCheck, FileRewind, KnowledgeBase } from '@antumi/protocol'
 import type { AccountAuthCommand, AgentCommand, AgentMcpServer, McpServer } from '../agent-command'
 import type { ChatDriver, ChatPreferences, ChatStageOptions } from '../chat-driver'
 import type { ResetCreditUse, UsageSource } from '../usage-source'
@@ -174,7 +174,9 @@ export type AccountSupport = {
   loginToken?(accessToken: string, edition: string, headers: Record<string, string>): Record<string, string>
 }
 
-export type AgentDetection = Omit<EnvironmentCheck, 'tool'>
+// `added`: for a kind the user adds agents to (dynamicBackends), those and what could not be read as
+// one, reported beside the check.
+export type AgentDetection = Omit<EnvironmentCheck, 'tool'> & { added?: Pick<Environment, 'connectors' | 'connectorProblems'> }
 
 // A one-off request: the prompt on stdin or in argv, and the answer on stdout or in a file.
 export type QuickCommand = { command: string; args: string[]; stdin: string | null; output: 'stdout' | 'file'; env?: Record<string, string>; unsetEnv?: readonly string[] }
@@ -200,14 +202,17 @@ export type AgentStage = { sessionsRoot: string; conversationId: string; stageId
 // leadingArgs go before the command's own (the script a runtime runs), args after them.
 type PreparedLaunch = { command?: string; leadingArgs?: readonly string[]; args?: readonly string[]; env?: Record<string, string>; unsetEnv?: readonly string[] }
 
-// Context passed when enriching a finished turn's request metrics from agent-local storage.
-export type TurnRequestContext = {
+export type AgentSessionContext = {
   sessionsRoot: string
   conversationId: string
   backend?: string | null
   accountHome?: string
   route?: { providerId: string; baseUrl: string } | null
   providerSessionId: string
+}
+
+// Context passed when enriching a finished turn's request metrics from agent-local storage.
+export type TurnRequestContext = AgentSessionContext & {
   turnStartedAt: number | null
   turnEndedAt: number
   requests: readonly ChatModelRequest[]
@@ -417,6 +422,8 @@ export interface AgentAdapter {
     command(prompt: string, model: string | null, outputFile: string, accountEnv?: Record<string, string> | null): QuickCommand | Promise<QuickCommand>
     parse(printed: string, model: string | null): QuickAnswer
   }
+  // Extra folder scoped to this stage's own session, only for images linked in replies.
+  replyImageRoot?(context: AgentSessionContext): { path: string; anchor: string } | null
   // Enriches a finished turn's request metrics asynchronously from agent-local session storage
   // when the wire protocol lacks per-request breakdowns. Returning null keeps the driver's own metrics.
   turnRequests?(context: TurnRequestContext): Promise<ChatModelRequest[] | null> | ChatModelRequest[] | null

@@ -184,7 +184,10 @@ it('explains a held team result instead of saying the agent has not paused', () 
     answers: null, resolution: null
   }
   const render = (resultHeld: boolean) => renderToStaticMarkup(createElement(ChatQuestionCard, { conversationId: 'member', item, resultHeld }))
-  expect(render(false)).toContain('Agent 没停下来等')
+  const pending = render(false)
+  expect(pending).toContain('Agent 没停下来等')
+  expect(pending).toContain('aria-expanded="true">收起</button>')
+  expect(pending).toContain('Publish?')
   expect(render(true)).toContain('等待你回答，结果尚未交给队长')
   expect(render(true)).not.toContain('Agent 没停下来等')
 })

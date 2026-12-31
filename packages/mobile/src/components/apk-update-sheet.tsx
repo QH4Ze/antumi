@@ -51,6 +51,9 @@ export function ApkUpdateSheet() {
       ) : (
         <Button label={t(stage.kind === 'downloadFailed' ? 'retry' : 'updateNow')} kind="primary" onPress={() => void downloadApk()} wide />
       )}
+      {stage.kind === 'downloadFailed' && stage.mirrored ? (
+        <Button label={t('updateDirect')} onPress={() => void downloadApk('github')} wide />
+      ) : null}
       <Button label={t('updateBrowser')} kind="ghost" onPress={() => { cancelApkDownload(); downloadInBrowser(update) }} wide />
     </Sheet>
   )

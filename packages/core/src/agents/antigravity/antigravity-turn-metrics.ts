@@ -2,12 +2,11 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChatModelRequest } from '@antumi/protocol'
-import type { TurnRequestContext } from '../agent-adapter'
+import type { AgentSessionContext, TurnRequestContext } from '../agent-adapter'
 import { openTranscriptDb, transcriptTables } from '../../sqlite-transcripts'
 import { protoFieldIter, type ProtoField } from '../../transcript-protobuf'
 import { canEnrichRequestOutput } from '../../turn-requests'
-import { backendDataDir } from './antigravity-backend'
-import { antigravityProviderHome } from './antigravity-provider'
+import { antigravitySessionFolder } from './antigravity-provider'
 
 // Covers timer granularity between prompt send and step creation without overlapping prior stages.
 const START_TOLERANCE_MS = 50
@@ -208,10 +207,8 @@ function sleepUnref(ms: number): Promise<void> {
   })
 }
 
-export function antigravitySessionDbFile(context: Pick<TurnRequestContext, 'sessionsRoot' | 'conversationId' | 'backend' | 'accountHome' | 'route' | 'providerSessionId'>): string {
-  const dataDir = context.route
-    ? backendDataDir('agy-cli', antigravityProviderHome(context.sessionsRoot, context.conversationId, context.route))
-    : backendDataDir(context.backend === 'agy-cli' ? 'agy-cli' : 'managed-acp', context.accountHome)
+export function antigravitySessionDbFile(context: AgentSessionContext): string {
+  const { data: dataDir } = antigravitySessionFolder(context)
   return path.join(dataDir, 'conversations', `${context.providerSessionId}.db`)
 }
 

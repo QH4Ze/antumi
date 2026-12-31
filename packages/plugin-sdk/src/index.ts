@@ -15,7 +15,7 @@ export type { PluginToolArgs, PluginToolResult } from '../../protocol/src/plugin
 export type { PluginBrowserRequest, PluginBrowserResult, PluginBrowserResponse } from '../../protocol/src/plugin-browser.js'
 export { SourceError } from './source-error.js'
 export { PluginError } from './plugin-error.js'
-export type { SourcePlugin, SourceSettings, SourceCredential, SourceIssueDetail, SourceFetchOptions, LoginSession } from './source-plugin.js'
+export type { SourcePlugin, SourceSettings, SourceCredential, SourceIssueDetail, SourceFetchOptions, SourceTransitionRequest, LoginSession } from './source-plugin.js'
 export { PLUGIN_PROTOCOL_VERSION, PluginManifest } from '../../protocol/src/plugin.js'
 export { MAX_ATTACHMENT_BYTES, MAX_TASK_IMAGES } from '../../protocol/src/attachments.js'
 export { MAX_SOURCE_IMAGE_BYTES } from '../../protocol/src/plugin.js'
@@ -24,6 +24,6 @@ export type { SettingField, LoginPrompt, LoginNotice, SourceFailure, SourceProbl
 
 export * from '../../protocol/src/source-comments.js'
 export { MAX_WRITEBACK_COMMENT, SourceTransitionOption } from '../../protocol/src/source-writeback.js'
-export type { SourceTransitions, SourceStatusResult, SourceCommentResult, SourceUser } from '../../protocol/src/source-writeback.js'
+export type { SourceTransitions, SourceTransitionInput, SourceTransitionValues, SourceStatusResult, SourceCommentResult, SourceUser } from '../../protocol/src/source-writeback.js'
 export { commentState, commentPage } from './comment-pagination.js'
 export { pickText } from '../../protocol/src/translation-chain.js'

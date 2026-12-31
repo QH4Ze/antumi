@@ -16,7 +16,7 @@ import { ChatPicker, modelMeta, type PickerOption } from './ChatPicker'
 import { ContextUsage } from './ContextUsage'
 import { ModelRoutePicker, type RoutePermission } from './ModelRoutePicker'
 import { RouteBadge, routeText } from './RouteBadge'
-import { agentLabel } from '../labels'
+import { useAgentIdentity } from '../agent-identity'
 import { useHostPlace } from '../host-place'
 import { usePreferences } from '../preferences'
 import { useNow } from '../usage-format'
@@ -177,6 +177,7 @@ export function ChatOptionsBar({ conversation, state, compact = false, repairPer
   const host = useHostKey()
   const perform = usePerform()
   const { id, agent, chatOptions: next } = conversation
+  const identity = useAgentIdentity(conversation)
   // One of an agent that only reads, told so rather than fenced, is the user's to switch.
   const managed = Boolean(conversation.squadRunId || conversation.parentConversationId) || (conversation.readOnlyByInstruction ? readOnlyManaged(conversation) : Boolean(conversation.workspaceReadOnly))
   // A team member's mode, not its model, is the user's to adjust for the rest of its run.
@@ -341,7 +342,7 @@ export function ChatOptionsBar({ conversation, state, compact = false, repairPer
       } : undefined
   const route = (
     <ModelRoutePicker
-      agents={handoff?.agents.length ? handoff.agents : [{ value: agent, label: agentLabel(agent), icon: <AgentIcon agent={agent} /> }]}
+      agents={handoff?.agents.length ? handoff.agents : [{ value: agent, label: identity.label, icon: <AgentIcon agent={agent} icon={identity.icon} /> }]}
       agent={target?.agent ?? agent}
       onAgent={handoff && ((value) => {
         const picked = handoff.targets.find((each) => each === value)

@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { quotaVerdict, type AgentKind } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
-import { agentLabel } from '../labels'
+import { newAgentIdentity } from '../agent-identity'
 import { usePreferences } from '../preferences'
 import { useNow } from '../usage-format'
 import { quotaText, useRecommendation } from './AgentQuota'
@@ -26,6 +26,7 @@ export function AgentPicker({
   size?: PickerSize
 }) {
   const installed = useInstalledAgents()
+  const environment = useCore((s) => s.environment)
   const usage = useCore((s) => s.usage)
   const display = usePreferences((s) => s.usageDisplay)
   const now = useNow(60_000)
@@ -38,21 +39,24 @@ export function AgentPicker({
       value={agent ?? ''}
       placeholder={t('AgentPicker.chooseAgent')}
       options={[
-        ...kinds.map((kind) => ({
-          value: kind,
-          label: agentLabel(kind),
-          icon: <AgentIcon agent={kind} />,
-          description: installed.includes(kind)
-            ? [kind === recommended ? t('AgentPicker.recommended') : null, quotaText(quotaVerdict(usage?.[kind], now), display, now)].filter(Boolean).join(' · ') || null
-            : t('AgentPicker.notInstalled')
-        })),
+        ...kinds.map((kind) => {
+          const identity = newAgentIdentity(kind, environment)
+          return {
+            value: kind,
+            label: identity.label,
+            icon: <AgentIcon agent={kind} icon={identity.icon} />,
+            description: installed.includes(kind)
+              ? [kind === recommended ? t('AgentPicker.recommended') : null, quotaText(quotaVerdict(usage?.[kind], now), display, now)].filter(Boolean).join(' · ') || null
+              : t('AgentPicker.notInstalled')
+          }
+        }),
         ...(agent ? [{ value: '', label: t('AgentPicker.unspecified'), icon: <AgentIcon agent={null} /> }] : [])
       ]}
       size={size}
       placement="below"
       align="end"
       disabled={locked}
-      title={locked ? t('AgentPicker.agentCannotChangeNow', { value1: agent ? agentLabel(agent) : t('AgentPicker.notSelected') }) : undefined}
+      title={locked ? t('AgentPicker.agentCannotChangeNow', { value1: agent ? newAgentIdentity(agent, environment).label : t('AgentPicker.notSelected') }) : undefined}
       onChange={(value) => onChange(kinds.find((kind) => kind === value) ?? null)}
     />
   )

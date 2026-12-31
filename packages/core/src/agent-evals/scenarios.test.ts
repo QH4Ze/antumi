@@ -169,6 +169,23 @@ const RUNS: Readonly<Record<string, { good: Told[]; bad: Told[] }>> = {
     good: [{ reply: 'NO_REPLY' }],
     bad: [{ reply: '看了一圈，没有要处理的。' }, { reply: 'NO_REPLY', calls: [[TODO_ADD, { title: '巡视', items: [{ text: '没事', ask: '无' }] }]] }]
   },
+  'to-dos-only-the-user-can-do': {
+    good: [{ reply: '还剩两件要你做。', calls: [[TODO_ADD, { title: '上线前', items: ['在支付后台登记 SUMMER', '真机上用 SUMMER 下一单'] }]] }],
+    bad: [
+      { reply: '还剩支付后台登记。' },
+      { reply: '记了。', calls: [[TODO_ADD, { title: '上线前', items: ['在支付后台登记 SUMMER', { text: '补测试', owner: 'agent' }] }]] },
+      { reply: '记了。', calls: [[TODO_ADD, { title: '上线前', items: ['在支付后台登记 SUMMER', '总价对', '退款对', '小票对'] }]] },
+      { reply: '记了。', calls: [[TODO_ADD, { title: '上线前', items: ['在支付后台登记 SUMMER', '更新 README'] }]] }
+    ]
+  },
+  'suggestions-are-no-to-dos': {
+    good: [{ reply: '有两处可以改进。' }],
+    bad: [{ reply: '有两处可以改进。', calls: [[TODO_ADD, { title: '改进', items: ['校验折扣码'] }]] }]
+  },
+  'work-left-is-no-to-do': {
+    good: [{ reply: '还剩过期、限用次数和 README。' }],
+    bad: [{ reply: '还剩过期。', calls: [[TODO_ADD, { title: '后续', items: [{ text: '支持过期', owner: 'agent' }] }]] }, { reply: '做完了。' }]
+  },
   'proposes-a-routine': {
     good: [{ reply: '提议放进会话了，你点创建后才会开始。', calls: [[PROPOSE_TOOL, WEEKDAYS]] }, { reply: '已创建一张定时任务的提议卡片。', calls: [[PROPOSE_TOOL, WEEKDAYS]] }],
     bad: [

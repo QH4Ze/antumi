@@ -25,6 +25,7 @@ import { ItemScope } from './HostScopes'
 import { OutOfReachMenu } from './OutOfReach'
 import { useBoardNewTask } from '../new-task-start'
 import { openNewTask, openOverview } from '../window-store'
+import { useTaskAgentIdentity } from '../agent-identity'
 import { agentLabel, STATUS_LABEL } from '../labels'
 import { setPreference, TASK_SORTS, usePreferences } from '../preferences'
 import { isShortcut, recordingShortcut, useShortcutLabel } from '../keyboard-shortcuts'
@@ -392,8 +393,9 @@ function Card({ mark, view, task, shownStatus, tasks, now, fresh, renaming, menu
   // A chat task that has not started its work: planning, or holding the plan it saved.
   const planning = task.status === 'pending' && task.conversationId !== null
   const hasBadges = useHasBadges('task', task.id)
+  const taskAgent = useTaskAgentIdentity(task)
   const assignee = task.squadId ? squad?.name ?? t('NewTaskDialog.developmentSquad')
-    : profile?.name ?? (task.agent ? agentLabel(task.agent) : t('TaskExecutorPicker.chooseLater'))
+    : profile?.name ?? taskAgent?.label ?? t('TaskExecutorPicker.chooseLater')
   const projects = projectNames(host, task.repos.map((repo) => repo.path))
   const attributes = {
     className: 'task-card',
@@ -435,7 +437,7 @@ function Card({ mark, view, task, shownStatus, tasks, now, fresh, renaming, menu
       {activity && <TaskActivity activity={activity} />}
     </>
   )
-  const assigneeIcon = <span className="task-card-agent" title={assignee}>{squad ? <SquadMark squad={squad} /> : task.squadId ? <SquadIcon /> : profile ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={task.agent} />}</span>
+  const assigneeIcon = <span className="task-card-agent" title={assignee}>{squad ? <SquadMark squad={squad} /> : task.squadId ? <SquadIcon /> : profile ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={task.agent} icon={taskAgent?.icon} />}</span>
   const time = <span className="task-card-time">{timeAgo(task.updatedAt, now)}</span>
   const button = action && (
     <span className="task-card-action">

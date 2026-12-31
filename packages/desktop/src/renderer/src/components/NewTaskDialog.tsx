@@ -11,6 +11,7 @@ import { AgentKind, IMAGE_MIME_TYPES, type RpcParams, type TaskImage } from '@an
 import { selectTask, useCore, useHostKey, usePerform } from '../core-store'
 import { dismissError, closeNewTask, openNewTask, showError, useWindow } from '../window-store'
 import { defaultAgent } from '../default-agent'
+import { useNewAgentNames } from '../agent-identity'
 import { useInstalledAgents } from '../installed-agents'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { AgentQuotaHint, useRecommendation } from './AgentQuota'
@@ -77,6 +78,7 @@ export function NewTaskDialog() {
   const providerOverride = agent ? providerOverrides[agent] : undefined
   const providerId = providerOverride === undefined ? draftProvider : providerOverride
   const installed = useInstalledAgents()
+  const names = useNewAgentNames()
   const recommended = useRecommendation(installed)?.agent ?? null
   const squads = useCore((state) => state.squads)
   const providers = useCore((state) => state.modelProviders)
@@ -360,7 +362,7 @@ export function NewTaskDialog() {
               label={t('NewTaskDialog.assignee')}
               value={executorValue({ agent, squadId, profileId })}
               placeholder={squadId ? t('NewTaskDialog.developmentSquad') : t('AgentPicker.chooseAgent')}
-              options={executorOptions(installed, squads, squadId, recommended, profiles, profileId)}
+              options={executorOptions(installed, squads, squadId, names, recommended, profiles, profileId)}
               search={{ label: t('TaskExecutorPicker.search'), empty: t('TaskExecutorPicker.noMatches') }}
               size="large"
               placement="below"

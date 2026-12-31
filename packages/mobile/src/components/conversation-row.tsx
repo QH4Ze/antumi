@@ -82,7 +82,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, sni
           </Text>
         ) : null}
         <View style={styles.line3}>
-          <AgentTile agent={conversation.agent} face={face} />
+          <AgentTile agent={conversation.agent} backend={conversation.backend} face={face} />
           <Text style={[type.meta, styles.shrink, { color: theme.text3 }]} numberOfLines={1}>{caller ? waitingContext(conversation, caller) : where(conversation)}</Text>
           {answers && status === 'waiting' && ((question && operate) || opens) ? (
             <Pressable accessibilityRole="button" hitSlop={12} onPress={() => { tap(); open() }} style={styles.answer}>

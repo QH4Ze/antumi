@@ -223,6 +223,36 @@ describe('mobile Markdown fences', () => {
   })
 })
 
+describe('local pictures in replies', () => {
+  it('puts a preview under each list item that names it, once even through emphasis', () => {
+    const path = 'file:///C:/agent/brain/session/scratch/first.png'
+    const text = [
+      '- before [first](' + path + ') and **[again](' + path + ')**',
+      '- second ![shot](after%2041.PNG)',
+      '- last [one](' + path + ')'
+    ].join('\n')
+    const tree = Markdown({ text, renderImage: (href) => '<' + href + '>' })
+    expect(textContent(tree)).toBe('•before first and again<' + path + '>•second [shot]<after%2041.PNG>•last one<' + path + '>')
+    expect(textContent(Markdown({ text }))).not.toContain(path)
+  })
+
+  it.each(['[image](a.jpg)', '![image](a.jpg)', '> [image](a.jpg)', '[image][id]\n\n[id]: a.jpg', '| A |\n|---|\n| ![B](a.jpg) |'])('finds the actual link in %s', (text) => {
+    const renderImage = vi.fn(() => null)
+    Markdown({ text, renderImage })
+    expect(renderImage.mock.calls).toEqual([['a.jpg']])
+  })
+
+  it('leaves no empty brackets for a picture without a caption', () => {
+    expect(textContent(Markdown({ text: '![](a.jpg)', renderImage: () => 'picture' }))).toBe('picture')
+  })
+
+  it('does not load code examples, external URLs, or non-image files', () => {
+    const renderImage = vi.fn(() => null)
+    Markdown({ text: '![x](https://example.org/a.png) [x](a.md) `[x](a.jpg)`\n\n    ![x](b.png)', renderImage })
+    expect(renderImage).not.toHaveBeenCalled()
+  })
+})
+
 describe('Markdown task lists', () => {
   it('draws a task as its mark and text, not the brackets again', () => {
     for (const source of ['- [x] done\n- [ ] open', '- [x] done\n\n- [ ] open']) {

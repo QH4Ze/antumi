@@ -42,7 +42,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, realpath, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { isPluginToolsServer, agentCallOpen, antumiToolsOff, handedOutItems, channelPlatform, isHome, isLocked, latestStartedAgent, mobileAccounts, coreUrl, untrustedSource, SOURCE_REPORT_LIMIT, isStartRef, AGENT_KINDS, agentReadiness, backendChoice, agentDescriptor, agentQuestionCallIds, agentResultCallIds, providerEndpoint, PLUGIN_INTERFACE_VERSION, PROTOCOL_VERSION, sourceExecutors, quotaVerdict, DEFAULT_ACCOUNT, sameProjectColors, usageAccount, usageReadable, type AgentAuthentication, type AgentKind, type AgentUsage, type ChatItem, type ChatSettings, type Task, type SourceTaskProposal, isTaskOver } from '@antumi/protocol'
+import { AUTO_BACKEND, isPluginToolsServer, agentCallOpen, antumiToolsOff, handedOutItems, channelPlatform, isHome, isLocked, latestStartedAgent, mobileAccounts, coreUrl, untrustedSource, SOURCE_REPORT_LIMIT, isStartRef, AGENT_KINDS, agentReadiness, backendChoice, agentDescriptor, agentQuestionCallIds, agentResultCallIds, providerEndpoint, PLUGIN_INTERFACE_VERSION, PROTOCOL_VERSION, sourceExecutors, quotaVerdict, DEFAULT_ACCOUNT, sameProjectColors, usageAccount, usageReadable, type AgentAuthentication, type AgentKind, type AgentUsage, type ChatItem, type ChatSettings, type Task, type SourceTaskProposal, isTaskOver } from '@antumi/protocol'
 import packageJson from '../package.json' with { type: 'json' }
 import { removeCoreEndpoint, antumiPaths, writeCoreEndpoint } from '@antumi/protocol/node'
 import { adapterOf } from './agents'
@@ -89,7 +89,7 @@ import { ProjectRegistry } from './project-registry'
 import { GitFavoriteStore } from './git-favorite-store'
 import { joinLinks, TaskStore } from './task-store'
 import { UsageLimitResumes } from './usage-limit-resume'
-import { ScheduleService } from './schedule-service'
+import { ScheduleService, type PinnedAccount } from './schedule-service'
 import { HomeRunNotes } from './home-run-notes'
 import { runPrecheck } from './routine-precheck'
 import { RoutineService, routineSummary } from './routine-service'
@@ -786,10 +786,12 @@ const analytics = new UsageAnalytics(paths.database, {
 })
 usage.decorateWith((entry) => analytics.withRates(entry))
 // Each agent's quota as what runs on it next sees it: its active account's, or, every account
-// being spent, the one that lifts first, which it will move to then.
+// being spent, the one that lifts first, which it will move to then. pinned: the account one
+// conversation was given, which it stays on whatever the others have.
 const standingUsage = {
-  list: () => AGENT_KINDS.flatMap((agent) => {
+  list: (pinned?: PinnedAccount) => AGENT_KINDS.flatMap((agent) => {
     const readings = usage.list().filter((entry) => entry.agent === agent)
+    if (pinned?.agent === agent && accounts.exists(agent, pinned.account)) return readings.filter((entry) => usageAccount(entry) === pinned.account)
     const active = readings.find((entry) => usageAccount(entry) === accounts.activeOf(agent))
     if (!active || !accounts.autoSwitching() || quotaVerdict(active, Date.now()).state !== 'exhausted') return active ? [active] : []
     const lifts = (entry: AgentUsage) => quotaVerdict(entry, Date.now()).window?.resetsAt ?? Number.POSITIVE_INFINITY
@@ -1082,7 +1084,8 @@ function chooseBackends(settings: ChatSettings): void {
   let changed = false
   for (const agent of AGENT_KINDS) {
     const adapter = adapterOf(agent)
-    const choice = backendChoice(settings, agent)
+    // The user's connectors come and go: the adapter takes one no longer there as auto.
+    const choice = agentDescriptor(agent).dynamicBackends ? settings.agentBackends?.[agent] ?? AUTO_BACKEND : backendChoice(settings, agent)
     if (!adapter.chooseBackend || choice === null || backendChoices.get(agent) === choice) continue
     const starting = !backendChoices.has(agent)
     backendChoices.set(agent, choice)

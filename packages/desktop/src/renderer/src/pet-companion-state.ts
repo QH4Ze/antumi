@@ -7,7 +7,7 @@ import { crashFailureKey, workFailureKey } from './pet-dismissed-failures'
 import { petMood } from './pet-mood'
 import type { Mood } from './pet-brain'
 import { projectName } from './project-names'
-import { agentLabel } from './labels'
+import { conversationAgentLabel } from './agent-identity'
 import { toolLabel } from './chat-tools'
 
 export type CompanionActivityState = 'idle' | 'thinking' | 'tool_running' | 'collaborating' | 'awaiting_approval' | 'awaiting_input' | 'completed' | 'failed'
@@ -202,7 +202,7 @@ export function deriveCompanionState(
     const rawTitle = isSquadMember && task ? `${task.title} · ${c.title}` : (task?.title ?? label.title)
     const entry: CompanionSessionEntry = {
       conversationId: c.id, title: plainTeamMentions(rawTitle), target, agent: c.agent,
-      agentName: (c.profile ? snapshot.agentProfiles?.[c.profile.id]?.name ?? c.profile.name : null) ?? agentLabel(c.agent), profileId: c.profile?.id ?? null,
+      agentName: (c.profile ? snapshot.agentProfiles?.[c.profile.id]?.name ?? c.profile.name : null) ?? conversationAgentLabel(c), profileId: c.profile?.id ?? null,
       projectPath: path, projectName: path ? projectName(hostOf(c.id), path) : null, isTask: Boolean(task), isSquad: Boolean(run || task?.squadId),
       squadName: run?.squad.name ?? null, state, activityText, toolName,
       pendingCount: request && (isWaiting || isAsking) ? request.open : 0,

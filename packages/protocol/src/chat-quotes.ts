@@ -2,6 +2,15 @@
 // source is the entry it came from, to find it again; null when it is not known.
 export type QuotedPassage = { source: string | null; text: string; note: string }
 
+// The source of what was picked on a page in the built-in browser. Its first line names it; the rest
+// (address, selector, HTML) is for the agent.
+export const BROWSER_QUOTE = 'browser'
+
+// A quote as it reads in the chat.
+export function quoteShown({ source, text }: Pick<QuotedPassage, 'source' | 'text'>): string {
+  return source === BROWSER_QUOTE ? text.split('\n', 1)[0] ?? '' : text
+}
+
 // A quote opens with a marker the agent reads past and the chat finds the passage by, then the
 // passage as a Markdown quote, then the note, a line apart; two empty lines end it.
 //

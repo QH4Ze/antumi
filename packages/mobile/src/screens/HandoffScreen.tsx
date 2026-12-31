@@ -51,7 +51,7 @@ export function HandoffScreen({ id }: { id: string }) {
     // A turn under way, or work left in the background, ends with the agent doing it.
     const running = conversation.sessionId !== null && conversation.chat?.turn !== 'idle'
     if (!running) return void go(false)
-    Alert.alert(t('handoff'), t('stopAndHandOffConfirm', { from: agentName(conversation.agent), to: agentName(agent) }), [
+    Alert.alert(t('handoff'), t('stopAndHandOffConfirm', { from: agentName(conversation.agent, conversation.backend), to: agentName(agent) }), [
       { text: t('back'), style: 'cancel' },
       { text: t('stopAndHandOff'), style: 'destructive', onPress: () => void go(true) }
     ])
@@ -79,7 +79,7 @@ export function HandoffScreen({ id }: { id: string }) {
           </Pressable>
         </View>
       </View>
-      <Muted>{t('handoffHint', { agent: agentName(conversation.agent) })}</Muted>
+      <Muted>{t('handoffHint', { agent: agentName(conversation.agent, conversation.backend) })}</Muted>
       <AgentPicker title={t('handOffTo')} agents={agents} agent={agent} onPick={setAgent} failed={agentsFailed} onRetry={retryAgents} empty={t('noOtherAgents')} />
       {exhausted ? <QuotaWarning text={exhausted} /> : null}
       {agent && options ? <StartOptionsGroup agent={agent} options={options} /> : null}

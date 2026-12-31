@@ -15,7 +15,7 @@ import { leaveOverview } from '../overview-leave'
 import {
   classifyBatchFailures, completeOverviewTodos, filterOverviewTodos, groupTodosByProject, overviewTodos,
   pruneTodoSelection, selectableTodoTargets, selectedConversationCount, todoKey,
-  type TodoCheckOutcome, type TodoEntry, type TodoGrouping, type TodoOwnerFilter, type TodoTarget, type TodoProjectGroup
+  type TodoCheckOutcome, type TodoEntry, type TodoGrouping, type TodoOwnerFilter, type TodoTarget, type TodoProjectGroup, type OverviewTodos as OverviewTodoList
 } from '../overview-todos'
 import { placesName } from '../project-names'
 import { Mark, RowHostMark } from './HostMark'
@@ -137,6 +137,7 @@ export function OverviewTodos({ now }: { now: number }) {
   const todosShown = useTodoOverviewShown()
   const allTodos = useAllTodos()
   const [withArchived, setWithArchived] = useState(false)
+  const [withEarlier, setWithEarlier] = useState(false)
   const [moreConversations, setMoreConversations] = useState(false)
   const [moreProjects, setMoreProjects] = useState(false)
   const [todoGrouping, setTodoGrouping] = useState<TodoGrouping>('conversation')
@@ -158,7 +159,12 @@ export function OverviewTodos({ now }: { now: number }) {
   }, [])
   const routines = useHosts((s) => s.routines)
   const patrols = new Map(routines.flatMap(({ value }) => value.filter((routine) => routine.patrol).map((routine) => [routine.id, routine.title] as const)))
-  const todos = overviewTodos(allTodos, conversations, tasks, now, withArchived, kept, patrols)
+  // Asking for what agents can go on with asks for all of it, though it is folded among the earlier ones.
+  const read = (archived: boolean, earlier: boolean, owner: TodoOwnerFilter) =>
+    overviewTodos(allTodos, conversations, tasks, now, archived, kept, patrols, earlier || owner === 'agent')
+  const todos = read(withArchived, withEarlier, todoOwner)
+  const keepSelectable = (visible: OverviewTodoList, owner: TodoOwnerFilter) =>
+    setSelectedTodos((current) => pruneTodoSelection(current, selectableTodoTargets(filterOverviewTodos(visible.entries, owner))))
   const projects = useMergedProjects()
   const filteredTodoEntries = filterOverviewTodos(todos.entries, todoOwner)
   const projectGroups = todoGrouping === 'project' ? groupTodosByProject(filteredTodoEntries, hostOf, projects) : []
@@ -282,8 +288,8 @@ export function OverviewTodos({ now }: { now: number }) {
       setBatchBusy(false)
     }
   }
-  const left = todos.mine + todos.agents
-  const todoPanelActions = todos.entries.length > 0 ? (
+  const some = todos.entries.length > 0 || todos.earlier > 0
+  const todoPanelActions = some ? (
     <>
       <Segmented labelId="overview-todo-grouping" value={todoGrouping} options={TODO_GROUPINGS} onChange={(next) => {
         setTodoGrouping(next)
@@ -294,7 +300,7 @@ export function OverviewTodos({ now }: { now: number }) {
         type="button"
         className={batchMode ? 'button' : 'button ghost'}
         aria-pressed={batchMode}
-        disabled={batchBusy || (!batchMode && left === 0)}
+        disabled={batchBusy || (!batchMode && selectableTargets.length === 0)}
         onClick={() => {
           if (batchMode) exitBatchMode()
           else {
@@ -307,17 +313,17 @@ export function OverviewTodos({ now }: { now: number }) {
       </button>
     </>
   ) : undefined
-  if (!todosShown || !(todos.entries.length > 0 || todos.archived > 0 || batchNotice !== null)) return null
+  if (!todosShown || !(some || todos.archived > 0 || batchNotice !== null)) return null
   return (
-    <FoldedPanel fold="todos" title={t('chatTools.toDos')} count={left}>
+    <FoldedPanel fold="todos" title={t('chatTools.toDos')} count={todos.current}>
       <TodoExit.Provider value={EXIT}>
       {todoPanelActions && <div className="overview-panel-actions">{todoPanelActions}</div>}
-      {todos.entries.length > 0 ? <KeepChecked.Provider value={keep}>
+      {some ? <KeepChecked.Provider value={keep}>
         <div className="overview-todo-toolbar">
           <Segmented labelId="overview-todo-owner" value={todoOwner} options={TODO_OWNERS} disabled={batchBusy} onChange={(next) => {
             if (batchBusy) return
             setTodoOwner(next)
-            setSelectedTodos((current) => pruneTodoSelection(current, selectableTodoTargets(filterOverviewTodos(todos.entries, next))))
+            keepSelectable(read(withArchived, withEarlier, next), next)
             setBatchNotice(null)
           }} />
           <span id="overview-todo-owner" hidden>{t('OverviewView.todoOwnerFilter')}</span>
@@ -347,7 +353,7 @@ export function OverviewTodos({ now }: { now: number }) {
         )}
         {batchNotice && <p className="overview-todo-notice" role="alert">{batchNotice}</p>}
         {filteredTodoEntries.length === 0 ? (
-          <p className="overview-todo-empty muted">{t('OverviewView.noMatchingToDos')}</p>
+          <p className="overview-todo-empty muted">{t(todoOwner === 'all' ? 'OverviewView.noRecentToDos' : 'OverviewView.noMatchingToDos')}</p>
         ) : todoGrouping === 'project' ? (
           <>
             <ul className="overview-todos">
@@ -383,6 +389,15 @@ export function OverviewTodos({ now }: { now: number }) {
           </>
         )}
       </KeepChecked.Provider> : batchNotice && <p className="overview-todo-notice" role="alert">{batchNotice}</p>}
+      {todos.earlier > 0 && todoOwner !== 'agent' && <button type="button" className="overview-day overview-disclosure" aria-expanded={withEarlier}
+        disabled={batchBusy}
+        onClick={() => {
+          if (batchBusy) return
+          const next = !withEarlier
+          setWithEarlier(next)
+          setBatchNotice(null)
+          if (!next) keepSelectable(read(withArchived, false, todoOwner), todoOwner)
+        }}>{t(withEarlier ? 'OverviewView.hideEarlierItems' : 'OverviewView.includeEarlierItems', { count: todos.earlier })}</button>}
       {todos.archived > 0 && <button type="button" className="overview-day overview-disclosure" aria-expanded={withArchived}
         disabled={batchBusy}
         onClick={() => {
@@ -390,10 +405,7 @@ export function OverviewTodos({ now }: { now: number }) {
           const next = !withArchived
           setWithArchived(next)
           setBatchNotice(null)
-          if (!next) {
-            const visible = overviewTodos(allTodos, conversations, tasks, now, false, kept, patrols)
-            setSelectedTodos((current) => pruneTodoSelection(current, selectableTodoTargets(filterOverviewTodos(visible.entries, todoOwner))))
-          }
+          if (!next) keepSelectable(read(false, withEarlier, todoOwner), todoOwner)
         }}>{t(withArchived ? 'OverviewView.hideArchivedItems' : 'OverviewView.includeArchivedItems', { count: todos.archived })}</button>}
       </TodoExit.Provider>
     </FoldedPanel>

@@ -53,6 +53,18 @@ export class CredentialStore {
     return this.write((records) => ({ ...records, [recordKey(provider, instance)]: record }))
   }
 
+  // Saves record only while expected, as get gave it, is still the one held when its turn to write comes:
+  // a sign-in or sign-out already waiting to be written stands. Whether it was saved.
+  async replace(provider: string, instance: string, expected: CredentialRecord, record: CredentialRecord): Promise<boolean> {
+    const key = recordKey(provider, instance)
+    let held = false
+    await this.write((records) => {
+      held = records[key] === expected
+      return held ? { ...records, [key]: record } : records
+    })
+    return held
+  }
+
   delete(provider: string, instance: string): Promise<void> {
     return this.write(({ [recordKey(provider, instance)]: _removed, ...records }) => records)
   }

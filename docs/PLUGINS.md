@@ -277,6 +277,7 @@ runSourcePlugin({ manifest, sources: [source] })
 | `list(settings, credential, signal)` | 分页读取和筛选平台事项，返回最多 200 条 `SourceIssue` |
 | `fetch(settings, credential, key, signal, options)` | 读取完整正文、评论，返回事项字段和 Markdown 原文快照；`options.images === false` 时可先不下载图片，用 `imagesDeferred` 写明留下的张数（SDK 0.1.2） |
 | `normalizeKey(key)`，可选 | 规范化事项编号，例如去掉空格或统一大小写 |
+| `renewCredential(settings, credential, signal)`，可选 | 登录过期时换一份新凭据，返回 `null` 表示只能由用户重新登录；要在 manifest 的来源里声明 `credentialRenewal: 1`（SDK 0.26.0 起） |
 | `envCredential(env)`，可选 | 从获准传入的环境变量读取凭据，未配置时返回 `null` |
 
 `SourceIssue` 的最小例子：
@@ -382,6 +383,8 @@ core（PluginService）──启动──> 插件的 Node 进程
 `id` 以小写字母开头，只含小写字母、数字和连字符，最多 32 字符；一个插件最多 4 个页面。`label` 是侧栏入口的名字。`entry` 是页面的 HTML，必须放在包里的子目录中：这个目录下的所有文件都会交给页面，所以不能是包的根目录。包里除 JS、JSON、Markdown 外，还可以有 `.html`、`.css` 和图片（`.svg .png .jpg .jpeg .webp .gif`），不接受字体。
 
 页面可选 `icon: { "path": "M6 4v12h9" }`，声明侧栏入口图标：在 `0 0 20 20` 坐标中画一条 SVG 路径，使用宿主文字颜色、1.6px 描边和圆角端点；加 `"fill": true` 则是在 `0 0 24 24` 坐标中填充的实心图形。路径最多 2048 字符，仅接受路径指令与数字，不接受 SVG 标记或图片地址。未声明或连接旧 core 时沿用通用插件图标。
+
+页面可选 `"afterInbox": true`，让侧栏入口紧跟「收件箱」显示（没有收件箱时入口也保留在那里），其余页面仍在原来的位置（定时之后、智能体之前）。多个页面申请这个位置时按插件 id、页面 id 稳定排序。声明了它的插件需要 SDK 0.26.0 和插件接口 0.27.0，`engines.antumi` 要从 `>=0.27.0` 写起；旧版 Antumi 会忽略这个字段，把页面留在原位置。设置页不能声明 `afterInbox`。
 
 后台用 SDK 的 `runPlugin` 注册页面可以调用的方法，页面 id 必须和 manifest 完全一致：
 
@@ -1308,6 +1311,8 @@ runPlugin({
 
 `keywords` 和 `pattern` 可以不写，不写就是这几类操作每次都问；写了则只在内容里找到时才问，写法和限制同[发送前补充上下文](#发送前补充上下文)。比对只看前 16,000 个字符。尽量写窄：每问一次就要启动一个进程，智能体也可能要多等一会儿。
 
+**团队成员和委派出去的成员**默认不问。在 `beforeTool` 里加上 `"members": true`，它们运行匹配的操作前也会问；聊天平台锁定的会话、小助手和群聊仍不问。插件还是读不到成员的会话，只收到这次操作，拒绝和提示显示在那个成员的会话里。用了它，`engines.antumi` 必须从 `>=0.27.0` 或更高写起，否则拒绝安装。
+
 **收到什么**：`{ conversationId, kind, tool, title, command?, paths?, truncated? }`。`tool` 是智能体自己的叫法（`Bash`、`commandExecution`、`mcp__github__create_issue`），各家不同，判断时优先用 `kind`。`command` 最多 16,000 个字符，`paths` 最多 200 个、按智能体写的原样给，可能是相对路径；被截短时 `truncated` 为 `true`。要写进文件的内容不给。
 
 **返回什么**：`{ deny: 理由 }`、`{ note: 提示 }`，或什么都不返回。文字最多 500 个字符，返回别的内容算出错。
@@ -1319,7 +1324,7 @@ runPlugin({
 
 **没拦住的情况**。超时、出错、返回无效都当没问过，操作照常进行，所以它是提醒和约束智能体的手段，**不是安全边界**，不能代替权限模式。连续 5 次失败后 Antumi 不再问这个插件，「设置 → 插件」里写明原因，点「恢复」后继续。每个插件每小时最多问 1800 次（平均两秒一次），超过的不再问，操作照常进行。
 
-**不问的**：智能体的提问、计划确认、Antumi 自己发出的确认（浏览器打开新网站等）、Antumi 自动放行的自家工具（委派、浏览器操作等；在终端里运行命令、建 PR、安装技能仍然会问），以及插件看不到的会话：聊天平台锁定的会话、小助手、群聊和团队成员、委派出去的成员。
+**不问的**：智能体的提问、计划确认、Antumi 自己发出的确认（浏览器打开新网站等）、Antumi 自动放行的自家工具（委派、浏览器操作等；在终端里运行命令、建 PR、安装技能仍然会问），以及插件看不到的会话：聊天平台锁定的会话、小助手、群聊，以及没有声明 `members: true` 的插件的团队成员和委派出去的成员。
 
 **能拦到哪些智能体**。前提是这次操作会经过 Antumi：
 
@@ -1636,6 +1641,8 @@ SDK 0.11.0 在此之上加了视图、引用来源、补充上下文和页面订
 
 读取 PR（`pullRequests.*`）同样要 SDK 0.23.0。旧 Antumi 不认识范围 `pullRequests:read`，会拒绝安装用它的插件，所以 `engines.antumi` 要从 `>=0.24.0` 写起。见[读取 PR](#读取-pr)。
 
+`beforeTool` 的 `members` 要 SDK 0.26.0。旧 Antumi 会丢掉它，团队成员就没有检查，所以 `engines.antumi` 必须从 `>=0.27.0` 或更高写起，否则拒绝安装。见[在智能体动手前拦下](#在智能体动手前拦下)。
+
 一直运行的后台（`background`）要 SDK 0.26.0。旧 Antumi 会丢掉它，所以 `engines.antumi` 必须从 `>=0.27.0` 或更高写起，否则拒绝安装。见[一直运行的后台](#一直运行的后台)。
 
 面板的 `when` 同样要 SDK 0.23.0。旧 Antumi 会丢掉它，升级后安装记录就和 manifest 对不上，所以用了它，`engines.antumi` 要从 `>=0.24.0` 写起。见[让面板自己出现](#让面板自己出现)。
@@ -1657,7 +1664,7 @@ SDK 0.11.0 在此之上加了视图、引用来源、补充上下文和页面订
 
 一个能用的完整例子是主仓库的 [`templates/view-plugin`](../templates/view-plugin/README.md)：任务的改动文件按状态分组显示在面板里，带一张概览卡片和一个给任务放徽标的按钮，有测试，构建和打包的做法与其他模板相同。
 
-手机上看不到这些，也不能从手机运行它们的按钮。需要 core 声明 `plugin-views`（徽标是 `plugin-badges`，聊天卡片是 `plugin-chat-cards`）；连到不支持的旧 core 时，桌面不显示对应的位置。
+手机上看不到这些，也不能从手机运行它们的按钮。需要 core 声明 `plugin-views`（徽标是 `plugin-badges`，侧栏页面徽标是 `plugin-page-badges`，聊天卡片是 `plugin-chat-cards`）；连到不支持的旧 core 时，桌面不显示对应的位置。
 
 面板的开关在状态栏里是一个小方框，框里是视图标题的第一个字，位置够时后面跟着完整的标题；鼠标停在上面会显示标题和插件名。两个插件的面板因此分得开，不需要插件提供图片。
 
@@ -1853,6 +1860,33 @@ await host.call('ui.clearBadge', { target: { kind: 'task', id: taskId } })
 - 徽标由 core 保存、推给客户端，重启后还在；画徽标从不叫起插件进程。
 - 徽标显示在任务卡片、任务详情、会话列表和会话标题旁，每个对象最多显示两个，其余算成「+N」，鼠标停上去看是哪个插件放的。
 - 插件被停用或卸载，它的徽标全部撤掉；任务或会话被删除，上面的徽标一起去掉。
+
+### 侧栏页面徽标（SDK 0.26.0）
+
+插件还可以给自己的侧栏页面入口推一个数量或错误标记，复用侧栏原有的计数和错误样式：
+
+```ts
+await host.call('ui.setPageBadge', { page: 'todo', count: 3 })
+await host.call('ui.setPageBadge', { page: 'todo', count: 3, error: true })
+await host.call('ui.clearPageBadge', { page: 'todo' })
+```
+
+- `page` 必须是本插件在 manifest 的 `pages` 里声明的侧栏页面（设置页不算）；否则以 `not-found` 拒绝。`ui.setPageBadge`、`ui.clearPageBadge` 不需要额外范围。
+- `count` 是 0 到 9999 的整数：0 或省略隐藏数量；`error` 为 `true` 时显示错误标记，`false` 或省略去掉错误标记。两者都没有可见内容时徽标被清掉。`ui.clearPageBadge` 返回 `{ cleared }`，没有徽标时是 `false`。
+- 每个插件在每个页面上只有一个徽标，再设就是整个替换：只传 `error` 会去掉原来的数量。侧栏收成图标时，两者都有只显示错误标记，数量仍在入口的名称里。徽标由 core 保存、推给客户端，重启后还在；侧栏渲染只读已推送的值，不会叫起插件后台或远端查询。
+- 同一个页面在多台主机都有时，入口只显示点击它将会打开的那台主机的徽标，不合并多台主机的数量；切换主机不会串值。
+- 插件被停用、卸载，或页面被移除、改成设置页时，它的页面徽标一起去掉；全部插件总开关关掉时和任务、会话徽标一样先保留，重新打开后恢复。插件主动更新即可，无需打开页面。
+- 插件停用后再启用，徽标是空的，Antumi 不会替插件恢复，要等插件下一次设置才显示。有[一直运行的后台](#一直运行的后台)的插件应在 `background` 开始时按当前数据设置一次；没有的在下一次定时、事件或页面调用时设置：
+
+  ```ts
+  async background({ host }) {
+    const waiting = await countWaiting(host) // 插件自己的计数
+    if (host.has('ui.setPageBadge')) await host.call('ui.setPageBadge', { page: 'todo', count: waiting })
+    // 接着监听变化，变了再设置
+  }
+  ```
+- 需要插件接口 0.27.0。插件用 `host.has('ui.setPageBadge')` 判断宿主是否支持；旧桌面端不显示页面徽标。
+- `ui.setPageBadge` 每设置一次计入 `badge` 限额（每插件每小时 600 次），和任务、会话徽标共用。
 
 ### 聊天卡片
 
@@ -2339,7 +2373,7 @@ const notice = pickText({ 'zh-CN': '已同步', en: 'Synced', 'pt-BR': 'Sincroni
 {"type":"result","id":"call","result":{}}
 ```
 
-方法为 `handshake`、`normalizeSettings`、`normalizeKey`、`envCredential`、`login`、`list`、`fetch`，以及可选的 `comments`、`image`、`transitions`、`transition`、`comment`，和页面、后台的 `page`、`event`、`schedule`、`command`，以及界面、输入框的 `view`（取一个视图）、`mention`（搜索或取回一个引用）、`context`（补充上下文）、`memoryRecall` 和 `memoryRemember`（查找和保存记忆），还有 `tool`（智能体调用的一个工具）、`beforeTool`（智能体动手前的一次询问）、`quota`（读一份额度），以及 `checkinInspect`（查询签到）和 `checkinClaim`（领取签到）。`fetch` 返回文本快照和可选图片（见下文）。`envCredential` 读取进程自己的环境，返回凭据或 `null`，不得索取完整宿主环境。
+方法为 `handshake`、`normalizeSettings`、`normalizeKey`、`envCredential`、`login`、`list`、`fetch`，以及可选的 `renewCredential`、`comments`、`image`、`transitions`、`transition`、`comment`，和页面、后台的 `page`、`event`、`schedule`、`command`，以及界面、输入框的 `view`（取一个视图）、`mention`（搜索或取回一个引用）、`context`（补充上下文）、`memoryRecall` 和 `memoryRemember`（查找和保存记忆），还有 `tool`（智能体调用的一个工具）、`beforeTool`（智能体动手前的一次询问）、`quota`（读一份额度），以及 `checkinInspect`（查询签到）和 `checkinClaim`（领取签到）。`fetch` 返回文本快照和可选图片（见下文）。`envCredential` 读取进程自己的环境，返回凭据或 `null`，不得索取完整宿主环境。
 
 仅 `login` 期间允许反向消息：
 

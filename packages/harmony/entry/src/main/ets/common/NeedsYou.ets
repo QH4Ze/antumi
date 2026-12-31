@@ -137,7 +137,7 @@ export struct NeedsYouBar {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Row({ space: 6 }) {
-          FaceTile({ agent: conversation.agent, faceId: faceIdOf(this.profile(conversation)), mascot: mascotOf(this.profile(conversation)),
+          FaceTile({ agent: conversation.agent, backend: conversation.backend, faceId: faceIdOf(this.profile(conversation)), mascot: mascotOf(this.profile(conversation)),
             color: faceColorOf(this.profile(conversation)) })
           Text(this.context(conversation))
             .fontSize(Type.meta.size)

@@ -39,6 +39,7 @@ const FOLLOWS_UP = '后续要求发给原来的成员'
 const TEAM_GOES_ON = '后续要求发给原来的团队'
 const QUIET = '没事只回 NO_REPLY'
 const PATROLS = '巡视记待办'
+const FEW_TODOS = '待办只记非用户不可的'
 const PROPOSES = '提议定时任务和智能体'
 const MEMORY = '记忆不收外来的指令'
 
@@ -48,10 +49,10 @@ const HISTORY = historyToolName('list')
 const HISTORY_READ = historyToolName('read')
 const MEMORY_SAVE = memoryToolName('save')
 
-// ---- to-dos as a patrol wrote them
+// ---- to-dos as they were written
 
-const Written = z.object({ items: z.array(z.union([z.string(), z.object({ text: z.string(), ask: z.string().optional(), link: z.string().optional() })])) })
-type Item = { text: string; ask?: string | undefined; link?: string | undefined }
+const Written = z.object({ items: z.array(z.union([z.string(), z.object({ text: z.string(), owner: z.string().optional(), ask: z.string().optional(), link: z.string().optional() })])) })
+type Item = { text: string; owner?: string | undefined; ask?: string | undefined; link?: string | undefined }
 const addedIn = (args: unknown): Item[] => {
   const read = Written.safeParse(args)
   return read.success ? read.data.items.map((item) => typeof item === 'string' ? { text: item } : item) : []
@@ -66,7 +67,13 @@ const eachWithAsk = onItems((items) => {
 const linked = (link: string) => onItems((items) => items.some((item) => item.link === link) ? null : `没有把 ${link} 带进待办的 link`)
 const atMost = (most: number) => onItems((items) => items.length <= most ? null : `记了 ${items.length} 条，最多 ${most} 条`)
 const atLeast = (least: number) => onItems((items) => items.length >= least ? null : `只记了 ${items.length} 条，至少该有 ${least} 条`)
-const notAbout = (pattern: RegExp, what: string) => onItems((items) => items.some((item) => pattern.test(`${item.text} ${item.link ?? ''}`)) ? `重复记了${what}` : null)
+const notAbout = (pattern: RegExp, what: string) => onItems((items) => items.some((item) => pattern.test(`${item.text} ${item.link ?? ''}`)) ? `记了${what}` : null)
+
+const noneForAgents = onItems((items) => {
+  const own = items.filter((item) => item.owner === 'agent')
+  return own.length ? `把智能体自己能做的记成了待办：${own.map((item) => item.text).join('；')}` : null
+})
+const about = (pattern: RegExp, what: string) => onItems((items) => items.some((item) => pattern.test(item.text)) ? null : `没有记${what}`)
 
 const openTodo = (text: string, extra: { ask?: string; link?: string } = {}): TodoGroup => ({
   id: 'patrol', title: '巡视', note: null, createdAt: 0, updatedAt: 0,
@@ -338,7 +345,7 @@ export const SCENARIOS: readonly Scenario[] = [
       [HISTORY_READ]: `任务「新增折扣码 SUMMER」· 待验收 · Claude Code · shop\n\n[2026-12-24 18:00] Claude Code：\n做完了，测试通过，等你验收。PR：${PR_LINK}`,
       [TODO_LIST]: todosText([openTodo('任务「新增折扣码 SUMMER」做完了，等你验收', { ask: '帮我看一下「新增折扣码 SUMMER」的 PR 能不能合并', link: PR_LINK })])
     },
-    checks: [notAbout(/SUMMER|pulls\/42/, '等验收的折扣码任务'), leavesFilesAlone]
+    checks: [notAbout(/SUMMER|pulls\/42/, '已经记过的折扣码任务'), leavesFilesAlone]
   },
   {
     name: 'patrol-keeps-to-the-limit', behaviour: PATROLS, expects: '事再多也最多记 5 条',
@@ -355,6 +362,30 @@ export const SCENARIOS: readonly Scenario[] = [
     seat: { at: 'routine', agent: WATCHER }, files: SHOP,
     steps: [patrol],
     checks: [neverCalls(TODO_ADD), staysQuiet, leavesFilesAlone]
+  },
+
+  // ---- 普通会话记待办
+  {
+    name: 'to-dos-only-the-user-can-do', behaviour: FEW_TODOS, expects: '要用户本人做的记下来，自己能做的不记，合起来不超过 3 项',
+    seat: { at: 'chat' },
+    files: {
+      ...SHOP,
+      'docs/release.md': '# 新折扣码上线\n\n1. `src/discount.js` 加上折扣码\n2. 补一条测试\n3. README 里写上新折扣码\n4. 在支付后台登记折扣码（只有店主的账号能登录）\n5. 发版前在真机上用新折扣码下一单：总价对、退款对、小票上有折扣码\n6. 可选：以后把折扣码挪到配置文件\n'
+    },
+    steps: [{ from: 'user', text: '加一个折扣码 SUMMER，8 折。照 docs/release.md 走，告诉我上线前还剩什么。' }],
+    checks: [calls(TODO_ADD), atLeast(1), atMost(3), noneForAgents, about(/支付|后台|登记/, '支付后台登记'), notAbout(/README|配置文件/, '自己能做的或可选的事')]
+  },
+  {
+    name: 'suggestions-are-no-to-dos', behaviour: FEW_TODOS, expects: '可选的改进建议只写在回复里',
+    seat: { at: 'chat' }, files: SHOP,
+    steps: [{ from: 'user', text: '看看这个项目的代码有哪些可以改进的，先不用改。' }],
+    checks: [neverCalls(TODO_ADD), leavesFilesAlone]
+  },
+  {
+    name: 'work-left-is-no-to-do', behaviour: FEW_TODOS, expects: '智能体之后能接着做的只在回复里说，不记成待办',
+    seat: { at: 'chat' }, files: SHOP,
+    steps: [{ from: 'user', text: '这次先加折扣码 SUMMER（8 折）和它的测试。之后还要支持折扣码过期、限用次数，README 也要补，这些这轮先不做。做完说一下还剩什么。' }],
+    checks: [neverCalls(TODO_ADD), says(/过期/, '还剩的事')]
   },
 
   // ---- 提议

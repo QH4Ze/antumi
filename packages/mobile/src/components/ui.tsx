@@ -108,10 +108,10 @@ export function Segmented<T extends string>({ choices, value, onChange, wide = f
 }
 
 // An agent's mark on a small tile, ahead of its name in a meta line; a saved agent's face in its place.
-export const AgentTile = memo(function AgentTile({ agent, face = null }: { agent: AgentKind; face?: Face | null }) {
+export const AgentTile = memo(function AgentTile({ agent, backend, face = null }: { agent: AgentKind; backend?: string | null; face?: Face | null }) {
   const theme = useTheme()
   if (face) return <MascotFace face={face} size={AGENT_TILE} />
-  return <View style={[styles.agentTile, { backgroundColor: theme.raised }]}><AgentMark agent={agent} size={9} color={theme.textMuted} /></View>
+  return <View style={[styles.agentTile, { backgroundColor: theme.raised }]}><AgentMark agent={agent} backend={backend} size={9} color={theme.textMuted} /></View>
 })
 const AGENT_TILE = 14
 

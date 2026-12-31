@@ -96,7 +96,7 @@ struct HandoffPage {
     }
     this.getUIContext().showAlertDialog({
       title: $r('app.string.handoff'),
-      message: say('stop_and_hand_off_confirm', agentName(current.agent), agentName(agent)),
+      message: say('stop_and_hand_off_confirm', agentName(current.agent, current.backend), agentName(agent)),
       primaryButton: { value: $r('app.string.back'), action: () => {} },
       secondaryButton: {
         value: $r('app.string.stop_and_hand_off'),
@@ -161,7 +161,7 @@ struct HandoffPage {
                 this.session?.dismissNotice();
               } })
             }
-            Text(say('handoff_hint', agentName(this.conversation()!.agent)))
+            Text(say('handoff_hint', agentName(this.conversation()!.agent, this.conversation()!.backend)))
               .fontSize(Type.rowSub.size)
               .lineHeight(Type.rowSub.line)
               .fontColor(this.colors.textMuted)

@@ -2,6 +2,7 @@ import { conversationAlert, conversationAsking, isHelper, isLocked, plainTeamMen
 import { named, waiting, type ActionableTarget } from './attention'
 import type { CompanionSnapshot } from './pet-companion-state'
 import { crashFailureKey, workFailureKey } from './pet-dismissed-failures'
+import { conversationAgentLabel } from './agent-identity'
 import { agentLabel } from './labels'
 import { toolLabel } from './chat-tools'
 import { t } from './i18n'
@@ -85,7 +86,7 @@ export class PetEventTracker {
       const label = named(c, next.tasks, next.squadRuns)
       const target: ActionableTarget = label.target.kind === 'task' ? label.target : { kind: 'conversation', id: c.id }
       const title = plainTeamMentions(label.title)
-      const agent = agentLabel(c.agent)
+      const agent = conversationAgentLabel(c)
       const r = c.chat?.request
       const was = before?.chat?.request
       if (r && (r.requestId !== was?.requestId || r.open !== was?.open || waiting(c) && before && !waiting(before))) {
@@ -112,7 +113,7 @@ export class PetEventTracker {
         const label = c ? named(c, next.tasks, next.squadRuns) : null
         const target: ActionableTarget = label?.target.kind === 'task' ? label.target : { kind: 'conversation', id: failure.conversationId }
         const failureKey = workFailureKey(failure, failure.conversationId)
-        emit('failed', `workFailure:${failure.id}`, failure.conversationId, plainTeamMentions(label?.title ?? 'Antumi'), c ? agentLabel(c.agent) : 'Antumi', target, '', false,
+        emit('failed', `workFailure:${failure.id}`, failure.conversationId, plainTeamMentions(label?.title ?? 'Antumi'), c ? conversationAgentLabel(c) : 'Antumi', target, '', false,
           failureKey ? { key: failureKey, kind: failure.kind } : undefined)
       }
     }

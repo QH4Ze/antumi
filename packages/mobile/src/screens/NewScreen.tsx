@@ -34,10 +34,14 @@ export function NewScreen({ initial, agent: initialAgent }: { initial: NewKind; 
   const keyboardOpen = useKeyboardCovers()
   const [kind, setKind] = useState<NewKind>(initial)
   const task = kind === 'task'
-  const { projects, project, agents, agent, backend, setAgent, agentsFailed, retryAgents } = useStartChoices(initialAgent)
+  const { projects, project, projectsFailed, retryProjects, agents, agent, backend, setAgent, agentsFailed, retryAgents } = useStartChoices(initialAgent)
   // The primary first; until the user picks, the project the choices start on.
   const [chosen, setChosen] = useState<string[] | null>(null)
-  const picked = useMemo(() => chosen ?? (project ? [project] : []), [chosen, project])
+  // A task needs a project, so one cleared for a conversation still starts on it.
+  const picked = useMemo(() => {
+    if (chosen && (!task || chosen.length > 0)) return chosen
+    return project ? [project] : []
+  }, [chosen, project, task])
   const primary = picked[0] ?? null
   const saved = useSavedCommands(picked)
   const defaultPermissionMode = useSession((s) => s.defaultPermissionMode)
@@ -100,7 +104,7 @@ export function NewScreen({ initial, agent: initialAgent }: { initial: NewKind; 
   const note = agent && options && modeShown ? startModeNote(agent, options) : null
   const ready = !picker.uploading && (task
     ? status === 'online' && primary !== null && agent !== null && title.trim() !== '' && !busy
-    : status === 'online' && defaultPermissionMode !== undefined && primary !== null && agent !== null && options !== null && !options.unsettled && (text.trim() !== '' || attachedSome) && !busy)
+    : status === 'online' && projects !== null && defaultPermissionMode !== undefined && agent !== null && options !== null && !options.unsettled && (text.trim() !== '' || attachedSome) && !busy)
   const submit = async () => {
     if (!ready || !agent || picker.busy()) return
     confirmTap()
@@ -130,7 +134,7 @@ export function NewScreen({ initial, agent: initialAgent }: { initial: NewKind; 
       push({ name: 'chat', id })
     }
   }
-  const noProjects = projects?.length === 0 && (task || !browse)
+  const noProjects = task && projects?.length === 0
   return (
     <View style={styles.root}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('close')} style={[StyleSheet.absoluteFill, { backgroundColor: theme.overlay }]} onPress={() => pop()} />
@@ -172,7 +176,7 @@ export function NewScreen({ initial, agent: initialAgent }: { initial: NewKind; 
                   </Pressable>
                 </View>
                 <View style={styles.chips}>
-                  <Chip icon={Folder} label={t('project')} value={primary ? folderName(primary) : '…'}
+                  <Chip icon={Folder} label={t('project')} value={primary ? folderName(primary) : projects ? t('noProject') : '…'}
                     trailing={primary && picked.length > 1 ? <Text style={[type.caption, styles.more, { color: theme.text }]}>+{picked.length - 1}</Text> : undefined}
                     disabled={!projects} onPress={() => setSheet('projects')} />
                   {!task && worktreeOffered ? <Chip icon={GitBranch} value={t('newWorktree')} active={worktree} shrink={false} onPress={() => setWorktree(!worktree)} /> : null}
@@ -192,6 +196,7 @@ export function NewScreen({ initial, agent: initialAgent }: { initial: NewKind; 
                     <Chip icon={Zap} label={t('chipSpeed')} value={options.serviceTier ? serviceTierName(options.serviceTiers, options.serviceTier) : t('followDefault')} onPress={() => setSheet('serviceTier')} />
                   ) : null}
                 </View>
+                {projectsFailed ? <View style={styles.inline}><Muted>{t('projectsUnavailable')}</Muted><Button label={t('retry')} onPress={retryProjects} /></View> : null}
                 {agentsFailed ? <View style={styles.inline}><Muted>{t('agentsUnavailable')}</Muted><Button label={t('retry')} onPress={retryAgents} /></View>
                   : agents?.length === 0 ? <Muted>{t('noAgents')}</Muted> : null}
                 {note?.text && note.tone !== 'muted' ? <Text style={[type.meta, { color: note.tone === 'danger' ? theme.danger : theme.waiting }]}>{note.text}</Text> : null}
@@ -217,7 +222,13 @@ export function NewScreen({ initial, agent: initialAgent }: { initial: NewKind; 
         </KeyboardLift>
       </View>
       {picker.sheet}
-      {sheet === 'projects' && projects ? <ProjectsSheet browse={!task && browse} projects={projects} picked={picked} onChange={setChosen} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'projects' && projects ? (
+        <ProjectsSheet allowNone={!task} browse={!task && browse} projects={projects} picked={picked}
+          onChange={(paths) => {
+            setChosen(paths)
+            if (!paths.length) setWorktree(false)
+          }} onClose={() => setSheet(null)} />
+      ) : null}
       {sheet === 'agent' ? (
         <Sheet title={t(task ? 'assignee' : 'agent')} onClose={() => setSheet(null)}>
           <ChoiceList choices={(agents ?? []).map((each) => ({ value: each, label: agentName(each) }))} current={agent}

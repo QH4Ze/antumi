@@ -382,6 +382,8 @@ core 也按序列化后的 UTF-8 字节数限制手机收到的聊天页，给 R
   - 「3/7 · 当前步骤」：Agent 本轮自己列的步骤（叫「步骤」，不是待办：只表示进度、只读、随时被 Agent 替换，回合结束就不再显示）还有没做完的、回合还在跑时出现，点开是标题为「步骤」的完整清单；聊天流里的清单卡片标题也是「步骤」（`src/agent-checklist.ts`）。
   - 「后台 N」：Agent 有留在后台运行的命令或派出的子 Agent 时出现，所有手机都能看。点开列出每一项：Agent 说的用途、命令（去掉环境变量和输出重定向）或「子 Agent」、已运行多久。电脑声明 `mobile-background` 且手机可操作时，电脑标了可停的那项有「停止」（`conversations.stopBackground`），点了显示「正在停止…」，直到那项在聊天里报告停下、从列表消失；没送到电脑时按钮恢复，可以再点。一次停一项，不结束 Agent 进程。逻辑在 `src/background-work.ts`。
 - 最近打开的 5 个会话（各最近 100 条）缓存在 App 沙盒，离线时可以翻看；取消配对或被撤销时清掉。
+- Android 和鸿蒙的聊天里，电脑声明 `mobile-reply-images` 时，智能体回复完成后，段落和列表项里的本地图片链接和 Markdown 插图会在对应文字下方显示，同段重复引用只显示一次。支持 PNG、JPEG、GIF 和 WebP，单张最多 10 MiB。网络图片不自动请求。旧电脑仍显示文字。
+  - 手机用 `mobile.replyImage` 传会话、阶段、消息和原始链接。core 核对这条回复确实链接了该图片，按会话主目录解析相对路径，只读取会话项目、参考目录、会话预览目录和该阶段智能体允许的专属图片目录（Antigravity 的本次会话 `scratch`）。文件和中间目录都不能是符号链接。图片经附件检查后只在内存暂存，手机用 `attachments.read` 分块取回，只读配对也能看。手机记住每张图的尺寸和内容，断线或滚动回来时不重新读取；文件不在时可重试，core 不允许读取的（如项目外的文件）只显示文字。鸿蒙自己解析 Markdown（`model/reply-images.ts`，测试和 `marked` 逐个比对，因为 core 要求链接写法一致），不认引用式链接（`[图][1]`）。
 - 聊天里的图片（含 `show_preview` 的预览图）点开看大图时，右上角可以存到手机相册（`src/photo-saving.ts`，经 expo-media-library 写进 MediaStore 的 Pictures）。Android 10 及以上不用权限；更早的系统和 iOS 第一次保存时请求只写权限。不申请读相册的权限：prebuild 会自动套用它的配置插件，加上 `READ_MEDIA_*`，这几项和库自带的 `READ_MEDIA_VISUAL_USER_SELECTED` 都在 app.json 的 `blockedPermissions` 里屏蔽。
 - **网页预览**（core 声明 `mobile-previews`）：`show_preview` 展示的 HTML 和 SVG 在聊天里各显示一张卡片，点「查看」全屏打开（`screens/PreviewScreen.tsx`；鸿蒙是 `pages/Preview.ets`）。不在聊天里直接运行网页：会和聊天抢滚动，每张都占内存。哪些文件有卡片由 `previewPages`（`protocol/src/preview-page.ts`）定，core 用同一条规则检查。
   - **读取**：`mobile.openPreview` 只认这个会话里某次 `show_preview` 展示过的文件，不是 `previews.read`（那个能读项目里的任何网页、脚本和 JSON，只给电脑用）；只读的手机也能看。项目外的文件要先在电脑的预览卡片上允许，手机上没有这个按钮。core 把页面和它引用的本地样式、脚本、图片、字体合成一个文档（`core/src/preview-bundle.ts`，引用换成 `data:` 地址），手机用 `mobile.readPreview` 分块读，最大 10 MiB；放不下时先保样式和脚本。每个连接同时只留一个打开的页面，读完或 60 秒没动静就丢掉。
@@ -473,7 +475,8 @@ core 也按序列化后的 UTF-8 字节数限制手机收到的聊天页，给 R
 - 本地用 Gradle 打签名的 APK（没有用 EAS Build），标签 `mobile-vX.Y.Z`，步骤见 `docs/RELEASING.md`。
 - 签名密钥只有一把，离线备份，永远不换：换了密钥，已安装的用户只能卸载重装，本地缓存和配对都会丢。
 - 每种架构一个 APK（`arm64-v8a`、`armeabi-v7a`），每部手机只下载自己那一份。App 的「检查更新」读 GitHub Releases，找到更新的 `mobile-v*` 版本后，按手机支持的架构（`Device.supportedCpuArchitectures`，手机最合适的排在前面）挑对应的 APK（`src/release-apk.ts`）。打开 App 时也会在后台查一次，一天最多一次（GitHub 不登录每个地址每小时 60 次）。找到新版本就在电脑列表和会话列表顶部显示横幅，关掉后这个版本不再提示。检查时间、找到的版本和关掉的版本存在安全存储里（`update-check`）。
-- 「立即更新」把 APK 下载到 App 的缓存，显示进度，支持取消和重试，也可点「在浏览器下载」。下载完成会打开 Android 安装界面。首次安装时，系统可能要求允许 Antumi 安装未知应用，安装会由用户在系统界面确认。发布包使用同一个包名和签名覆盖安装，原有配对和设置随 App 数据保留。
+- 「我的 → 关于 → 更新下载镜像」可填写可信的 HTTPS 加速前缀，例如 `https://mirror.example.com/`，App 会请求 `https://mirror.example.com/https://github.com/flyhero/antumi/releases/download/…`。留空恢复直连。版本和 SHA-256 仍从 GitHub 获取，只有带校验值的 APK 才会走镜像。校验失败会丢弃文件，镜像失败可改用 GitHub 直连。
+- 「立即更新」把 APK 下载到 App 的缓存，显示进度，支持取消和重试，也可点「在浏览器下载」直接访问 GitHub。下载完成会打开 Android 安装界面。首次安装时，系统可能要求允许 Antumi 安装未知应用，安装会由用户在系统界面确认。发布包使用同一个包名和签名覆盖安装，原有配对和设置随 App 数据保留。
 - 安装说明要配图：允许「安装未知来源应用」，以及小米、华为、OPPO 等系统和 Play Protect 的风险提示怎么处理。
 - Google 宣布过要求商店外安装的应用也来自经过身份验证的开发者，分地区逐步执行。发布前要确认当时的政策，必要时注册开发者身份（不需要上架）。
 

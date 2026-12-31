@@ -5,7 +5,7 @@ import { Platform } from 'react-native'
 import { PROJECT_GITHUB_REPOSITORY } from '@antumi/protocol'
 import { z } from 'zod'
 import { create } from 'zustand'
-import { releaseApk } from './release-apk'
+import { ApkDigest, releaseApk } from './release-apk'
 import { loadUpdateCheck, saveUpdateCheck, type UpdateCheck } from './storage'
 import { GitHubResponseError } from './update-failure'
 
@@ -16,10 +16,10 @@ export const updatesSupported = Platform.OS === 'android'
 const Release = z.object({
   tag_name: z.string(),
   draft: z.boolean().catch(false),
-  assets: z.array(z.object({ name: z.string(), browser_download_url: z.string() })).catch([])
+  assets: z.array(z.object({ name: z.string(), browser_download_url: z.string(), digest: ApkDigest })).catch([])
 })
 
-export type Update = { version: string; url: string }
+export type Update = NonNullable<UpdateCheck['found']>
 
 function newer(a: string, b: string): boolean {
   const parse = (version: string) => version.split(/[.-]/).slice(0, 3).map((part) => Number.parseInt(part, 10) || 0)
@@ -48,7 +48,7 @@ export async function checkForUpdate(): Promise<Update | null> {
     const apk = releaseApk(release.assets, Device.supportedCpuArchitectures)
     if (!apk) continue
     const version = release.tag_name.slice('mobile-v'.length)
-    return newer(version, currentVersion()) ? { version, url: apk.browser_download_url } : null
+    return newer(version, currentVersion()) ? { version, url: apk.browser_download_url, digest: apk.digest } : null
   }
   return null
 }

@@ -422,11 +422,12 @@ describe('BrowserService', () => {
     const waiting = new Promise<void>((resolve) => { release = resolve })
     const original = host.link.request
     host.link.request = async (method, params) => { if (method === 'capture') await waiting; return original(method, params) }
-    const operation = service.capture(user, opened.tab.id, 'region')
+    const operation = service.capture(user, opened.tab.id, { mode: 'element', note: { placeholder: 'Comment', add: 'Add' } })
     await until(() => service.tabOf(opened.tab.id)?.userDriving)
     await expect(service.click(CONV_A, opened.tab.id, { ref: 'e1' })).rejects.toMatchObject({ reason: 'browser-user-driving' })
     release()
     const context = await operation
+    expect(host.calls.at(-1)).toMatchObject({ method: 'capture', params: { mode: 'element', note: { placeholder: 'Comment', add: 'Add' } } })
     expect(context?.image).toMatchObject({ width: 16, height: 9 })
     expect(service.tabOf(opened.tab.id)?.userDriving).toBe(false)
   })

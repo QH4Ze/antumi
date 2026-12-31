@@ -10,6 +10,15 @@ export function pluginVisible(conversation: PluginVisibleFields): boolean {
   return !isLocked(conversation) && !isHelper(conversation) && !conversation.discussionId && !conversation.squadRunId && !conversation.parentConversationId
 }
 
+// Who a beforeTool guard may be asked about: a conversation plugins can see, or a team or delegated
+// member whose tool calls a guard opted in to watch without seeing its conversation.
+export type PluginBeforeToolScope = 'visible' | 'member' | 'hidden'
+export function pluginBeforeToolScope(conversation: PluginVisibleFields): PluginBeforeToolScope {
+  if (pluginVisible(conversation)) return 'visible'
+  if (isLocked(conversation) || isHelper(conversation) || conversation.discussionId) return 'hidden'
+  return conversation.squadRunId || conversation.parentConversationId ? 'member' : 'hidden'
+}
+
 // A conversation by id as a plugin reads it: not-found for one gone, never there, or not its to see.
 export async function pluginVisibleConversation(id: string, get: (id: string) => Conversation): Promise<Conversation> {
   const conversation = await reading(`会话 ${id}`, () => get(id))

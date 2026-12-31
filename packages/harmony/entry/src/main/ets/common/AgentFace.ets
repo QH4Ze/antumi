@@ -4,7 +4,7 @@ import { FaceChoice, agentAvatar, agentAvatarXml, faceHash, sizedSvg } from '../
 import { PaletteColors } from '../model/palettes';
 import { PALETTE_KEY, currentColors } from './Theme';
 import { MOTION_KEY } from './Motion';
-import { AgentTile, agentMark, markTint, hasAgentMark } from './Ui';
+import { AgentMark, AgentTile } from './Ui';
 import { AgentProfile } from '../model/agents';
 import { DiscussionMember } from '../model/discussion';
 
@@ -140,19 +140,7 @@ export struct RingedAvatar {
           })
       } else {
         Column() {
-          if (hasAgentMark(this.agent)) {
-            Image(agentMark(this.agent))
-              .width(this.side * 0.4)
-              .height(this.side * 0.4)
-              .objectFit(ImageFit.Contain)
-              .fillColor(markTint(this.agent, this.colors.text))
-              .draggable(false)
-          } else {
-            Text(this.agent.slice(0, 1).toUpperCase())
-              .fontSize(this.side * 0.32)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.colors.textMuted)
-          }
+          AgentMark({ agent: this.agent, side: this.side * 0.4, tint: this.colors.text, letterSize: this.side * 0.32 })
         }
         .width(this.side - this.inset() * 2)
         .height(this.side - this.inset() * 2)
@@ -190,6 +178,7 @@ export struct RingedAvatar {
 @Component
 export struct FaceTile {
   @Prop agent: string = '';
+  @Prop backend: string | null = null;
   // The saved agent's id, '' for an agent called as it is, and the face the user picked for it.
   @Prop @Watch('draw') faceId: string = '';
   @Prop @Watch('draw') mascot: string = '';
@@ -224,7 +213,7 @@ export struct FaceTile {
           this.failed = true;
         })
     } else {
-      AgentTile({ agent: this.agent })
+      AgentTile({ agent: this.agent, backend: this.backend })
     }
   }
 }

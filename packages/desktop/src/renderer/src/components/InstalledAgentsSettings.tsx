@@ -2,8 +2,11 @@ import { SupportActions } from './ContactAuthor'
 import type { HostKey } from '../../../shared/backend-location'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { AGENT_KINDS, type ChatSettings, AUTO_BACKEND, agentCliOwner, agentDescriptor, agentReadiness, backendChoice, backendChoices, type AgentCliInstallation, type AgentKind, type AgentReadiness, type DetectedAgent, type EnvironmentCheck } from '@antumi/protocol'
-import { refreshAgentCli, upgradeAgentCli, cancelAgentCliUpgrade, selectConversation, installAgentCli, refreshEnvironment, setChatSettings, useCore, useHostKey } from '../core-store'
+import { AGENT_KINDS, type ChatSettings, AUTO_BACKEND, agentCliOwner, agentDescriptor, agentReadiness, backendChoice, backendChoices, type AgentCliInstallation, type AgentKind, type AgentReadiness, type ConnectorInfo, type ConnectorProblem, type DetectedAgent, type EnvironmentCheck } from '@antumi/protocol'
+import { askConfirm } from '../confirm-dialog'
+import { connectorLabel, newAgentIdentity } from '../agent-identity'
+import { openAddConnector } from './AddConnectorDialog'
+import { perform, refreshAgentCli, upgradeAgentCli, cancelAgentCliUpgrade, selectConversation, installAgentCli, refreshEnvironment, setChatSettings, useCore, useHostKey } from '../core-store'
 import { showTerminal } from '../window-store'
 import { agentsInOrder, reorderAgents } from '../installed-agents'
 import { cliUpdates } from '../maintenance-updates'
@@ -91,8 +94,10 @@ function Fix({ label, command, prose }: { label: string; command: string; prose?
 }
 
 // For an agent with more than one backend: which new conversations run on (agent-backend.ts).
-function backendName(kind: AgentKind, backend: string): string {
-  return backend === AUTO_BACKEND ? t('InstalledAgentsSettings.backendAuto') : agentDescriptor(kind, getLocale()).backendNames?.[backend] ?? backend
+function backendName(kind: AgentKind, backend: string, connectors: readonly ConnectorInfo[] = []): string {
+  if (backend === AUTO_BACKEND) return t('InstalledAgentsSettings.backendAuto')
+  const connector = connectors.find((each) => each.id === backend)
+  return connector ? connectorLabel(connector) : agentDescriptor(kind, getLocale()).backendNames?.[backend] ?? backend
 }
 
 // A newer backend installed while an unchosen agent still runs on its legacy one, worth pointing at.
@@ -109,10 +114,11 @@ function BackendControl({ kind, runtime }: { kind: AgentKind; runtime?: Environm
   const host = useHostKey()
   const labelId = useId()
   const settings = useCore((s) => s.chatSettings)
+  const connectors = useCore((s) => s.environment?.connectors)
   // An older core keeps no choice.
   if (!settings?.agentBackends) return null
-  const name = (backend: string) => backendName(kind, backend)
-  const choices = backendChoices(kind)
+  const name = (backend: string) => backendName(kind, backend, connectors)
+  const choices = backendChoices(kind, connectors)
   const active = runtime?.active
   const preferred = preferredBackend(kind, settings, runtime)
   return (
@@ -121,7 +127,7 @@ function BackendControl({ kind, runtime }: { kind: AgentKind; runtime?: Environm
         <span id={labelId} className="settings-row-description">{t('InstalledAgentsSettings.backend')}</span>
         <Segmented<string>
           labelId={labelId}
-          value={backendChoice(settings, kind) ?? AUTO_BACKEND}
+          value={backendChoice(settings, kind, connectors) ?? AUTO_BACKEND}
           options={choices.map((value) => ({ value, label: name(value) }))}
           onChange={(next) => void setChatSettings(host, { agentBackends: { [kind]: next } })}
         />
@@ -387,6 +393,7 @@ function AgentRow({ kind, check, enabled, last, drag, updateAgent }: { kind: Age
   const labelId = useId()
   const bodyId = useId()
   const environment = useCore((s) => s.environment)
+  const { label, icon } = newAgentIdentity(kind, environment)
   const rpc = useCore((s) => s.rpc)
   const providers = useCore((s) => s.modelProviders)
   const disabled = useHostPreferences((s) => s.disabledAgents)
@@ -400,7 +407,7 @@ function AgentRow({ kind, check, enabled, last, drag, updateAgent }: { kind: Age
   const canVerifyNative = rpc?.features.includes('chat-catalog-refresh') ?? false
   const nativeBadge = checkNative && readiness.state === 'unknown-auth'
   const nativeStatus = nativeModelsBadge(nativeModels, at)
-  const nativeHelp = t('InstalledAgentsSettings.nativeModelsHelp', { ...at, agent: agentLabel(kind) })
+  const nativeHelp = t('InstalledAgentsSettings.nativeModelsHelp', { ...at, agent: label })
   const status = rowStatus({
     kind, enabled, check, readiness, cli, at,
     native: nativeBadge ? { text: nativeStatus.text, level: nativeStatus.level ?? (nativeModels.state === 'checking' ? 'progress' : 'muted') } : null
@@ -427,9 +434,10 @@ function AgentRow({ kind, check, enabled, last, drag, updateAgent }: { kind: Age
   })
   const runFields = agentRunFields[kind]
   const extraRunSettings = useCore((s) => Boolean(runFields && s.chatSettings && runFields.shown(s.chatSettings))) && !check.requiresStandaloneCli
-  const modelSetting = useCore((s) => Boolean(s.chatSettings?.agentDefaultModels)) && enabled && check.status === 'ok' && !check.problem
+  // One default model cannot fit several connected agents.
+  const modelSetting = useCore((s) => Boolean(s.chatSettings?.agentDefaultModels)) && !agentDescriptor(kind).dynamicBackends && enabled && check.status === 'ok' && !check.problem
   const timeoutSetting = useCore((s) => s.chatSettings?.agentStartTimeoutSeconds !== undefined) && enabled
-  const backendSetting = useCore((s) => Boolean(s.chatSettings?.agentBackends)) && backendChoices(kind).length > 0
+  const backendSetting = useCore((s) => Boolean(s.chatSettings?.agentBackends) && backendChoices(kind, s.environment?.connectors).length > 0)
   const backendHint = useCore((s) => backendSetting && s.chatSettings ? preferredBackend(kind, s.chatSettings, check.runtime) : null)
   const [runSettingsOpen, setRunSettingsOpen] = useState(false)
   const version = check.requiresStandaloneCli ? null : currentVersion ?? check.version ?? (check.status === 'unknown' ? t('InstalledAgentsSettings.versionUnknown') : null)
@@ -470,7 +478,7 @@ function AgentRow({ kind, check, enabled, last, drag, updateAgent }: { kind: Age
           className="agent-row-grip"
           draggable={drag.movable}
           disabled={!drag.movable}
-          aria-label={t('InstalledAgentsSettings.reorderAgent', { agent: agentLabel(kind) })}
+          aria-label={t('InstalledAgentsSettings.reorderAgent', { agent: label })}
           data-tooltip={t('InstalledAgentsSettings.dragToReorder')}
           onDragStart={(event) => drag.onDragStart(kind, event)}
           onDragEnd={drag.onDragEnd}
@@ -483,10 +491,10 @@ function AgentRow({ kind, check, enabled, last, drag, updateAgent }: { kind: Age
         >
           <GripIcon />
         </button>
-        <span className="agent-row-icon" aria-hidden="true"><AgentIcon agent={kind} /></span>
+        <span className="agent-row-icon" aria-hidden="true"><AgentIcon agent={kind} icon={icon} /></span>
         <div className="agent-item-text">
           <div className="agent-row-head">
-            <span id={labelId} className="settings-row-label">{agentLabel(kind)}</span>
+            <span id={labelId} className="settings-row-label">{label}</span>
             {version && <span className="agent-row-version mono" title={check.path ?? undefined}>{version}</span>}
           </div>
           <StatusDot status={status} title={readinessText && readinessText !== status.text ? readinessText : undefined} />
@@ -498,7 +506,7 @@ function AgentRow({ kind, check, enabled, last, drag, updateAgent }: { kind: Age
               type="button"
               className="icon-button agent-item-run"
               aria-haspopup="dialog"
-              aria-label={t('InstalledAgentsSettings.runSettingsTitle', { agent: agentLabel(kind) })}
+              aria-label={t('InstalledAgentsSettings.runSettingsTitle', { agent: label })}
               title={t('ClaudeAutoCompactSettings.runtime')}
               onClick={() => setRunSettingsOpen(true)}
             >
@@ -517,8 +525,8 @@ function AgentRow({ kind, check, enabled, last, drag, updateAgent }: { kind: Age
             className="icon-button agent-item-disclosure"
             aria-expanded={open}
             aria-controls={bodyId}
-            aria-label={t('InstalledAgentsSettings.agentSettings', { agent: agentLabel(kind) })}
-            title={t('InstalledAgentsSettings.agentSettings', { agent: agentLabel(kind) })}
+            aria-label={t('InstalledAgentsSettings.agentSettings', { agent: label })}
+            title={t('InstalledAgentsSettings.agentSettings', { agent: label })}
             onClick={toggle}
           >
             <ChevronDownIcon />
@@ -640,6 +648,37 @@ function DetectedAgentRow({ agent }: { agent: DetectedAgent }) {
   )
 }
 
+// The agents the user connected themselves, and the folders that did not load as one.
+function Connectors({ connectors, problems }: { connectors: readonly ConnectorInfo[]; problems: readonly ConnectorProblem[] }) {
+  const host = useHostKey()
+  const remove = async (each: ConnectorInfo) => {
+    const label = connectorLabel(each)
+    if (!await askConfirm({ message: t('InstalledAgentsSettings.removeConnectorConfirm', { label, folder: `~/.antumi/adapters/${each.id}` }), confirm: t('InstalledAgentsSettings.removeConnector'), danger: true })) return
+    await perform(host, (rpc) => rpc.call('connectors.remove', { id: each.id }))
+  }
+  return <>
+    {connectors.map((each) => (
+      <div key={each.id} className="agent-connector-row">
+        <span className="agent-row-icon" aria-hidden="true"><AgentIcon agent="connector" icon={each.icon} /></span>
+        <div className="agent-item-text">
+          <span className="settings-row-label">{connectorLabel(each)}</span>
+          <p className="settings-row-description">{each.found ? each.id : t('InstalledAgentsSettings.connectorCommandMissing', { install: (getLocale() === 'en' ? each.installEn : undefined) ?? each.install ?? '' })}</p>
+        </div>
+        <button type="button" className="button ghost" aria-label={t('InstalledAgentsSettings.removeConnectorNamed', { label: connectorLabel(each) })} onClick={() => void remove(each)}>{t('InstalledAgentsSettings.removeConnector')}</button>
+      </div>
+    ))}
+    {problems.map((each) => (
+      <div key={each.dir} className="agent-connector-row">
+        <div className="agent-item-text">
+          <span className="settings-row-label">{t('InstalledAgentsSettings.connectorProblem')}</span>
+          <p className="settings-row-description mono">{each.dir}</p>
+          <p className="settings-row-description">{each.error}</p>
+        </div>
+      </div>
+    ))}
+  </>
+}
+
 // collapsible: the user can close it. It starts open, so what can be installed is in view.
 function Group({ title, count, note, collapsible = false, children }: { title: string; count: number; note?: string | null; collapsible?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(true)
@@ -684,7 +723,11 @@ export function InstalledAgentsSettings() {
     const check = checkOf(kind)
     return check && check.status !== 'missing' ? [{ kind, check }] : []
   })
-  const missing = AGENT_KINDS.filter((kind) => checkOf(kind)?.status === 'missing')
+  // Agents the user connected are listed on their own, found or not.
+  const missing = AGENT_KINDS.filter((kind) => !agentDescriptor(kind).dynamicBackends && checkOf(kind)?.status === 'missing')
+  const connectors = environment?.connectors ?? []
+  const problems = environment?.connectorProblems ?? []
+  const connectable = useCore((s) => s.rpc?.features.includes('connector-install') ?? false)
   const other = environment?.detectedAgents?.filter((agent) => !AGENT_KINDS.some((kind) => kind === agent.id)) ?? []
   const enabledCount = found.filter(({ kind }) => !disabled.includes(kind)).length
   const kinds = found.map(({ kind }) => kind)
@@ -738,6 +781,7 @@ export function InstalledAgentsSettings() {
     <div className="agent-list">
       <div className="agent-list-head">
         <span className="agent-list-title">{t('InstalledAgentsSettings.agentsOnThisComputer', at)}</span>
+        {connectable && <button type="button" className="button ghost agent-list-add" onClick={() => openAddConnector(host)}>{t('InstalledAgentsSettings.addConnector')}</button>}
         <button type="button" className="button ghost agent-list-refresh" onClick={() => void recheck()} disabled={checking} title={t('InstalledAgentsSettings.scanAgainAfterInstallingOrSigningIn')}>
           <RefreshIcon />
           {checking ? t('InstalledAgentsSettings.scanning') : t('InstalledAgentsSettings.scanAgain')}
@@ -775,6 +819,9 @@ export function InstalledAgentsSettings() {
             }}
           />
         ))}
+      </Group>
+      <Group title={t('InstalledAgentsSettings.connectedByYou')} count={connectors.length + problems.length}>
+        <Connectors connectors={connectors} problems={problems} />
       </Group>
       <Group title={t('InstalledAgentsSettings.availableToInstall')} count={missing.length} collapsible={found.length > 0}>
         <div className="agent-install-cards">

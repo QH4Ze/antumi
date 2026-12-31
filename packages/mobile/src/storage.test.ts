@@ -44,6 +44,17 @@ it('reads a palette or appearance this version does not know as the default, kee
   expect(await loadSettings()).toMatchObject({ palette: 'paper', appearance: 'dark' })
 })
 
+it('keeps an HTTPS mirror prefix and drops invalid mirrors without resetting other settings', async () => {
+  vi.mocked(getItemAsync).mockResolvedValue(JSON.stringify({ apkMirror: ' https://example.org:8443/proxy/// ' }))
+  expect((await loadSettings()).apkMirror).toBe('https://example.org:8443/proxy')
+  for (const apkMirror of ['', 'http://host', 'https://', 'https://user:pass@host', 'https://host/?k=v', 'https://host/#x']) {
+    vi.mocked(getItemAsync).mockResolvedValue(JSON.stringify({ apkMirror, lock: true }))
+    const settings = await loadSettings()
+    expect(settings.apkMirror).toBeUndefined()
+    expect(settings.lock).toBe(true)
+  }
+})
+
 it('keeps the navigation bar shown unless hiding it was turned on', async () => {
   vi.mocked(getItemAsync).mockResolvedValue(JSON.stringify({ lock: true }))
   expect((await loadSettings()).hideNavigationBar).toBeUndefined()

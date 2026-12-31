@@ -270,7 +270,7 @@ type Approval = Extract<ChatItem, { kind: 'approval' }>
 // Plugins asked about what an agent wants to do (feature plugin-before-tool). sending: before the
 // message that tells the agent why one refused goes, so it shows as the plugin's.
 export type BeforeToolHook = Pick<PluginBeforeTool, 'size' | 'ask'> & {
-  // The kinds of call the plugins watch, where they may know of the conversation.
+  // The kinds of call the plugins watch in the conversation: none where they may not be asked.
   kinds(conversation: Conversation): readonly BeforeToolKind[]
   sending(plugin: string, conversationId: string, ref: string): void
 }
@@ -1084,6 +1084,16 @@ export class ConversationService {
 
   previewRoot(id: string) {
     return { path: path.join(this.sessionsRoot, `${id}.previews`), anchor: this.sessionsRoot }
+  }
+
+  replyImageRoot(id: string, stageId: string) {
+    const stage = this.store.stage(stageId)
+    if (!stage?.providerSessionId || stage.conversationId !== id) return null
+    return adapterOf(stage.agent).replyImageRoot?.({
+      conversationId: id, sessionsRoot: this.sessionsRoot, providerSessionId: stage.providerSessionId,
+      backend: stage.backend, route: stage.route,
+      accountHome: stage.account && !stage.route ? this.accounts?.home?.(stage.agent, stage.account) : undefined
+    })
   }
 
   async previewDirectory(id: string): Promise<string> {

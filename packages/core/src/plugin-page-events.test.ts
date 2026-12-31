@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MOBILE_METHODS, MOBILE_NOTIFICATIONS, PLUGIN_BADGES_READ, PLUGIN_CHAT_CARDS_READ, PLUGIN_NOTIFICATIONS_READ, PLUGIN_CHECKINS_READ, PLUGIN_PAGE_EVENTS_READ, PLUGIN_QUOTAS_READ, PLUGIN_VIEWS_READ, PluginManifest, type PluginAccessScope, type PluginPageEvents } from '@antumi/protocol'
+import { MOBILE_METHODS, MOBILE_NOTIFICATIONS, PLUGIN_BADGES_READ, PLUGIN_CHAT_CARDS_READ, PLUGIN_NOTIFICATIONS_READ, PLUGIN_CHECKINS_READ, PLUGIN_PAGE_BADGES_READ, PLUGIN_PAGE_EVENTS_READ, PLUGIN_QUOTAS_READ, PLUGIN_VIEWS_READ, PluginManifest, type PluginAccessScope, type PluginPageEvents } from '@antumi/protocol'
 import { PluginEvents, type PluginEventHost, type PluginPageClient } from './plugin-events'
 import { pluginPageEventMethods } from './plugin-page-events'
 
@@ -226,6 +226,6 @@ describe('plugins.subscribe as an RPC server serves it', () => {
   it('is not offered to a phone, and has its own read', () => {
     for (const method of ['plugins.subscribe', 'plugins.unsubscribe']) expect(Object.keys(MOBILE_METHODS)).not.toContain(method)
     expect(MOBILE_NOTIFICATIONS.has('plugins.pageEvents')).toBe(false)
-    expect(new Set([PLUGIN_PAGE_EVENTS_READ, PLUGIN_VIEWS_READ, PLUGIN_BADGES_READ, PLUGIN_CHAT_CARDS_READ, PLUGIN_NOTIFICATIONS_READ, PLUGIN_QUOTAS_READ, PLUGIN_CHECKINS_READ]).size).toBe(7)
+    expect(new Set([PLUGIN_PAGE_EVENTS_READ, PLUGIN_VIEWS_READ, PLUGIN_BADGES_READ, PLUGIN_PAGE_BADGES_READ, PLUGIN_CHAT_CARDS_READ, PLUGIN_NOTIFICATIONS_READ, PLUGIN_QUOTAS_READ, PLUGIN_CHECKINS_READ]).size).toBe(8)
   })
 })

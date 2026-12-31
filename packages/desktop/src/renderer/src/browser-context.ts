@@ -1,6 +1,7 @@
 import { roomForImages } from './attachment-images'
-import { chatImageLimit, MAX_CHAT_IMAGES, type BrowserPageContext, type BrowserTab, type ChatImage } from '@antumi/protocol'
+import { chatImageLimit, MAX_CHAT_IMAGES, type BrowserCaptureMode, type BrowserPageContext, type BrowserTab, type ChatImage } from '@antumi/protocol'
 import { t } from './i18n'
+import { BROWSER_QUOTE, identifyQuotes } from './chat-quotes'
 import { insertIntoComposer } from './composer-insertions'
 import { openConversationDraft, selectConversation, selectTask, type CoreState } from './core-store'
 import { useWindow, type WindowState } from './window-store'
@@ -50,16 +51,36 @@ export function browserContextText(context: BrowserPageContext, tabId: string, o
   ].filter(Boolean).join('\n\n')
 }
 
+const LABEL_TEXT = 60
+const QUOTED_TEXT = 2000
+const QUOTED_HTML = 4000
+const cut = (text: string, limit: number) => text.length > limit ? `${text.slice(0, limit)}…` : text
+
+// What was picked on a page as one quote: a line that names it, which is all the chat shows of it,
+// then what the agent finds it by. An element's words are in its HTML. Cut short: the agent can read the rest on the page.
+export function browserQuoteText(mode: BrowserCaptureMode, context: BrowserPageContext, tabId: string, options?: { includeStyles?: boolean }): string {
+  const words = context.text.replace(/\s+/g, ' ').trim()
+  const element = context.selector?.split(' > ').at(-1)?.replace(/:nth-of-type\(\d+\)$/, '')
+  const label = mode === 'element' ? [element, cut(words, LABEL_TEXT)].filter(Boolean).join(' · ')
+    : mode === 'selection' ? cut(words, 200)
+      : `${t(mode === 'region' ? 'BrowserActions.captureRegion' : 'BrowserActions.capturePage')} · ${context.title || context.url}`
+  return [label, browserContextText({ ...context, text: mode === 'element' ? '' : cut(context.text, QUOTED_TEXT), html: cut(context.html, QUOTED_HTML) }, tabId, options)].join('\n')
+}
+
 export function mergeComposerImages(current: readonly ChatImage[], incoming: readonly ChatImage[], limit: number): ChatImage[] {
   const { images, full } = roomForImages(current, incoming, limit)
   if (full) useWindow.setState({ error: full === 'count' ? t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: limit }) : t('ChatImages.totalTooLarge') })
   return images
 }
 
-export async function sendBrowserContextToComposer(host: HostKey, tab: BrowserTab, text: string, images: readonly ChatImage[] = []): Promise<boolean> {
-  if (typeof location === 'undefined' || !panelKindFromHash(location.hash)) return insertBrowserContext(host, tab, text, images)
+// quote: a card over the input, with what the user said about it, rather than text in the input.
+// stay: more is being picked on the page, which keeps the focus.
+type BrowserContextOptions = { quote?: boolean; note?: string; stay?: boolean }
+
+export async function sendBrowserContextToComposer(host: HostKey, tab: BrowserTab, text: string, images: readonly ChatImage[] = [], options: BrowserContextOptions = {}): Promise<boolean> {
+  if (typeof location === 'undefined' || !panelKindFromHash(location.hash)) return insertBrowserContext(host, tab, text, images, options)
   try {
-    if (await sendPanelBrowserContext({ tab, text, images: [...images] })) return true
+    if (await sendPanelBrowserContext({ tab, text, images: [...images], ...options })) return true
     useWindow.setState({ error: t('PanelWindow.sendFailed') })
   } catch (error) {
     useWindow.setState({ error: error instanceof Error ? error.message : String(error) })
@@ -68,7 +89,7 @@ export async function sendBrowserContextToComposer(host: HostKey, tab: BrowserTa
 }
 
 // Only the main renderer owns composers and their pending insertions.
-export function insertBrowserContext(host: HostKey, tab: BrowserTab, text: string, images: readonly ChatImage[] = []): boolean {
+export function insertBrowserContext(host: HostKey, tab: BrowserTab, text: string, images: readonly ChatImage[] = [], { quote, note = '', stay }: BrowserContextOptions = {}): boolean {
   const state = coreOf(host).getState()
   const w = useWindow.getState()
   const target = browserConversationTarget(w, state, tab)
@@ -81,12 +102,20 @@ export function insertBrowserContext(host: HostKey, tab: BrowserTab, text: strin
     useWindow.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: limit }) })
     return false
   }
-  insertIntoComposer(key, { text, images })
+  insertIntoComposer(key, quote
+    ? { text: '', images, quotes: identifyQuotes([{ source: BROWSER_QUOTE, text, note, ...(images[0] ? { image: images[0].id } : {}) }]) }
+    : { text, images })
   if (target) {
     const task = Object.values(state.tasks).find((task) => task.conversationId === target)
     if (task && (w.section !== 'tasks' || w.selectedId !== task.id)) selectTask(task.id)
     else if (!task && (w.section !== 'conversations' || w.selectedConversationId !== target || w.overviewOpen)) selectConversation(target)
-    focusChatInput(target)
+    if (!stay) focusChatInput(target)
   }
   return true
+}
+
+// Once the user is done picking: the input of the chat what they picked went to.
+export function focusBrowserComposer(host: HostKey, tab: BrowserTab): void {
+  const target = browserConversationTarget(useWindow.getState(), coreOf(host).getState(), tab)
+  if (target) focusChatInput(target)
 }

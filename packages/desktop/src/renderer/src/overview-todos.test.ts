@@ -3,7 +3,7 @@ import { Conversation, Task, type TodoGroup } from '@antumi/protocol'
 import {
   chunkTodoTargetsByConversation, classifyBatchFailures, completeOverviewTodos, filterOverviewTodos,
   groupTodosByProject, overviewTodos, pruneTodoSelection, selectableTodoTargets, selectedConversationCount,
-  STALE_TODO_MS, todoKey
+  EARLIER_TODO_MS, STALE_TODO_MS, todoKey
 } from './overview-todos'
 
 import { mergeProjects } from './merged-projects'
@@ -19,13 +19,38 @@ const group = (title: string, items: Array<[string, 'user' | 'agent', boolean?]>
   items: items.map(([text, owner, done = false]) => ({ id: text, text, owner, done, createdAt: updatedAt, doneAt: done ? updatedAt : null }))
 })
 
+// With the earlier ones shown.
+const withAll = (todos: Parameters<typeof overviewTodos>[0], conversations: Parameters<typeof overviewTodos>[1], tasks: Parameters<typeof overviewTodos>[2] = {}, kept: ReadonlySet<string> = new Set(), archived = false) =>
+  overviewTodos(todos, conversations, tasks, now, archived, kept, new Map(), true)
+
 describe('overview to-dos', () => {
+  it('folds away what is left alone for three days and what an agent can do, counting it apart, but nothing of a patrol', () => {
+    const conversations = { [id(1)]: chat(1), [id(2)]: chat(2, { routineId: id(7) }) }
+    const old = now - EARLIER_TODO_MS - 1
+    const run = { id: 'r', routineId: id(7) }
+    const handed = group('交出过', [['h', 'user']], old)
+    const noted = group('巡视', [['p', 'agent']], old)
+    const todos = {
+      [id(1)]: [
+        group('旧', [['a', 'user']], old), group('新', [['b', 'user'], ['c', 'agent']]),
+        { ...handed, items: handed.items.map((item) => ({ ...item, handedAt: now })) },
+        { ...noted, items: noted.items.map((item) => ({ ...item, run })) }
+      ],
+      [id(2)]: [group('巡视', [['d', 'agent']], old)]
+    }
+    const read = (withEarlier: boolean) => overviewTodos(todos, conversations, {}, now, false, new Set(), new Map([[id(7), '巡视']]), withEarlier)
+    const texts = (withEarlier: boolean) => read(withEarlier).entries.flatMap((entry) => entry.lines.map((line) => line.item.text)).sort()
+    expect(texts(false)).toEqual(['b', 'd', 'h', 'p'])
+    expect(texts(true)).toEqual(['a', 'b', 'c', 'd', 'h', 'p'])
+    for (const shown of [false, true]) expect(read(shown)).toMatchObject({ current: 4, earlier: 2 })
+  })
+
   it('gathers open items per conversation, the user\'s first, and lists conversations with some for the user first', () => {
     const conversations = { [id(1)]: chat(1), [id(2)]: chat(2) }
-    const result = overviewTodos({
+    const result = withAll({
       [id(1)]: [group('可选', [['整理文档', 'agent']], now - 1000)],
       [id(2)]: [group('上线前', [['补测试', 'agent'], ['通知运营', 'user'], ['改版本号', 'user', true]], now - 5000, '周五前'), group('完成了', [['删文件', 'user', true]])]
-    }, conversations, {}, now)
+    }, conversations)
     expect(result.entries.map((entry) => [entry.title, entry.lines.map((line) => line.item.text)])).toEqual([
       ['会话 2', ['通知运营', '补测试']],
       ['会话 1', ['整理文档']]
@@ -62,7 +87,7 @@ describe('overview to-dos', () => {
     const patrols = new Map([[id(7), '值班 · 巡视']])
     const read = (kept: ReadonlySet<string> = new Set()) => overviewTodos(todos, conversations, {}, now, false, kept, patrols)
     const { entries, ...counts } = read()
-    expect(counts).toEqual({ mine: 3, agents: 1, archived: 1 })
+    expect(counts).toEqual({ mine: 3, agents: 1, current: 4, earlier: 0, archived: 1 })
     expect(entries.map((entry) => [entry.title, entry.conversationId, entry.lines.map((line) => [line.conversationId, line.item.text])])).toEqual([
       ['值班 · 巡视', id(2), [[id(2), '新的'], [id(1), '旧的'], [id(1), '能代做']]],
       ['会话 4', id(4), [[id(4), '会话里的']]]
@@ -76,10 +101,10 @@ describe('overview to-dos', () => {
   it('hides an archived conversation\'s to-dos unless asked, counting them apart, and marks a list left alone for a week', () => {
     const conversations = { [id(1)]: chat(1, { archivedAt: now }), [id(2)]: chat(2) }
     const todos = { [id(1)]: [group('旧', [['a', 'user'], ['b', 'agent']])], [id(2)]: [group('久', [['c', 'user']], now - STALE_TODO_MS - 1)] }
-    const hidden = overviewTodos(todos, conversations, {}, now)
+    const hidden = withAll(todos, conversations)
     expect(hidden.entries.map((entry) => [entry.conversationId, entry.stale])).toEqual([[id(2), true]])
     expect(hidden).toMatchObject({ mine: 1, agents: 0, archived: 2 })
-    expect(overviewTodos(todos, conversations, {}, now, true).entries.map((entry) => entry.conversationId)).toEqual([id(1), id(2)])
+    expect(withAll(todos, conversations, {}, new Set(), true).entries.map((entry) => entry.conversationId)).toEqual([id(1), id(2)])
   })
 
   it('orders by the newest to-do added, so checking one off moves nothing, and keeps lines checked here in place', () => {
@@ -126,13 +151,13 @@ describe('overview to-dos', () => {
       [id(4)]: chat(4, { title: '独立工具', projectPaths: ['/w/cli'] }),
       [id(5)]: chat(5, { title: '随手问', projectPaths: [] })
     }
-    const overview = overviewTodos({
+    const overview = withAll({
       [id(1)]: [group('方案', [['补测试', 'agent'], ['确认文案', 'user']], now - 3000)],
       [id(2)]: [group('开发', [['补测试', 'agent']], now - 2000)],
       [id(3)]: [group('验收', [['核对回滚', 'user']], now - STALE_TODO_MS - 10)],
       [id(4)]: [group('清理', [['整理脚本', 'agent']], now - 500)],
       [id(5)]: [group('杂项', [['发周报', 'user']], now - 100)]
-    }, conversations, { task }, now)
+    }, conversations, { task })
 
     const groups = groupTodosByProject(overview.entries)
     expect(groups.map((each) => [each.projectPath, each.conversationCount, each.mine, each.agents, each.stale])).toEqual([
@@ -166,10 +191,10 @@ describe('overview to-dos', () => {
 
   it('filters by owner and prunes selection to currently open matching targets', () => {
     const conversations = { [id(1)]: chat(1), [id(2)]: chat(2) }
-    const overview = overviewTodos({
+    const overview = withAll({
       [id(1)]: [group('上线前', [['通知运营', 'user'], ['补测试', 'agent'], ['已勾掉', 'user', true]])],
       [id(2)]: [group('可选', [['整理文档', 'agent']])]
-    }, conversations, {}, now, false, new Set([todoKey(id(1), '上线前', '已勾掉')]))
+    }, conversations, {}, new Set([todoKey(id(1), '上线前', '已勾掉')]))
 
     const mineOnly = filterOverviewTodos(overview.entries, 'user')
     expect(mineOnly.map((entry) => [entry.conversationId, entry.mine, entry.agents, entry.lines.map((line) => line.item.text)])).toEqual([

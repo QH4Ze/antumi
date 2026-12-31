@@ -12,7 +12,7 @@ import { openOverview, selectDiscussion, setConversationInspectorOpen, setRoutin
 import { summarizeConversationRules } from '../coding-rules-presentation'
 import { ChatRulesChip } from './ChatRulesChip'
 import { conversationState } from '../conversation-state'
-import { agentLabel } from '../labels'
+import { useAgentIdentity } from '../agent-identity'
 import { primaryProjectName } from './ProjectPicker'
 import { BranchStatus } from './BranchStatus'
 import { SourceLink } from './SourceLink'
@@ -47,6 +47,10 @@ function ForkOrigin({ id }: { id: string }) {
         : t('ConversationView.forkedFromADeletedConversation')}
     </span>
   )
+}
+
+function HeaderAgent({ conversation }: { conversation: Conversation }) {
+  return <span className="muted">{useAgentIdentity(conversation).label}</span>
 }
 
 // Whether the conversation has anything for the inspector to show, and what its button says.
@@ -159,7 +163,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
             ? <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={rename} onDone={() => setRenaming(false)} />
             : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: conversation.title })} disabled={busy || outOfReach} onClick={() => setRenaming(true)}>{conversation.title}</button>}
         </div>
-        <span className="muted">{agentLabel(conversation.agent)}</span>
+        <HeaderAgent conversation={conversation} />
         <RouteBadge conversation={conversation} />
         <span className="muted" title={conversation.projectPaths.join('\n') || conversation.workspacePath}>{primaryProjectName(host, conversation.projectPaths)}</span>
         <RowHostMark />

@@ -37,11 +37,25 @@ beforeEach(() => {
       [id(4)]: chat(4, '等你的委派', { parentConversationId: id(1), sessionId: 's', chat: { turn: 'awaiting' } })
     }
   })
-  usePreferences.setState({ conversationKinds: 'all', conversationGroup: 'project', conversationSort: 'created' })
+  usePreferences.setState({ conversationKinds: 'all', conversationGroup: 'project', conversationSort: 'created', conversationActivityFirst: false })
   useHostPreferences.of(TEST_HOST).setState({ foldedConversationGroups: [], expandedConversationFamilies: [] })
 })
 
 describe('families in the conversation list', () => {
+  it('puts an active project first only when the activity option is on', () => {
+    testCore.setState({
+      conversations: {
+        [id(1)]: chat(1, '空闲项目', { projectPaths: ['/code/alpha'] }),
+        [id(2)]: chat(2, '活跃项目', { projectPaths: ['/code/zeta'], sessionId: 's', chat: { turn: 'running' } })
+      }
+    })
+    usePreferences.setState({ conversationSort: 'title' })
+    const projectLabels = (html: string) => [...html.matchAll(/conversation-group-label[^>]*>([^<]+)/g)].map((match) => match[1] ?? '')
+    expect(projectLabels(renderToStaticMarkup(createElement(ConversationList)))).toEqual(['alpha', 'zeta'])
+    usePreferences.setState({ conversationActivityFirst: true })
+    expect(projectLabels(renderToStaticMarkup(createElement(ConversationList)))).toEqual(['zeta', 'alpha'])
+  })
+
   it('folds a family under its root, still showing the child waiting on the user', () => {
     const html = renderToStaticMarkup(createElement(ConversationList))
     expect(html).toContain('2 委派 · 1 分叉')

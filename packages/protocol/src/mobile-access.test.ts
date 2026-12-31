@@ -22,7 +22,7 @@ describe('the phone allowlist', () => {
   })
 
   it('lets a phone open what a conversation showed, not read the project', () => {
-    for (const method of ['mobile.openPreview', 'mobile.readPreview'] as const) expect(mobileMayCall(method, 'view'), method).toBe(true)
+    for (const method of ['mobile.openPreview', 'mobile.readPreview', 'mobile.replyImage'] as const) expect(mobileMayCall(method, 'view'), method).toBe(true)
     for (const method of ['previews.read', 'previews.check', 'previews.grant', 'files.read'] as const) expect(mobileMayCall(method, 'operate'), method).toBe(false)
   })
 

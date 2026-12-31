@@ -6,7 +6,7 @@ import { useWatchedChat } from '../chat-watch'
 import { perform, useCore, useHostKey } from '../core-store'
 import { dismissError, useWindow } from '../window-store'
 import { t, useLocale } from '../i18n'
-import { agentLabel } from '../labels'
+import { useAgentIdentity } from '../agent-identity'
 import { usePreferences } from '../preferences'
 import { projectName } from '../project-names'
 import { popupKind, popupLabel, type PopupEntry, type PopupKind } from '../request-popup'
@@ -84,7 +84,6 @@ function PermissionCard({
   const host = useHostKey()
   const language = useLocale((s) => s.language)
   const conversations = useCore((s) => s.conversations)
-  const agentProfiles = useCore((s) => s.agentProfiles)
   const tasks = useCore((s) => s.tasks)
   const error = useWindow((s) => s.error)
   const fontSize = usePreferences((s) => s.chatFontSize)
@@ -122,7 +121,6 @@ function PermissionCard({
 
   const ownerTask = conversation.taskId ? tasks[conversation.taskId] : undefined
   const projectPath = conversation.projectPaths[0] ?? ownerTask?.repos[0]?.path ?? null
-  const agentName = (conversation.profile ? agentProfiles[conversation.profile.id]?.name ?? conversation.profile.name : null) ?? agentLabel(conversation.agent)
   const step = (by: number) => {
     const next = queue[(at + by + queue.length) % queue.length]
     if (next) onPick(next.conversationId)
@@ -145,10 +143,7 @@ function PermissionCard({
             <span className="pet-permission-title" title={entry.title}>{entry.title}</span>
           </div>
           <div className="pet-permission-sub">
-            <span className="pet-permission-agent">
-              {conversation.profile ? <ProfileAvatar profile={conversation.profile} /> : <AgentIcon agent={conversation.agent} />}
-              <span>{agentName}</span>
-            </span>
+            <PetAgent conversation={conversation} />
             {projectPath && (
               <>
                 <span aria-hidden="true">/</span>
@@ -202,4 +197,14 @@ function PermissionCard({
       </div>
     </section>
   )
+}
+
+function PetAgent({ conversation }: { conversation: Conversation }) {
+  const { label, icon } = useAgentIdentity(conversation)
+  const { profile } = conversation
+  const saved = useCore((s) => (profile ? s.agentProfiles[profile.id] : undefined))
+  return <span className="pet-permission-agent">
+    {profile ? <ProfileAvatar profile={profile} /> : <AgentIcon agent={conversation.agent} icon={icon} />}
+    <span>{saved?.name ?? profile?.name ?? label}</span>
+  </span>
 }

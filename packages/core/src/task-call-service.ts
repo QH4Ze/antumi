@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
 import {
   CallerQuestion, MAX_TASK_CALL_CHECKS, TASK_CALL_TOOLS, TaskCall, agentBypassMode, agentDescriptor, agentMode, answerRef, answerToSend, callerAnswerMessage, callerReadOnly, checkAnswerQuestion,
   checkAskCaller, checkTaskDispatch, handedOutMode, type DelegationMode, checkTaskMessage, checkTaskProfile, latestQuestion, openQuestion, sendBackOf, taskCallOpen, taskCallStep, taskFollowUpMessage, taskOutcomeText,
@@ -12,8 +13,10 @@ import { requirePickedMode, type AgentProfileService } from './agent-profile-ser
 import type { ConversationService } from './conversation-service'
 import type { DelegationResultSource } from './delegation-delivery-service'
 import { readWorktreeOutcome } from './delegation-worktree'
+import { within } from './delegation-scope'
+import { isNestedRepository, nestedRepositories } from './nested-repositories'
 import { PLAN_RUN, planLanguage } from './plan-replies'
-import { findProject, unknownProject } from './project-choice'
+import { findProject, sameProject, unknownProject } from './project-choice'
 import { Rejection } from './rejection'
 import type { TaskCallStore } from './task-call-store'
 import type { TaskService } from './task-service'
@@ -208,25 +211,62 @@ export class TaskCallService {
     return takers.length ? `能接任务的：${takers.join('、')}。` : '这个会话能调用的智能体里没有能接任务的（只读和只协调的不接看板任务），改成自己做，或请用户给它加一个能修改的智能体。'
   }
 
-  // The caller's projects the task works in: those named, or its writable ones. Each is a git
-  // project, as the task works on a branch of its own in a worktree.
+  // Only a writable folder outside Git can stand for repositories inside it. Resolve all
+  // choices against the same search per folder, before trusting setup or creating the task.
   private async projectsOf(parent: Conversation, wanted: readonly string[] | undefined): Promise<string[]> {
     const references = parent.referencePaths ?? []
-    const own = parent.projectPaths
-    const writable = own.filter((project) => !references.includes(project))
-    if (!own.length) throw new Rejection('missing-repo', '当前会话没有项目；任务要在项目的 worktree 里做，请先给会话加上 Git 项目')
-    const chosen = new Set(wanted ? [] : writable.length ? writable : own)
-    for (const each of wanted ?? []) {
-      const project = await findProject(own, each)
-      if (!project) throw unknownProject('task-call-project', `${each} 不是当前会话的项目`, own)
-      chosen.add(project)
+    const writable = (dir: string) => !references.some((ref) => within(ref, dir))
+    const projects = parent.projectPaths.filter(writable)
+    if (!projects.length) throw new Rejection('missing-repo', '请先为会话选择可写的 Git 项目')
+
+    const folders = new Map<string, { root: string | null; paths: string[]; truncated: boolean }>()
+    const optionsOf = async (folder: string) => {
+      const known = folders.get(folder)
+      if (known) return known
+      const root = await gitTopLevel(folder)
+      const found = root ? null : await nestedRepositories(folder)
+      const options = { root, paths: found?.repositories.map((repo) => repo.path).filter(writable) ?? [], truncated: found?.truncated ?? false }
+      folders.set(folder, options)
+      return options
     }
+
+    const resolve = async (named: string) => {
+      const direct = await findProject(projects, named)
+      const target = direct ?? await realpath(named).catch(() => null)
+      const choices = new Set<string>()
+      for (const folder of direct ? [direct] : projects.filter((dir) => within(dir, target ?? named))) {
+        const { root, paths, truncated } = await optionsOf(folder)
+        if (root) {
+          if (direct) return { project: direct, root }
+          continue
+        }
+        if (direct && (truncated || paths.length > 1)) {
+          const why = truncated ? '未能列出全部仓库' : '有多个 Git 仓库'
+          throw unknownProject('task-call-project', `${folder} 下${why}，请用 projects 指定需要的仓库路径`, paths)
+        }
+        let child = direct ? paths[0] : paths.find((dir) => dir === target)
+        if (!direct && !child && truncated && target && writable(target) && await isNestedRepository(folder, target)) {
+          child = target
+        }
+        if (!direct && !child) {
+          for (const dir of paths) choices.add(dir)
+          continue
+        }
+        const top = child && await gitTopLevel(child)
+        if (!child || !top || !sameProject(top, child)) throw new Rejection('worktree-not-git', `${named} 不是 Git 项目，任务需要独立的 worktree 和分支`)
+        return { project: child, root: top }
+      }
+      throw unknownProject('task-call-project', `${named} 不是当前会话的项目`, choices.size ? [...choices] : projects)
+    }
+
+    const chosen = new Set<string>()
     const roots = new Set<string>()
-    for (const project of chosen) {
-      const root = await gitTopLevel(project)
-      if (!root) throw new Rejection('worktree-not-git', `${project} 不是 Git 项目，任务需要独立的 worktree 和分支`)
+    for (const each of wanted ?? projects) {
+      const { project, root } = await resolve(each)
+      if (chosen.has(project)) continue
       if (roots.has(root)) throw new Rejection('repo-duplicate', '多个项目指向同一个 Git 仓库')
       roots.add(root)
+      chosen.add(project)
     }
     return [...chosen]
   }

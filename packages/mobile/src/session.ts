@@ -15,7 +15,7 @@ import {
   DEFAULT_CHAT_IMAGES,
   RPC_ERROR,
   RpcError,
-  usageAccount, USAGE_WINDOW_KINDS, type MobileAccounts,
+  agentDescriptor, usageAccount, USAGE_WINDOW_KINDS, type MobileAccounts,
   appendChatText,
   conversationAlert,
   conversationAsking,
@@ -59,6 +59,7 @@ import { connectMobile, MobileConnectError, type MobileConnection, type MobileWe
 import { fromBase64, toBase64 } from './base64'
 import { attachDiscussions, clearDiscussions, conversationRoute, refreshDiscussions, showCachedDiscussions, useDiscussions } from './discussions'
 import { clock, t } from './i18n'
+import { setConnectors } from './labels'
 import { requestModelCatalog } from './model-catalog'
 import { androidNotices, backgroundService, computerNotices, networkChanges, networkNow, scheduleLink, type NetworkSnapshot } from './android-connection'
 import { LiveListUpdates, routeNotification, samePairing, type ConversationNoticeTarget, type NotificationTarget } from './conversation-notifications'
@@ -694,6 +695,10 @@ export async function setAppearance(appearance: AppearanceChoice): Promise<void>
 
 export async function setHideNavigationBar(hideNavigationBar: boolean): Promise<void> {
   await updateSettings({ hideNavigationBar }).catch(() => say(t('settingsSaveFailed')))
+}
+
+export async function setApkMirror(apkMirror: string | undefined): Promise<void> {
+  await updateSettings({ apkMirror }).catch(() => say(t('settingsSaveFailed')))
 }
 
 async function updateSettings(change: Partial<Settings>): Promise<void> {
@@ -1368,7 +1373,22 @@ export async function refresh(): Promise<void> {
     if (connection === link) say(failure(error))
   }
   await Promise.all([loadUsage(link), loadAccounts(link), loadRoutines(link, id)])
-  await Promise.all([loadAgents(link), loadMemoryPending(link)])
+  await Promise.all([loadAgents(link), loadMemoryPending(link), loadConnectors(link)])
+}
+
+// What a connected agent is called and drawn as, read only where a conversation runs one. Those
+// conversations are put back anew, so their rows are drawn again with it.
+async function loadConnectors(link: MobileConnection): Promise<void> {
+  const runs = (each: Conversation) => agentDescriptor(each.agent).dynamicBackends === true
+  if (!Object.values(useSession.getState().conversations).some(runs)) return
+  try {
+    const environment = await link.call('system.environment', {})
+    if (connection !== link) return
+    setConnectors(environment.connectors ?? [])
+    useSession.setState(({ conversations }) => ({
+      conversations: Object.fromEntries(Object.entries(conversations).map(([id, each]) => [id, runs(each) ? { ...each } : each]))
+    }))
+  } catch {}
 }
 
 // Apart from the rest too: the list of conversations does not wait on the agents.
@@ -2117,8 +2137,9 @@ export async function projectFolders(path?: string) {
   return connection.call('mobile.projectFolders', { path })
 }
 
-export async function recentProjects(): Promise<string[]> {
-  return (await call('projects.recent', {})) ?? []
+// Null when the computer could not be asked, which is not the same as having none.
+export function recentProjects(): Promise<string[] | null> {
+  return call('projects.recent', {})
 }
 
 function keepTask(task: Task): void {
@@ -2176,6 +2197,7 @@ export async function readyAgents() {
   ])
   if (!environment || connection !== link) return null
   if (needDefaults && !defaults && useSession.getState().disabledAgents === undefined) return null
+  setConnectors(environment.connectors ?? [])
   if (defaults && revision === chatDefaultsRevision && useSession.getState().disabledAgents === undefined) {
     useSession.setState({ disabledAgents: defaults.disabledAgents ?? [] })
   }
@@ -2275,9 +2297,15 @@ function rememberImage(id: string, uri: string): void {
   }
 }
 
+// What each reply's picture turned out to be, null for one core will not give: a row drawn again
+// or a dropped link then keeps its picture and its size.
+const replyImages = new Map<string, AttachmentInfo | null>()
+const FINAL_IMAGE_REFUSALS = new Set(['preview-not-shown', 'visualization-outside-workspace', 'visualization-path-invalid', 'visualization-too-large', 'attachment-not-image', 'attachment-too-many-pixels'])
+
 function clearImages(): void {
   imageLoads.clear()
   imageUris.clear()
+  replyImages.clear()
 }
 
 export async function uploadImage(base64: string, computer = computerOf()): Promise<AttachmentInfo | null> {
@@ -2334,7 +2362,7 @@ async function uploadChunks(link: MobileConnection, bytes: Uint8Array): Promise<
 
 // Keep completed images for this computer. An offline miss or an older link's download
 // must not take the place of the next connection's read.
-export function imageUri(id: string): Promise<string | null> {
+export function imageUri(id: string, knownInfo?: AttachmentInfo): Promise<string | null> {
   const uri = imageUris.get(id)
   if (uri) {
     imageUris.delete(id)
@@ -2346,7 +2374,7 @@ export function imageUri(id: string): Promise<string | null> {
   const known = imageLoads.get(id)
   if (known?.link === link) return known.loading
   const loading = (async () => {
-    const info = await link.call('attachments.stat', { id })
+    const info = knownInfo ?? await link.call('attachments.stat', { id })
     if (connection !== link || info.size === 0 || info.size > MAX_ATTACHMENT_BYTES) return null
     const bytes = new Uint8Array(info.size)
     for (let offset = 0; offset < info.size; offset += ATTACHMENT_CHUNK_BYTES) {
@@ -2367,6 +2395,30 @@ export function imageUri(id: string): Promise<string | null> {
   const load: ImageLoad = { link, loading }
   imageLoads.set(id, load)
   return loading
+}
+
+const replyImageKey = (ref: MobilePreviewRef) => JSON.stringify([ref.conversationId, ref.stageId, ref.itemId, ref.path])
+
+export const replyImageInfo = (ref: MobilePreviewRef) => replyImages.get(replyImageKey(ref))
+
+// Asked of core anew unless its bytes are still here: an image held for viewing may have left the
+// computer's memory. A missing file may come back, any other refusal of core's is final.
+export async function replyImageUri(ref: MobilePreviewRef): Promise<string | null> {
+  const key = replyImageKey(ref)
+  const known = replyImages.get(key)
+  if (known === null) return null
+  if (known && imageUris.has(known.id)) return imageUri(known.id)
+  const link = connection
+  if (!link?.welcome.features.includes('mobile-reply-images')) return null
+  try {
+    const info = await link.call('mobile.replyImage', ref)
+    if (link !== connection) return null
+    replyImages.set(key, info)
+    return await imageUri(info.id, info)
+  } catch (error) {
+    if (link === connection && error instanceof RpcError && FINAL_IMAGE_REFUSALS.has(error.reason ?? '')) replyImages.set(key, null)
+    return null
+  }
 }
 
 // A page an agent showed or a Markdown document it wrote, whole. It is read anew each time: the file may have

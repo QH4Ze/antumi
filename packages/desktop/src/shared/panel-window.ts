@@ -117,7 +117,7 @@ export type PanelHandoff = z.infer<typeof PanelHandoff>
 export const PanelDockPayload = PanelHandoff.extend({ docked: PanelKind })
 export type PanelDockPayload = z.infer<typeof PanelDockPayload>
 
-export const PanelBrowserContext = z.object({ tab: BrowserTab, text: z.string(), images: z.array(ChatImage) })
+export const PanelBrowserContext = z.object({ tab: BrowserTab, text: z.string(), images: z.array(ChatImage), quote: z.boolean().optional(), note: z.string().optional(), stay: z.boolean().optional() })
 export type PanelBrowserContext = z.infer<typeof PanelBrowserContext>
 export const PanelQuote = z.object({ conversationId: z.string().min(1), text: z.string().min(1).max(100_000), note: z.string().max(100_000).optional() })
 

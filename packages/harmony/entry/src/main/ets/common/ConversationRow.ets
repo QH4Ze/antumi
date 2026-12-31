@@ -99,7 +99,7 @@ export struct ConversationRow {
       onHold: () => this.onHold(),
       onAnswer: (decision: string) => this.onAnswer(decision)
     }) {
-      FaceTile({ agent: this.conversation !== null ? this.conversation.agent : '', faceId: this.faceId, mascot: this.mascot, color: this.faceColor })
+      FaceTile({ agent: this.conversation !== null ? this.conversation.agent : '', backend: this.conversation !== null ? this.conversation.backend : null, faceId: this.faceId, mascot: this.mascot, color: this.faceColor })
     }
   }
 }

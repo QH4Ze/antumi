@@ -73,7 +73,7 @@ function NeedsYouCard({ conversation, onOpen }: { conversation: Conversation; on
       <View style={styles.titles}>
         <Text style={[type.rowTitle, styles.strong, { color: theme.text }]} numberOfLines={1}>{group?.title ?? (conversation.title || t('untitled'))}</Text>
         <View style={styles.meta}>
-          <AgentTile agent={conversation.agent} face={face} />
+          <AgentTile agent={conversation.agent} backend={conversation.backend} face={face} />
           <Text style={[type.meta, styles.flex, { color: theme.text3 }]} numberOfLines={1}>{group ? `${group.member} · ${waitingContext(conversation, undefined)}` : caller ? waitingContext(conversation, caller) : where(conversation)}</Text>
         </View>
       </View>

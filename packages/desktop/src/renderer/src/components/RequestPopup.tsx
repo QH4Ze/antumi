@@ -12,6 +12,7 @@ import { dismissError, useWindow } from '../window-store'
 import { layoutRequestPopup, openFromRequestPopup, setRequestPopupComposing, setRequestPopupInteractive } from '../desktop-bridge'
 import { setWanted, useGeometry, useUnseen, useWanted } from '../request-popup-window-state'
 import type { ActionableTarget } from '../attention'
+import { useAgentIdentity } from '../agent-identity'
 import { agentLabel } from '../labels'
 import { usePreferences } from '../preferences'
 import { followPopupComposition, islandActivity, popupKey, popupKind, popupLabel, popupQueue, type ActivityEntry, type PopupEntry, type PopupKind } from '../request-popup'
@@ -228,7 +229,7 @@ export function RequestPopup() {
             <header className="request-popup-header">
               <span className="request-popup-label" role="img" aria-label={popupLabel(entry.request)} title={popupLabel(entry.request)}>{KIND_ICON[popupKind(entry.request)]}</span>
               <span className="request-popup-title" title={entry.title}>{entry.title}</span>
-              <span className="request-popup-agent" role="img" aria-label={conversation.profile?.name ?? agentLabel(conversation.agent)} title={conversation.profile?.name ?? agentLabel(conversation.agent)}>{conversation.profile ? <ProfileAvatar profile={conversation.profile} /> : <AgentIcon agent={conversation.agent} />}</span>
+              <PopupAgent conversation={conversation} />
               <RowHostMark />
               <span className="request-popup-spacer" />
               {queue.length > 1 && (
@@ -254,6 +255,12 @@ export function RequestPopup() {
       </div>
     </div>
   )
+}
+
+function PopupAgent({ conversation }: { conversation: Conversation }) {
+  const { label, icon } = useAgentIdentity(conversation)
+  const name = conversation.profile?.name ?? label
+  return <span className="request-popup-agent" role="img" aria-label={name} title={name}>{conversation.profile ? <ProfileAvatar profile={conversation.profile} /> : <AgentIcon agent={conversation.agent} icon={icon} />}</span>
 }
 
 // The island folded: the agents' marks on one side of the notch, and on the other what waits on

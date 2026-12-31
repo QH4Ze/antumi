@@ -128,10 +128,17 @@ export type BrowserNetworkDetail = NonNullable<BrowserConsole['request']>
 
 export const BrowserCaptureMode = z.enum(['page', 'selection', 'element', 'region'])
 export type BrowserCaptureMode = z.infer<typeof BrowserCaptureMode>
-export const BrowserCaptureOptions = z.object({ mode: BrowserCaptureMode, accent: z.string().max(100).optional() })
+// The words of the box a picked element is commented in, in the interface's language.
+export const BrowserCaptureNote = z.object({ placeholder: z.string().max(200), add: z.string().max(100) })
+export type BrowserCaptureNote = z.infer<typeof BrowserCaptureNote>
+// note: a picked element opens that box beside it and is captured once the user is done there.
+export const BrowserCaptureOptions = z.object({ mode: BrowserCaptureMode, accent: z.string().max(100).optional(), note: BrowserCaptureNote.optional() })
+export type BrowserCaptureOptions = z.infer<typeof BrowserCaptureOptions>
 export const BrowserPageContext = z.object({
   url: z.string().max(4096), title: z.string().max(500), text: z.string().max(16000),
   selector: z.string().max(2000).nullable(), html: z.string().max(16000), styles: z.record(z.string(), z.string()),
+  // What the user wrote about the element, where they were asked.
+  note: z.string().max(2000).optional(),
   image: ChatImage.optional()
 })
 export type BrowserPageContext = z.infer<typeof BrowserPageContext>

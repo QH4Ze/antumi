@@ -1,8 +1,30 @@
-import { agentDescriptor, agentModeText, type AgentKind, type ChatPermissionMode, type Conversation } from '@antumi/protocol'
+import { agentDescriptor, agentModeText, type AgentKind, type ChatPermissionMode, type ConnectorInfo, type Conversation } from '@antumi/protocol'
 import { locale, strings, t } from './i18n'
 
-export function agentName(agent: AgentKind): string {
-  return agentDescriptor(agent, locale === 'zh' ? 'zh-CN' : 'en').label
+// The connector manifests the connected computer reported (environment.connectors), for naming a
+// connector by the manifest it stands for. A phone has one link at a time.
+let connectors: readonly ConnectorInfo[] = []
+
+export function setConnectors(next: readonly ConnectorInfo[]): void {
+  connectors = next
+}
+
+export function connectorLabel(info: ConnectorInfo): string {
+  return locale === 'zh' ? info.label : info.labelEn ?? info.label
+}
+
+// The connector an agent stands for: the one the conversation recorded, or none once that was
+// removed. With no backend to go by, the only one installed.
+export function connectorFor(agent: AgentKind, backend?: string | null): ConnectorInfo | null {
+  if (!agentDescriptor(agent).dynamicBackends) return null
+  if (backend) return connectors.find((each) => each.id === backend) ?? null
+  return connectors.length === 1 ? connectors[0]! : null
+}
+
+// backend: a conversation's own, where it is one's agent that is named.
+export function agentName(agent: AgentKind, backend?: string | null): string {
+  const connector = connectorFor(agent, backend)
+  return connector ? connectorLabel(connector) : agentDescriptor(agent, locale === 'zh' ? 'zh-CN' : 'en').label
 }
 
 export function modeName(agent: AgentKind, mode: string): string {
@@ -50,5 +72,5 @@ export function folderName(path: string): string {
 
 export function where(conversation: Conversation): string {
   const project = conversation.projectPaths[0]
-  return [agentName(conversation.agent), project ? folderName(project) : null].filter(Boolean).join(' · ')
+  return [agentName(conversation.agent, conversation.backend), project ? folderName(project) : null].filter(Boolean).join(' · ')
 }

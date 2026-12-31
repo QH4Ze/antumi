@@ -1,19 +1,22 @@
 import { getLanguage } from './i18n'
 import { useMemo } from 'react'
-import { AGENT_KINDS, type AgentKind, type Environment } from '@antumi/protocol'
+import { AGENT_KINDS, agentDescriptor, type AgentKind, type Environment } from '@antumi/protocol'
 import { useCore } from './core-store'
 import { setHostPreference, takeMirrored, useHostPreferences } from './host-preferences'
 import { coreOf } from './hosts'
 import type { HostKey } from '../../shared/backend-location'
+
+// Those there is something to install of: agents the user connects themselves are there once added.
+const OFFERED = AGENT_KINDS.filter((kind) => !agentDescriptor(kind).dynamicBackends)
 
 // The agents core found on its path, in Antumi's own order. Before core says, or on a core that
 // does not look, every agent Antumi knows, as before. None found also offers every one: the user
 // then sees what there is to install, not an empty list, and the environment notice says what is
 // wrong.
 export function detectedAgents(environment: Environment | null): readonly AgentKind[] {
-  if (!environment) return AGENT_KINDS
+  if (!environment) return OFFERED
   const found = AGENT_KINDS.filter((kind) => environment.checks.some((check) => check.tool === kind && check.status !== 'missing'))
-  return found.length > 0 ? found : AGENT_KINDS
+  return found.length > 0 ? found : OFFERED
 }
 
 // The agents in the order the user dragged them into in settings (HostPreferences.agentOrder), with

@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { checkTaskProfile, type AgentKind, type AgentProfile, type Squad, type Task } from '@antumi/protocol'
 import { updateTask, useCore } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
+import { useNewAgentNames, type AgentNames } from '../agent-identity'
 import { agentLabel } from '../labels'
 import { AgentAvatar } from './AgentAvatar'
 import { taskProfile } from '../task-profile'
@@ -50,12 +51,12 @@ export function profileOptions(profiles: readonly AgentProfile[], profileId: str
 // Who can carry a task out, as a picker lists them: later, a saved agent, one agent, or a squad
 // (value squad:<id>). An archived squad only when it is the one picked.
 // `recommended`: the agent best spent now, by its quota (useRecommendation).
-export function executorOptions(agents: readonly AgentKind[], squads: Readonly<Record<string, Squad>>, squadId: string | null, recommended: AgentKind | null = null, profiles: readonly AgentProfile[] = [], profileId: string | null = null): PickerOption[] {
+export function executorOptions(agents: readonly AgentKind[], squads: Readonly<Record<string, Squad>>, squadId: string | null, names: AgentNames, recommended: AgentKind | null = null, profiles: readonly AgentProfile[] = [], profileId: string | null = null): PickerOption[] {
   const listed = Object.values(squads).filter((each) => each.archivedAt === null || each.id === squadId)
   return [
     { value: '', label: t('TaskExecutorPicker.chooseLater'), icon: <AgentIcon agent={null} /> },
     ...profileOptions(profiles, profileId),
-    ...agents.map((agent) => ({ value: agent, label: agentLabel(agent), description: agent === recommended ? t('TaskExecutorPicker.recommendedSingleAgent') : t('TaskExecutorPicker.singleAgent'), icon: <AgentIcon agent={agent} /> })),
+    ...agents.map((agent) => ({ value: agent, label: names.label(agent), description: agent === recommended ? t('TaskExecutorPicker.recommendedSingleAgent') : t('TaskExecutorPicker.singleAgent'), icon: <AgentIcon agent={agent} icon={names.icon(agent)} /> })),
     ...listed.map((each) => ({
       value: `${SQUAD}${each.id}`,
       label: each.name,
@@ -69,6 +70,7 @@ export function executorOptions(agents: readonly AgentKind[], squads: Readonly<R
 export function TaskExecutorPicker({ task, size, bare = false }: { task: Task; size?: PickerSize; bare?: boolean }) {
   const squads = useCore((state) => state.squads)
   const agents = useInstalledAgents()
+  const names = useNewAgentNames()
   const profiles = useTaskProfiles()
   const given = useCore((state) => state.rpc?.features.includes('task-profiles') ?? false)
   const recommended = useRecommendation(agents)?.agent ?? null
@@ -79,7 +81,7 @@ export function TaskExecutorPicker({ task, size, bare = false }: { task: Task; s
         label={t('TaskExecutorPicker.taskAssignee')}
         value={executorValue(task)}
         placeholder={task.squadId ? t('NewTaskDialog.developmentSquad') : t('TaskExecutorPicker.chooseLater')}
-        options={executorOptions(agents, squads, task.squadId ?? null, recommended, profiles, task.profileId ?? null)}
+        options={executorOptions(agents, squads, task.squadId ?? null, names, recommended, profiles, task.profileId ?? null)}
         search={{ label: t('TaskExecutorPicker.search'), empty: t('TaskExecutorPicker.noMatches') }}
         size={size}
         placement="below"

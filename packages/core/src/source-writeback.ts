@@ -9,6 +9,8 @@ import {
   type SourceOwnership,
   type SourceReport,
   type SourceTransitions,
+  type SourceTransitionOption,
+  type SourceTransitionValues,
   type SourceUpdateTarget,
   type SourceUser,
   type SourceWrite,
@@ -120,13 +122,13 @@ export class SourceWriteback {
     return writer.transitions()
   }
 
-  transition(target: SourceUpdateTarget, id: string): Promise<SourceWrite> {
+  transition(target: SourceUpdateTarget, id: string, values?: SourceTransitionValues): Promise<SourceWrite> {
     const { owner, writer } = this.require(target)
     return this.queued(owner.source, async () => {
       const transitions = await writer.transitions()
       const option = transitions.options.find((each) => each.id === id)
       if (!option) throw new Rejection('source-writeback-stale', '事项的状态已经变了，请重新选择')
-      return (await this.moveTo(owner, writer, option, 'manual')).write
+      return (await this.moveTo(owner, writer, option, 'manual', {}, values)).write
     })
   }
 
@@ -208,8 +210,8 @@ export class SourceWriteback {
   write(id: string): SourceWrite | undefined { return this.store.write(id) }
 
   // Tries a write again that failed or whose result is unknown. A status is chosen afresh, so a
-  // move the tracker already made is not made twice.
-  retry(id: string): Promise<SourceWrite> {
+  // move the tracker already made is not made twice. values: what the record asked to be filled in.
+  retry(id: string, values?: SourceTransitionValues): Promise<SourceWrite> {
     const write = this.store.write(id)
     if (!write) throw new Rejection('source-write-not-found')
     if (write.state !== 'failed' && write.state !== 'uncertain') throw new Rejection('source-write-not-retryable', '只能重试失败或结果待确认的写入')
@@ -227,7 +229,7 @@ export class SourceWriteback {
       // The same write id again, so a tracker that dedupes by it (Linear) finds a comment that did go.
       if (write.kind === 'comment') return this.send(writer, this.save({ ...write, state: 'pending', reason: null, updatedAt: this.now() }))
       this.save({ ...write, state: 'skipped', reason: '已重试', updatedAt: this.now() }, false)
-      return (await this.moveByNames(owner, writer, write.detail, write.trigger)).write
+      return (await this.moveByNames(owner, writer, write.detail, write.trigger, undefined, values)).write
     })
   }
 
@@ -313,7 +315,7 @@ export class SourceWriteback {
       actions.push(blocked ? { kind: 'status', detail: rule.status, will: false, reason: blocked }
         : !picked ? { kind: 'status', detail: rule.status, will: false, reason: unreachable(rule.status, facts) }
         : 'skip' in picked ? { kind: 'status', detail: rule.status, will: false, reason: skipped(picked.skip, facts) }
-        : { kind: 'status', detail: picked.option.name, will: true, reason: null })
+        : { kind: 'status', detail: picked.option.name, will: !picked.option.inputs, reason: picked.option.inputs ? `缺少${missingInputs(picked.option)}，要补填后才能写入` : null })
     }
     if (!off && 'comment' in rule && rule.comment) {
       const report = this.store.report(target)
@@ -465,7 +467,7 @@ export class SourceWriteback {
 
   // again: the move failed in a way another try may mend. A rule passes what it already read of
   // the issue; by hand it is read here.
-  private async moveByNames(owner: WritebackOwner, writer: Writer, names: string, trigger: SourceWriteTrigger, rule?: { facts: SourceTransitions; mark: Mark; dryRun: boolean; attempts: number }): Promise<{ write: SourceWrite; again: boolean }> {
+  private async moveByNames(owner: WritebackOwner, writer: Writer, names: string, trigger: SourceWriteTrigger, rule?: { facts: SourceTransitions; mark: Mark; dryRun: boolean; attempts: number }, values?: SourceTransitionValues): Promise<{ write: SourceWrite; again: boolean }> {
     const extra = rule ? { ...rule.mark, ...(rule.attempts ? { attempts: rule.attempts } : {}) } : {}
     let transitions = rule?.facts
     if (!transitions) {
@@ -479,17 +481,20 @@ export class SourceWriteback {
     if (!picked) return { write: this.save(this.record(owner, 'status', trigger, names, null, { state: 'skipped', reason: unreachable(names, transitions), ...extra })), again: false }
     if ('skip' in picked) return { write: this.save(this.record(owner, 'status', trigger, names, null, { state: 'skipped', reason: skipped(picked.skip, transitions), result: transitions.status, ...extra })), again: false }
     if (rule?.dryRun) return { write: this.save(this.record(owner, 'status', trigger, picked.option.name, null, { state: 'skipped', reason: DRY_RUN, planned: true, ...extra })), again: false }
-    return this.moveTo(owner, writer, picked.option, trigger, extra)
+    return this.moveTo(owner, writer, picked.option, trigger, extra, values)
   }
 
-  private async moveTo(owner: WritebackOwner, writer: Writer, option: SourceTransitions['options'][number], trigger: SourceWriteTrigger, extra: Partial<SourceWrite> = {}): Promise<{ write: SourceWrite; again: boolean }> {
+  private async moveTo(owner: WritebackOwner, writer: Writer, option: SourceTransitionOption, trigger: SourceWriteTrigger, extra: Partial<SourceWrite> = {}, values?: SourceTransitionValues): Promise<{ write: SourceWrite; again: boolean }> {
+    const missing = missingInputs(option, values)
+    // Only the user can fill it in, so trying again by itself mends nothing.
+    if (missing) return { write: this.save(this.record(owner, 'status', trigger, option.name, null, { state: 'failed', reason: `缺少${missing}，请补填后重试`, ...extra, inputs: option.inputs })), again: false }
     const write = this.save(this.record(owner, 'status', trigger, option.name, null, { state: 'pending', ...extra }))
     try {
-      const result = await writer.transition(option.id)
+      const result = await writer.transition(option.id, askedFor(option, values))
       return { write: this.save({ ...write, state: 'sent', result: result.status, updatedAt: this.now() }), again: false }
     } catch (error) {
       // A move is safe to try again: the next one reads where the issue is first.
-      return { write: this.save({ ...write, state: 'failed', reason: reasonOf(error), updatedAt: this.now() }), again: !refused(error) }
+      return { write: this.save({ ...write, state: 'failed', reason: reasonOf(error), updatedAt: this.now(), ...(option.inputs ? { inputs: option.inputs } : {}) }), again: !refused(error) }
     }
   }
 
@@ -509,7 +514,7 @@ export class SourceWriteback {
     }
   }
 
-  private record(owner: WritebackOwner, kind: SourceWrite['kind'], trigger: SourceWriteTrigger, detail: string, origin: SourceWrite['origin'], fields: Pick<SourceWrite, 'state'> & Partial<Pick<SourceWrite, 'reason' | 'result' | 'guard' | 'lane' | 'planned' | 'attempts' | 'purpose' | 'mentions'>>, id: string = randomUUID()): SourceWrite {
+  private record(owner: WritebackOwner, kind: SourceWrite['kind'], trigger: SourceWriteTrigger, detail: string, origin: SourceWrite['origin'], fields: Pick<SourceWrite, 'state'> & Partial<Pick<SourceWrite, 'reason' | 'result' | 'guard' | 'lane' | 'planned' | 'attempts' | 'purpose' | 'mentions' | 'inputs'>>, id: string = randomUUID()): SourceWrite {
     const at = this.now()
     const { provider, instance, key } = owner.source
     return { id, target: owner.target, provider, instance, key, kind, trigger, detail, origin, result: null, url: null, reason: null, createdAt: at, updatedAt: at, ...fields }
@@ -552,6 +557,14 @@ type QuestionFields = Pick<SourceWrite, 'state'> & Partial<Pick<SourceWrite, 're
 const refused = (error: unknown) => error instanceof Rejection && DEFINITE.has(error.reason)
 const unreachable = (names: string, transitions: SourceTransitions) => `没有可流转到的状态「${names}」，当前是「${transitions.status}」`
 const skipped = (skip: 'already' | 'backwards', transitions: SourceTransitions) => skip === 'already' ? `已经是「${transitions.status}」` : `当前「${transitions.status}」比目标更靠后，不往回改`
+// The names of what a move still needs filled in, or null when it has it all.
+const missingInputs = (option: SourceTransitionOption, values: SourceTransitionValues = {}) =>
+  option.inputs?.filter((input) => values[input.key] === undefined).map((input) => `「${input.label}」`).join('、') || null
+// Only what the move asks for now: hours the user has logged on the tracker since would count twice.
+const askedFor = (option: SourceTransitionOption, values: SourceTransitionValues = {}): SourceTransitionValues | undefined => {
+  const asked = Object.entries(values).filter(([key]) => option.inputs?.some((input) => input.key === key))
+  return asked.length ? Object.fromEntries(asked) : undefined
+}
 const holders = (facts: SourceTransitions) => (facts.assignees ?? []).map((user) => user.name || user.id).join('、')
 const notMine = (facts: SourceTransitions) => `事项现在归 ${holders(facts)}，不归你，没有改动`
 

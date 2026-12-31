@@ -3,7 +3,8 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimens
 import { SvgXml } from 'react-native-svg'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Square, SquareCheck } from 'lucide-react-native'
-import type { Token, Tokens } from 'marked'
+import { marked, type Token, type Tokens } from 'marked'
+import { replyImagePath } from '@antumi/protocol'
 import { t } from '../i18n'
 import { safeMarkdownLink } from '../markdown-link'
 import { mathSvg } from '../markdown-math'
@@ -61,8 +62,10 @@ function inline(tokens: readonly Token[] | undefined, theme: Theme, keyPrefix: s
       }
       case 'escape':
         return (token as Tokens.Escape).text
-      case 'image':
-        return `[${(token as Tokens.Image).text}]`
+      case 'image': {
+        const image = token as Tokens.Image
+        return image.text ? '[' + image.text + ']' : ''
+      }
       // A task item's marker already draws it.
       case 'checkbox':
         return null
@@ -129,7 +132,24 @@ function CodeBlock({ code, theme }: { code: Tokens.Code; theme: Theme }) {
   )
 }
 
-function block(token: Token, theme: Theme, key: string): ReactNode {
+type RenderImage = (href: string) => ReactNode
+
+// Keep pictures outside native Text. A list or quote draws its own children, so each
+// picture stays beside its caption even in a nested list.
+function block(token: Token, theme: Theme, key: string, renderImage?: RenderImage): ReactNode {
+  const content = blockContent(token, theme, key, renderImage)
+  if (!renderImage || token.type === 'list' || token.type === 'blockquote') return content
+  const pictures = new Map<string, string>()
+  marked.walkTokens([token], (child) => {
+    if (child.type !== 'link' && child.type !== 'image') return
+    const file = replyImagePath(child.href)
+    if (file && !pictures.has(file)) pictures.set(file, child.href)
+  })
+  if (!pictures.size) return content
+  return <View key={key} style={styles.pictures}>{content}{[...pictures.values()].map((href) => renderImage(href))}</View>
+}
+
+function blockContent(token: Token, theme: Theme, key: string, renderImage?: RenderImage): ReactNode {
   switch (token.type) {
     case 'space':
       return null
@@ -151,7 +171,7 @@ function block(token: Token, theme: Theme, key: string): ReactNode {
     case 'blockquote':
       return (
         <View key={key} style={[styles.quote, { borderLeftColor: theme.borderStrong }]}>
-          {(token as Tokens.Blockquote).tokens.map((child, index) => block(child, { ...theme, text: theme.textMuted }, `${key}.${index}`))}
+          {(token as Tokens.Blockquote).tokens.map((child, index) => block(child, { ...theme, text: theme.textMuted }, `${key}.${index}`, renderImage))}
         </View>
       )
     case 'list': {
@@ -162,7 +182,7 @@ function block(token: Token, theme: Theme, key: string): ReactNode {
           {list.items.map((item, index) => (
             <View key={`${key}.${index}`} style={styles.listItem}>
               <Text style={[styles.body, styles.marker, { color: theme.text3 }]}>{item.task ? (item.checked ? '☑' : '☐') : list.ordered ? `${start + index}.` : '•'}</Text>
-              <View style={styles.listBody}>{item.tokens.map((child, childIndex) => block(child, theme, `${key}.${index}.${childIndex}`))}</View>
+              <View style={styles.listBody}>{item.tokens.map((child, childIndex) => block(child, theme, `${key}.${index}.${childIndex}`, renderImage))}</View>
             </View>
           ))}
         </View>
@@ -193,7 +213,7 @@ function block(token: Token, theme: Theme, key: string): ReactNode {
   }
 }
 
-export function Markdown({ text, color }: { text: string; color?: string }) {
+export function Markdown({ text, color, renderImage }: { text: string; color?: string; renderImage?: RenderImage }) {
   const theme = useTheme()
   const shown = color ? { ...theme, text: color } : theme
   const tokens = useMemo(() => {
@@ -204,11 +224,12 @@ export function Markdown({ text, color }: { text: string; color?: string }) {
     }
   }, [text])
   if (!tokens) return <Text selectable style={[styles.body, { color: shown.text }]}>{text}</Text>
-  return <View style={styles.root}>{tokens.map((token, index) => block(token, shown, String(index)))}</View>
+  return <View style={styles.root}>{tokens.map((token, index) => block(token, shown, String(index), renderImage))}</View>
 }
 
 const styles = StyleSheet.create({
   root: { gap: space.md },
+  pictures: { gap: space.sm },
   body: { fontSize: BODY, lineHeight: LINE },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },

@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import type { ChatImage } from '@antumi/protocol'
 import { t } from '../i18n'
-import type { ChatQuote } from '../chat-quotes'
-import { CloseIcon, QuoteIcon } from './icons'
+import { BROWSER_QUOTE, quoteShown, type ChatQuote } from '../chat-quotes'
+import { ChatImageStrip } from './ChatImages'
+import { CloseIcon, PickElementIcon, QuoteIcon } from './icons'
 
 export function releaseNotingQuote(current: string | null, quoteId: string): string | null {
   return current === quoteId ? null : current
@@ -11,8 +13,10 @@ export function releaseNotingQuote(current: string | null, quoteId: string): str
 // keeps to one line; its note opens on a line of its own below it only once asked for, so an empty
 // one takes no room and a written one is not squeezed beside the passage. Enter in it goes on to
 // the message.
-export function QuoteCards({ quotes, onNote, onRemove, onDone }: {
+export function QuoteCards({ quotes, images = [], onNote, onRemove, onDone }: {
   quotes: readonly ChatQuote[]
+  // What is attached to the message, for the pictures that came with a quote.
+  images?: readonly ChatImage[]
   onNote: (id: string, note: string) => void
   onRemove: (id: string) => void
   onDone: () => void
@@ -35,9 +39,9 @@ export function QuoteCards({ quotes, onNote, onRemove, onDone }: {
         const noted = quote.note !== '' || noting === quote.id
         return (
           <li key={quote.id} className="chat-quote-card">
-            <span className="chat-quote-icon" aria-hidden="true"><QuoteIcon /></span>
+            <span className="chat-quote-icon" aria-hidden="true">{quote.source === BROWSER_QUOTE ? <PickElementIcon /> : <QuoteIcon />}</span>
             <div className="chat-quote-body">
-              <p className="chat-quote-text" title={quote.text}>{quote.text}</p>
+              <p className="chat-quote-text" title={quote.text}>{quoteShown(quote)}</p>
               {noted && <input
                 className="chat-quote-note"
                 value={quote.note}
@@ -55,6 +59,7 @@ export function QuoteCards({ quotes, onNote, onRemove, onDone }: {
                 }}
               />}
             </div>
+            <ChatImageStrip images={images.filter((image) => image.id === quote.image)} />
             {!noted && <button
               type="button"
               className="chat-quote-add-note"

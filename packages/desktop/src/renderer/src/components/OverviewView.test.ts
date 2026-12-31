@@ -269,8 +269,13 @@ describe('overview page', () => {
       { id: 'b', text: '补测试', owner: 'agent', done: false, createdAt: now, doneAt: null },
       { id: 'c', text: '改版本号', owner: 'user', done: true, createdAt: now, doneAt: now }
     ] }])
+    const folded = render()
+    expect(folded).toContain('通知运营')
+    expect(folded).not.toContain('补测试')
+    click('更早的和 Agent 可接着做的 1 项')
     const markup = render()
-    expect(markup).toContain('<h3>待办</h3><span class="overview-count">2</span>')
+    expect(markup).toContain('收起更早的和 Agent 可接着做的 1 项')
+    expect(markup).toContain('<h3>待办</h3><span class="overview-count">1</span>')
     expect(markup).toContain('aria-label="待办"')
     expect(markup).toContain('通知运营')
     expect(markup).toContain('上线前 · 周五前')
@@ -290,6 +295,8 @@ describe('overview page', () => {
     receiveTodos(id(1), [{ id: 'g', title: '巡视', note: null, createdAt: now, updatedAt: now, items: [
       { id: 'a', text: 'PR 的检查挂了', owner: 'agent', done: false, createdAt: now, doneAt: null, ask: '看看 PR 12 的检查为什么挂了', link: 'https://github.com/acme/web/pull/12', handedAt: now }
     ] }])
+    render()
+    click('更早的和 Agent 可接着做的 1 项')
     const markup = render()
     expect(markup).toContain('href="https://github.com/acme/web/pull/12"')
     expect(markup).toContain('已交出')
@@ -554,6 +561,8 @@ describe('overview page', () => {
 
     // Preserves by-conversation view by default.
     render()
+    click('更早的和 Agent 可接着做的 2 项')
+    render()
     expect(node('button', (props) => props.children === '按会话')['aria-checked']).toBe(true)
 
     click('按项目')
@@ -608,7 +617,7 @@ describe('overview page', () => {
     receiveTodos(c2, [g2])
 
     const initial = render()
-    expect(initial).toContain('<h3>待办</h3><span class="overview-count">4</span>')
+    expect(initial).toContain('<h3>待办</h3><span class="overview-count">2</span>')
 
     // Filter to user items before batch selecting.
     click('归我')
@@ -636,7 +645,9 @@ describe('overview page', () => {
 
     // Switching owner filter prunes hidden items from selection; select-all selects matching filtered items.
     click('Agent 可接着做')
-    expect(render()).toContain('已选 0 项')
+    const agentView = render()
+    expect(agentView).toContain('已选 0 项')
+    expect(agentView).toContain('补单测')
     click('归我')
     render()
     click('全选当前')
@@ -657,7 +668,7 @@ describe('overview page', () => {
 
     await vi.waitFor(() => {
       const after = render()
-      expect(after).toContain('<h3>待办</h3><span class="overview-count">2</span>')
+      expect(after).toContain('<h3>待办</h3><span class="overview-count">0</span>')
       expect(after).not.toContain('已选 2 项')
     })
 

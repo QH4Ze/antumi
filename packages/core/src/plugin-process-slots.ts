@@ -20,6 +20,8 @@ const KIND: Readonly<Record<PluginMethod, Kind>> = {
   normalizeSettings: 'waited', normalizeKey: 'waited', fetch: 'waited', image: 'waited', transitions: 'waited', transition: 'waited', comment: 'waited',
   // Part of a load whose handshake already waited its turn, with only 10 seconds of its own.
   envCredential: 'waited',
+  // Between a call that failed and its second try, which may be one someone waits on.
+  renewCredential: 'waited',
   handshake: 'background', event: 'background', schedule: 'background', memoryRemember: 'background', quota: 'background', list: 'background', comments: 'background',
   login: 'none', background: 'none'
 }

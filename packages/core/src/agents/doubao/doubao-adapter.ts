@@ -55,11 +55,12 @@ export const doubao: AgentAdapter = {
   optionsFromState: true,
   signedIn: () => hasDoubaoCredentials(),
   nativeAccountLogin: doubaoLoginCommand,
-  // The CLI's sign-in is only readable on Windows: elsewhere there is no usage to show, not a signed-out one.
-  ...(process.platform === 'win32' ? { usage: readDoubaoUsage } : {}),
+  // The CLI's wallet usage is readable on Windows and Linux; on macOS there is no usage to show, not a signed-out one.
+  ...(process.platform === 'win32' || process.platform === 'linux' ? { usage: readDoubaoUsage } : {}),
   nativeCheckin: {
     timezone: DOUBAO_CHECKIN_TIMEZONE,
-    status: () => readDoubaoCheckinStatus()
+    // Check-in status also needs desktop client versions, which are only readable on Windows so far.
+    status: () => (process.platform === 'win32' ? readDoubaoCheckinStatus() : Promise.resolve('unsupported-sign-in' as const))
   },
   maintenance: { packageName: '@bytedance/doubao-cli' },
   installation: (platform) => doubaoSupported(platform) ? { agent: 'doubao', shell: platform === 'win32' ? 'powershell' : 'bash', command: 'npm install -g @bytedance/doubao-cli' } : null,

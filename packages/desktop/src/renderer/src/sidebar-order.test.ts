@@ -7,17 +7,19 @@ import { DEFAULT_HOST_PREFERENCES } from './host-preferences'
 const ids = (id: string) => id
 const defaults = DEFAULT_HOST_PREFERENCES.conversationSidebarOrder
 const group = (key: string, rank: number, families: LineageNode<ListItem>[] = [], project?: string, extra: Partial<ItemGroup> = {}): ItemGroup => ({
-  key, rank, families, items: [], label: key, ...(project ? { project } : {}), ...extra,
+  key, rank, families, items: [], label: key, priority: 0, ...(project ? { project } : {}), ...extra,
 })
-const node = (n: number, children: LineageNode<ListItem>[] = []): LineageNode<ListItem> => ({
+const node = (n: number, children: LineageNode<ListItem>[] = [], patch: Partial<Conversation> = {}): LineageNode<ListItem> => ({
   item: conversationItem(Conversation.parse({
     id: `0000000${n}-0000-4000-8000-000000000000`, title: String(n), titleLocked: false,
     agent: 'claude', workspacePath: '/w', projectPaths: [], managedWorkspace: false,
-    sessionId: null, createdAt: n, updatedAt: n,
+    sessionId: null, createdAt: n, updatedAt: n, ...patch,
   })),
   origin: null,
   children,
 })
+const active = (n: number, children: LineageNode<ListItem>[] = []) => node(n, children, { sessionId: 's', chat: { turn: 'running' } })
+const waiting = (n: number) => node(n, [], { sessionId: 's', chat: { turn: 'awaiting' } })
 
 describe('sidebar manual order', () => {
   it('puts new rows before saved rows and new projects after saved projects', () => {
@@ -238,5 +240,22 @@ describe('sidebar manual order', () => {
     expect(removeSidebarItem(order, 'deleted')).toEqual({
       projects: [key], rows: { [key]: ['archived'] }, children: { other: ['pinned'] },
     })
+  })
+
+  it('keeps hand order even when a row or project has higher activity priority', () => {
+    const idle = node(1)
+    const wait = waiting(2)
+    const work = active(3)
+    const project = group('project:/app', 0, [idle, wait, work], '/app', { priority: 2 })
+    const other = group('project:/other', 0, [], '/other')
+    const pinned = group('pinned', -1)
+    const { groups, scopes } = orderSidebarGroups([project, other, pinned], {
+      projects: ['project:/other', 'project:/app'],
+      rows: { 'project:/app': [idle.item.id, wait.item.id, work.item.id] },
+      children: {},
+    })
+    expect(groups.map((each) => each.key)).toEqual(['pinned', 'project:/other', 'project:/app'])
+    expect(groups[2]?.families.map((family) => family.item.id)).toEqual([idle.item.id, wait.item.id, work.item.id])
+    expect(scopes.get('project:/app')).toEqual([idle.item.id, wait.item.id, work.item.id])
   })
 })

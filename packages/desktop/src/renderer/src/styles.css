@@ -1781,7 +1781,7 @@ button.task-tag:hover {
 }
 
 [data-titlebar='inset'] :is(.sidebar, .settings-nav) > *,
-[data-titlebar='inset'] .detail-header :is(button, a, input, select, textarea),
+[data-titlebar='inset'] :is(.detail-header, .detail-empty) :is(button, a, input, select, textarea),
 [data-titlebar='inset'] .menu {
   -webkit-app-region: no-drag;
 }
@@ -1919,6 +1919,12 @@ button.task-tag:hover {
 
 .agent-mark {
   flex-shrink: 0;
+}
+
+/* A connector's own icon is an image, sized like the drawn marks. */
+img.agent-mark {
+  display: block;
+  object-fit: contain;
 }
 
 /* Claude's brand orange, the same in both themes. */
@@ -5169,6 +5175,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   gap: 12px;
   margin-top: 4px;
 }
+.modal-footer-spacer { margin-left: auto; }
+.connector-icon-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.connector-icon-preview { width: 20px; height: 20px; }
+.connector-icon-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
 
 .modal-created {
   min-width: 0;
@@ -8647,7 +8657,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* A question the agent asks, in the dock: a tab per question, and its options as numbered rows
    whose descriptions sit under the label. */
 .chat-ask { gap: 10px; }
-.chat-ask-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.chat-ask-head { display: flex; flex-shrink: 0; align-items: center; gap: 8px; min-height: 22px; }
 .chat-ask-tabs { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
 .chat-ask-tab {
   display: inline-flex;
@@ -8679,8 +8689,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
   font-weight: 500;
   white-space: nowrap;
 }
-.chat-ask-count { font-size: 12px; font-variant-numeric: tabular-nums; }
-.chat-ask-async { flex-shrink: 0; font-size: 12px; white-space: nowrap; }
+.chat-ask-count { flex-shrink: 0; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chat-ask-async { font-size: 12px; }
+.chat-ask-toggle { flex-shrink: 0; margin-left: auto; font-size: 12px; white-space: nowrap; }
+.chat-ask-summary { padding: 0; }
+.chat-ask-summary > .chat-tool-header:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-lg); }
 .chat-ask-question { font-weight: 600; overflow-wrap: anywhere; }
 .chat-ask-context { margin: 0; max-height: 120px; overflow-y: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-ask-hint { margin-left: 8px; font-size: 12px; font-weight: 400; }
@@ -9153,6 +9166,19 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-pinned-measure { position: absolute; display: flex; gap: 2px; visibility: hidden; pointer-events: none; }
 .chat-archived-note { min-width: 0; }
 .detail-empty-body { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.window-error-boundary-body { padding: 16px; text-align: center; }
+.window-error-boundary-body > :is(h2, p) { margin: 0; }
+.window-error-boundary-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+:root:is([data-window='desktop-pet'], [data-window='request-popup']) .window-error-boundary {
+  padding: 8px;
+  background: transparent;
+}
+:root:is([data-window='desktop-pet'], [data-window='request-popup']) .window-error-boundary .detail-empty {
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  overflow: auto;
+}
 
 .chat-changes {
   display: inline-flex;
@@ -9596,6 +9622,13 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 .chat-quote-add-note:hover { background: var(--fill-2); color: var(--text); }
+
+/* The picture that came with a quote, no taller than a quote with its note. */
+.chat-input-card .chat-quote-card .chat-images { flex-shrink: 0; padding: 0; }
+.chat-quote-card .chat-image-button { height: 36px; max-width: 72px; }
+.chat-quote-card .chat-image-button[data-square] { width: 36px; }
+/* Too small for buttons of its own: a click opens it. */
+.chat-quote-card .chat-image-actions { display: none; }
 
 .chat-quote-remove {
   flex-shrink: 0;
@@ -10757,7 +10790,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   height: 2em;
   border-radius: var(--radius-sm);
 }
-.chat-turn-head-icon svg, .chat-turn-head-icon .agent-avatar { width: 1.4em; height: 1.4em; }
+.chat-turn-head-icon svg, .chat-turn-head-icon img.agent-mark, .chat-turn-head-icon .agent-avatar { width: 1.4em; height: 1.4em; }
 /* While its turn runs, a ring of light turns around the agent's icon; waiting on the user, it
    holds still in the request's colour. */
 @property --chat-halo { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -11441,7 +11474,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   font-size: 12px;
   line-height: 18px;
 }
-.agent-list-refresh { margin-left: auto; }
+.agent-list-refresh, .agent-list-add { margin-left: auto; }
+.agent-list-add + .agent-list-refresh { margin-left: 0; }
 .agent-list-refresh svg { width: 14px; height: 14px; }
 .agent-group { margin-top: 12px; }
 .agent-group-head { display: flex; align-items: center; gap: 8px; padding-bottom: 2px; }
@@ -11486,6 +11520,9 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
   height: 32px;
 }
 .agent-row-icon > :is(svg, img) { width: 20px; height: 20px; }
+/* The agents the user connected, each with its own icon. */
+.agent-connector-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.agent-connector-row + .agent-connector-row { border-top: 1px solid var(--border); }
 .agent-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .agent-row-pill {
   padding: 0 6px;
@@ -13685,6 +13722,11 @@ summary.plugin-run:focus-visible { outline: 2px solid var(--focus); outline-offs
 .source-writeback-state { color: var(--text-muted); white-space: nowrap; }
 .source-writeback-time { color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
 .source-writeback-note { grid-column: 1 / -1; color: var(--text-muted); overflow-wrap: anywhere; }
+/* What a move still needs, filled in on its record and tried again from there. */
+.source-writeback-fill { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.source-writeback-fill .button { height: 26px; padding-inline: 8px; font-size: 12px; }
+.source-writeback-input { display: inline-flex; align-items: center; gap: 8px; }
+.source-writeback-input .input { width: 80px; height: 26px; padding-block: 0; font-size: 12px; }
 /* Nothing reached the issue: the record reads as a note, not as something written. */
 .source-writeback-history li[data-state='skipped'] :is(.source-writeback-what, .source-writeback-state) { color: var(--text-muted); }
 .source-writeback-history li[data-state='skipped'] .source-writeback-note { color: var(--text-3); }

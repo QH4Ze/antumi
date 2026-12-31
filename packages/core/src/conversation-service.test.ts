@@ -44,6 +44,7 @@ import { WorktreeService } from './worktree-service'
 import { createRpcHandlers } from './rpc-handlers'
 import type { Connection } from './rpc-server'
 import type { ToolVerdict } from './plugin-before-tool'
+import { pluginBeforeToolScope } from './plugin-targets'
 import { memoryBlock } from './added-block'
 import { memoryFixture, REMEMBERED } from './memory-fixtures'
 import { MessageAdditions } from './message-additions'
@@ -2919,6 +2920,26 @@ describe('ConversationService', () => {
       // Turned off since a stage registered it: the call still goes on at once.
       daemon.emit(none.sessionId!, held('r1', 'git push'))
       expect(replies(none.sessionId!)).toHaveLength(1)
+    })
+
+    it('holds what a team or delegated member does, even one allowed everything, for the guards that watch members', async () => {
+      service.setBeforeTool({
+        size: 1, kinds: (conversation) => pluginBeforeToolScope(conversation) === 'member' ? ['command'] : [], sending: () => {},
+        ask: (call) => { asked.push(call); return Promise.resolve({ refusedBy: REFUSED, notes: [] }) }
+      })
+      const parent = await service.create('claude', [])
+      const profile = AgentProfile.parse({ id: randomUUID(), name: 'Reviewer', agent: 'claude', instructions: 'Review', capability: 'develop', archivedAt: null, createdAt: 1, updatedAt: 1 })
+      const delegated = await service.create('claude', [], true, { permissionMode: 'bypass', profile, parentId: parent.id, callId: randomUUID() })
+      const member = await service.create('claude', [], true, { permissionMode: 'bypass' }, null, randomUUID(), null, { runId: randomUUID(), readOnly: false })
+      expect(JSON.stringify(daemon.written(parent.sessionId!)[0])).not.toContain('PreToolUse')
+      for (const chat of [delegated, member]) {
+        expect(JSON.stringify(daemon.written(chat.sessionId!)[0])).toContain('"PreToolUse"')
+        daemon.emit(chat.sessionId!, held('r1', 'git push'))
+        await settle()
+        expect(asked.at(-1)).toMatchObject({ conversationId: chat.id, command: 'git push' })
+        expect(replies(chat.sessionId!)).toEqual([expect.stringContaining('"permissionDecision":"deny"')])
+        expect(card(chat.id)).toMatchObject({ resolution: 'denied', refusedBy: REFUSED })
+      }
     })
 
     it('does not put Antumi\'s own tools, which it allows, to the plugins', async () => {

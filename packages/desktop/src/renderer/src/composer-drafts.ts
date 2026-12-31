@@ -13,11 +13,13 @@ import type { MentionedText } from './chat-mentions'
 // Drafts kept before images were have none.
 const Quote = z.object({
   id: z.string(), source: z.string().nullable(), text: z.string(), note: z.string(),
-  anchor: z.object({ diff: z.string(), rows: z.array(z.string()) }).optional()
+  anchor: z.object({ diff: z.string(), rows: z.array(z.string()) }).optional(),
+  image: z.string().optional()
 })
 const Draft = z.object({
   text: z.string(), mentions: z.array(ChatReference), images: z.array(ChatImage).default([]),
-  quotes: z.array(Quote).optional(), queueEdits: z.array(ChatQueued).optional()
+  quotes: z.array(Quote).optional(), queueEdits: z.array(ChatQueued).optional(),
+  projects: z.array(z.string()).optional()
 }).refine(
   (draft) => draft.mentions.every((mention) => mention.start <= mention.end && mention.end <= draft.text.length)
 )
@@ -25,7 +27,8 @@ const Drafts = z.record(z.string(), Draft)
 
 const STORAGE_KEY = 'antumi.composer-drafts'
 const NEW_CONVERSATION = 'new-conversation'
-export type ComposerDraft = MentionedText & { images: readonly ChatImage[]; quotes?: readonly ChatQuote[] }
+// projects: those picked for a conversation not started yet; one that is has its own.
+export type ComposerDraft = MentionedText & { images: readonly ChatImage[]; quotes?: readonly ChatQuote[]; projects?: readonly string[] }
 type StoredDraft = ComposerDraft & { queueEdits?: readonly ChatQueued[] }
 const NO_EDITS: readonly ChatQueued[] = []
 const listeners = new Set<() => void>()
@@ -103,8 +106,8 @@ export function useQueuedEdits(conversationId: string): readonly ChatQueued[] {
 function storeDraft(conversationId: string | null, value: ComposerDraft, queueEdits: readonly ChatQueued[], durable: boolean): boolean {
   const key = keyOf(conversationId)
   const { [key]: _removed, ...next } = drafts
-  if (value.text || value.images.length || value.quotes?.length || queueEdits.length) {
-    next[key] = { text: value.text, mentions: value.mentions, images: value.images, quotes: value.quotes, ...(queueEdits.length ? { queueEdits } : {}) }
+  if (value.text || value.images.length || value.quotes?.length || value.projects?.length || queueEdits.length) {
+    next[key] = { text: value.text, mentions: value.mentions, images: value.images, quotes: value.quotes, ...(value.projects ? { projects: value.projects } : {}), ...(queueEdits.length ? { queueEdits } : {}) }
   }
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)) } catch {
     if (durable) return false

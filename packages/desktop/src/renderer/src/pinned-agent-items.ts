@@ -1,5 +1,5 @@
 import type { AgentProfile, Conversation, ConversationSort as SortBy } from '@antumi/protocol'
-import { arrangeItems, itemArchived, sortItems, type ListItem } from './conversation-list-items'
+import { arrangeItems, itemArchived, sortItems, type ItemPriorities, type ListItem } from './conversation-list-items'
 import type { Preferences } from './preferences'
 
 type Kinds = Preferences['conversationKinds']
@@ -27,8 +27,9 @@ export function arrangePinnedAgents(items: readonly ListItem[], options: {
   showArchived: boolean
   query: string
   found: (item: ListItem) => boolean
+  priorities?: ItemPriorities
 }): { agents: PinnedAgentEntry[]; rest: ListItem[] } {
-  const { agents, homes, sort, kinds, showArchived, query, found } = options
+  const { agents, homes, sort, kinds, showArchived, query, found, priorities } = options
   const pinned = new Set(agents.map((profile) => profile.id))
   const homeIds = new Set([...homes.values()].map((home) => home.id))
   const held = new Map<string, ListItem[]>()
@@ -51,8 +52,8 @@ export function arrangePinnedAgents(items: readonly ListItem[], options: {
     // Kept to tasks or group chats, an agent with none of them is only in the way.
     if (kinds !== 'all' && kinds !== 'conversations' && shown.length === 0) return []
     // Pinned ones first, as the list has them, and archived ones last.
-    const active = arrangeItems(shown.filter((item) => !itemArchived(item)), 'none', sort).flatMap((group) => group.items)
-    return [{ profile, items: [...active, ...sortItems(shown.filter(itemArchived), sort)] }]
+    const active = arrangeItems(shown.filter((item) => !itemArchived(item)), 'none', sort, { priorities }).flatMap((group) => group.items)
+    return [{ profile, items: [...active, ...sortItems(shown.filter(itemArchived), sort, priorities)] }]
   })
   return { agents: entries, rest }
 }

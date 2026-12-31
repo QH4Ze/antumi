@@ -20,6 +20,14 @@ describe('CLI install identity and release versions', () => {
     expect(launched).toBe(false)
   })
 
+  it('gives a connector no version, and never runs the program that starts it to ask', async () => {
+    const installed: Environment = { ...environment, checks: [{ tool: 'connector', status: 'ok', path: '/bin/node', version: null, signedIn: null }] }
+    let launched = false
+    const info = await resolveCliTarget('connector', installed, host({ run: async () => { launched = true; return 'v25.8.1' } }))
+    expect(info).toMatchObject({ version: null, path: '/bin/node', channel: 'unknown', command: null })
+    expect(launched).toBe(false)
+  })
+
   it.each(['agy-cli', 'managed-acp'] as const)('resolves the CLI version and channel for %s', async (active) => {
     const selected = '/bin/agy'
     const installed: Environment = { ...environment, checks: [{ tool: 'antigravity', status: 'ok', path: selected, version: '1.4.1', signedIn: false, runtime: { active, available: [active] } }] }

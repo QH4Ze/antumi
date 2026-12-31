@@ -92,6 +92,7 @@ export interface MessageValues {
   "ContactAuthor.copyFailed": NoValues
   "ContactAuthor.crashed": NoValues
   "ContactAuthor.reload": NoValues
+  "ContactAuthor.close": NoValues
   "StartReport.copy": NoValues
   "StartReport.hint": NoValues
   "AgentPermissions.modeUnset": NoValues
@@ -499,6 +500,9 @@ export interface MessageValues {
   "labels.channelWecomDuplicate": NoValues
   "labels.channelManaged": NoValues
   "labels.profileHasChannels": NoValues
+  "labels.connectorNotInstalled": NoValues
+  "labels.connectorExists": NoValues
+  "labels.connectorInvalid": NoValues
   "labels.agentReadOnlyUnsupported": NoValues
   "labels.agentNoLockdown": NoValues
   "labels.channelsUnavailable": NoValues
@@ -1821,6 +1825,9 @@ export interface MessageValues {
   "PluginPage.unavailable": NoValues
   "PluginPage.retry": NoValues
   "PluginPage.heldInBackground": NoValues
+  "PluginPageEntries.count": { label: unknown; count: number | string }
+  "PluginPageEntries.error": { label: unknown }
+  "PluginPageEntries.countError": { label: unknown; count: number | string }
   "ProjectIconStyle.label": NoValues
   "ProjectIconStyle.auto": NoValues
   "ProjectIconStyle.letters": NoValues
@@ -3224,6 +3231,28 @@ export interface MessageValues {
   "InstalledAgentsSettings.backendHint": NoValues
   "InstalledAgentsSettings.backendUpgradeHint": { preferred: unknown; place: string; host: unknown }
   "InstalledAgentsSettings.backendUpgradeHintRow": { preferred: unknown; place: string; host: unknown }
+  "InstalledAgentsSettings.connectedByYou": NoValues
+  "InstalledAgentsSettings.connectorProblem": NoValues
+  "InstalledAgentsSettings.connectorCommandMissing": { install: unknown }
+  "InstalledAgentsSettings.removeConnector": NoValues
+  "InstalledAgentsSettings.removeConnectorNamed": { label: unknown }
+  "InstalledAgentsSettings.removeConnectorConfirm": { label: unknown; folder: unknown }
+  "InstalledAgentsSettings.addConnector": NoValues
+  "InstalledAgentsSettings.addConnectorHint": NoValues
+  "InstalledAgentsSettings.addConnectorLabel": NoValues
+  "InstalledAgentsSettings.addConnectorLabelPlaceholder": NoValues
+  "InstalledAgentsSettings.addConnectorId": NoValues
+  "InstalledAgentsSettings.addConnectorIdInvalid": NoValues
+  "InstalledAgentsSettings.addConnectorCommand": NoValues
+  "InstalledAgentsSettings.addConnectorIcon": NoValues
+  "InstalledAgentsSettings.addConnectorIconPick": NoValues
+  "InstalledAgentsSettings.addConnectorIconChange": NoValues
+  "InstalledAgentsSettings.addConnectorIconClear": NoValues
+  "InstalledAgentsSettings.addConnectorIconHint": NoValues
+  "InstalledAgentsSettings.addConnectorIconInvalid": NoValues
+  "InstalledAgentsSettings.addConnectorAction": NoValues
+  "InstalledAgentsSettings.addConnectorFromFolder": NoValues
+  "InstalledAgentsSettings.addConnectorFolderTitle": NoValues
   "InstalledAgentsSettings.defaultModel": NoValues
   "InstalledAgentsSettings.defaultModelFollow": NoValues
   "InstalledAgentsSettings.defaultModelFollowHint": NoValues
@@ -3737,6 +3766,10 @@ export interface MessageValues {
   "BrowserActions.captureElement": NoValues
   "BrowserActions.includeStyles": NoValues
   "BrowserActions.pickElementHint": NoValues
+  "BrowserActions.pickedElements": { count: number }
+  "BrowserActions.donePicking": NoValues
+  "BrowserActions.elementNote": NoValues
+  "BrowserActions.addElement": NoValues
   "BrowserActions.pickRegionHint": NoValues
   "BrowserActions.share": NoValues
   "BrowserActions.shared": NoValues
@@ -4364,6 +4397,7 @@ export interface MessageValues {
   "ConversationList.noGroupChatsYet": NoValues
   "ConversationList.groupBy": NoValues
   "ConversationList.sortBy": NoValues
+  "ConversationList.activityFirst": NoValues
   "ConversationList.showArchived": { archived: unknown }
   "ConversationList.conversationTitle": NoValues
   "ConversationList.inPane": { value1: unknown }
@@ -5282,6 +5316,9 @@ export interface MessageValues {
   "OverviewView.upNext": NoValues
   "OverviewView.unread": NoValues
   "OverviewView.starting": NoValues
+  "OverviewView.hideEarlierItems": { count: number | string }
+  "OverviewView.includeEarlierItems": { count: number | string }
+  "OverviewView.noRecentToDos": NoValues
   "OverviewView.hideArchivedItems": { count: number | string }
   "OverviewView.includeArchivedItems": { count: number | string }
   "OverviewView.today": NoValues
@@ -8366,6 +8403,7 @@ export interface MessageValues {
   "PluginRuns.normalizeSettings": NoValues
   "PluginRuns.normalizeKey": NoValues
   "PluginRuns.envCredential": NoValues
+  "PluginRuns.renewCredential": NoValues
   "PluginCheckin.title": NoValues
   "PluginCheckin.of": { name: unknown }
   "PluginCheckin.enable": NoValues
@@ -8491,6 +8529,7 @@ export interface MessageValues {
   "PluginBeforeTool.or": NoValues
   "PluginBeforeTool.paused": { error: unknown }
   "PluginBeforeTool.resumed": NoValues
+  "PluginBeforeTool.members": NoValues
   "PluginRecords.title": NoValues
   "PluginRecords.broken": NoValues
   "PluginRecords.newer": NoValues

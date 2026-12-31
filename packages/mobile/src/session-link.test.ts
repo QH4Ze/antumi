@@ -357,6 +357,29 @@ describe('waiting squad and group chat members on connect and live updates', () 
     expect(listed.map((each) => each.id).sort()).toEqual([waitingSquad.id, askingDiscussion.id].sort())
   })
 
+  it('reads what connected agents are called only where a conversation runs one, and draws its row anew', async () => {
+    const { agentName, setConnectors } = await import('./labels')
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const plain = link()
+    plain.call.mockImplementation(async (method) => method === 'conversations.list' ? [waitingSquad] : [])
+    transport.mockResolvedValueOnce(plain.connection)
+    await session.connect(computer.key)
+    expect(plain.call).not.toHaveBeenCalledWith('system.environment', {})
+
+    const connected: Conversation = { ...waitingSquad, agent: 'connector', backend: 'beta' }
+    const phone = link()
+    phone.call.mockImplementation(async (method) => method === 'conversations.list' ? [connected]
+      : method === 'system.environment' ? { checks: [], connectors: [{ id: 'alpha', label: 'Alpha', found: true }, { id: 'beta', label: 'Beta', found: true }] } : [])
+    transport.mockResolvedValueOnce(phone.connection)
+    await session.connect(computer.key)
+    await vi.waitFor(() => expect(agentName('connector', 'beta')).toBe('Beta'))
+    const row = session.useSession.getState().conversations[connected.id]
+    expect(row).toEqual(connected)
+    expect(row).not.toBe(connected)
+    setConnectors([])
+  })
+
   it('surfaces live waiting members even with conversation alerts off and drops them once answered and refreshed', async () => {
     const { isListedMobileConversation } = await import('./listed-conversations')
     await session.boot()
@@ -983,6 +1006,43 @@ describe('stale phone conversation status', () => {
   })
 })
 
+it('tells recent projects it could not read from having none', async () => {
+  await session.boot()
+  session.useSession.setState({ computers: [{ ...computer, access: 'operate' }] })
+  const phone = link()
+  transport.mockResolvedValue(phone.connection)
+  try {
+    await session.connect(computer.key)
+    phone.call.mockRejectedValueOnce(new Error('timed out'))
+    expect(await session.recentProjects()).toBeNull()
+    phone.call.mockResolvedValueOnce([])
+    expect(await session.recentProjects()).toEqual([])
+  } finally {
+    await session.disconnect()
+  }
+})
+
+it('starts a conversation without a project folder and sends the first message', async () => {
+  await session.boot()
+  session.useSession.setState({ computers: [{ ...computer, access: 'operate' }] })
+  const phone = link()
+  phone.connection.welcome.access = 'operate'
+  const id = '21d98f36-e912-44ca-b990-bbac0f48895b'
+  phone.call.mockImplementation(async (method) => {
+    if (method === 'conversations.create') return { id, projectPaths: [], managedWorkspace: true, workspacePath: '/sessions/new/workspace' }
+    return []
+  })
+  transport.mockResolvedValue(phone.connection)
+  try {
+    await session.connect(computer.key)
+    expect(await session.startConversation({ agent: 'codex', projectPaths: [], text: 'First message', images: [], worktree: false, permissionMode: 'ask' })).toBe(id)
+    expect(phone.call).toHaveBeenCalledWith('conversations.create', expect.objectContaining({ projectPaths: [] }))
+    expect(phone.call).toHaveBeenCalledWith('conversations.send', expect.objectContaining({ id, text: 'First message' }))
+  } finally {
+    await session.disconnect()
+  }
+})
+
 describe('sending from a task chat', () => {
   it.each([true, false])('prepares a stopped task through its owner when feature supported=%s', async (supported) => {
     await session.boot()
@@ -1128,6 +1188,77 @@ describe('Android chat attachments and sending', () => {
       await session.connect(computer.key)
       expect(await session.imageUri(image.id)).toBe(uri)
       expect(phone.call).toHaveBeenCalledWith('attachments.read', { id: image.id, offset: 0, length: info.size })
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('resolves a reply picture on a supporting link, retries a missing file and keeps it once the link is gone', async () => {
+    const ref = { conversationId: id, stageId: 's', itemId: 'a', path: 'shot.png' }
+    const phone = link()
+    let missing = true
+    const { RpcError: CurrentRpcError } = await import('@antumi/protocol')
+    phone.call.mockImplementation(async (method) => {
+      if (method === 'mobile.replyImage') {
+        if (missing) throw new CurrentRpcError('gone', -32000, 'visualization-unreadable')
+        return info
+      }
+      if (method === 'attachments.read') return { data: base64 }
+      return []
+    })
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    transport.mockResolvedValueOnce(phone.connection)
+    try {
+      await session.connect(computer.key)
+      expect(await session.replyImageUri(ref)).toBeNull()
+      expect(phone.call).not.toHaveBeenCalledWith('mobile.replyImage', ref)
+      phone.connection.welcome.features.push('mobile-reply-images')
+      expect(await session.replyImageUri(ref)).toBeNull()
+      expect(session.replyImageInfo(ref)).toBeUndefined()
+      missing = false
+      expect(await session.replyImageUri(ref)).toBe(uri)
+      expect(session.replyImageInfo(ref)).toEqual(info)
+      expect(phone.call).not.toHaveBeenCalledWith('attachments.stat', expect.anything())
+      foreground('background')
+      expect(phone.close).toHaveBeenCalledOnce()
+      expect(await session.replyImageUri({ ...ref })).toBe(uri)
+      expect(phone.call.mock.calls.filter(([method]) => method === 'mobile.replyImage')).toHaveLength(2)
+      expect(phone.call.mock.calls.filter(([method]) => method === 'attachments.read')).toHaveLength(1)
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('asks again for a reply picture whose bytes it dropped, but not for one core refused for good', async () => {
+    const ref = { conversationId: id, stageId: 's', itemId: 'a', path: 'shot.png' }
+    const outside = { ...ref, path: '/tmp/shot.png' }
+    const phone = link()
+    phone.connection.welcome.features.push('mobile-reply-images')
+    let refuse = false
+    const { RpcError: CurrentRpcError } = await import('@antumi/protocol')
+    phone.call.mockImplementation(async (method) => {
+      if (method === 'mobile.replyImage') {
+        if (refuse) throw new CurrentRpcError('outside', -32000, 'visualization-outside-workspace')
+        return info
+      }
+      if (method === 'attachments.read') return { data: base64 }
+      return []
+    })
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    transport.mockResolvedValueOnce(phone.connection)
+    try {
+      await session.connect(computer.key)
+      expect(await session.replyImageUri(ref)).toBe(uri)
+      session.discardImageUri(info.id, uri)
+      expect(await session.replyImageUri(ref)).toBe(uri)
+      expect(phone.call.mock.calls.filter(([method]) => method === 'mobile.replyImage')).toHaveLength(2)
+      refuse = true
+      expect(await session.replyImageUri(outside)).toBeNull()
+      expect(session.replyImageInfo(outside)).toBeNull()
+      expect(await session.replyImageUri(outside)).toBeNull()
+      expect(phone.call.mock.calls.filter(([method]) => method === 'mobile.replyImage')).toHaveLength(3)
     } finally {
       await session.disconnect()
     }

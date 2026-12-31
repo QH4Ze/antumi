@@ -6,6 +6,7 @@ import { repositoryKey } from './git-repository'
 
 const MAX_DEPTH = 2
 const SKIPPED = new Set(['node_modules'])
+const skipped = (name: string) => name.startsWith('.') || SKIPPED.has(name)
 
 export type NestedLimits = { directories: number; repositories: number; ms: number }
 const LIMITS: NestedLimits = { directories: 2_000, repositories: 200, ms: 3_000 }
@@ -15,6 +16,20 @@ const LIMITS: NestedLimits = { directories: 2_000, repositories: 200, ms: 3_000 
 function holdsHome(folder: string, home: string): boolean {
   const relative = path.relative(folder, home)
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+}
+
+// After a truncated search, check just the named checkout. Both paths are real paths.
+export async function isNestedRepository(folder: string, target: string): Promise<boolean> {
+  const relative = path.relative(folder, target)
+  const parts = relative.split(path.sep)
+  if (!relative || path.isAbsolute(relative) || parts.length > MAX_DEPTH || parts.some(skipped) || holdsHome(folder, os.homedir())) return false
+  let dir = folder
+  for (const part of parts) {
+    dir = path.join(dir, part)
+    const marker = await stat(path.join(dir, '.git')).catch(() => null)
+    if (marker) return dir === target && Boolean(await repositoryKey(dir))
+  }
+  return false
 }
 
 // The repositories in a folder that is in none itself, down to two levels, nearest first while
@@ -31,7 +46,7 @@ export async function nestedRepositories(folder: string, { limits = LIMITS, home
     const { directory, depth } = next
     const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (!entry.isDirectory() || entry.name.startsWith('.') || SKIPPED.has(entry.name)) continue
+      if (!entry.isDirectory() || skipped(entry.name)) continue
       if (seen >= limits.directories || found.size >= limits.repositories || Date.now() > deadline) {
         truncated = true
         break search

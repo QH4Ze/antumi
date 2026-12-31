@@ -3,6 +3,7 @@ import { translationsOf } from './localization'
 import { PluginCommandId, PluginCommandParams } from './plugin-commands'
 import { pluginWriteResult } from './plugin-host-records'
 import { PluginSettingField, PluginSettingKey, PluginSettingValue } from './plugin-settings'
+import { pluginPageBadgeHostMethods } from './plugin-page-badges'
 import { SourceId } from './source-id'
 
 // Where a plugin shows something of its own beside Antumi's (docs/PLUGIN-SYSTEM-PLAN.md, 界面):
@@ -205,6 +206,8 @@ export const pluginViewHostMethods = {
   // On a task or conversation the plugin can read; replaces its badge there.
   'ui.setBadge': { params: z.object({ target: PluginViewTarget, text: z.string().trim().min(1).max(MAX_PLUGIN_BADGE_TEXT), tone: z.enum(PLUGIN_VIEW_TONES) }), result: z.object({}), scope: null },
   'ui.clearBadge': { params: z.object({ target: PluginViewTarget }), result: z.object({ cleared: z.boolean() }), scope: null },
+  // On one of the plugin's own sidebar pages: a count, an error marker or both (plugin-page-badges.ts).
+  ...pluginPageBadgeHostMethods,
   // A card shown to the user in the conversation, never to its agent; fallback says the same in
   // words for a client that draws no cards. Counts as a message against the hourly limit.
   'chat.card': {

@@ -9,7 +9,7 @@ import { AccountChoices, accountChoices, activeAccount } from '../model/accounts
 import { ServiceTierChoice, keptStartTier, serviceTierChoices, serviceTierName } from '../model/service-tier';
 import { PALETTE_KEY, Radius, Space, Type, currentColors } from './Theme';
 import { PaletteColors } from '../model/palettes';
-import { agentMark, markTint, hasAgentMark } from './Ui';
+import { AgentMark } from './Ui';
 import { ChoiceList, SheetChoice, sheetOptions } from './Sheet';
 import { ListGroup, ListRow } from './ListGroup';
 import { LOCKED_KEY } from '../platform/AppLock';
@@ -296,14 +296,7 @@ export struct AgentChips {
       Row({ space: Space.sm }) {
         ForEach(this.agents, (agent: string) => {
           Row({ space: Space.sm }) {
-            if (hasAgentMark(agent)) {
-              Image(agentMark(agent))
-                .width(16)
-                .height(16)
-                .objectFit(ImageFit.Contain)
-                .fillColor(markTint(agent, agent === this.picked ? this.colors.accent : this.colors.text))
-                .draggable(false)
-            }
+            AgentMark({ agent: agent, side: 16, tint: agent === this.picked ? this.colors.accent : this.colors.text })
             Text(agentName(agent))
               .fontSize(Type.rowSub.size + 1)
               .fontWeight(600)

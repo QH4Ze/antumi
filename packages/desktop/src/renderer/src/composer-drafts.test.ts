@@ -42,6 +42,14 @@ describe('composer drafts', () => {
     expect(composerDraft('two')).toEqual({ text: '', mentions: [], images: [image] })
   })
 
+  it('keeps the projects picked for a new conversation, even with no text, until it is sent', () => {
+    saveComposerDraft(null, { ...EMPTY_DRAFT, projects: ['/repo/app'] })
+    expect(composerDraft(null).projects).toEqual(['/repo/app'])
+
+    saveComposerDraft(null, EMPTY_DRAFT)
+    expect(composerDraft(null)).toEqual(EMPTY_DRAFT)
+  })
+
   it('restores a draft after the module reloads', async () => {
     const stored = new Map<string, string>()
     vi.stubGlobal('localStorage', {

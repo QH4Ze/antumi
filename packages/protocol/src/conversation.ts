@@ -52,6 +52,8 @@ export const Conversation = z.object({
   referencePaths: z.array(z.string()).optional(),
   managedWorkspace: z.boolean(),
   sessionId: z.string().nullable(),
+  // The backend its latest stage ran on; null before any ran. Older cores leave it out.
+  backend: z.string().nullable().optional(),
   // Includes CLI checks and handshake, before the agent can take a message.
   starting: z.boolean().optional(),
   // The saved provider differs from the last stage after an explicit route change.

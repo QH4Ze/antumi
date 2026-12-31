@@ -350,6 +350,7 @@ export function ChatQuestionCard({ conversationId, item, resultHeld, escapeToSki
   const [mode, setMode] = useState<'question' | 'note' | 'reply'>('question')
   const [note, setNote] = useState('')
   const [reply, setReply] = useState('')
+  const [collapsed, setCollapsed] = useState(false)
   const card = useRef<HTMLDivElement>(null)
 
   // The card takes the keys when it comes up, unless the user is writing something; and it keeps
@@ -357,16 +358,27 @@ export function ChatQuestionCard({ conversationId, item, resultHeld, escapeToSki
   useEffect(() => {
     if (!autoFocus) return
     const active = document.activeElement
+    // An answer being typed takes them itself, as when the card opens again.
+    if (active instanceof HTMLInputElement && card.current?.contains(active)) return
     const editor = active instanceof HTMLElement && active.isContentEditable
     const writing = active instanceof HTMLTextAreaElement ? active.value !== '' : editor && !active.querySelector('.cm-placeholder') && active.textContent !== ''
     const within = active === document.body || (active !== null && card.current?.contains(active))
     if (!writing && (within || active instanceof HTMLTextAreaElement || editor)) {
       card.current?.querySelector<HTMLElement>('[data-option], .chat-ask-input')?.focus()
     }
-  }, [index, autoFocus])
+  }, [index, autoFocus, collapsed])
 
   const question = questions[index]
   if (!question) return null
+  if (collapsed) return (
+    <div className="chat-request chat-ask-summary" data-waiting>
+      <button type="button" className="chat-tool-header" aria-expanded={false} autoFocus onClick={() => setCollapsed(false)}>
+        <span className="chat-tool-name">{t('ChatWorking.waitingForYourAnswer')}</span>
+        <span className="chat-tool-summary" title={question.question}>{question.question}</span>
+        <span className="link-button chat-ask-toggle">{t('ChatVisualization.expand')}</span>
+      </button>
+    </div>
+  )
   const allowNotesAndReply = questions.every((each) => each.freeTextField === undefined)
   const replying = reply.trim() !== ''
   const textOnly = (each: ChatQuestion) => Boolean(each.freeTextField) && each.options.length === 0
@@ -479,6 +491,7 @@ export function ChatQuestionCard({ conversationId, item, resultHeld, escapeToSki
         <span className="chat-dock-spacer" />
         {item.async && <span className="chat-ask-async muted">{resultHeld ? t('SquadWorkPanel.resultHeld') : t('ChatRequestCards.agentHasNotPausedYourAnswerWillBe')}</span>}
         {questions.length > 1 && !free && <span className="chat-ask-count muted">{index + 1}/{questions.length}</span>}
+        <button type="button" className="link-button chat-ask-toggle" aria-expanded onClick={() => setCollapsed(true)}>{t('ChatVisualization.collapse')}</button>
       </div>
       {mode === 'note' && (
         <textarea

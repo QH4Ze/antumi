@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { PLUGIN_BADGES_READ, PLUGIN_CHECKINS_READ, PLUGIN_QUOTAS_READ, agentReadiness, quotaTarget, type AgentKind, type AgentUsage, type ChatItem, type Conversation, type PluginInfo, type PullRequestLink, type QuotaAlert, type Task } from '@antumi/protocol'
+import { PLUGIN_BADGES_READ, PLUGIN_CHECKINS_READ, PLUGIN_PAGE_BADGES_READ, PLUGIN_QUOTAS_READ, agentReadiness, quotaTarget, type AgentKind, type AgentUsage, type ChatItem, type Conversation, type PluginInfo, type PullRequestLink, type QuotaAlert, type Task } from '@antumi/protocol'
 import type { AgentAccountStore } from './agent-accounts'
 import type { AgentProfileService } from './agent-profile-service'
 import type { AttachmentStore } from './attachment-store'
@@ -13,7 +13,7 @@ import type { EnvironmentService } from './environment-check'
 import type { ModelProviderStore } from './model-providers'
 import { pluginAgentMethods } from './plugin-agents'
 import { PluginBackgrounds } from './plugin-backgrounds'
-import { PluginBadges, pluginBadgeMethods } from './plugin-badges'
+import { PluginBadges, PluginPageBadges, pluginBadgeMethods, pluginPageBadgeMethods } from './plugin-badges'
 import { PluginCheckinRecords } from './plugin-checkin-records'
 import { PluginCheckins } from './plugin-checkins'
 import { pluginCardMethods } from './plugin-chat-cards'
@@ -38,7 +38,7 @@ import { PluginService } from './plugin-service'
 import { PluginSettingsStore } from './plugin-settings'
 import { pluginSourceMethods } from './plugin-sources'
 import { pluginStorageMethods } from './plugin-storage'
-import { pluginTargetRefusal, pluginVisible } from './plugin-targets'
+import { pluginBeforeToolScope, pluginTargetRefusal, pluginVisible } from './plugin-targets'
 import { pluginTaskMethods } from './plugin-tasks'
 import { pluginUsageMethods } from './plugin-usage'
 import { pluginRefreshMethods } from './plugin-view-refresh'
@@ -150,6 +150,10 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
     for (const client of pluginReaders(deps.clients(), PLUGIN_BADGES_READ)) client.notify('plugins.badgesChanged', change)
   })
   await badges.load()
+  const pageBadges = new PluginPageBadges(path.join(home, 'plugin-page-badges.json'), (change) => {
+    for (const client of pluginReaders(deps.clients(), PLUGIN_PAGE_BADGES_READ)) client.notify('plugins.pageBadgesChanged', change)
+  })
+  await pageBadges.load()
   const checkinRecords = new PluginCheckinRecords(path.join(home, 'plugin-checkins.json'))
   await checkinRecords.load()
   // What a plugin's backend may call back into (plugin-host.ts): each group of methods registers here.
@@ -174,6 +178,12 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       // A plugin turned off or removed takes its badges with it; all of them turned off together only
       // hides them, as clients show those of plugins that are on.
       badges.retain(new Set(list.filter((plugin) => plugin.ownEnabled ?? plugin.enabled).map((plugin) => plugin.id)))
+      const pages = new Map<string, Set<string>>()
+      for (const plugin of list) {
+        if (!(plugin.ownEnabled ?? plugin.enabled)) continue
+        pages.set(plugin.id, new Set(plugin.pages.filter((page) => page.placement !== 'settings').map((page) => page.id)))
+      }
+      pageBadges.retain(pages)
     }, deps.browser, {
       host, data, settings,
       targets: (manifest, target) => pluginTargetRefusal(targets, manifest, target),
@@ -291,6 +301,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       // What plugins show of their own: views changing, badges and chat cards (plugin-views.ts).
       host.register(pluginRefreshMethods({ clients: deps.clients, limits }))
       host.register(pluginBadgeMethods({ ...targets, badges, limits }))
+      host.register(pluginPageBadgeMethods({ badges: pageBadges, limits }))
       host.register(pluginCardMethods({ chats: core.conversations, limits }))
       // Context plugins add to what the user sends, counted against the same hourly message limit.
       const context = new PluginPromptContext({
@@ -318,18 +329,18 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       const hook = new PluginBeforeTool({
         targets: () => plugins.beforeToolTargets(),
         ask: (id, call, signal) => plugins.askBeforeTool(id, call, signal),
-        visible: (id) => { const conversation = deps.storedConversation(id); return conversation !== null && pluginVisible(conversation) },
+        scope: (id) => { const conversation = deps.storedConversation(id); return conversation === null ? 'hidden' : pluginBeforeToolScope(conversation) },
         limits, changed: () => plugins.refresh()
       })
       beforeTool = hook
       hook.rebuild()
       core.conversations.setBeforeTool({
         get size() { return hook.size },
-        kinds: (conversation) => pluginVisible(conversation) ? hook.kinds() : [],
+        kinds: (conversation) => { const scope = pluginBeforeToolScope(conversation); return scope === 'hidden' ? [] : hook.kinds(scope) },
         ask: (call) => hook.ask(call),
         sending: (plugin, conversationId, ref) => origins.recordMessage(plugin, conversationId, ref)
       })
-      return { origins, badges, quotas: quotaReads, checkins: dailyCheckins, pages: started, promptContext: context, memory: store, additions: new MessageAdditions(context, store), beforeTool: hook }
+      return { origins, badges, pageBadges, quotas: quotaReads, checkins: dailyCheckins, pages: started, promptContext: context, memory: store, additions: new MessageAdditions(context, store), beforeTool: hook }
     },
     // A turn that ended and a request that waits, as plugins hear of them. Neither reaches the plugin
     // whose own message started the turn. Looked at only where some plugin listens.
@@ -387,6 +398,7 @@ export async function startPlugins(deps: PluginStartDeps): Promise<PluginSystem>
       await quotaReads.stop()
       await plugins.close()
       await badges.close()
+      await pageBadges.close()
     }
   }
 }

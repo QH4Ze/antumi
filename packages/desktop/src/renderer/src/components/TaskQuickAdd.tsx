@@ -8,6 +8,7 @@ import { openNewTask } from '../window-store'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { defaultAgent } from '../default-agent'
 import { canPickFolder, pickFolder } from '../desktop-bridge'
+import { useNewAgentNames } from '../agent-identity'
 import { useInstalledAgents } from '../installed-agents'
 import { latestProjects } from '../task-board'
 import { ChatPicker } from './ChatPicker'
@@ -226,6 +227,7 @@ function ProjectPick({ repos }: { repos: readonly string[] }) {
 function ExecutorPick({ agent, squadId, profileId }: { agent: AgentKind | null; squadId: string | null; profileId: string | null }) {
   const host = useHostKey()
   const installed = useInstalledAgents()
+  const names = useNewAgentNames()
   const squads = useCore((s) => s.squads)
   const profiles = useTaskProfiles()
   const choices = agent && !installed.includes(agent) ? [...installed, agent] : installed
@@ -235,7 +237,7 @@ function ExecutorPick({ agent, squadId, profileId }: { agent: AgentKind | null; 
       value={executorValue({ agent, squadId, profileId })}
       placeholder={squadId ? t('NewTaskDialog.developmentSquad') : t('AgentPicker.chooseAgent')}
       placement="below"
-      options={executorOptions(choices, squads, squadId, null, profiles, profileId)}
+      options={executorOptions(choices, squads, squadId, names, null, profiles, profileId)}
       search={{ label: t('TaskExecutorPicker.search'), empty: t('TaskExecutorPicker.noMatches') }}
       onChange={(value) => {
         const picked = pickedExecutor(value)

@@ -260,7 +260,11 @@ export const PROJECT_RULES_NOTE = '这次运行没有加载项目自带的 Agent
 
 export const STEP_PROGRESS_NOTE = `处理需要 3 步及以上的多步骤任务时，开始时用 Antumi 的 ${STEP_PROGRESS_TOOL} 工具列出完整步骤清单（每步标明 pending、in_progress 或 completed），每推进或完成一步就再次传入完整列表原地更新状态，全部做完时将所有步骤标成 completed；一两步就能完成的简单任务不必调用。这个清单展示你自己当前工作的实时进度，与记给用户之后处理的待办分开。`
 
-const USER_TODO_NOTE = `回复里列出要用户之后去做的事时（上线前要做的、要用户去验证或配置的、要和别人对齐的、这一轮做不完留到以后的），用 Antumi 的 ${todoToolName('add')} 工具把它们记成这条会话的待办，用户会在 Antumi 里逐项勾掉；记之前用 ${todoToolName('list')} 看看是否已经记过，用户说某件事办完了就用 ${todoToolName('check')} 勾掉。你这一轮自己要做的步骤不要记。`
+// Only what waits on the user themselves: a list that also holds what the agent could do, or what might
+// be nice one day, grows until nobody reads it.
+const USER_TODO_NOTE = `回复里有只能由用户本人做的事时（要用他的账号或真机、要他拍板、要他找别人），这一轮结束前用 Antumi 的 ${todoToolName('add')} 工具记成这条会话的待办，只在回复里说不算记下。你自己能做的、可选的、以后再说的不记：该做的这一轮做完，要他同意的在回复里问，其余提一句。同一次上线或验证合成一项，通常不超过 3 项。记之前用 ${todoToolName('list')} 看是否记过；办完了或不再需要的用 ${todoToolName('check')} 勾掉。定时任务和巡视另有要求的照它的。`
+// How the note began until 2026-12-31, still ahead of the first message in the records of older conversations.
+const FORMER_TODO_NOTE = `回复里列出要用户之后去做的事时（上线前要做的、要用户去验证或配置的、要和别人对齐的、这一轮做不完留到以后的），用 Antumi 的 ${todoToolName('add')} 工具`
 
 // What a conversation that may call other agents is told of calling them. tool: each tool by the name its model sees it under (for
 // some agents no longer the tool's own). memoryTool: the tool that keeps a note for an agent, where there is one.
@@ -342,7 +346,7 @@ export const READ_ONLY_NOTE = '你只读，不改文件：只阅读、分析和�
 // whole paragraphs that are one of these notes come off, and only from the start: what the user wrote is never touched, even when it
 // quotes one of them.
 export function withoutStartNote(text: string): string {
-  const isNote = (paragraph: string) => isCallsNote(paragraph) || paragraph.startsWith(COORDINATOR_PREFIX) || paragraph === READ_ONLY_NOTE || paragraph === STEP_PROGRESS_NOTE || paragraph === USER_TODO_NOTE || paragraph === PLAN_NOTE || isMemoryNoteParagraph(paragraph) || KNOWLEDGE_BASE_NOTE.test(paragraph) || ROLE_NOTE.test(paragraph)
+  const isNote = (paragraph: string) => isCallsNote(paragraph) || paragraph.startsWith(COORDINATOR_PREFIX) || paragraph === READ_ONLY_NOTE || paragraph === STEP_PROGRESS_NOTE || paragraph === USER_TODO_NOTE || paragraph.startsWith(FORMER_TODO_NOTE) || paragraph === PLAN_NOTE || isMemoryNoteParagraph(paragraph) || KNOWLEDGE_BASE_NOTE.test(paragraph) || ROLE_NOTE.test(paragraph)
   let rest = text
   for (;;) {
     // Platform coding rules span multiple paragraphs inside <antumi_rules>...</antumi_rules>.
@@ -373,16 +377,17 @@ function isCallsNote(paragraph: string): boolean {
     || [true, false].some((teams) => [true, false].some((tasks) => named(handedOutNote(slot, { teams, tasks }))))
 }
 const TOOL_SLOT = '\u0000tool\u0000'
-const KNOWLEDGE_BASE_NOTE = /^用户的 (?:Obsidian|Markdown) 知识库在 .+。仅在用户要求时写入；/
+// Transcripts from before agents were asked to consult it first go straight on to the writing rules.
+const KNOWLEDGE_BASE_NOTE = /^用户的 (?:Obsidian|Markdown) 知识库在 .+。(?:处理任务或遇到问题前，先查知识库|仅在用户要求时写入；)/
 const ROLE_NOTE = /^你是用户配置的智能体「[^」\n]+」。\n/
 
-// Where the user's notes are and how to treat them.
+// Where the user's notes are, that they are consulted first, and how to treat them.
 export function knowledgeBaseNote(base: KnowledgeBase): string {
   const obsidian = knowledgeBaseKind(base) === 'obsidian'
   const format = obsidian
     ? '用 Obsidian Markdown（双链、frontmatter）。'
     : '用普通 Markdown，笔记之间使用相对路径链接，遵循已有笔记格式。'
-  return `用户的 ${obsidian ? 'Obsidian' : 'Markdown'} 知识库在 ${base.path}。仅在用户要求时写入；用户明确要求修改已有笔记时可以改，否则只新建或追加；不删除、不改名；${format}`
+  return `用户的 ${obsidian ? 'Obsidian' : 'Markdown'} 知识库在 ${base.path}。处理任务或遇到问题前，先查知识库里有没有可借鉴的经验（先看库里的 README、索引或更新规范，再按关键词搜索），有就优先采用并核对是否适用于当前情况，不要从头重新探讨；没有再自己探索。仅在用户要求时写入；用户明确要求修改已有笔记时可以改，否则只新建或追加；不删除、不改名；${format}`
 }
 
 // What a scheduled run is told first now lives in protocol, where clients fold it away.

@@ -73,7 +73,7 @@ Agent 写，Antumi 发。参考 orca 和 multica，但 Agent 只写草稿，不�
 
 - 每次写入有一个 `writeId`（UUID），记录先落库再调用插件。Linear 用它做评论的 ID，重试时平台会认出重复；其他平台没有这种机制。
 - 结果不明（超时、连接中断）记为「结果待确认」，不自动重发评论：重复的评论比漏掉一条更糟。例外是事项自动化在事项上的提问：下一次评论同步完成后在评论里找它（作者是当前账号、正文一致、时间在发送之后），找到补记评论 ID，确定没有才用同一个 `writeId` 补发一次。状态写入可以安全地重试，因为下一次会先读当前状态。
-- 认证失败、没有权限、事项不存在：记失败和原因，不重试。评论的其他失败只记录，用户可在记录上点「重试」。
+- 认证失败、没有权限、事项不存在，或缺少要用户补填的内容：记失败和原因，不自动重试。评论的其他失败只记录，用户可在记录上点「重试」。
 - 同一个事项的写入串行执行，规则和手动操作排同一个队。
 
 ## 协议
@@ -83,12 +83,18 @@ Agent 写，Antumi 发。参考 orca 和 multica，但 Agent 只写草稿，不�
 | 方法 | 参数（另有 source、settings、credential、key） | 结果 |
 |---|---|---|
 | `transitions` | — | `{ status, statusCategory, options: { id, name, action?, category }[] }` |
-| `transition` | `id`：`options` 里的一项 | `{ status, statusCategory }`，写入后的状态 |
+| `transition` | `id`：`options` 里的一项；`values?`：补填的值 | `{ status, statusCategory }`，写入后的状态 |
 | `comment` | `markdown`（最多 20,000 字）、`writeId` | `{ id, url }`，平台上的评论 ID 和链接（没有链接时为 `null`） |
 
 `id` 由插件自定，core 不解析，只原样传回。
 
 SDK 0.8.0 起，来源可以声明 `commentMentions: 1`：`comment` 的参数多一个可选的 `mentions: [{ id, name }]`（平台用户 ID，和 `viewer`、`assignees` 同一种），插件把这些人写成平台自己的提及。没声明的插件收不到它，core 把「@名字」写在正文前面。
+
+SDK 0.26.0 起，`options` 的一项可以带 `inputs: [{ key, type: 'number', label, translations? }]`（最多 5 个），表示平台执行这个动作还缺哪些数字，如禅道完成任务时的「本次消耗工时」。插件只在真的缺时才给，不缺就不带，规则照常自动写入。缺的时候：
+
+- 规则不调用 `transition`，记一条失败「缺少「本次消耗工时」，请补填后重试」，不自动重试；用户在这条记录上填好再点「重试」。没填也能重试：可能已经在平台上补过，重试时会重新读一次。
+- 手动改状态时，输入框跟在状态选择后面，填完才能写入。
+- 填的值必须大于 0，按 `key` 放在 `transition` 的 `values` 里（SDK 里是第六个参数 `request.values`）；只传这时还缺的，用户已经在平台上补过的不再传，免得重复登记。旧版 Antumi 不认识 `inputs`，会不带值直接调用，插件这时要报错说明缺什么。
 
 SDK 0.6.0 起，来源还可以声明 `writebackRules`，告诉设置页每个阶段（`start`、`review`、`done`）怎么填状态：
 

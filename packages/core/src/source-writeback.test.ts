@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { EMPTY_WRITEBACK, NO_WRITEBACK_OPTIONS, pickTransition, resolveLane, Task, type SourceTransitions, type SourceUpdateTarget, type SourceUser, type SourceWritebackConfig, type TaskSource, type WritebackLane, type WritebackOptions } from '@antumi/protocol'
+import { EMPTY_WRITEBACK, NO_WRITEBACK_OPTIONS, pickTransition, resolveLane, Task, type SourceTransitions, type SourceTransitionValues, type SourceUpdateTarget, type SourceUser, type SourceWritebackConfig, type TaskSource, type WritebackLane, type WritebackOptions } from '@antumi/protocol'
 import { Rejection } from './rejection'
 import { intentFor, SourceWriteback } from './source-writeback'
 import { SourceWritebackStore } from './source-writeback-store'
@@ -40,6 +40,7 @@ describe('source writeback', () => {
   let transitions: SourceTransitions
   let comments: { markdown: string; writeId: string; mentions?: readonly SourceUser[] }[]
   let moves: string[]
+  let filled: (SourceTransitionValues | undefined)[]
   let commentFailure: Error | null
   let reply: string | null
   let now: number
@@ -53,9 +54,10 @@ describe('source writeback', () => {
     comments: true,
     mentions: false,
     transitions: async () => transitions,
-    transition: async (id: string) => {
+    transition: async (id: string, values?: SourceTransitionValues) => {
       if (transitionFailures > 0) { transitionFailures--; throw new Error('socket hang up') }
       moves.push(id)
+      filled.push(values)
       const option = transitions.options.find((each) => each.id === id)!
       transitions = { ...transitions, status: option.name, statusCategory: option.category }
       return { status: option.name, statusCategory: option.category }
@@ -94,6 +96,7 @@ describe('source writeback', () => {
     transitions = open
     comments = []
     moves = []
+    filled = []
     commentFailure = null
     reply = 'Fixed the redirect after sign-in.'
     now = 1000
@@ -111,6 +114,56 @@ describe('source writeback', () => {
     const write = await writeback.transition(target, '21')
     expect(write).toMatchObject({ kind: 'status', trigger: 'manual', state: 'sent', detail: 'In Progress', result: 'In Progress' })
     await expect(writeback.transition(target, '99')).rejects.toThrow(Rejection)
+  })
+
+  describe('a move that needs something filled in', () => {
+    const inputs = [{ key: 'spent', type: 'number' as const, label: '本次消耗工时' }]
+    const asking = (): SourceTransitions => ({ ...open, options: open.options.map((option) => option.id === '41' ? { ...option, inputs } : option) })
+    const latest = () => writeback.view(target).writes[0]!
+
+    it('stops a rule there without calling the tracker or trying again by itself, and goes on once filled in', async () => {
+      rules = { ...EMPTY_WRITEBACK, done: { status: 'Done', comment: false } }
+      transitions = asking()
+      moved(task('review'), task('done'))
+      await settled()
+      expect(moves).toEqual([])
+      expect(latest()).toMatchObject({ state: 'failed', trigger: 'done', reason: '缺少「本次消耗工时」，请补填后重试', inputs })
+      expect(store.nextIntentAt()).toBeNull()
+
+      expect(await writeback.retry(latest().id)).toMatchObject({ state: 'failed', inputs })
+      expect(moves).toEqual([])
+      expect(await writeback.retry(latest().id, { spent: 1.5 })).toMatchObject({ state: 'sent', trigger: 'done', result: 'Done' })
+      expect(filled).toEqual([{ spent: 1.5 }])
+    })
+
+    it('goes on with nothing filled in once the tracker has it', async () => {
+      transitions = asking()
+      const failed = await writeback.transition(target, '41')
+      transitions = open
+      expect(await writeback.retry(failed.id)).toMatchObject({ state: 'sent' })
+    })
+
+    it('leaves out what was filled in once the tracker no longer asks for it', async () => {
+      transitions = asking()
+      const failed = await writeback.transition(target, '41')
+      transitions = open
+      expect(await writeback.retry(failed.id, { spent: 2 })).toMatchObject({ state: 'sent' })
+      expect(filled).toEqual([undefined])
+    })
+
+    it('asks again when the filled in move fails', async () => {
+      transitions = asking()
+      transitionFailures = 1
+      expect(await writeback.transition(target, '41', { spent: 2 })).toMatchObject({ state: 'failed', reason: 'socket hang up', inputs })
+      expect(await writeback.retry(latest().id, { spent: 2 })).toMatchObject({ state: 'sent' })
+      expect(filled).toEqual([{ spent: 2 }])
+    })
+
+    it('says so in the preview', async () => {
+      rules = { ...EMPTY_WRITEBACK, done: { status: 'Done', comment: false } }
+      transitions = asking()
+      expect((await writeback.plan(target, 'done')).actions).toEqual([{ kind: 'status', detail: 'Done', will: false, reason: '缺少「本次消耗工时」，要补填后才能写入' }])
+    })
   })
 
   it('posts a comment by hand and takes its id as Antumi’s own', async () => {

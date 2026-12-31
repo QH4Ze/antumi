@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from 'playwright-core'
-import { BrowserPageContext, type BrowserCaptureMode } from '@antumi/protocol'
+import { BrowserPageContext, type BrowserCaptureOptions } from '@antumi/protocol'
 import { HostError } from './host-error'
 import { captureBrowserPage } from './browser-capture-page.js'
 
@@ -16,20 +16,21 @@ export class BrowserCapture {
     await this.page().locator(':root').evaluate((_root, key) => { const cancel: unknown = Reflect.get(globalThis, key); if (typeof cancel === 'function') cancel() }, key).catch(() => {})
   }
 
-  async capture(mode: BrowserCaptureMode, accent = 'Highlight') {
+  async capture({ mode, accent = 'Highlight', note }: BrowserCaptureOptions) {
     if (this.active) throw new HostError('browser-capture-active', '请先完成或取消当前选取')
     const page = this.page()
     const key = '__antumi_capture_' + randomUUID().replaceAll('-', '')
     this.key = key
     try {
       // The isolated world remains usable when DevTools replaces the page’s main context.
-      const picked = await page.locator(':root').evaluate(captureBrowserPage, { mode, key, accent }).catch((error: unknown) => {
+      const picked = await page.locator(':root').evaluate(captureBrowserPage, { mode, key, accent, note }).catch((error: unknown) => {
         if (error instanceof Error && /navigat|destroyed|closed/i.test(error.message)) return null
         throw error
       })
       if (!picked) return null
       const context = BrowserPageContext.omit({ image: true }).parse(picked.context)
-      if (mode === 'selection') return context
+      // An element scrolled out of sight has no picture of its own to take.
+      if (mode === 'selection' || (mode === 'element' && !picked.clip)) return context
       const jpeg = await page.screenshot({ type: 'jpeg', quality: 80, scale: 'css', ...(picked.clip ? { clip: picked.clip } : {}) })
       return { ...context, jpeg: jpeg.toString('base64') }
     } finally { this.key = null }

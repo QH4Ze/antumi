@@ -14,7 +14,7 @@ export type AgentDescriptor = {
   shortLabel?: string
   // Required in system.hello reads before sending this agent to a client with a closed enum.
   clientRead?: string
-  translations?: { en: Partial<Pick<AgentDescriptor, 'label' | 'modes' | 'backendNames' | 'environment' | 'usageWhere' | 'nativePlanRun' | 'accountKeys' | 'accountSites' | 'accountCheckin' | 'nativeCheckin'>> }
+  translations?: { en: Partial<Pick<AgentDescriptor, 'label' | 'modes' | 'mappedModes' | 'backendNames' | 'environment' | 'usageWhere' | 'nativePlanRun' | 'accountKeys' | 'accountSites' | 'accountCheckin' | 'nativeCheckin'>> }
   // The command the user runs themselves, to sign in or refresh its credentials.
   cli: string
   // Set only when two agents always use the same installation, including its detector and updater.
@@ -36,6 +36,11 @@ export type AgentDescriptor = {
   backendModes?: Readonly<Record<string, readonly ChatPermissionMode[]>>
   // How Settings → Agents names each of backendModes' backends.
   backendNames?: Readonly<Record<string, string>>
+  // Its backends are the connectors the user added (Environment.connectors) rather than a fixed list.
+  dynamicBackends?: true
+  // Words for modes only some of those have: named where a running chat offers them, never offered
+  // for the kind.
+  mappedModes?: Partial<Record<ChatPermissionMode, AgentModeText>>
   // What it ran on before it had a choice: a stage that recorded none, and an install from then.
   legacyBackend?: string
   // A chat stage lists reasoning levels only for the model it runs, not the whole catalog, so a

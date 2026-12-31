@@ -373,9 +373,21 @@ function PenguinMark() {
   )
 }
 
-const AGENT_MARKS = { claude: ClaudeMark, codex: CodexMark, cursor: CursorMark, opencode: OpenCodeMark, pi: PiMark, dsh: DeepSeekMark, antigravity: AntigravityMark, zcode: ZCodeMark, kimi: KimiMark, gemini: GeminiMark, codebuddy: CodeBuddyMark, codearts: CodeArtsMark, trae: TraeMark, omp: OmpMark, hermes: HermesMark, workbuddy: WorkBuddyMark, mcode: MiniMaxMark, qoder: QoderMark, qodercn: QoderMark, kiro: KiroMark, doubao: DoubaoMark, raccoon: RaccoonMark, openclaw: OpenClawMark, penguin: PenguinMark } satisfies Record<AgentKind, () => ReactElement>
+// The connector's mark: a puzzle piece, the ordinary sign for something plugged in from outside
+// (Material's extension icon, Apache 2.0), drawn in the colour it is given like the outline marks.
+function ConnectorMark() {
+  return (
+    <svg className="agent-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z" />
+    </svg>
+  )
+}
 
-export function AgentIcon({ agent }: { agent: AgentKind | null }) {
+const AGENT_MARKS = { claude: ClaudeMark, codex: CodexMark, cursor: CursorMark, opencode: OpenCodeMark, pi: PiMark, dsh: DeepSeekMark, antigravity: AntigravityMark, zcode: ZCodeMark, kimi: KimiMark, gemini: GeminiMark, codebuddy: CodeBuddyMark, codearts: CodeArtsMark, trae: TraeMark, omp: OmpMark, hermes: HermesMark, workbuddy: WorkBuddyMark, mcode: MiniMaxMark, qoder: QoderMark, qodercn: QoderMark, kiro: KiroMark, doubao: DoubaoMark, raccoon: RaccoonMark, openclaw: OpenClawMark, penguin: PenguinMark, connector: ConnectorMark } satisfies Record<AgentKind, () => ReactElement>
+
+// `icon`: a connector manifest's own icon (a data URL), shown instead of the kind's generic mark.
+export function AgentIcon({ agent, icon }: { agent: AgentKind | null; icon?: string | null }) {
+  if (icon) return <img className="agent-mark" src={icon} alt="" aria-hidden="true" draggable={false} />
   if (agent === null) return <NoAgentMark />
   const Mark = AGENT_MARKS[agent]
   return <Mark />
@@ -1441,6 +1453,15 @@ export function ClockIcon() {
     <svg {...stroked}>
       <circle className="nav-solid" cx="10" cy="10" r="6.5" />
       <path className="nav-motion-hand nav-cut" d="M10 6.5V10l2.5 1.5" />
+    </svg>
+  )
+}
+
+// A pointer in a frame: something picked on a page.
+export function PickElementIcon() {
+  return (
+    <svg {...stroked}>
+      <path d="M8 16H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h10A1.5 1.5 0 0 1 16.5 5v3M9.5 9.5l7 2.6-3 1.4-1.4 3z" />
     </svg>
   )
 }

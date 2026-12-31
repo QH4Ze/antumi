@@ -1,6 +1,6 @@
 import { childrenShownWhenFolded, isHelper, originCounts, type Conversation, type ConversationSort as SortBy, type ItemOrigin, type LineageNode, type OriginKind, type Task } from '@antumi/protocol'
 import { t } from './i18n'
-import { groupKey, itemArchived, itemFamilies, itemPinned, itemSourceKey, itemWaiting, type ListItem } from './conversation-list-items'
+import { groupKey, itemArchived, itemFamilies, itemPinned, itemSourceKey, itemWaiting, type ItemPriorities, type ListItem } from './conversation-list-items'
 import { isListedConversation } from './search-palette'
 import type { Preferences } from './preferences'
 
@@ -59,12 +59,12 @@ export function pinnedAgentRows(items: readonly ListItem[], selected: string | n
 
 // A pinned agent's rows as families: its pinned rows first and its archived ones last stand alone,
 // the rest nest under their source as a project's group does, and not while searching.
-export function pinnedAgentFamilies(items: readonly ListItem[], { sort, searching }: { sort: SortBy; searching: boolean }): LineageNode<ListItem>[] {
+export function pinnedAgentFamilies(items: readonly ListItem[], { sort, searching, priorities }: { sort: SortBy; searching: boolean; priorities?: ItemPriorities }): LineageNode<ListItem>[] {
   const active = items.filter((item) => !itemArchived(item))
   return [
-    ...itemFamilies(active.filter(itemPinned), { nest: false, sort }),
-    ...itemFamilies(active.filter((item) => !itemPinned(item)), { nest: !searching, sort }),
-    ...itemFamilies(items.filter(itemArchived), { nest: false, sort })
+    ...itemFamilies(active.filter(itemPinned), { nest: false, sort, priorities }),
+    ...itemFamilies(active.filter((item) => !itemPinned(item)), { nest: !searching, sort, priorities }),
+    ...itemFamilies(items.filter(itemArchived), { nest: false, sort, priorities })
   ]
 }
 

@@ -23,14 +23,23 @@ describe('knowledge base instructions', () => {
     expect(knowledgeBaseNote(legacy)).toContain('Obsidian Markdown（双链、frontmatter）')
   })
 
-  it('uses portable links and existing conventions for Markdown folders', () => {
+  it('asks a writable agent to consult the vault first, and keeps writing to what the user asked for', () => {
     const note = knowledgeBaseNote({ path: '/notes/plain', write: true, kind: 'markdown' })
     expect(note).toContain('/notes/plain')
     expect(note).toContain('普通 Markdown')
     expect(note).toContain('相对路径链接')
     expect(note).toContain('遵循已有笔记格式')
+    expect(note).toContain('处理任务或遇到问题前，先查知识库里有没有可借鉴的经验')
+    expect(note).toContain('先看库里的 README、索引或更新规范，再按关键词搜索')
+    expect(note).toContain('有就优先采用并核对是否适用于当前情况，不要从头重新探讨；没有再自己探索')
     expect(note).toContain('仅在用户要求时写入；用户明确要求修改已有笔记时可以改，否则只新建或追加；不删除、不改名')
     expect(note).not.toMatch(/Obsidian|双链|frontmatter/)
+  })
+
+  it('tells a read-only vault the same to consult first, without asking it to write', () => {
+    const note = knowledgeBaseNote({ path: '/notes/vault', write: false })
+    expect(note).toContain('处理任务或遇到问题前，先查知识库里有没有可借鉴的经验')
+    expect(note).toContain('仅在用户要求时写入；用户明确要求修改已有笔记时可以改，否则只新建或追加；不删除、不改名')
   })
 })
 
@@ -77,6 +86,7 @@ describe('startNote', () => {
     expect(both?.startsWith(`${knowledgeBaseNote(vault)}\n\n`)).toBe(true)
     expect(both).toContain('user_todo_add')
     expect(both).toContain('user_todo_check')
+    expect(both).toContain('你自己能做的、可选的、以后再说的不记')
     const withSteps = startNote({ todos: false, stepProgress: true })
     expect(withSteps).toContain('step_progress')
     expect(withSteps).not.toContain('user_todo_add')
@@ -155,6 +165,13 @@ describe('withoutStartNote: what a message carried ahead of the user’s words, 
     expect(withoutStartNote(`${agentCallsNote(own, null)}\n\n看一下\n\n第二段`)).toBe('看一下\n\n第二段')
     // A member's: its role, then how it asks its caller, under whatever names its tools go by.
     expect(withoutStartNote(`${role}\n\n${askCallerNote((name) => `mcp__antumi__${name}`)}\n\n看一下`)).toBe('看一下')
+  })
+
+  it('takes off the knowledge base note, whatever the write switch is', () => {
+    expect(withoutStartNote(`${knowledgeBaseNote({ path: '/notes', write: true })}\n\n你好`)).toBe('你好')
+    expect(withoutStartNote(`${knowledgeBaseNote({ path: '/notes', write: false })}\n\n你好`)).toBe('你好')
+    // As transcripts from before it asked to consult the notes first carry it.
+    expect(withoutStartNote('用户的 Markdown 知识库在 /notes。仅在用户要求时写入；用户明确要求修改已有笔记时可以改，否则只新建或追加；不删除、不改名；用普通 Markdown，笔记之间使用相对路径链接，遵循已有笔记格式。\n\n你好')).toBe('你好')
   })
 
   it('leaves the user’s own words whole: one that quotes a note, one with no note, and a note in the middle', () => {

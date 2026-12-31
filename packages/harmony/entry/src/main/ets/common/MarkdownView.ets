@@ -1,6 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { MeasureOptions, MeasureUtils } from '@kit.ArkUI';
 import { Block, ListItem, Run, parseMarkdown, plainText, safeMarkdownLink } from '../model/markdown';
+import { blockImages, itemImages } from '../model/reply-images';
+import { Session } from '../session/session';
+import { ReplyImageView } from './ReplyImageView';
 import { TABLE_CELL_PADDING, fitColumns } from '../model/table-columns';
 import { MARKDOWN_KEY, MarkdownLook, PALETTE_KEY, Radius, Space, currentColors, currentMarkdown } from './Theme';
 import { PaletteColors } from '../model/palettes';
@@ -22,8 +25,9 @@ function blockText(block: Block): string {
   const items = block.items.map((item: ListItem) => `${item.marker}${item.depth}${plainText(item.runs)}`).join('\n');
   const rows = block.rows.map((row: Run[][]) => row.map(plainText).join('|')).join('\n');
   const children = block.children.map((child: Block) => plainText(child.runs)).join('\n');
-  const styles = block.runs.map((run: Run) => `${run.bold ? 1 : 0}${run.italic ? 1 : 0}${run.strike ? 1 : 0}${run.code ? 1 : 0}${run.link ?? ''}`).join('');
-  return `${block.kind}${block.level}${plainText(block.runs)}${styles}${block.code}${block.language}${items}${rows}${block.aligns.join(',')}${children}`;
+  const styles = block.runs.map((run: Run) => `${run.bold ? 1 : 0}${run.italic ? 1 : 0}${run.strike ? 1 : 0}${run.code ? 1 : 0}${run.link ?? ''}${run.image ?? ''}`).join('');
+  const images = block.items.map((item: ListItem) => itemImages(item).join('\n')).concat(blockImages(block)).join('\n');
+  return `${block.kind}${block.level}${plainText(block.runs)}${styles}${block.code}${block.language}${items}${rows}${block.aligns.join(',')}${children}${images}`;
 }
 
 // A block's key with the look it is drawn in, so a change of theme draws it again.
@@ -60,6 +64,13 @@ export struct MarkdownView {
   @StorageProp(MARKDOWN_KEY) look: MarkdownLook = currentMarkdown();
   @Prop text: string;
   @Prop muted: boolean = false;
+  // The finished reply this is, whose local pictures show under the words that link them; none
+  // where itemId is empty.
+  session: Session | null = null;
+  @Prop conversationId: string = '';
+  @Prop stageId: string = '';
+  @Prop itemId: string = '';
+  @Prop online: boolean = false;
   // The reply's width, for fitting its tables' columns; 0 until laid out.
   @State shownWidth: number = 0;
   private columns: Map<string, number[]> = new Map<string, number[]>();
@@ -159,6 +170,19 @@ export struct MarkdownView {
     .width('100%')
   }
 
+  // Outside the Text, so that a picture neither breaks its lines nor is copied with them.
+  @Builder
+  Pictures(paths: string[]) {
+    if (this.itemId.length > 0) {
+      ForEach(paths, (path: string) => {
+        ReplyImageView({
+          session: this.session, online: this.online,
+          source: { conversationId: this.conversationId, stageId: this.stageId, itemId: this.itemId, path: path }
+        })
+      }, (path: string) => path)
+    }
+  }
+
   @Builder
   ListView(block: Block) {
     Column({ space: Space.xs }) {
@@ -169,17 +193,22 @@ export struct MarkdownView {
             .lineHeight(25)
             .fontColor(this.bright() ? this.look.accent : this.colors.text3)
             .constraintSize({ minWidth: 18 })
-          Text() {
-            this.Runs(item.runs, 16, FontWeight.Normal)
+          Column() {
+            Text() {
+              this.Runs(item.runs, 16, FontWeight.Normal)
+            }
+            .lineHeight(25)
+            .copyOption(CopyOptions.LocalDevice)
+            .width('100%')
+            this.Pictures(itemImages(item))
           }
-          .lineHeight(25)
-          .copyOption(CopyOptions.LocalDevice)
+          .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
         }
         .alignItems(VerticalAlign.Top)
         .padding({ left: item.depth * 18 })
         .width('100%')
-      }, (item: ListItem, index: number) => `${index}:${item.marker}:${item.depth}:${fingerprint(plainText(item.runs))}`)
+      }, (item: ListItem, index: number) => `${index}:${item.marker}:${item.depth}:${fingerprint(plainText(item.runs) + itemImages(item).join('\n'))}`)
     }
     .width('100%')
   }
@@ -349,7 +378,12 @@ export struct MarkdownView {
   build() {
     Column({ space: Space.md }) {
       ForEach(blocksOf(this.text), (block: Block) => {
-        this.BlockView(block)
+        Column() {
+          this.BlockView(block)
+          this.Pictures(blockImages(block))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
       }, (block: Block, index: number) => `${index}:${lookKey(block, this.look)}`)
     }
     .alignItems(HorizontalAlign.Start)

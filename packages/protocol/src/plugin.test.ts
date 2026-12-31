@@ -60,6 +60,18 @@ it('takes one page as the settings page, carried to the info and inspection, and
   expect(PluginInspection.parse({ id: 'demo.plugin', version: '1.0.0', code: true, sources: [], pages: [settings], contributions: [] }).pages[0]?.placement).toBe('settings')
 })
 
+it('keeps a page beside the inbox only as a sidebar page, and carries the flag to clients', () => {
+  const after = { ...page, afterInbox: true }
+  const current = { ...manifest, engines: { antumi: '>=0.27.0 <1.0.0' } }
+  expect(PluginManifest.parse({ ...current, contributes: { pages: [after] } }).contributes.pages[0]?.afterInbox).toBe(true)
+  expect(PluginManifest.parse({ ...current, contributes: { pages: [{ ...page, afterInbox: false }] } }).contributes.pages[0]?.afterInbox).toBe(false)
+  expect(PluginManifest.safeParse({ ...current, contributes: { pages: [{ ...after, placement: 'settings' }] } }).success).toBe(false)
+  expect(PluginManifest.safeParse({ ...current, contributes: { pages: [{ ...after, placement: 'sidebar' }] } }).success).toBe(true)
+  expect(PluginManifest.safeParse({ ...manifest, contributes: { pages: [after] } }).success).toBe(false)
+  const info = PluginInfo.parse({ ...current, enabled: true, sources: [], pages: [after], versions: ['1.0.0'], origin: { kind: 'bundled' }, problem: null })
+  expect(info.pages[0]?.afterInbox).toBe(true)
+})
+
 it('reads a handshake and a plugin record from before pages', () => {
   expect(pluginSchemas.handshake.result.parse({ protocolVersion: 1, id: 'demo.plugin', version: '1.0.0', sources: ['demo'] }).pages).toEqual([])
   expect(PluginInfo.parse({ id: 'demo.plugin', version: '1.0.0', enabled: true, sources: [source], versions: ['1.0.0'], origin: { kind: 'bundled' }, problem: null }).pages).toEqual([])

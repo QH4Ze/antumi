@@ -12,7 +12,7 @@ import { ConversationStore } from './conversation-store'
 import { fakeChatDaemon } from './fake-chat-agent'
 import { ProjectRegistry } from './project-registry'
 import { Rejection } from './rejection'
-import { ScheduleService } from './schedule-service'
+import { ScheduleService, type PinnedAccount } from './schedule-service'
 import { UsageLimitResumes } from './usage-limit-resume'
 import { TaskStore } from './task-store'
 import { UserQuestions } from './user-questions'
@@ -37,6 +37,8 @@ describe('ScheduleService', () => {
   let schedules: ScheduleService
   let clock: number
   let usage: AgentUsage[]
+  // Readings of accounts chosen for a conversation; the agent's active one is in usage.
+  let pinnedUsage: Record<string, AgentUsage[]>
   let refreshed: AgentKind[][]
   let mode: UnattendedMode
   let announced: ScheduledRun[]
@@ -57,6 +59,8 @@ describe('ScheduleService', () => {
   let routinePass: () => Promise<void>
   let heard: ScheduledRun[]
   let beforeQuotaWait: ((agent: AgentKind) => Promise<void>) | undefined
+
+  const readings = (pinned?: PinnedAccount) => (pinned ? pinnedUsage[pinned.account] ?? [] : usage)
 
   function serve(autoRun = false): void {
     conversations = new ConversationService(store, daemon, path.join(root, 'sessions'),
@@ -89,7 +93,7 @@ describe('ScheduleService', () => {
         resumeChat: async () => pendingTask()
       },
       conversations,
-      usage: { list: () => usage, refresh: async (agents) => { refreshed.push([...agents]); return usage } },
+      usage: { list: readings, refresh: async (agents) => { refreshed.push([...agents]); return usage } },
       mode: () => mode,
       emit: (runs) => { announced = runs },
       limitChanged: (conversationId, limit) => limits.announce(conversationId, limit),
@@ -100,7 +104,7 @@ describe('ScheduleService', () => {
         runChanged: (changed) => { heard.push(changed) }
       }
     }, () => clock)
-    limits = new UsageLimitResumes(schedules, conversations, { list: () => usage }, (_conversationId, items) => emitted.push(...items), () => clock)
+    limits = new UsageLimitResumes(schedules, conversations, { list: readings }, (_conversationId, items) => emitted.push(...items), () => clock)
   }
 
   // The first `turns` messages Claude Code gets run into the five-hour limit; later ones go through.
@@ -168,6 +172,7 @@ describe('ScheduleService', () => {
     daemon = fakeChatDaemon()
     clock = Date.now()
     usage = []
+    pinnedUsage = {}
     refreshed = []
     mode = 'acceptEdits'
     announced = []
@@ -848,6 +853,54 @@ describe('ScheduleService', () => {
       expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--resume', session]))
       // Cleared, it follows the agent's active account again.
       expect((await conversations.setAccount(created.id, null)).chatOptions?.account).toBeNull()
+    })
+
+    describe('on an account chosen for the conversation', () => {
+      async function pinnedLimit() {
+        conversations.setAccounts({ exists: () => true, activeOf: () => 'default', launch: async (_agent, picked) => ({ id: picked ?? 'default', env: null }) })
+        limitTurns(1, null)
+        const { id } = await conversations.create('claude', [], undefined, { account: 'cn' })
+        await conversations.send(id, 'refactor the payments module')
+        await settle()
+        return id
+      }
+
+      it("waits for that account's reset, not the active one's", async () => {
+        const resetsAt = clock + 2 * HOUR
+        usage = exhausted(clock + HOUR)
+        pinnedUsage = { cn: exhausted(resetsAt) }
+        const id = await pinnedLimit()
+        expect(schedules.list()[0]).toMatchObject({ resetsAt, notBefore: resetsAt + 5_000 })
+        clock += HOUR + 10_000
+        await due()
+        expect(continues(id)).toHaveLength(0)
+        clock = resetsAt + 5_000
+        await due()
+        expect(continues(id)).toHaveLength(1)
+      })
+
+      it('goes on once that account has quota, though the active one is used up', async () => {
+        const checked: AgentKind[] = []
+        beforeQuotaWait = async (agent) => { checked.push(agent) }
+        usage = exhausted(clock + 5 * HOUR)
+        const id = await pinnedLimit()
+        await due()
+        expect(continues(id)).toHaveLength(1)
+        expect(checked).toEqual([])
+      })
+
+      it('is held while that account is used up, though the active one has quota', async () => {
+        pinnedUsage = { cn: exhausted(null) }
+        const id = await pinnedLimit()
+        await due()
+        expect(continues(id)).toHaveLength(0)
+        const resetsAt = clock + HOUR
+        pinnedUsage = { cn: exhausted(resetsAt) }
+        clock += 16 * 60_000
+        await due()
+        expect(continues(id)).toHaveLength(0)
+        expect(schedules.list()[0]).toMatchObject({ status: 'waiting', resetsAt })
+      })
     })
 
     it('starts an idle agent again before a message once its account was signed in as another, resuming the session', async () => {

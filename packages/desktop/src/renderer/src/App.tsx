@@ -227,6 +227,7 @@ export function App() {
                 <BackendLocationMenu />
                 <OverviewEntry />
                 <InboxEntry />
+                <PluginPageEntries afterInbox />
                 <RoutinesEntry />
                 <StatsEntry />
                 <PluginPageEntries />

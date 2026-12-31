@@ -6,7 +6,10 @@
 .sidebar-navigation-separator { height: 1px; margin: 12px; background: var(--border); }
 .sidebar-navigation .inbox-entry { position: relative; min-height: 40px; justify-content: center; padding: 8px; font-weight: 400; }
 .sidebar-navigation .inbox-entry[aria-current='true'] { color: var(--accent); background: var(--accent-bg); border-color: transparent; box-shadow: none; }
-.sidebar-navigation .inbox-entry > svg { width: 20px; height: 20px; }
+.sidebar-navigation .inbox-entry > svg { width: 20px; height: 20px; transition: color 120ms ease, transform 120ms ease; }
+/* The faint wash of a named row is lost on a lone icon. */
+.sidebar-navigation .inbox-entry:not([aria-current='true']):hover { background: var(--fill-2); }
+.sidebar-navigation .inbox-entry:not([aria-current='true']):is(:hover, :focus-visible) > svg { color: var(--text); }
 .sidebar-navigation .inbox-entry[aria-current='true'] > svg { color: inherit; }
 /* The open page's icon turns solid, its details cut out of it. A plugin's icon stays as drawn. */
 .sidebar-navigation .inbox-entry[aria-current='true'] .nav-solid { fill: currentColor; }
@@ -14,6 +17,8 @@
 .sidebar-navigation .inbox-entry[aria-current='true'] circle.nav-cut { fill: var(--surface); }
 .sidebar-navigation .sidebar-navigation-label { display: none; }
 .sidebar-navigation :is(.inbox-entry-count, .inbox-entry-alert) { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; line-height: 16px; font-size: 12px; }
+/* Both would sit on the icon's one corner: the error shows, the name still says the count. */
+.sidebar-navigation .inbox-entry-count:has(+ .inbox-entry-alert) { display: none; }
 .sidebar-navigation .sidebar-tasks-entry .inbox-entry { padding: 8px; }
 .sidebar-navigation .sidebar-tasks-add { display: none; }
 .sidebar-navigation .overview-entry { margin-top: 0; }
@@ -25,6 +30,7 @@
   .sidebar-navigation[data-named] :is(.inbox-entry, .sidebar-tasks-entry .inbox-entry) { justify-content: flex-start; gap: 12px; padding: 8px 12px; }
   .sidebar-navigation[data-named] .sidebar-navigation-label { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sidebar-navigation[data-named] :is(.inbox-entry-count, .inbox-entry-alert) { position: static; }
+  .sidebar-navigation[data-named] .inbox-entry-count:has(+ .inbox-entry-alert) { display: block; }
 }
 @media (max-width: 720px) {
   .sidebar-navigation[data-named] { width: 56px; }
@@ -42,6 +48,7 @@
 /* Entry icons move once when the pointer or keyboard reaches them: each part shows what the entry
    holds. Transform only, so nothing relayouts; still when the system asks for less motion. */
 @media (prefers-reduced-motion: no-preference) {
+  .sidebar-navigation:not([data-named]) .inbox-entry:is(:hover, :focus-visible) > svg { transform: scale(1.25); }
   .inbox-entry :is(.nav-motion-tile, .nav-motion-tray, .nav-motion-hand, .nav-motion-lead, .nav-motion-left, .nav-motion-right,
     .nav-motion-col-a, .nav-motion-col-b, .nav-motion-col-c, .nav-motion-dot, .nav-motion-eye, .nav-motion-antenna, .nav-motion-fold-in, .nav-motion-fold-out, .nav-motion-bar) {
     transform-box: fill-box;

@@ -1,6 +1,7 @@
-import { headline, isHelper, type ChatItem, type Conversation, type ConversationMessage, type TitleNaming } from '@antumi/protocol'
+import { headline, isHelper, parseQuotes, quoteShown, type ChatItem, type Conversation, type ConversationMessage, type TitleNaming } from '@antumi/protocol'
 import { withoutMemoryBlock } from './added-block'
 import type { ConversationStore } from './conversation-store'
+import { Rejection } from './rejection'
 
 export type TitleGenerator = (conversation: Conversation, prompt: string) => Promise<string>
 // What a message Antumi wrote around someone's words says without its instructions; null for any other.
@@ -26,7 +27,10 @@ export function clipTitle(text: string): string {
 // What a conversation is called from the text that opens it, until it is named: '' where that says
 // nothing. Where it goes on too long, its first sentence is enough, unless that is but a word or two.
 export function openingTitle(text: string): string {
-  const line = headline(text).replace(/\s+/g, ' ')
+  // Past what it quotes: what the user asks, else says about a quote, else quotes.
+  const { quotes, body } = parseQuotes(text)
+  const quoted = quotes[0]
+  const line = headline(body || quotes.find((quote) => quote.note)?.note || (quoted ? quoteShown(quoted) : '')).replace(/\s+/g, ' ')
   if ([...line].length <= TITLE_CHARS) return line
   return /^(.{10,40}?)(?:[.!?](?= )|[。！？])/u.exec(line)?.[1] ?? clipTitle(line)
 }
@@ -39,6 +43,12 @@ export function cleanConversationTitle(text: string): string | null {
   return title ? clipTitle(title) : null
 }
 
+// A message with its quotes as the chat shows them, so a page's HTML does not crowd out the words.
+function readable(text: string): string {
+  const { quotes, body } = parseQuotes(text)
+  return [...quotes.flatMap((quote) => [quoteShown(quote), quote.note]), body].filter(Boolean).join('\n')
+}
+
 const HAN = /\p{Script=Han}/u
 // handed: the words of the work a member was given (HandedText), not typed in its conversation.
 type TitleMessage = Pick<ConversationMessage, 'role' | 'text'> & { handed?: boolean }
@@ -49,7 +59,7 @@ type TitleMessage = Pick<ConversationMessage, 'role' | 'text'> & { handed?: bool
 // as the instructions around that are Chinese.
 export function conversationTitlePrompt(messages: readonly TitleMessage[], latest: boolean): string {
   const round = messages.filter((message) => message.role === 'user' || message.role === 'assistant')
-    .slice(-8).map(({ role, text, handed }) => ({ role, handed, text: (role === 'user' ? withoutMemoryBlock(text) : text).slice(0, 4000) }))
+    .slice(-8).map(({ role, text, handed }) => ({ role, handed, text: (role === 'user' ? readable(withoutMemoryBlock(text)) : text).slice(0, 4000) }))
   const chinese = (role: 'user' | 'assistant') => round.some((message) => message.role === role && HAN.test(message.text))
   const noChinese = !chinese('user') && (round.some((message) => message.handed) || !chinese('assistant'))
   return [
@@ -110,6 +120,8 @@ export class ConversationTitles {
       const current = this.store.setGeneratedTitle(id, title)
       if (current) this.changed(current)
     }).catch((error: unknown) => {
+      // An agent that takes no small jobs keeps the title its conversation opened with.
+      if (error instanceof Rejection && error.reason === 'quick-unsupported') return
       console.error('[antumi-core] conversation title generation failed', error instanceof Error ? error.message : 'unknown error')
     }).finally(() => { if (this.pending.get(id) === token) this.pending.delete(id) })
   }

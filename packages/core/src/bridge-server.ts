@@ -54,6 +54,7 @@ export class BridgeServer {
   private readonly waiting = new Map<string, Waiting>()
   // Each computer's phones that are through to it, each with the socket the computer opened for it.
   private readonly streams = new Map<string, Map<WebSocket, WebSocket>>()
+  private readonly connections = new Set<Duplex>()
   private readonly hits = new Map<string, number[]>()
   private readonly phoneHits = new Map<string, number[]>()
   private readonly limits: typeof LIMITS
@@ -76,6 +77,10 @@ export class BridgeServer {
       response.writeHead(request.url === '/' ? 200 : 404, { 'content-type': 'text/plain' })
       response.end(request.url === '/' ? 'Antumi bridge\n' : 'Not found\n')
     })
+    this.http.on('connection', (socket) => {
+      this.connections.add(socket)
+      socket.once('close', () => this.connections.delete(socket))
+    })
     this.http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => this.upgrade(request, socket, head))
   }
 
@@ -94,7 +99,10 @@ export class BridgeServer {
   // Computers are told first, so they come back as soon as the bridge does rather than after
   // their backoff; each gets a second to take its socket down.
   async stop(): Promise<void> {
-    if (this.pinger) clearInterval(this.pinger)
+    if (this.pinger) {
+      clearInterval(this.pinger)
+      this.pinger = null
+    }
     const controls = [...this.computers.values()]
     this.computers.clear()
     this.tell({ type: 'closing' }, controls)
@@ -106,10 +114,14 @@ export class BridgeServer {
       new Promise((resolve) => (timer = setTimeout(resolve, 1_000)))
     ])
     clearTimeout(timer)
+    for (const waiting of this.waiting.values()) clearTimeout(waiting.timer)
+    this.waiting.clear()
     this.sockets.clients.forEach((socket) => socket.terminate())
     this.offline.stop()
     this.meter.flush()
-    return new Promise((resolve) => this.http.close(() => resolve()))
+    const closed = new Promise<void>((resolve) => this.http.close(() => resolve()))
+    for (const socket of this.connections) socket.destroy()
+    return closed
   }
 
   private tell(message: BridgeControl, to: Iterable<WebSocket> = this.computers.values()): void {
@@ -173,9 +185,12 @@ export class BridgeServer {
   private hello(ws: WebSocket, id: string, purpose: string, { signs, host }: Hello, then: (record: BridgeRecord) => void): void {
     const nonce = base64url(randomBytes(16))
     if (signs) ws.send(JSON.stringify({ type: 'challenge', nonce, mode: this.admission.mode, accepts: this.admission.accepts() } satisfies BridgeChallenge))
-    const timer = setTimeout(() => ws.close(BRIDGE_CLOSE.noHello.code, BRIDGE_CLOSE.noHello.reason), HELLO_MS)
+    const timer = setTimeout(() => ws.close(BRIDGE_CLOSE.noHello.code, BRIDGE_CLOSE.noHello.reason), HELLO_MS).unref()
+    const cancel = () => clearTimeout(timer)
+    ws.once('close', cancel)
     ws.once('message', (data) => {
       clearTimeout(timer)
+      ws.off('close', cancel)
       const hello = readHello(rawText(data))
       if (!hello) {
         ws.close(BRIDGE_CLOSE.badHello.code, BRIDGE_CLOSE.badHello.reason)
@@ -229,7 +244,7 @@ export class BridgeServer {
       timer: setTimeout(() => {
         this.waiting.delete(stream)
         ws.close(4408, 'computer did not answer')
-      }, this.limits.answerMs)
+      }, this.limits.answerMs).unref()
     }
     this.waiting.set(stream, waiting)
     ws.on('message', (data, binary) => {
@@ -259,12 +274,9 @@ export class BridgeServer {
       const streams = this.streams.get(id) ?? new Map<WebSocket, WebSocket>()
       this.streams.set(id, streams.set(phone, ws))
       phone.removeAllListeners('message')
-      const phoneWaits = this.carry(id, phone, ws)
+      const forwardPhone = this.carry(id, phone, ws)
       this.carry(id, ws, phone)
-      for (const { data, binary } of waiting.held) {
-        ws.send(data, { binary })
-        phoneWaits(this.meter.charge(id, byteLength(data)))
-      }
+      for (const { data, binary } of waiting.held) forwardPhone(data, binary)
       let ended = false
       const end = (code: number, reason: Buffer) => {
         if (ended) return
@@ -307,40 +319,71 @@ export class BridgeServer {
 
   private cut(id: string, { code, reason }: BridgeRefusal): void {
     this.computers.get(id)?.close(code, reason)
-    for (const pair of this.streams.get(id) ?? []) for (const socket of pair) socket.close(code, reason)
+    for (const pair of this.streams.get(id) ?? []) for (const socket of pair) {
+      socket.close(code, reason)
+      // One paused for a stalled other side would not read its peer's close until that side times out.
+      if (socket.isPaused) socket.resume()
+    }
     for (const waiting of this.waiting.values()) if (waiting.id === id) waiting.phone.close(4404, 'computer offline')
   }
 
   // From one side to the other, pausing the sender while the receiver falls behind or while the
-  // computer, or the whole bridge, is over its rate. Returns what pauses the sender for a while.
-  private carry(id: string, from: WebSocket, to: WebSocket): (ms: number) => void {
-    let holds = 0
-    const hold = () => {
-      if (holds++ === 0) from.pause()
-    }
-    const release = () => {
-      if (--holds === 0) from.resume()
+  // computer, or the whole bridge, is over its rate. Returns a sender for messages held before the
+  // socket opened.
+  private carry(id: string, from: WebSocket, to: WebSocket): (data: RawData, binary: boolean) => void {
+    let backpressured = false
+    let pending = 0
+    let rateTimer: NodeJS.Timeout | null = null
+    let resumeAt = 0
+    const sync = () => {
+      if (backpressured || rateTimer !== null) {
+        if (!from.isPaused && from.readyState === WebSocket.OPEN) from.pause()
+      } else if (from.isPaused) {
+        from.resume()
+      }
     }
     const wait = (ms: number) => {
-      if (ms <= 0) return
-      hold()
-      setTimeout(release, ms).unref()
+      if (ms <= 0 || from.readyState !== WebSocket.OPEN) return
+      const until = this.now() + ms
+      if (rateTimer !== null && until <= resumeAt) return
+      if (rateTimer !== null) clearTimeout(rateTimer)
+      resumeAt = until
+      rateTimer = setTimeout(() => {
+        rateTimer = null
+        sync()
+      }, ms).unref()
+      sync()
     }
-    from.on('message', (data, binary) => {
-      if (to.readyState !== WebSocket.OPEN) return
-      to.send(data, { binary })
-      wait(this.meter.charge(id, byteLength(data)))
-      if (to.bufferedAmount > this.limits.highWater) {
-        hold()
-        const check = setInterval(() => {
-          if (to.readyState !== WebSocket.OPEN || to.bufferedAmount < this.limits.highWater / 4) {
-            clearInterval(check)
-            release()
-          }
-        }, 50)
+    const onSent = (error?: Error) => {
+      if (pending > 0) pending--
+      if (!backpressured) return
+      if (error || pending === 0 || to.readyState !== WebSocket.OPEN || to.bufferedAmount <= this.limits.highWater / 4) {
+        backpressured = false
+        sync()
       }
-    })
-    return wait
+    }
+    const cleanup = () => {
+      backpressured = false
+      if (rateTimer !== null) {
+        clearTimeout(rateTimer)
+        rateTimer = null
+      }
+      if (from.isPaused && from.readyState !== WebSocket.CLOSED) from.resume()
+    }
+    const forward = (data: RawData, binary: boolean) => {
+      if (to.readyState !== WebSocket.OPEN) return
+      pending++
+      to.send(data, { binary }, onSent)
+      wait(this.meter.charge(id, byteLength(data)))
+      if (!backpressured && to.bufferedAmount > this.limits.highWater) {
+        backpressured = true
+        sync()
+      }
+    }
+    from.on('close', cleanup)
+    to.on('close', cleanup)
+    from.on('message', forward)
+    return forward
   }
 
   private ping(): void {

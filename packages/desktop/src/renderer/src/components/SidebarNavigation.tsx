@@ -73,6 +73,7 @@ export function SidebarNavigation() {
       <BackendLocationMenu compact={!named} />
       <OverviewEntry />
       <InboxEntry />
+      <PluginPageEntries afterInbox />
       <RoutinesEntry />
       <StatsEntry />
       <PluginPageEntries />

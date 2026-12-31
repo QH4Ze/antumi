@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { InterfaceLanguage, UiLocale } from './localization'
-import { PluginId, PluginPageId, PluginPageMethod } from './plugin'
+import { PluginId, PluginPageMethod } from './plugin'
+import { PluginPageId } from './plugin-page-badges'
 import { MAX_PLUGIN_EVENT_BATCH, PluginEvent } from './plugin-events'
 
 // What a plugin's page and the desktop framing it say to each other over postMessage. The page is

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentKind, GlobalResets } from '@antumi/protocol'
+import { UsageFetchError } from './usage-source'
 import { codexNewsStale, parseResetStatus, parseSiteStatus, ResetAnnouncements } from './reset-announcements'
 
 const HOUR = 60 * 60_000
@@ -196,6 +197,25 @@ describe('ResetAnnouncements', () => {
     advance(HOUR)
     await announcements.refresh()
     expect(rounds()).toBe(2)
+  })
+
+  it('rests a day from a tracker whose API is off, asking the sites meanwhile', async () => {
+    let off = true
+    const { announcements, asked, shown, advance } = setup({
+      tracker: () => off ? Promise.reject(new UsageFetchError('request-failed', 'answered 404', { httpStatus: 404 })) : Promise.resolve(board())
+    })
+    const rounds = (name: string) => asked.filter((host) => host === name).length
+    await announcements.refresh()
+    advance(HOUR)
+    await announcements.refresh()
+    expect(rounds('limitreset.net')).toBe(1)
+    expect(rounds('claude-reset.com')).toBe(2)
+    expect(shown()).toMatchObject({ claude: 'From claude-reset.com' })
+    off = false
+    advance(23 * HOUR)
+    await announcements.refresh()
+    expect(rounds('limitreset.net')).toBe(2)
+    expect(shown()).toMatchObject({ claude: 'Done' })
   })
 
   it('keeps what was shown when none can be reached', async () => {

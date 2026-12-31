@@ -6,9 +6,9 @@ export function toolLabel(tool: EnvironmentTool): string {
   return isAgentKind(tool) ? agentLabel(tool) : 'Git'
 }
 
-// Every agent Antumi runs, as a sentence names them: "A, B or C".
+// Every agent Antumi runs by itself, as a sentence names them: "A, B or C".
 export function agentNames(): string {
-  const labels = AGENT_KINDS.map(agentLabel)
+  const labels = AGENT_KINDS.filter((kind) => !agentDescriptor(kind).dynamicBackends).map(agentLabel)
   return labels.length > 1 ? t('environmentText.or', { value1: labels.slice(0, -1).join(t('labels.listSeparator')), value2: labels.at(-1) }) : labels.join('')
 }
 

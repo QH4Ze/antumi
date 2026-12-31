@@ -2,6 +2,7 @@ import { PALETTE_KEY, Radius, Space, Type, currentColors } from './Theme';
 import { MOTION_KEY } from './Motion';
 import { PaletteColors } from '../model/palettes';
 import { tap } from '../platform/Haptics';
+import { connectorIcon } from '../model/connectors';
 import { say } from '../model/words';
 
 // The pieces every page is built of, as the Android app's components/ui.tsx has them: content
@@ -24,12 +25,14 @@ export class TypeSize {
 // Simple Icons 16.39.0's, as the desktop's (the drawing is CC0; the logo is ByteDance's trademark);
 // omp's is assets/icon.svg in can1357/oh-my-pi, in one colour, as the desktop's; Hermes Agent's is
 // the desktop's monogram. WorkBuddy's is its own logo (assets.workbuddy.cn), in its own colours, as the desktop's.
-const MARKED: string[] = ['claude', 'codex', 'cursor', 'opencode', 'pi', 'dsh', 'antigravity', 'zcode', 'kimi', 'gemini', 'codebuddy', 'codearts', 'trae', 'omp', 'hermes', 'workbuddy', 'mcode', 'qoder', 'qodercn', 'kiro'];
-// Marks drawn in their own colours rather than the text's.
+const MARKED: string[] = ['claude', 'codex', 'cursor', 'opencode', 'pi', 'dsh', 'antigravity', 'zcode', 'kimi', 'gemini', 'codebuddy', 'codearts', 'trae', 'omp', 'hermes', 'workbuddy', 'mcode', 'qoder', 'qodercn', 'kiro', 'connector'];
+// Marks of one colour that keep it rather than the text's.
 const CLAUDE_ORANGE = '#D97757';
-const COLOURED: string[] = ['dsh', 'antigravity', 'gemini', 'codebuddy', 'codearts', 'workbuddy'];
+const DEEPSEEK_BLUE = '#4D6BFE';
+// Marks drawn in several colours of their own.
+const COLOURED: string[] = ['antigravity', 'gemini', 'codebuddy', 'codearts', 'workbuddy'];
 
-export function agentMark(agent: string): Resource {
+function agentMark(agent: string): Resource {
   if (agent === 'claude') return $r('app.media.agent_claude');
   if (agent === 'codex') return $r('app.media.agent_codex');
   if (agent === 'cursor') return $r('app.media.agent_cursor');
@@ -49,10 +52,11 @@ export function agentMark(agent: string): Resource {
   if (agent === 'qoder') return $r('app.media.agent_qoder');
   if (agent === 'qodercn') return $r('app.media.agent_qodercn');
   if (agent === 'kiro') return $r('app.media.agent_kiro');
+  if (agent === 'connector') return $r('app.media.agent_connector');
   return $r('app.media.agent_codearts');
 }
 
-export function hasAgentMark(agent: string): boolean {
+function hasAgentMark(agent: string): boolean {
   return MARKED.indexOf(agent) >= 0;
 }
 
@@ -60,12 +64,57 @@ function colouredMark(agent: string): boolean {
   return COLOURED.indexOf(agent) >= 0;
 }
 
-// What a mark is tinted: none for one in its own colours, Claude's orange for Claude's (as Android's
-// agent-mark.tsx), else the colour of the text around it. ArkUI drops an SVG's own fill on a
-// one-colour mark, so the orange is a tint here rather than in the file.
-export function markTint(agent: string, text: ResourceColor): ResourceColor | undefined {
+// What a mark is tinted: none for one in several colours, its own for Claude's and DeepSeek's (as
+// Android's agent-mark.tsx), else the colour of the text around it. ArkUI drops an SVG's own fill on
+// a one-colour mark, so that colour is a tint here rather than in the file.
+function markTint(agent: string, text: ResourceColor): ResourceColor | undefined {
   if (colouredMark(agent)) return undefined;
-  return agent === 'claude' ? CLAUDE_ORANGE : text;
+  if (agent === 'claude') return CLAUDE_ORANGE;
+  return agent === 'dsh' ? DEEPSEEK_BLUE : text;
+}
+
+// Counts the changes to the agents the user connected (model/connectors.ts), so their marks follow.
+export const CONNECTORS_KEY = 'antumi_connectors';
+
+// An agent's mark: its brand's, or the icon an agent the user connected brings; for one without, the
+// first letter of its id, or nothing where letterSize is 0.
+@Component
+export struct AgentMark {
+  @StorageProp(PALETTE_KEY) colors: PaletteColors = currentColors();
+  @StorageProp(CONNECTORS_KEY) connectors: number = 0;
+  @Prop agent: string = '';
+  // A conversation's own, where it is one's agent that is drawn.
+  @Prop backend: string | null = null;
+  @Prop side: number = 16;
+  // What a one-colour mark is drawn in.
+  @Prop tint: string = '';
+  @Prop letterSize: number = 0;
+
+  private icon(): string {
+    return this.connectors < 0 ? '' : connectorIcon(this.agent, this.backend);
+  }
+
+  build() {
+    if (this.icon().length > 0) {
+      Image(this.icon())
+        .width(this.side)
+        .height(this.side)
+        .objectFit(ImageFit.Contain)
+        .draggable(false)
+    } else if (hasAgentMark(this.agent)) {
+      Image(agentMark(this.agent))
+        .width(this.side)
+        .height(this.side)
+        .objectFit(ImageFit.Contain)
+        .fillColor(markTint(this.agent, this.tint))
+        .draggable(false)
+    } else if (this.letterSize > 0) {
+      Text(this.agent.slice(0, 1).toUpperCase())
+        .fontSize(this.letterSize)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.colors.textMuted)
+    }
+  }
 }
 
 // An agent's mark on a soft disc, with a corner dot for what it is doing: waiting, running, failed
@@ -76,6 +125,7 @@ export struct AgentAvatar {
   @StorageProp(PALETTE_KEY) colors: PaletteColors = currentColors();
   @StorageProp(MOTION_KEY) @Watch('breathe') motion: boolean = true;
   @Prop agent: string = '';
+  @Prop backend: string | null = null;
   @Prop side: number = 40;
   @Prop @Watch('breathe') status: string = '';
   @State private breath: number = 0;
@@ -115,19 +165,7 @@ export struct AgentAvatar {
           .onAppear(() => this.breathe())
       }
       Column() {
-        if (hasAgentMark(this.agent)) {
-          Image(agentMark(this.agent))
-            .width(this.side * 0.5)
-            .height(this.side * 0.5)
-            .objectFit(ImageFit.Contain)
-            .fillColor(markTint(this.agent, this.colors.text))
-            .draggable(false)
-        } else {
-          Text(this.agent.slice(0, 1).toUpperCase())
-            .fontSize(this.side * 0.4)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.colors.textMuted)
-        }
+        AgentMark({ agent: this.agent, backend: this.backend, side: this.side * 0.5, tint: this.colors.text, letterSize: this.side * 0.4 })
       }
       .width(this.side)
       .height(this.side)
@@ -155,22 +193,11 @@ export struct AgentAvatar {
 export struct AgentTile {
   @StorageProp(PALETTE_KEY) colors: PaletteColors = currentColors();
   @Prop agent: string = '';
+  @Prop backend: string | null = null;
 
   build() {
     Column() {
-      if (hasAgentMark(this.agent)) {
-        Image(agentMark(this.agent))
-          .width(9)
-          .height(9)
-          .objectFit(ImageFit.Contain)
-          .fillColor(markTint(this.agent, this.colors.textMuted))
-          .draggable(false)
-      } else {
-        Text(this.agent.slice(0, 1).toUpperCase())
-          .fontSize(8)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.colors.textMuted)
-      }
+      AgentMark({ agent: this.agent, backend: this.backend, side: 9, tint: this.colors.textMuted, letterSize: 8 })
     }
     .width(14)
     .height(14)
@@ -407,12 +434,7 @@ export struct Chip {
           .fontColor([this.active ? this.colors.primaryText : this.colors.textMuted])
           .flexShrink(0)
       } else if (this.mark.length > 0 && hasAgentMark(this.mark)) {
-        Image(agentMark(this.mark))
-          .width(14)
-          .height(14)
-          .objectFit(ImageFit.Contain)
-          .fillColor(markTint(this.mark, this.active ? this.colors.primaryText : this.colors.textMuted))
-          .draggable(false)
+        AgentMark({ agent: this.mark, side: 14, tint: this.active ? this.colors.primaryText : this.colors.textMuted })
           .flexShrink(0)
       }
       Text() {

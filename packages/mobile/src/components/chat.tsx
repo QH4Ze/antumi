@@ -7,15 +7,15 @@ import {
 } from 'lucide-react-native'
 import {
   agentDescriptor, agentResultCallIds, browserToolKind, commandExitCode, deliveredResults, diffCounts, formatTokens, isCommandTool, isPlanApproval, isPreviewTool, isSubagent,
-  isMarkdownDocument, isTerminalRunTool, parseHandoffMessage, parseQuotes, previewPages, proposalOf, shouldShowTurnPerformance, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutMessageNotes,
-  type RoutineRunNote, type AgentKind, type ChatDecision, type ChatTodo, type PreviewFile, type ChatDiff, type ChatImage, type ChatItem, type ChatPermissionMode, type ChatQuestion, type Conversation
+  isMarkdownDocument, isTerminalRunTool, parseHandoffMessage, parseQuotes, previewPages, proposalOf, quoteShown, shouldShowTurnPerformance, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutMessageNotes,
+  type RoutineRunNote, type AgentKind, type ChatDecision, type ChatTodo, type PreviewFile, type MobilePreviewRef, type ChatDiff, type ChatImage, type ChatItem, type ChatPermissionMode, type ChatQuestion, type Conversation
 } from '@antumi/protocol'
 import { compactionLabel, questionLine, readableNotice, routineNoteText, runLabel, turnMetricValues, turnPerformanceText, turnRequestLines, turnText, usageLimitText, workedFor } from '../chat-text'
 import { parseDiffLines } from '../diff-lines'
 import { dockFolded } from '../dock-fold'
 import { strings, t } from '../i18n'
 import { agentName, isCommandRequest, modeName, relativePath } from '../labels'
-import { canOperate, computerOf, discardImageUri, imageUri, openRoutineConversation, respond, retryTurn, useSession, viewsOnly } from '../session'
+import { canOperate, computerOf, discardImageUri, imageUri, openRoutineConversation, replyImageInfo, replyImageUri, respond, retryTurn, useSession, viewsOnly } from '../session'
 import { runError } from '../routines'
 import { runSummary, toolDetail, toolLabel } from '../tool-labels'
 import { push } from '../navigation'
@@ -55,22 +55,25 @@ export type Approval = Extract<ChatItem, { kind: 'approval' }>
 export type Question = Extract<ChatItem, { kind: 'question' }>
 export type Tool = Extract<ChatItem, { kind: 'tool' }>
 
-export function ChatImageView({ image, size }: { image: ChatImage; size?: number }) {
+export function ChatImageView({ image, size }: { image: ChatImage | MobilePreviewRef; size?: number }) {
   const theme = useTheme()
   const status = useSession((state) => state.status)
   const computer = useSession((state) => state.current)
   const pairedAt = useSession((state) => computerOf(state)?.pairedAt)
-  const key = computer + '/' + pairedAt + '/' + image.id
+  const key = JSON.stringify([computer, pairedAt, 'id' in image ? image.id : image])
   const [result, setResult] = useState<{ key: string; status: typeof status; uri: string | null } | null>(null)
   const [retry, setRetry] = useState(0)
   const [viewing, setViewing] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    void imageUri(image.id).then((uri) => { if (live) setResult({ key, status, uri }) })
+    const loading = 'id' in image ? imageUri(image.id) : replyImageUri(image)
+    void loading.then((uri) => { if (live) setResult({ key, status, uri }) })
     return () => { live = false }
-  }, [key, image.id, status, retry])
-  const uri = result?.key === key ? result.uri : null
-  const failed = !uri && result?.key === key && result.status === status && status !== 'connecting'
+  }, [key, status, retry])
+  const current = result?.key === key ? result : null
+  const dimensions = 'id' in image ? image : replyImageInfo(image)
+  const uri = current?.uri
+  const failed = !uri && current?.status === status && status !== 'connecting'
   const open = () => {
     if (uri) setViewing(key)
     else if (failed) {
@@ -78,13 +81,15 @@ export function ChatImageView({ image, size }: { image: ChatImage; size?: number
       setRetry((count) => count + 1)
     }
   }
-  const width = size ?? Math.min(220, image.width)
-  const height = size ?? (width * image.height) / image.width
+  // Core will not give this one: the reply's words are all there is to show.
+  if (dimensions === null) return null
+  const width = size ?? Math.min(220, dimensions?.width ?? 220)
+  const height = size ?? (dimensions ? width * dimensions.height / dimensions.width : 64)
   return (
     <>
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={t(failed ? 'retryImage' : 'viewImage')} disabled={!uri && !failed} onPress={open} style={[styles.image, { width, height, backgroundColor: theme.raised }]}>
-        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => {
-          discardImageUri(image.id, uri)
+        {uri && dimensions ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => {
+          discardImageUri(dimensions.id, uri)
           setResult({ key, status, uri: null })
           setViewing(null)
         }} /> : failed ? <>
@@ -92,7 +97,7 @@ export function ChatImageView({ image, size }: { image: ChatImage; size?: number
           {width >= 120 ? <Text style={[type.caption, { color: theme.textMuted }]}>{t('retry')}</Text> : null}
         </> : <ActivityIndicator color={theme.text3} />}
       </Pressable>
-      {viewing === key && uri ? <ImageViewer uri={uri} width={image.width} height={image.height} onClose={() => setViewing(null)} /> : null}
+      {viewing === key && uri && dimensions ? <ImageViewer uri={uri} width={dimensions.width} height={dimensions.height} onClose={() => setViewing(null)} /> : null}
     </>
   )
 }
@@ -112,13 +117,13 @@ export function ChatFileCard({ file, width = 220 }: { file: UploadedFile; width?
 
 // What the user said, as they said it: a handoff's own note, the quotes it opens with as cards,
 // and the rest in the bubble. Results core brings back from delegations read as their own card.
-export const UserMessage = memo(function UserMessage({ item, agent }: { item: Extract<ChatItem, { kind: 'user' }>; agent: AgentKind }) {
+export const UserMessage = memo(function UserMessage({ item, agent, backend }: { item: Extract<ChatItem, { kind: 'user' }>; agent: AgentKind; backend?: string | null }) {
   const theme = useTheme()
   if (agentResultCallIds(item).length > 0) return <DelegationResults item={item} />
   const files = uploadedFiles(item.references)
   const written = textWithoutUploadedFiles(item.text, item.references)
   const handoff = parseHandoffMessage(written)
-  const said = handoff ? handoff.note || t('handoffNoNote', { agent: agentName(agent) }) : withoutMessageNotes(written)
+  const said = handoff ? handoff.note || t('handoffNoNote', { agent: agentName(agent, backend) }) : withoutMessageNotes(written)
   const { quotes, body } = parseQuotes(said)
   const label = handoff ? t('handoff') : runLabel(written) ?? (item.steer ? t('steer') : null)
   return (
@@ -128,7 +133,7 @@ export const UserMessage = memo(function UserMessage({ item, agent }: { item: Ex
       {label ? <Text style={[type.micro, { color: theme.text3 }]}>{label}</Text> : null}
       {quotes.map((quote, index) => (
         <View key={index} style={[styles.quote, { backgroundColor: theme.raised, borderLeftColor: theme.borderStrong }]}>
-          <Text style={[type.caption, { color: theme.textMuted }]} numberOfLines={4}>{quote.text}</Text>
+          <Text style={[type.caption, { color: theme.textMuted }]} numberOfLines={4}>{quoteShown(quote)}</Text>
           {quote.note ? <Text style={[type.secondary, { color: theme.text }]}>{quote.note}</Text> : null}
         </View>
       ))}
@@ -816,8 +821,13 @@ export function ChecklistSteps({ todos }: { todos: readonly ChatTodo[] }) {
   ))
 }
 
-export const AssistantText = memo(function AssistantText({ text }: { text: string }) {
-  return <Markdown text={text} />
+export const AssistantText = memo(function AssistantText({ text, stageId, itemId }: { text: string; stageId?: string; itemId?: string }) {
+  const conversationId = useContext(ChatId)
+  const supported = useSession((s) => s.welcome?.features.includes('mobile-reply-images'))
+  const renderImage = supported && conversationId && stageId && itemId
+    ? (path: string) => <ChatImageView key={path} image={{ conversationId, stageId, itemId, path }} />
+    : undefined
+  return <Markdown text={text} renderImage={renderImage} />
 })
 
 // The last reply of a run nobody waited on that had nothing to say: core's mark for it reads as that.

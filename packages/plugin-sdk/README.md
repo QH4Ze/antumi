@@ -20,12 +20,14 @@ runSourcePlugin({ manifest, sources: [source] })
 - `normalizeKey(key)`：可选，校验并规范化事项编号；默认原样返回。
 - `envCredential(env)`：可选，从 manifest 白名单中的环境变量读取凭据；默认返回 `null`。
 - `login(session, settings, signal)`：使用 `session.prompt()` 顺序提问（`text` / `secret` / `select`），用 `session.notify()` 显示进度。成功返回经过平台验证的 `{ credential, account }`。
+- `renewCredential(settings, credential, signal)`：可选（SDK 0.26.0 起），manifest 里声明 `credentialRenewal: 1` 的来源实现，用来自动续期会过期的登录。某次调用抛出 `SourceError('auth-failed', …)` 时，Antumi 调用它一次，把返回的凭据存下来代替旧的，再重做那次调用；几个调用同时失效只续期一次。只能由用户重新登录时返回 `null`。平台拒绝了保存的密码时，返回去掉密码的凭据：否则每次同步都会再试一遍，可能把用户的账号锁住。网络错误等暂时的失败直接抛出，凭据保持不变。来自环境变量的凭据不会续期；旧版 Antumi 不会调用它。
 - `list(settings, credential, signal)`：返回最多 200 个 `SourceIssue`，在平台侧完成分页、筛选和状态映射。列表和详情可返回负责人显示名数组 `assigneeNames` 和提交人显示名 `reporterName`。无人负责时返回空数组，信息未知时省略字段。两者仅用于展示，不参与回写判定。
 - `fetch(settings, credential, key, signal)`：返回事项字段和最多 50,000 字符的 `markdown` 原文快照。SDK 0.1.1 起可附带 `images: [{ name, bytes: Uint8Array }]`（20 张、单张 10 MiB、合计 50 MiB），需要支持来源图片的宿主。SDK 负责 base64 编解码约定，宿主附件仓库验证实际图片。
 - `comments(settings, credential, key, signal, options)`：可选，manifest 里声明 `commentSync: 1` 的来源实现，增量返回评论。SDK 0.1.4 起每条评论可带 `images: [{ id, name }]`，列出评论里的图片（最多 20 张），只给编号不给内容。
 - `image(settings, credential, key, id, signal)`：可选（SDK 0.1.4 起），返回评论里某张图片的 `{ name, bytes }`。宿主把评论发给 Agent 时才按 `images` 里的编号来取，同步评论时不下载图片；评论列出了图片就必须实现它。
 - `transitions` / `transition` / `comment`：可选（SDK 0.5.0 起），manifest 里声明 `writeback: 1` 的来源三个都要实现，用来把进展写回事项。`transitions(settings, credential, key, signal)` 返回 `{ status, statusCategory, options }`：当前状态和此刻能流转到的状态，每项 `{ id, name, action?, category }`，`id` 由插件自定、宿主原样传回；`transition(settings, credential, key, id, signal)` 流转到其中一项，返回新的 `{ status, statusCategory }`；`comment(settings, credential, key, { markdown, writeId }, signal)` 发一条评论（Markdown 由插件转成平台格式），返回 `{ id, url }`。`writeId` 是每次写入唯一的 UUID，平台能按它去重时（如 Linear 评论的 ID）就用上。没有写权限时抛 `SourceError('forbidden', …)`。平台的接口不能发评论时，manifest 里再声明 `writebackComment: false`，不实现 `comment`，只回写状态。SDK 0.6.0 起还可以声明 `writebackRules`，告诉设置页每个阶段（`start`、`review`、`done`）的状态怎么填：`false` 表示平台没有这一步的状态；否则给出 `presets`（`{ value, label }`，`value` 和规则写法相同，可用 `|` 连接多个名字）、`custom`（`false` 时只能从预设里选）、`placeholder` 和 `hint`，文字都可带 `translations.en`。详见 Antumi 的 docs/SOURCE-WRITEBACK.md。
 - 归属事实（SDK 0.7.0 起，可选）：`transitions` 的返回值可以再带上 `viewer`（当前账号 `{ id, name }`）、`assignees`（处理人列表，没人处理时是空数组）、`reporter`、`type`（事项类型 `{ id, name }`）、`scope`（所在项目或团队）、`statusId`，选项可带 `toStatusId`。`id` 用平台上不会变的标识（账号 ID、登录名），`viewer.id` 和 `assignees[].id` 要用同一种。Antumi 据此判断事项是不是归当前用户：按规则回写只写归用户的事项，交给别人（如 QA）之后不再动它。插件只报告事实，不做判断；取不到就不要返回，不要猜。`list` / `fetch` 的事项可带 `typeId` 和 `scope`；manifest 的来源可声明 `writebackTypes`（`{ id, label, translations?, mode?, rules? }`）列出平台固定的事项类型，`mode: "off"` 的类型（如 Pull Request）默认不回写，`rules` 的写法同 `writebackRules`。详见 Antumi 的 docs/SOURCE-AUTOMATION.md。
+- 补填的数字（SDK 0.26.0 起，可选）：平台执行某个动作还缺数字时（如完成任务要填本次消耗工时），`transitions` 的那个选项带上 `inputs: [{ key, type: 'number', label, translations? }]`，Antumi 让用户填好，再从 `transition` 的第六个参数 `request.values` 按 `key` 传回，值都大于 0。只在真的缺时才给：带了 `inputs` 的动作，回写规则不会自动执行。旧版 Antumi 不会问，也不传值，这时要抛错说明缺什么。
 - 评论作者和提及（SDK 0.8.0 起，可选）：`comments` 返回的评论（以及 `fetch` 的 `commentState` 里的）可带 `authorId` 和 `bot`。`authorId` 是写评论的人在平台上不会变的标识，和 `viewer`、`assignees` 的 `id` 用同一种；`bot` 在评论由机器人、应用或自动化写的时候为 `true`。事项自动化的 Agent 在事项上提问后，Antumi 只在回复的作者 ID 是报告人、被 @ 的人或用户允许的人时让它接着做；报不出作者的评论不会唤醒 Agent，取不到就不要返回，不要猜。manifest 的来源声明 `commentMentions: 1` 时，`comment` 的参数会多一个可选的 `mentions: [{ id, name }]`（`id` 同样是这种标识），插件把这些人写成平台自己的提及，并负责放进正文；没声明的插件收不到 `mentions`，Antumi 直接把 `@名字` 写在 Markdown 前面。声明 `commentMentions` 必须同时声明 `writeback: 1` 并实现 `comment`。详见 Antumi 的 docs/SOURCE-AUTO-INVESTIGATION.md（在事项上提问）。
 - `fetch` 的第五个参数 `options`（SDK 0.1.2 起）：`options.images === false` 表示宿主想先拿到正文，图片会另调一次 `fetch` 来取。能分开取图的插件这时不下载图片，在结果里用 `imagesDeferred` 写明留下了几张；不理会这个参数、照常返回图片也可以。宿主排查问题时用它先让 Agent 开始，不让慢图片拖住。
 
@@ -113,6 +115,25 @@ runPlugin({
 
 **和旧 Antumi 的兼容。** SDK 在握手里告诉 Antumi 它会处理 `event`、`schedule`、`command`，Antumi 只向声明了的插件发这些调用，旧 SDK（0.9.0 及以前）因此在新 Antumi 上不受影响。反过来在不支持这些功能的 Antumi 上：事件、定时和命令根本不会被叫起；`settings`、`secrets` 是空对象，`locale` 是 `zh-CN`；读 `dataDir` 抛出 `request-failed` 错误，提示升级 Antumi；`host.call` 和 `host.storage` 抛出 `code` 为 `unsupported` 的 `PluginHostError`。需要这些功能的插件应把 `engines.antumi` 设为带它们的 Antumi 版本，这样旧版本直接装不上。
 
+## 0.26.0：收件箱后的页面和页面徽标
+
+页面声明可以加可选字段 `afterInbox: true`，侧栏入口就紧跟「收件箱」显示；不写时仍在原来的位置。用了它，`engines.antumi` 要从 `>=0.27.0` 写起（需要插件接口 0.27.0）。
+
+宿主方法 `ui.setPageBadge` 和 `ui.clearPageBadge` 让插件给自己的侧栏页面入口推数量或错误标记（页面必须在自己的 manifest 里声明）：
+
+```ts
+if (host.has('ui.setPageBadge')) {
+  await host.call('ui.setPageBadge', { page: 'todo', count: 3 }) // count: 0 隐藏数量
+  await host.call('ui.setPageBadge', { page: 'todo', count: 3, error: true }) // 数量和错误一起显示
+  await host.call('ui.clearPageBadge', { page: 'todo' })
+}
+```
+
+- 数量复用侧栏计数样式，`count` 为 0 到 9999 的整数；`error` 为 `true` 时显示错误标记。每次设置都整个替换上一次的：要同时显示就在一次调用里都传，两者都没有时徽标清除。
+- 页面由多台主机提供时，入口只显示点击后会打开的那台主机的值，不跨主机合并。
+- 插件停用后再启用，徽标是空的：有 `background` 的插件在它开始时按当前数据设置一次，没有的在下一次定时、事件或页面调用时设置。
+- 旧宿主没有这两个方法，先 `host.has('ui.setPageBadge')` 判断；完整说明见 Antumi 的 docs/PLUGINS.md「侧栏页面徽标」。
+
 ## 0.26.0：一直运行的后台
 
 `runPlugin` 多一个可选参数 `background`，对应 manifest 的 `contributes.background`，两边必须同时有或同时没有；原有的不变，旧插件不用改。
@@ -145,6 +166,8 @@ if (host.has('conversations.handoff')) await host.call('conversations.handoff', 
 ```
 
 - 要插件接口 0.27.0。已保存的智能体不能移交，也不能接手。完整说明见 Antumi 的 docs/PLUGINS.md「移交会话」。
+
+同一版里，`beforeTool` 多了可选的 `members: true`：团队成员和委派出去的成员动手前也会问这个插件。用了它，`engines.antumi` 要从 `>=0.27.0` 写起。
 
 ## 0.25.0：选模型、选文件夹
 

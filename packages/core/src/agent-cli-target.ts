@@ -94,6 +94,8 @@ export async function resolveCliTarget(agent: AgentKind, environment: Environmen
   const check = environment.checks.find((entry) => entry.tool === agent)
   const selected = check?.path
   if (!selected) return null
+  // The program a connector starts is often node or npx: its version is not the agent's, nor its upgrade.
+  if (agentDescriptor(agent).dynamicBackends) return { agent, path: selected, version: null, channel: 'unknown', command: null, latestUrl: null, identity: JSON.stringify({ selected }) }
   const paths = host.platform === 'win32' ? path.win32 : path.posix
   const canonical = await host.canonical(selected).catch(() => selected)
   const maintenance = adapterOf(agent).maintenance

@@ -15,4 +15,16 @@ describe('agent backends', () => {
     expect(backendChoice({ agentBackends: { antigravity: 'gone' } }, 'antigravity')).toBe('managed-acp')
     expect(backendChoice({ agentBackends: { antigravity: 'auto' } }, 'claude')).toBeNull()
   })
+
+  it('takes a dynamic-backend agent\'s choices from the installed connectors', () => {
+    const installed = [{ id: 'alpha' }, { id: 'beta' }]
+    expect(backendChoices('connector')).toEqual([])
+    expect(backendChoices('connector', installed)).toEqual(['auto', 'alpha', 'beta'])
+    expect(backendChoice({}, 'connector', installed)).toBe('auto')
+    expect(backendChoice({ agentBackends: { connector: 'beta' } }, 'connector', installed)).toBe('beta')
+    expect(backendChoice({ agentBackends: { connector: 'gone' } }, 'connector', installed)).toBe('auto')
+    // Without any manifest installed the connector has no choice at all.
+    expect(backendChoice({ agentBackends: { connector: 'beta' } }, 'connector')).toBeNull()
+    expect(freshBackends()).toEqual({ antigravity: 'auto' })
+  })
 })

@@ -7,9 +7,12 @@ import { useHostPreferences } from './host-preferences'
 const check = (tool: EnvironmentCheck['tool'], status: EnvironmentCheck['status']): EnvironmentCheck => ({ tool, status, version: null, path: null, signedIn: null })
 const environment = (...checks: EnvironmentCheck[]): Environment => ({ checks, searchPath: [], checkedAt: 0 })
 
+// Those Antumi knows by itself: one the user connects is there only once it is added.
+const KNOWN = AGENT_KINDS.filter((kind) => kind !== 'connector')
+
 describe('installedAgents', () => {
   it('offers every agent until core has looked', () => {
-    expect(installedAgents(null)).toEqual(AGENT_KINDS)
+    expect(installedAgents(null)).toEqual(KNOWN)
   })
 
   it('offers what core found, a shim it could not ask included', () => {
@@ -18,13 +21,13 @@ describe('installedAgents', () => {
   })
 
   it('offers every agent when none is found, so there is something to install', () => {
-    expect(installedAgents(environment(check('git', 'ok'), check('claude', 'missing'), check('codex', 'missing')))).toEqual(AGENT_KINDS)
+    expect(installedAgents(environment(check('git', 'ok'), check('claude', 'missing'), check('codex', 'missing')))).toEqual(KNOWN)
   })
 
   it('leaves out the agents the user turned off', () => {
     const both = environment(check('claude', 'ok'), check('codex', 'ok'))
     expect(installedAgents(both, ['claude'])).toEqual(['codex'])
-    expect(installedAgents(null, ['codex'])).toEqual(AGENT_KINDS.filter((kind) => kind !== 'codex'))
+    expect(installedAgents(null, ['codex'])).toEqual(KNOWN.filter((kind) => kind !== 'codex'))
   })
 
   it('keeps the agents found when every one is off, so there is always a choice', () => {

@@ -14,7 +14,7 @@ import { antigravityBrowserEnv } from './antigravity-browser'
 import { AntigravityBackend, AntigravityRuntimeMode, ANTIGRAVITY_STRIPPED_ENV, activeAntigravityBackend, agyCliCommand, agyCliEnv, backendDataDir, detectAntigravityRuntime, effectiveGeminiHome, ensureOAuthSettings, requireAgyCli, requireAgyCliInfo, setAntigravityRuntimeMode } from './antigravity-backend'
 import { syncForAntigravityBackendSwitch } from './antigravity-credentials'
 import { Rejection } from '../../rejection'
-import { antigravityProviderCommand, prepareAntigravityProvider, antigravityProviderModels, antigravityProviderOptions, matchAntigravityProviderModel } from './antigravity-provider'
+import { antigravitySessionFolder, antigravityProviderCommand, prepareAntigravityProvider, antigravityProviderModels, antigravityProviderOptions, matchAntigravityProviderModel } from './antigravity-provider'
 import { readAntigravityTurnRequests } from './antigravity-turn-metrics'
 
 const CATALOG_TIMEOUT_MS = 60_000
@@ -153,6 +153,11 @@ export const antigravity: AgentAdapter = {
   },
   turns: { serialized: true, stopAfterCancel: { cancelGraceMs: 3000, termGraceMs: 2000 }, retryByRestart: true, denialAsMessage: true },
   optionsFromState: true,
+  replyImageRoot(context) {
+    if (!/^[\w-]+$/.test(context.providerSessionId)) return null
+    const { data, home } = antigravitySessionFolder(context)
+    return { path: path.join(data, 'brain', context.providerSessionId, 'scratch'), anchor: home }
+  },
   turnRequests: readAntigravityTurnRequests,
   driverQuick: {
     cleanup: async (sessionId, { backend, home }) => {

@@ -42,9 +42,10 @@ describe('agent registry', () => {
         expect([...modes].sort()).toEqual([...(adapter.permissionModesFor?.(backend) ?? adapter.permissionModes)].sort())
       }
     }
-    // Settings → Agents offers a backend choice exactly where core can take one, with a name for each.
+    // Settings → Agents offers a backend choice exactly where core can take one, with a name for
+    // each: a fixed list (backendModes) or the installed instances of a dynamic-backend kind.
     const backends = Object.keys(descriptor.backendModes ?? {})
-    expect(Boolean(adapter.chooseBackend)).toBe(backends.length > 0)
+    expect(Boolean(adapter.chooseBackend)).toBe(backends.length > 0 || Boolean(descriptor.dynamicBackends))
     for (const locale of ['zh-CN', 'en'] as const) expect(Object.keys(agentDescriptor(kind, locale).backendNames ?? {}).sort()).toEqual([...backends].sort())
     if (descriptor.legacyBackend !== undefined) expect(backends).toContain(descriptor.legacyBackend)
     // A client is told whether the agent takes a skills bundle only where it is given one: on its

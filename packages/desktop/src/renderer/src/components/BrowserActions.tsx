@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BrowserCaptureMode, BrowserTab } from '@antumi/protocol'
-import { browserContextText, browserConversationChoices, browserConversationTarget, sendBrowserContextToComposer, shownChoices } from '../browser-context'
+import { browserConversationChoices, browserConversationTarget, browserQuoteText, focusBrowserComposer, sendBrowserContextToComposer, shownChoices } from '../browser-context'
 import { useCore, useWindowAndCore, useHostKey, usePerform } from '../core-store'
 import { useWindow } from '../window-store'
 import { t } from '../i18n'
@@ -18,9 +18,11 @@ export function BrowserCaptureButton({ tab }: { tab: BrowserTab }) {
   const [busy, setBusy] = useState<BrowserCaptureMode | null>(null)
   const [done, setDone] = useState(false)
   const includeStyles = usePreferences((state) => state.browserCaptureStyles)
+  const [added, setAdded] = useState(0)
   const active = useRef(false)
+  const stopped = useRef(false)
   const close = useCallback(() => setOpen(false), [])
-  const cancel = useCallback(() => { void perform((rpc) => rpc.call('browser.cancelCapture', { tabId: tab.id })) }, [tab.id, perform])
+  const cancel = useCallback(() => { stopped.current = true; void perform((rpc) => rpc.call('browser.cancelCapture', { tabId: tab.id })) }, [tab.id, perform])
   useEffect(() => {
     if (!busy) return
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); cancel() } }
@@ -30,14 +32,23 @@ export function BrowserCaptureButton({ tab }: { tab: BrowserTab }) {
   useEffect(() => () => { if (active.current) cancel() }, [cancel])
   useEffect(() => { if (done) { const timer = setTimeout(() => setDone(false), 1800); return () => clearTimeout(timer) } }, [done])
   const capture = async (mode: BrowserCaptureMode) => {
-    close(); setBusy(mode); active.current = true
+    close(); setBusy(mode); setAdded(0); active.current = true; stopped.current = false
     const swatch = document.createElement('span')
     swatch.style.color = 'var(--accent)'; document.body.append(swatch)
     const accent = getComputedStyle(swatch).color; swatch.remove()
+    const note = mode === 'element' ? { placeholder: t('BrowserActions.elementNote'), add: t('BrowserActions.addElement') } : undefined
+    let count = 0
     try {
-      const context = await perform((rpc) => rpc.call('browser.capture', { tabId: tab.id, mode, accent }))
-      if (!context) { if (mode === 'selection') useWindow.setState({ error: t('BrowserActions.noSelection') }); return }
-      setDone(await sendBrowserContextToComposer(host, tab, browserContextText(context, tab.id, { includeStyles: usePreferences.getState().browserCaptureStyles }), context.image ? [context.image] : []))
+      // One element after another, until the user is done.
+      do {
+        const context = await perform((rpc) => rpc.call('browser.capture', { tabId: tab.id, mode, accent, note }))
+        if (!context) { if (mode === 'selection') useWindow.setState({ error: t('BrowserActions.noSelection') }); break }
+        const text = browserQuoteText(mode, context, tab.id, { includeStyles: usePreferences.getState().browserCaptureStyles })
+        if (!await sendBrowserContextToComposer(host, tab, text, context.image ? [context.image] : [], { quote: true, note: context.note, stay: mode === 'element' })) break
+        setAdded(++count)
+      } while (mode === 'element' && !stopped.current)
+      if (count > 0) setDone(true)
+      if (count > 0 && mode === 'element') focusBrowserComposer(host, tab)
     } finally { active.current = false; setBusy(null) }
   }
   return <>
@@ -57,7 +68,7 @@ export function BrowserCaptureButton({ tab }: { tab: BrowserTab }) {
       </Popover>}
       {done && <span className="visually-hidden" role="status">{t('BrowserActions.added')}</span>}
     </span>
-    {(busy === 'element' || busy === 'region') && <div className="browser-capture-status" role="status"><span>{t(busy === 'element' ? 'BrowserActions.pickElementHint' : 'BrowserActions.pickRegionHint')}</span><button type="button" className="button ghost" onClick={cancel}>{t('ChatCommandSettings.cancel')}</button></div>}
+    {(busy === 'element' || busy === 'region') && <div className="browser-capture-status" role="status"><span>{busy === 'region' ? t('BrowserActions.pickRegionHint') : added > 0 ? t('BrowserActions.pickedElements', { count: added }) : t('BrowserActions.pickElementHint')}</span><button type="button" className="button ghost" onClick={cancel}>{t(added > 0 ? 'BrowserActions.donePicking' : 'ChatCommandSettings.cancel')}</button></div>}
   </>
 }
 

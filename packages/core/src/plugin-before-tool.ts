@@ -3,6 +3,7 @@ import { EventBreaker } from './plugin-event-queue'
 import { PluginNeverRan } from './plugin-process-slots'
 import type { PluginRateLimits } from './plugin-rate-limits'
 import type { PluginBeforeToolTarget } from './plugin-service'
+import type { PluginBeforeToolScope } from './plugin-targets'
 
 export const BEFORE_TOOL_MS = 3000
 export const MAX_BEFORE_TOOL_PLUGINS = 3
@@ -10,8 +11,9 @@ export const MAX_BEFORE_TOOL_PLUGINS = 3
 export type BeforeToolDeps = {
   targets(): PluginBeforeToolTarget[]
   ask(id: string, call: PluginToolCall, signal: AbortSignal): Promise<PluginBeforeToolAnswer>
-  // Whether plugins may know of the conversation, as events are held to (pluginVisible).
-  visible(conversationId: string): boolean
+  // Whether plugins may know of the conversation, a team or delegated member guard may opt in to,
+  // or neither (pluginBeforeToolScope).
+  scope(conversationId: string): PluginBeforeToolScope
   limits: Pick<PluginRateLimits, 'take'>
   // Who is paused changed: the plugin listing carries it.
   changed(): void
@@ -22,6 +24,8 @@ export type BeforeToolDeps = {
 // as if nobody had been asked.
 export type ToolVerdict = { refusedBy: PluginRemark | null; notes: PluginRemark[] }
 type Entry = PluginBeforeToolTarget & { matcher: PromptMatcher | null }
+type WatchedScope = Exclude<PluginBeforeToolScope, 'hidden'>
+const watches = (entry: Entry, scope: WatchedScope): boolean => scope === 'visible' || entry.declaration.members === true
 
 // Plugins asked before an agent acts (docs/PLUGIN-SYSTEM-PLAN.md, 钩子). With none declaring
 // beforeTool that is one length check; otherwise a pass of the matchers compiled up front, and only
@@ -50,7 +54,9 @@ export class PluginBeforeTool {
 
   get size(): number { return this.entries.length }
 
-  kinds(): BeforeToolKind[] { return [...new Set(this.entries.flatMap((entry) => entry.declaration.match.kinds))] }
+  kinds(scope: WatchedScope): BeforeToolKind[] {
+    return [...new Set(this.entries.filter((entry) => watches(entry, scope)).flatMap((entry) => entry.declaration.match.kinds))]
+  }
 
   paused(id: string): { error: string; at: number } | null { return this.breakers.get(id)?.paused ?? null }
 
@@ -65,9 +71,13 @@ export class PluginBeforeTool {
     let lowered: string | undefined
     const full = () => (text ??= beforeToolText(call))
     const lower = () => (lowered ??= full().toLowerCase())
-    const matched = this.entries.filter((entry) => entry.declaration.match.kinds.includes(call.kind) && !this.breakers.get(entry.id)?.paused
+    const matching = this.entries.filter((entry) => entry.declaration.match.kinds.includes(call.kind) && !this.breakers.get(entry.id)?.paused
       && (entry.matcher === null || promptMatches(entry.matcher, full(), lower)))
-    if (matched.length === 0 || !this.deps.visible(call.conversationId)) return null
+    if (matching.length === 0) return null
+    // Read from the database, so only for a call that matches.
+    const scope = this.deps.scope(call.conversationId)
+    const matched = scope === 'hidden' ? [] : matching.filter((entry) => watches(entry, scope))
+    if (matched.length === 0) return null
     const asked = matched.slice(0, MAX_BEFORE_TOOL_PLUGINS)
     if (matched.length > asked.length) this.log(`before tool: ${matched.length} plugins matched, ${matched.slice(asked.length).map((entry) => entry.id).join(', ')} not asked`)
     const answers = asked.map(async (entry) => ({ entry, answer: await this.askOne(entry, call) }))

@@ -20,12 +20,14 @@ import {
   CoreEndpoint,
   PLUGIN_BADGES_READ,
   PLUGIN_CHECKINS_READ,
+  PLUGIN_PAGE_BADGES_READ,
   PLUGIN_QUOTAS_READ,
   PLUGIN_CHAT_CARDS_READ,
   PLUGIN_NOTIFICATIONS_READ,
   PLUGIN_PAGE_EVENTS_READ,
   PLUGIN_VIEWS_READ,
   type PluginBadgesChange,
+  type PluginPageBadgesChange,
   type AgentKind,
   type AgentProxyStatus,
   type AgentProxyTestResult,
@@ -71,6 +73,7 @@ import {
 } from '@antumi/protocol'
 import { findPluginPage } from './plugin-pages'
 import { forgetBadges, receiveBadges, receiveBadgesChange } from './plugin-badges'
+import { PLUGIN_PAGE_BADGES_FEATURE, forgetPageBadges, receivePageBadges, receivePageBadgesChange } from './plugin-page-badges'
 import { PLUGIN_CHECKINS_FEATURE, receivePluginCheckins } from './plugin-checkins'
 import { PLUGIN_QUOTAS_FEATURE, receivePluginQuotas } from './plugin-quotas'
 import { emitPluginPageEvents } from './plugin-page-event-bus'
@@ -2002,7 +2005,7 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
             reject(new Error('superseded by newer core endpoint'))
           }
         })
-        const attempt = connectRpc(rpcTarget(endpoint), undefined, full ? [PLUGIN_NOTIFICATIONS_READ, PLUGIN_VIEWS_READ, PLUGIN_BADGES_READ, PLUGIN_CHAT_CARDS_READ, PLUGIN_PAGE_EVENTS_READ, PLUGIN_QUOTAS_READ, PLUGIN_CHECKINS_READ] : [])
+        const attempt = connectRpc(rpcTarget(endpoint), undefined, full ? [PLUGIN_NOTIFICATIONS_READ, PLUGIN_VIEWS_READ, PLUGIN_BADGES_READ, PLUGIN_PAGE_BADGES_READ, PLUGIN_CHAT_CARDS_READ, PLUGIN_PAGE_EVENTS_READ, PLUGIN_QUOTAS_READ, PLUGIN_CHECKINS_READ] : [])
         void attempt.then((late) => { if (aborted || stopped) late.close() }, () => {})
         const rpc = asOffered(await Promise.race([attempt, connectAborted]))
         connectingEndpoint = null
@@ -2152,6 +2155,17 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
             if (disconnected) return
             receiveBadges(host, badges)
             for (const change of early) receiveBadgesChange(host, change)
+          }).catch(() => {}).finally(() => { listed = true })
+        }
+        if (full && rpc.features.includes(PLUGIN_PAGE_BADGES_FEATURE)) {
+          // What changes while the first listing is on its way is applied after it, not lost under it.
+          let listed = false
+          const early: PluginPageBadgesChange[] = []
+          rpc.on('plugins.pageBadgesChanged', (change) => { if (listed) receivePageBadgesChange(host, change); else early.push(change) })
+          void rpc.call('plugins.pageBadges', {}).then(({ badges }) => {
+            if (disconnected) return
+            receivePageBadges(host, badges)
+            for (const change of early) receivePageBadgesChange(host, change)
           }).catch(() => {}).finally(() => { listed = true })
         }
         if (full && rpc.features.includes(PLUGIN_QUOTAS_FEATURE)) {
@@ -2455,6 +2469,7 @@ export function startHostConnection(host: HostKey, scope: 'app' | 'requests' | '
       if (stopped) break
       // A sign-in belongs to the connection that started it; core has dropped it.
       forgetBadges(host)
+      forgetPageBadges(host)
       coreOf(host).setState({ rpc: null, connection: 'connecting', login: null, environment: null, environmentLoadFailed: false, chatSettings: null, chatSettingsStatus: 'loading', codingRules: [], conversationRuleSnapshots: {} })
       if (readySeq !== attemptReadySeq) {
         retryMs = RETRY_MS

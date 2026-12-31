@@ -3,10 +3,10 @@ import { composerDraft } from './composer-drafts'
 
 // A passage of the agent's reply the user quotes in their next message, with what they say about
 // it. source is the entry it came from, to find it again; null when it is not known. anchor ties a
-// comment on a diff to the lines it marks there (DiffComments); it lives only here, never in the
-// message.
+// comment on a diff to the lines it marks there (DiffComments); image is the attached picture that came
+// with it, which goes when it does. Both live only here, never in the message.
 export type QuoteAnchor = { diff: string; rows: readonly string[] }
-export type ChatQuote = { id: string; source: string | null; text: string; note: string; anchor?: QuoteAnchor }
+export type ChatQuote = { id: string; source: string | null; text: string; note: string; anchor?: QuoteAnchor; image?: string }
 
 // The passages waiting in each chat's input, in the order they were picked.
 const useQuoteStore = create<Record<string, readonly ChatQuote[]>>()(() => ({}))
@@ -21,6 +21,11 @@ export function readQuotes(conversationId: string): readonly ChatQuote[] {
 
 export function identifyQuotes(quotes: readonly Omit<ChatQuote, 'id'>[]): ChatQuote[] {
   return quotes.map((quote) => ({ ...quote, id: crypto.randomUUID() }))
+}
+
+// The attached pictures no quote came with: those of a quote show on its card.
+export function looseImages<T extends { id: string }>(images: readonly T[], quotes: readonly ChatQuote[]): T[] {
+  return images.filter((image) => !quotes.some((quote) => quote.image === image.id))
 }
 
 const NONE: readonly ChatQuote[] = []
@@ -61,7 +66,7 @@ export function replaceQuotes(conversationId: string, quotes: readonly ChatQuote
 }
 
 // The message form, shared with the phone, which shows quotes as the chat here does.
-export { composeMessage, parseQuotes, withoutQuoteMarkers } from '@antumi/protocol'
+export { BROWSER_QUOTE, composeMessage, parseQuotes, quoteShown, withoutQuoteMarkers } from '@antumi/protocol'
 
 // The limit Claude's answer to a plan takes, and how much of each passage goes into it.
 export const FEEDBACK_LIMIT = 2000

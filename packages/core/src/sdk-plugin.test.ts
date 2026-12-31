@@ -66,7 +66,7 @@ it('writes back through an SDK plugin that declares it', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'antumi-sdk-writeback-'))
   const manifest = PluginManifest.parse({
     id: 'test.writeback', version: '0.1.0', engines: { antumi: '>=0.15.11 <1.0.0' },
-    contributes: { sources: [{ id: 'demo', name: 'Demo', settings: [], writeback: 1 }] },
+    contributes: { sources: [{ id: 'demo', name: 'Demo', settings: [], writeback: 1, credentialRenewal: 1 }] },
     entry: { runtime: 'node', main: 'main.mjs' }
   })
   try {
@@ -77,7 +77,8 @@ runSourcePlugin({ manifest: ${JSON.stringify(manifest)}, sources: [{
   id: 'demo', normalizeSettings: (settings) => settings, login: async () => { throw new Error('unused') },
   list: async () => [], fetch: async () => { throw new Error('unused') },
   transitions: async (_settings, _credential, key) => ({ status: 'Open', statusCategory: 'todo', options: [{ id: key + ':start', name: 'In Progress', category: 'doing' }] }),
-  transition: async (_settings, _credential, _key, id) => ({ status: id.endsWith(':start') ? 'In Progress' : 'Open', statusCategory: 'doing' }),
+  transition: async (_settings, _credential, _key, id, _signal, { values }) => ({ status: (id.endsWith(':start') ? 'In Progress' : 'Open') + (values ? ' ' + values.hours : ''), statusCategory: 'doing' }),
+  renewCredential: async (_settings, credential) => credential.payload.password ? { kind: 'password', payload: { ...credential.payload, token: 'new' } } : null,
   comment: async (_settings, _credential, key, comment) => ({ id: comment.writeId, url: 'https://example.com/' + key })
 }] })`,
         resolveDir: fileURLToPath(new URL('../../plugin-sdk/', import.meta.url)), loader: 'ts'
@@ -95,8 +96,11 @@ runSourcePlugin({ manifest: ${JSON.stringify(manifest)}, sources: [{
       const credential = { kind: 'token', payload: {} }
       const signal = new AbortController().signal
       expect(provider.writeback).toBe(1)
+      expect(await provider.renewCredential?.({}, { kind: 'password', payload: { password: 'p' } }, signal)).toEqual({ kind: 'password', payload: { password: 'p', token: 'new' } })
+      expect(await provider.renewCredential?.({}, credential, signal)).toBeNull()
       expect(await provider.transitions({}, credential, 'D-1', signal)).toMatchObject({ options: [{ id: 'D-1:start' }] })
       expect(await provider.transition({}, credential, 'D-1', 'D-1:start', signal)).toEqual({ status: 'In Progress', statusCategory: 'doing' })
+      expect(await provider.transition({}, credential, 'D-1', 'D-1:start', signal, { hours: 1.5 })).toEqual({ status: 'In Progress 1.5', statusCategory: 'doing' })
       const writeId = '0b5c2f4e-1e6d-4a8b-9c3d-7f1e2a3b4c5d'
       expect(await provider.comment({}, credential, 'D-1', { markdown: 'Done', writeId }, signal)).toEqual({ id: writeId, url: 'https://example.com/D-1' })
     } finally { runtime.stop() }

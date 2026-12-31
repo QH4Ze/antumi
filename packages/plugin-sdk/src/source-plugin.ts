@@ -1,12 +1,13 @@
 import type { LoginNotice, LoginPrompt, SourceIssue } from '../../protocol/src/source.js'
 import type { SourceCommentOptions, SourceCommentPage } from '../../protocol/src/source-comments.js'
 import type { PluginCredential, PluginResult } from '../../protocol/src/plugin.js'
-import type { SourceCommentResult, SourceStatusResult, SourceTransitions, SourceUser } from '../../protocol/src/source-writeback.js'
+import type { SourceCommentResult, SourceStatusResult, SourceTransitions, SourceTransitionValues, SourceUser } from '../../protocol/src/source-writeback.js'
 
 export type SourceSettings = Readonly<Record<string, string>>
 export type SourceCredential = PluginCredential
 export type SourceIssueDetail = Omit<PluginResult<'fetch'>, 'images'> & { images?: readonly { name: string; bytes: Uint8Array }[] }
 export type SourceFetchOptions = { images: boolean }
+export type SourceTransitionRequest = { values?: SourceTransitionValues }
 export type LoginSession = {
   prompt(prompt: LoginPrompt): Promise<string>
   notify(notice: LoginNotice): void
@@ -26,13 +27,22 @@ export type SourcePlugin = {
   // reporter, type, scope, statusId): Antumi writes back by rule only to an issue that is the user's.
   // From SDK 0.8.0 a source declaring commentMentions: 1 gets whom to mention with a comment, by the
   // ids it reports for viewer and assignees, and writes them as the tracker's own mentions.
+  // From SDK 0.26.0 an option may name inputs, numbers the tracker needs for that move and does not
+  // have: Antumi asks the user and passes them in request.values. An older Antumi asks for nothing
+  // and passes no values, so a move made without them has to fail saying what is missing.
   transitions?(settings: SourceSettings, credential: SourceCredential, key: string, signal: AbortSignal): Promise<SourceTransitions>
-  transition?(settings: SourceSettings, credential: SourceCredential, key: string, id: string, signal: AbortSignal): Promise<SourceStatusResult>
+  transition?(settings: SourceSettings, credential: SourceCredential, key: string, id: string, signal: AbortSignal, request?: SourceTransitionRequest): Promise<SourceStatusResult>
   comment?(settings: SourceSettings, credential: SourceCredential, key: string, comment: { markdown: string; writeId: string; mentions?: readonly SourceUser[] }, signal: AbortSignal): Promise<SourceCommentResult>
   normalizeSettings(values: SourceSettings): Record<string, string> | Promise<Record<string, string>>
   normalizeKey?(key: string): string | Promise<string>
   envCredential?(env: Readonly<Record<string, string | undefined>>): SourceCredential | null
   login(session: LoginSession, settings: SourceSettings, signal: AbortSignal): Promise<{ credential: SourceCredential; account: string }>
+  // For a source declaring credentialRenewal: 1 (SDK 0.26.0). Antumi asks once when a call throws
+  // SourceError('auth-failed'), keeps what this answers in place of the old credential and makes the
+  // call again. null: only the user can sign in again. A secret the tracker refused should be left out
+  // of the answer, or it is tried again on every sync and may get the account locked. Throw for a
+  // failure that may pass, such as a network error: the credential is kept as it is.
+  renewCredential?(settings: SourceSettings, credential: SourceCredential, signal: AbortSignal): Promise<SourceCredential | null>
   list(settings: SourceSettings, credential: SourceCredential, signal: AbortSignal): Promise<SourceIssue[]>
   // images false: Antumi wants the issue's text at once and asks for the images in a later call; a
   // plugin that honours it leaves them out and counts them in imagesDeferred. Absent means true.

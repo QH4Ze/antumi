@@ -144,6 +144,8 @@ const REASON_TEXT: Record<string, string> = localized(() => ({
   'dsh-runtime-missing': t('labels.dshRuntimeMissing'),
   'squad-read-only-unsupported': t('squad.readOnlyUnsupported'),
   'agent-read-only-unsupported': t('labels.agentReadOnlyUnsupported'),
+  'connector-not-installed': t('labels.connectorNotInstalled'),
+  'connector-exists': t('labels.connectorExists'),
   'squad-leader-read-only': t('squad.leaderReadOnly'),
   'squad-developer-required': t('squad.developerRequired'),
   'squad-member-duplicate': t('squad.memberDuplicate'),
@@ -465,6 +467,7 @@ const REASON_TEXT: Record<string, string> = localized(() => ({
 const REASON_WITH_DETAIL: Record<string, string> = localized(() => ({
   'markdown-url-failed': t('AgentMarkdown.urlFailed'),
   'device-failed': t('DevicePanel.failed'),
+  'connector-invalid': t('labels.connectorInvalid'),
   'channel-project-not-recent': t('labels.channelProjectNotRecent'),
   'channel-wecom-duplicate': t('labels.channelWecomDuplicate'),
   'channel-not-connected': t('labels.channelNotConnected'),

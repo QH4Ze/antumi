@@ -1,0 +1,11 @@
+{
+  "protocol": "antumi-adapter/1",
+  "id": "example-connector",
+  "label": "示例接入",
+  "command": {
+    "argv": ["node", "./bridge.mjs", "node", "./private-agent.mjs"]
+  },
+  "translations": {
+    "en": { "label": "Example connector" }
+  }
+}

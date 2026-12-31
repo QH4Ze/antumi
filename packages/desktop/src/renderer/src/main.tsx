@@ -23,6 +23,7 @@ import { followComposerDrafts } from './composer-drafts'
 import { followInitialMessages } from './initial-messages'
 import { CloseConfirmDialog } from './components/CloseConfirmDialog'
 import { AddPullRequestDialog } from './components/AddPullRequestDialog'
+import { AddConnectorDialog } from './components/AddConnectorDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ContactAuthorDialog } from './components/ContactAuthor'
 import { WindowErrorBoundary } from './components/WindowErrorBoundary'
@@ -182,6 +183,7 @@ void Promise.all([languageReady(), windowViewReady]).then(([, View]) => createRo
             <>
               <View />
               <AddPullRequestDialog />
+              <AddConnectorDialog />
               <ConfirmDialog />
               <CloseConfirmDialog />
               <ServerFolderDialog />

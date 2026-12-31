@@ -4,12 +4,12 @@ import path from 'node:path'
 import type { ChatModel } from '@antumi/protocol'
 import type { ChatStageOptions } from '../../chat-driver'
 import type { AgentCommand } from '../../agent-command'
-import type { AgentLaunch, AgentStage } from '../agent-adapter'
+import type { AgentLaunch, AgentSessionContext, AgentStage } from '../agent-adapter'
 import { geminiRelayCommand } from '../../gemini-relay-command'
 import { PROVIDER_KEY_ENV, PROVIDER_MARK_ENV, providerChatModels, type ProviderLaunch } from '../../provider-launch'
 import { geminiApiBase } from '../../provider-request'
 import { Rejection } from '../../rejection'
-import { AGY_CLI_APP_DATA_DIR, ANTIGRAVITY_STRIPPED_ENV } from './antigravity-backend'
+import { AGY_CLI_APP_DATA_DIR, ANTIGRAVITY_STRIPPED_ENV, backendDataDir, effectiveGeminiHome } from './antigravity-backend'
 import { GEMINI_RELAY_ENV } from './gemini-relay-env'
 
 // Gateways may prefix Gemini model IDs with a route segment; agy selects models by their native ID.
@@ -84,6 +84,13 @@ type Prepare = { stage: AgentStage; launch: AgentLaunch; requireCli(): Promise<{
 export function antigravityProviderHome(sessionsRoot: string, conversationId: string, route: { providerId: string; baseUrl: string }): string {
   const key = createHash('sha256').update(JSON.stringify([route.providerId, route.baseUrl])).digest('hex')
   return path.join(sessionsRoot, conversationId, 'antigravity-provider', key)
+}
+
+export function antigravitySessionFolder(context: AgentSessionContext) {
+  const home = context.route
+    ? antigravityProviderHome(context.sessionsRoot, context.conversationId, context.route)
+    : effectiveGeminiHome(context.accountHome)
+  return { home, data: backendDataDir(context.route || context.backend === 'agy-cli' ? 'agy-cli' : 'managed-acp', home) }
 }
 
 export async function prepareAntigravityProvider({ stage, launch, requireCli }: Prepare) {

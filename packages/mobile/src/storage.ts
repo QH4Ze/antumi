@@ -4,6 +4,7 @@ import { base64Url, MobileAccess, type ChatItem, type Conversation, type Discuss
 import { generateKeyPair, keyPairFromPrivate, type NoiseKeyPair } from '@antumi/protocol/mobile'
 import { z } from 'zod'
 import { APPEARANCES, PALETTE_NAMES } from './appearance-choice'
+import { ApkDigest, ApkMirror } from './release-apk'
 import { SshConfig } from './ssh-config'
 import { parseStoredDrafts, serializeStoredDrafts, type StoredDraft, type StoredDrafts } from './chat-drafts'
 
@@ -54,6 +55,7 @@ const Settings = z.object({
   appearance: z.enum(APPEARANCES).optional().catch(undefined),
   // Android only: the system's navigation bar stays away until a swipe up from the bottom edge.
   hideNavigationBar: z.boolean().optional().catch(undefined),
+  apkMirror: ApkMirror.catch(undefined),
   defaultProviders: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional()
 })
 export type Settings = z.infer<typeof Settings>
@@ -61,7 +63,7 @@ export type Settings = z.infer<typeof Settings>
 // When the app last asked GitHub for a newer version, what it found, and the one the user waved away.
 const UpdateCheck = z.object({
   checkedAt: z.number().catch(0),
-  found: z.object({ version: z.string(), url: z.string() }).nullable().catch(null),
+  found: z.object({ version: z.string(), url: z.string(), digest: ApkDigest }).nullable().catch(null),
   dismissed: z.string().nullable().catch(null)
 })
 export type UpdateCheck = z.infer<typeof UpdateCheck>

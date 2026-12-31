@@ -72,8 +72,10 @@ describe('what a plugin is asked about before an agent acts, in words', () => {
     const pushes = { label: '推送', translations: { en: { label: 'Pushes' } }, match: { kinds: ['command' as const], keywords: ['git push'], pattern: '--force' } }
     expect(beforeToolText(all)).toBe('智能体运行命令或改动文件前会先问它，它可以拦下（审计）')
     expect(beforeToolText(pushes)).toBe('智能体运行命令、内容包含「git push」或匹配「--force」时会先问它，它可以拦下（推送）')
+    expect(beforeToolText({ ...pushes, members: true })).toBe('智能体运行命令、内容包含「git push」或匹配「--force」时会先问它，它可以拦下（推送）；团队成员和委派成员的操作也会先问它')
     setLocale('en')
     expect(beforeToolText(all)).toBe('Asked before an agent runs a command or changes files, and can stop it (Audit)')
     expect(beforeToolText(pushes)).toBe('Asked before an agent runs a command containing “git push” or matching “--force”, and can stop it (Pushes)')
+    expect(beforeToolText({ ...pushes, members: true })).toBe('Asked before an agent runs a command containing “git push” or matching “--force”, and can stop it (Pushes); also asked for team members and delegated members')
   })
 })

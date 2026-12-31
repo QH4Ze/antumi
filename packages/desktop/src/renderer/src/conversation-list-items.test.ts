@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Conversation, Discussion, Task } from '@antumi/protocol'
 import { setLanguage, setLocale } from './i18n'
-import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, groupActivity, groupOf, itemArchived, itemConversation, itemMatches, itemOrigin, itemRunning, itemShown, shownFamilies, shownRows, taskItem, type ListItem } from './conversation-list-items'
+import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, groupActivity, groupOf, itemArchived, itemConversation, itemMatches, itemOrigin, itemPriorities, itemPriority, itemRunning, itemShown, shownFamilies, shownRows, taskItem, type ListItem } from './conversation-list-items'
 import { familySummary, foldedChildren, listCandidate, originSource, relationLabel, visibleItems } from './conversation-list-lineage'
 import type { LineageNode } from '@antumi/protocol'
 
@@ -218,6 +218,94 @@ describe('conversation list items', () => {
     expect(shownRows(items, null).map((each) => each.id)).toEqual(items.slice(0, GROUP_LIMIT).map((each) => each.id))
     expect(shownRows(items, 'c8').map((each) => each.id)).toEqual([...items.slice(0, GROUP_LIMIT).map((each) => each.id), 'c8'])
     expect(shownRows(items, null, GROUP_LIMIT + 2)).toHaveLength(GROUP_LIMIT + 2)
+  })
+
+  it('ranks an agent at work above waiting on the user or open to-dos, leaving history and idle rows last', () => {
+    const request = { requestId: 'async:1', kind: 'question' as const, tool: null, title: '?', decisions: [], open: 1, async: true }
+    expect(itemPriority(chat(1, { sessionId: 's', chat: { turn: 'running' } }))).toBe(2)
+    expect(itemPriority(chat(1, { starting: true }))).toBe(2)
+    expect(itemPriority(chat(1, { preparing: { step: 'issue', error: null } }))).toBe(2)
+    expect(itemPriority(chat(1, { sessionId: 's', chat: { turn: 'awaiting' } }))).toBe(1)
+    expect(itemPriority(chat(1, { sessionId: 's', chat: { turn: 'idle', request } }))).toBe(1)
+    expect(itemPriority(chat(1, { delegation: { open: 1, awaiting: 1, writing: false }, chat: { turn: 'idle' } }))).toBe(1)
+    expect(itemPriority(chat(1, { lastExit: { code: 1, at: 1 } }))).toBe(0)
+    expect(itemPriority(chat(1, { sessionId: 's', chat: { turn: 'idle' } }))).toBe(0)
+    expect(itemPriority(chat(1, { sessionId: 's', chat: { turn: 'running' }, archivedAt: 1 }))).toBe(0)
+    expect(itemPriority(chat(9))).toBe(0)
+    expect(itemPriority(chat(9), { [id(9)]: true })).toBe(1)
+    expect(itemPriority(group(1, { state: 'running' }))).toBe(2)
+    expect(itemPriority(group(1, { state: 'paused', members: [member(1, 'working'), member(2)] }))).toBe(2)
+    expect(itemPriority(group(1, { state: 'paused', members: [member(1, 'awaiting'), member(2)] }))).toBe(1)
+    expect(itemPriority(task(1, { status: 'pending' }))).toBe(0)
+    expect(itemPriority(task(1, { status: 'review' }))).toBe(0)
+    expect(itemPriority(task(1), { [id(501)]: true })).toBe(1)
+    const own = chat(501, { agent: 'codex' })
+    if (own.kind !== 'conversation') throw new Error('chat')
+    const team = (glyph: 'idle' | 'running' | 'awaiting' | 'failed') => taskItem(Task.parse({
+      id: id(1), title: '任务', details: '', status: 'running', repos: [], dependsOn: [], agent: 'codex', conversationId: own.id, createdAt: 1, updatedAt: 1
+    }), own.conversation, { label: 'team', glyph })
+    expect(itemPriority(team('running'))).toBe(2)
+    expect(itemPriority(team('awaiting'))).toBe(1)
+    expect(itemPriority(team('failed'))).toBe(0)
+  })
+
+  it('orders projects by priority below pinned projects when given priorities', () => {
+    const items = [
+      chat(1, { title: 'idle', projectPaths: ['/code/alpha'] }),
+      chat(2, { title: 'active', projectPaths: ['/code/beta'], sessionId: 's', chat: { turn: 'running' } }),
+      chat(3, { title: 'waiting', projectPaths: ['/code/gamma'], sessionId: 's', chat: { turn: 'awaiting' } }),
+      chat(4, { title: 'todo', projectPaths: ['/code/delta'] }),
+      chat(5, { title: 'pinned', projectPaths: ['/code/zeta'] }),
+      chat(6, { title: 'loose', sessionId: 's', chat: { turn: 'running' } })
+    ]
+    const openTodos: Readonly<Record<string, true>> = { [id(4)]: true }
+    const priorities = itemPriorities(items, openTodos)
+    for (const sort of ['recent', 'created', 'title'] as const) {
+      const groups = arrangeItems(items, 'project', sort, { pinnedProjects: ['/code/zeta'], priorities })
+      expect(groups.map((group) => group.project ?? 'none')).toEqual(['/code/zeta', '/code/beta', '/code/delta', '/code/gamma', '/code/alpha', 'none'])
+      expect(groups.map((group) => group.priority)).toEqual([0, 2, 1, 1, 0, 2])
+    }
+    // Without priorities the projects keep their original order.
+    expect(arrangeItems(items, 'project', 'title', { pinnedProjects: ['/code/zeta'] }).map((group) => group.project ?? 'none'))
+      .toEqual(['/code/zeta', '/code/alpha', '/code/beta', '/code/delta', '/code/gamma', 'none'])
+  })
+
+  it('puts active rows first inside every grouping while keeping the grouping order', () => {
+    const claudeIdle = chat(1, { title: 'a', agent: 'claude', projectPaths: ['/code/alpha'] })
+    const codexActive = chat(2, { title: 'z', agent: 'codex', projectPaths: ['/code/beta'], sessionId: 's', chat: { turn: 'running' } })
+    const claudeWaiting = chat(3, { title: 'b', agent: 'claude', projectPaths: ['/code/gamma'], sessionId: 's', chat: { turn: 'awaiting' } })
+    const agentItems = [claudeIdle, codexActive, claudeWaiting]
+    const agents = arrangeItems(agentItems, 'agent', 'title', { priorities: itemPriorities(agentItems) })
+    expect(agents.map((group) => group.agent)).toEqual(['claude', 'codex'])
+    expect(agents[0]?.items.map((item) => item.id)).toEqual([id(3), id(1)])
+
+    const oldActive = chat(4, { title: 'old', updatedAt: 1, sessionId: 's', chat: { turn: 'running' } })
+    const newIdle = chat(5, { title: 'new', updatedAt: 1e12 })
+    const monthItems = [newIdle, oldActive]
+    const months = arrangeItems(monthItems, 'month', 'recent', { priorities: itemPriorities(monthItems) })
+    expect(months.map((group) => group.items[0]?.id)).toEqual([id(5), id(4)])
+
+    const ran = chat(8, { title: 'a', sessionId: 's', chat: { turn: 'idle' } })
+    const stoppedWaiting = chat(9, { title: 'z', delegation: { open: 1, awaiting: 1, writing: false }, chat: { turn: 'idle' } })
+    const stoppedIdle = chat(10, { title: 'a' })
+    const statusItems = [ran, stoppedWaiting, stoppedIdle]
+    const statuses = arrangeItems(statusItems, 'status', 'title', { priorities: itemPriorities(statusItems) })
+    expect(statuses.map((group) => group.rank)).toEqual([0, 1])
+    expect(statuses[1]?.items.map((item) => item.id)).toEqual([id(9), id(10)])
+
+    const idle = chat(6, { title: 'a' })
+    const active = chat(7, { title: 'z', sessionId: 's', chat: { turn: 'running' } })
+    const ungrouped = [idle, active]
+    expect(arrangeItems(ungrouped, 'none', 'title', { priorities: itemPriorities(ungrouped) })[0]?.items.map((item) => item.id)).toEqual([id(7), id(6)])
+  })
+
+  it('lifts a family with a running child under title when priorities are on', () => {
+    const parent = chat(1, { title: 'z parent', projectPaths: ['/code/app'] })
+    const other = chat(2, { title: 'a other', projectPaths: ['/code/app'] })
+    const child = chat(3, { title: 'm child', projectPaths: ['/code/app'], parentConversationId: id(1), sessionId: 's', chat: { turn: 'running' } })
+    const items = [parent, other, child]
+    expect(shape(arrangeItems(items, 'project', 'title')[0]?.families ?? [])).toEqual([[id(2)], [id(1), id(3)]])
+    expect(shape(arrangeItems(items, 'project', 'title', { priorities: itemPriorities(items) })[0]?.families ?? [])).toEqual([[id(1), id(3)], [id(2)]])
   })
 })
 

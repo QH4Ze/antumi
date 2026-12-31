@@ -173,6 +173,9 @@ export const Preferences = z.object({
   gitPushRejectedUpdate: z.enum(['ask', 'merge', 'rebase']).catch('ask'),
   conversationGroup: z.enum(CONVERSATION_GROUPS).catch('project'),
   conversationSort: z.enum(CONVERSATION_SORTS).catch('recent'),
+  // Off by default: on, rows whose agent is working or that wait on the user (or carry open
+  // to-dos) come first in project groups and within every group, for automatic sorts only.
+  conversationActivityFirst: z.boolean().catch(false),
   // Compact, a conversation's row is its title alone; the rest is in the details its row shows on hover.
   conversationDensity: z.enum(CONVERSATION_DENSITIES).catch('comfortable'),
   // Which the conversation list shows: conversations, group chats and started tasks, or one kind of them.

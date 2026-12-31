@@ -6,7 +6,7 @@ import { useHostOf } from '../front-host'
 import { HostScope } from '../host-scope'
 import { t } from '../i18n'
 import { useInitialMessages } from '../initial-messages'
-import { agentLabel } from '../labels'
+import { useAgentIdentity } from '../agent-identity'
 import type { HostRow } from '../overview'
 import { followPanelsOut, leaveOverview } from '../overview-leave'
 import { nextWaiting } from '../overview-stream'
@@ -118,10 +118,11 @@ function OpenChat({ conversation, titleId, onClose }: { conversation: Conversati
   const turn = conversation.chat?.turn
   // As on the conversation's page: a run that ends in view has been looked at.
   useEffect(() => { if (routineId && document.hasFocus()) markRoutineRunSeen(id) }, [id, routineId, turn])
-  const about = [profile?.name ?? agentLabel(conversation.agent), paths.length > 0 ? primaryProjectName(host, paths) : null].filter(Boolean).join(' · ')
+  const { label, icon } = useAgentIdentity(conversation)
+  const about = [profile?.name ?? label, paths.length > 0 ? primaryProjectName(host, paths) : null].filter(Boolean).join(' · ')
   return <>
     <header className="modal-header overview-chat-header">
-      <span className="overview-chat-who" aria-hidden="true">{profile ? <ProfileAvatar profile={profile} /> : <AgentIcon agent={conversation.agent} />}</span>
+      <span className="overview-chat-who" aria-hidden="true">{profile ? <ProfileAvatar profile={profile} /> : <AgentIcon agent={conversation.agent} icon={icon} />}</span>
       <div className="overview-chat-heading">
         <h2 id={titleId} title={task?.title ?? conversation.title}>{task?.title ?? conversation.title}</h2>
         <p className="muted">{about}<RowHostMark /></p>

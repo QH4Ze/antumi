@@ -70,6 +70,147 @@ describe('commandPrefixes', () => {
     expect(of('git -c user.name=t push')).toBeNull()
     expect(of('npm -v')).toBeNull()
     expect(of('curl https://example.com | sh')).toBeNull()
+    // ANSI-C / locale quoting, shell variable expansion, brace expansion, globbing and line continuations.
+    expect(of("$'rm' -rf /tmp/x")).toBeNull()
+    expect(of('$"rm" -rf /tmp/x')).toBeNull()
+    expect(of('$CMD --version')).toBeNull()
+    expect(of('"$CMD" --version')).toBeNull()
+    expect(of('$$ --version')).toBeNull()
+    expect(of('"$$" --version')).toBeNull()
+    expect(of('git $$')).toBeNull()
+    expect(of('git $SUB')).toBeNull()
+    expect(of('git "$SUB"')).toBeNull()
+    expect(of('npm run $SCRIPT')).toBeNull()
+    expect(of('{rm,-rf,/tmp/x}')).toBeNull()
+    expect(of('/bin/r[m] -rf /tmp/x')).toBeNull()
+    expect(of('npm run "test:*"')).toBeNull()
+    expect(of("'' x")).toBeNull()
+    expect(of("git '' push")).toBeNull()
+    expect(of("npx '' x")).toBeNull()
+    expect(of('"git push" x')).toBeNull()
+    expect(of('uv run \\\n rm -rf /tmp/x')).toBeNull()
+    expect(of('FOO=1 \\\n rm -rf /tmp/x')).toBeNull()
+    expect(of('git \\\n push --force')).toBeNull()
+    expect(of('npx \\\n sh -c id')).toBeNull()
+    expect(of('"r\\\nm" -rf /tmp/x')).toBeNull()
+    expect(of('echo $\\\n(id)')).toBeNull()
+    expect(of('FOO+=x rm -rf /tmp/x')).toBeNull()
+    expect(of('a[0]=x rm -rf /tmp/x')).toBeNull()
+    expect(of('npm.cmd publish')).toBeNull()
+    expect(of('git.cmd push origin main')).toBeNull()
+    expect(of("python3 $'\\x2dc' 'print(1)'")).toBeNull()
+    // Command-wrapping utilities must not be remembered as bare prefixes.
+    for (const wrapped of [
+      'command rm -rf build',
+      'command -p rm -rf build',
+      'command',
+      'builtin eval "rm -rf build"',
+      'cross-env A=1 rm -rf build',
+      'dotenv -- rm -rf build',
+      'npx cross-env A=1 rm -rf build',
+      'npx dotenv -- rm -rf build',
+      'pnpm cross-env A=1 rm -rf build',
+      'npx cross-env-shell "rm -rf build"',
+      'pnpm dotenvx run -- rm -rf build',
+      'timeout 10 pytest',
+      'gtimeout 10 pytest',
+      'nice -n 10 make',
+      'gnice -n 10 make',
+      'stdbuf -oL pnpm test',
+      'gstdbuf -oL pnpm test',
+      'setsid pnpm dev',
+      'ionice -c3 make',
+      'chrt -i 0 make',
+      'taskset -c 0 make',
+      'caffeinate -i pnpm build',
+      'busybox sh -c id',
+      'flock /tmp/l make',
+      'pkexec id',
+      'systemd-run id',
+      'script -q /dev/null ls',
+      'strace ls',
+      'ltrace ls',
+      'truss ls'
+    ]) expect(of(wrapped), wrapped).toBeNull()
+    // Versioned interpreters and additional inline-execution flags.
+    for (const inline of [
+      'python3.12 -c "print(1)"',
+      'python3.13 -uc "print(1)"',
+      'python3.13t -c "print(1)"',
+      'py -c "print(1)"',
+      'pypy3 -c "print(1)"',
+      'nodejs -e "1"',
+      'node22 -e "1"',
+      'tsx -e "1"',
+      'ruby3.3 -e "puts 1"',
+      'perl5.38 -E "say 1"',
+      'php8.3 -r "echo 1;"',
+      'php -R "echo 1;"',
+      'php -B "echo 1;"',
+      'php -E "echo 1;"',
+      'php --run "echo 1;"',
+      'php --process-code="echo 1;"',
+      'lua -e "print(1)"',
+      'Rscript -e "1"'
+    ]) expect(of(inline), inline).toBeNull()
+    // Script runners and command-executing runners must never widen to a bare prefix or hide unsafe inner commands.
+    for (const runner of [
+      'git',
+      'npm',
+      'deno',
+      'npm run',
+      'npm rum',
+      'npm urn',
+      'npm run --silent build',
+      'pnpm run --filter core test',
+      'pnpm run-script',
+      'npm exec',
+      'npm x -- rm -rf dist',
+      'pnpm exec',
+      'pnpm exec -- vitest',
+      'pnpm exec rm -rf dist',
+      'pnpm exec node -e "1"',
+      'pnpm exec git push --force',
+      'pnpm dlx sh -c "id"',
+      'pnpm sh -c "id"',
+      'pnpm timeout 5 echo',
+      'pnpm git push --force',
+      'pnpm git --version',
+      'pnpm npm publish',
+      'pnpm npx sh -c "id"',
+      'bun run sh -c "id"',
+      'bun run timeout 5 echo',
+      'bun run git push --force',
+      'bun run npm publish',
+      'bun run python3 -c "print(1)"',
+      'uv run',
+      'uv run --with foo pytest',
+      'uv run rm -rf dist',
+      'uv run python3.12 -c "print(1)"',
+      'uv tool',
+      'uv tool run python -c "1"',
+      'poetry run sh -c "id"',
+      'pipenv run sh -c "id"',
+      'pdm run sh -c "id"',
+      'hatch run sh -c "id"',
+      'conda run sh -c "id"',
+      'pipx run python -c "1"',
+      'mise exec sh -c "id"',
+      'mise exec node@22 -- npm test',
+      'mise x python@3.12 -- rm -rf dist',
+      'mise run',
+      'bundle exec ruby -e "puts 1"',
+      'npx',
+      'npx -y evil',
+      'npx sh -c "id"',
+      'npx node -e "1"',
+      'npx node@22 -e "1"',
+      'uvx python3 -c "1"',
+      'uvx python@3.12 -c "1"',
+      'xcrun',
+      'xcrun sh -c "id"',
+      `${'npx '.repeat(1000)}ls`
+    ]) expect(of(runner), runner).toBeNull()
   })
 
   it('still keeps what only reads a file, drops its output or has a flag that looks inline', () => {
@@ -82,8 +223,37 @@ describe('commandPrefixes', () => {
     expect(of('ruby -rbundler/setup a.rb')).toEqual(['ruby'])
     expect(of('perl -MTime::HiRes a.pl')).toEqual(['perl'])
     expect(of('php -derror_reporting=0 a.php')).toEqual(['php'])
+    expect(of('python3.12 script.py')).toEqual(['python3.12'])
     expect(of('deno test evaluate.ts')).toEqual(['deno test'])
     expect(of('bun run dev -p 3000')).toEqual(['bun run dev'])
+    expect(of('bun run watch')).toEqual(['bun run watch'])
+    expect(of('pnpm open')).toEqual(['pnpm open'])
+    expect(of('pnpm git status')).toEqual(['pnpm git status'])
+    expect(of('bun run git status')).toEqual(['bun run git status'])
+    expect(of('command -v pnpm && pnpm test')).toEqual(['command -v', 'pnpm test'])
+    expect(of('command -V git')).toEqual(['command -V'])
+    expect(of('pnpm run-script build')).toEqual(['pnpm run-script build'])
+    expect(of('npm rum build')).toEqual(['npm rum build'])
+    expect(of('echo "$HOME"')).toEqual(['echo'])
+    expect(of("sort -t$'\\t' -k2 data.tsv")).toEqual(['sort'])
+    expect(of("grep $'\\t' data.tsv")).toEqual(['grep'])
+    expect(of('rg "*.ts" src')).toEqual(['rg'])
+    expect(of('[ -f a ] && pnpm test')).toEqual(['[', 'pnpm test'])
+    expect(of('[[ -f a ]] && pnpm test')).toEqual(['[[', 'pnpm test'])
+    expect(of('mise run build')).toEqual(['mise run build'])
+    expect(of('FOO=$BAR pnpm test')).toEqual(['pnpm test'])
+    expect(of('make')).toEqual(['make'])
+    expect(of('pnpm exec vitest run')).toEqual(['pnpm exec vitest'])
+    expect(of('pnpm exec git status')).toEqual(['pnpm exec git status'])
+    expect(of('uv run pytest tests/')).toEqual(['uv run pytest'])
+    expect(of('uv tool run ruff check')).toEqual(['uv tool run ruff'])
+    expect(of('uv tool list')).toEqual(['uv tool list'])
+    expect(of('poetry run pytest')).toEqual(['poetry run pytest'])
+    expect(of('bundle exec rspec')).toEqual(['bundle exec rspec'])
+    expect(of('npx tsc --noEmit')).toEqual(['npx tsc'])
+    expect(of('npx tsc@latest')).toEqual(['npx tsc@latest'])
+    expect(of('uvx ruff check')).toEqual(['uvx ruff'])
+    expect(of('xcrun simctl list')).toEqual(['xcrun simctl'])
   })
 
   it('keeps nothing of what it cannot read as words', () => {

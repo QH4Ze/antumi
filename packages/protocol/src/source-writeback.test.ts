@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { sourceOwnership, SourceReport, SourceTransitions, SourceWrite } from './source-writeback'
+import { sourceOwnership, SourceReport, SourceTransitions, SourceTransitionValues, SourceWrite } from './source-writeback'
 
 const me = { id: 'u-1', name: 'Ann' }
 const qa = { id: 'u-2', name: 'Bo' }
@@ -26,4 +26,9 @@ it('reads what a plugin from before the facts answers, and drops nothing an olde
   expect(SourceReport.parse({ text: 'Fixed.', updatedAt: 1 })).toEqual({ text: 'Fixed.', updatedAt: 1 })
   const write = { id: '6f1d3a0e-5d0c-4c1f-8f3a-2f2b8f0b6c11', target: { kind: 'task', id: 't' }, provider: 'demo', instance: 'default', key: 'D-1', kind: 'status', trigger: 'start', detail: 'Doing', origin: null, state: 'sent', result: 'Doing', url: null, reason: null, createdAt: 1, updatedAt: 1 }
   expect(SourceWrite.parse(write)).toEqual(write)
+})
+
+it('takes only numbers above zero for what a move asks to be filled in', () => {
+  expect(SourceTransitionValues.parse({ hours: 1.5 })).toEqual({ hours: 1.5 })
+  for (const hours of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '2']) expect(SourceTransitionValues.safeParse({ hours }).success).toBe(false)
 })

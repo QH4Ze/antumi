@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserTab, Conversation, Task } from '@antumi/protocol'
-import { browserContextText, browserConversationChoices, browserConversationTarget, sendBrowserContextToComposer, shownChoices } from './browser-context'
+import { browserContextText, browserConversationChoices, browserConversationTarget, browserQuoteText, sendBrowserContextToComposer, shownChoices } from './browser-context'
 import { useWindow } from './window-store'
 import { takeComposerInsertions } from './composer-insertions'
+import { composeMessage, looseImages, parseQuotes, quoteShown } from './chat-quotes'
 import { TEST_HOST, testCore } from './test-host'
 
 vi.mock('./helper-conversations', () => ({ focusChatInput: vi.fn() }))
@@ -37,6 +38,23 @@ describe('browser feedback in the chat composer', () => {
     expect(withCss).toContain('CSS:\ndisplay: flex;\ncolor: rgb(0, 0, 0);')
     const emptyCss = browserContextText({ ...context, styles: {} }, tab.id, { includeStyles: true })
     expect(emptyCss).not.toContain('CSS:')
+  })
+
+  it('quotes a picked element as a card that shows its name and comment, not its HTML', async () => {
+    testCore.setState({ conversations: { [conversation.id]: conversation } })
+    useWindow.setState({ section: 'conversations', selectedConversationId: conversation.id, overviewOpen: false })
+    const context = { url: tab.url, title: 'Example', text: 'Buy\n now', selector: 'main > button.primary:nth-of-type(2)', html: `<button>${'x'.repeat(9000)}</button>`, styles: {} }
+    const image = { id: `${'a'.repeat(64)}.jpg`, width: 100, height: 60 }
+    await sendBrowserContextToComposer(TEST_HOST, tab, browserQuoteText('element', context, tab.id), [image], { quote: true, note: 'Make it blue', stay: true })
+    const [pending] = takeComposerInsertions(conversation.id)
+    expect(pending).toMatchObject({ text: '', images: [image], quotes: [{ source: 'browser', note: 'Make it blue', image: image.id }] })
+    const sent = parseQuotes(composeMessage(pending?.quotes ?? [], 'Please fix'))
+    expect(sent.body).toBe('Please fix')
+    expect(sent.quotes).toHaveLength(1)
+    expect(sent.quotes.map(quoteShown)).toEqual(['button.primary · Buy now'])
+    expect(sent.quotes[0]?.text).toContain('main > button.primary:nth-of-type(2)')
+    expect(looseImages([image, { id: 'other' }], pending?.quotes ?? [])).toEqual([{ id: 'other' }])
+    expect(sent.quotes[0]?.text.length).toBeLessThan(5000)
   })
 
   it('uses the task conversation even if it is not listed as a free conversation', () => {

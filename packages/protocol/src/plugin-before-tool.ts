@@ -25,7 +25,10 @@ export const PluginBeforeToolMatch = z.object({
 export const PluginBeforeToolDeclaration = z.object({
   label: z.string().min(1).max(64),
   translations: translationsOf(z.object({ label: z.string().min(1).max(64).optional() })).optional(),
-  match: PluginBeforeToolMatch
+  match: PluginBeforeToolMatch,
+  // Also watch team members and delegated members, whose conversations plugins otherwise cannot
+  // know of. Absent: off, as before.
+  members: z.boolean().optional()
 })
 export type PluginBeforeToolDeclaration = z.infer<typeof PluginBeforeToolDeclaration>
 

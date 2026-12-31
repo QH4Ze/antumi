@@ -4,7 +4,7 @@ import { useOccludesBrowser } from '../browser-occlusion'
 import { usePerform } from '../core-store'
 import { useWindow } from '../window-store'
 import { t } from '../i18n'
-import { agentLabel } from '../labels'
+import { useAgentIdentity } from '../agent-identity'
 import { ChannelOrigin } from './ChannelOrigin'
 import { ConversationChat } from './ConversationChat'
 import { readOnlySurface } from './chat-surface'
@@ -46,7 +46,7 @@ export function ChannelConversationDialog({ conversationId, onClose }: { convers
       <div className="channel-conversation-heading">
         <h2 id={titleId}>{conversation?.title ?? t('ChannelConversation.full')}</h2>
         {conversation && <p className="muted">
-          {conversation.profile?.name ?? agentLabel(conversation.agent)}{' · '}<ChannelOrigin conversation={conversation} full />
+          <Who conversation={conversation} />{' · '}<ChannelOrigin conversation={conversation} full />
         </p>}
       </div>
       <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={close}><CloseIcon /></button>
@@ -55,4 +55,9 @@ export function ChannelConversationDialog({ conversationId, onClose }: { convers
       : conversation && surface ? <ConversationChat conversation={conversation} surface={surface} />
         : <p className="squad-block-hint muted">…</p>}
   </dialog>
+}
+
+function Who({ conversation }: { conversation: Conversation }) {
+  const { label } = useAgentIdentity(conversation)
+  return <>{conversation.profile?.name ?? label}</>
 }
