@@ -308,6 +308,12 @@ function runTool(entry: TimelineEntry): ToolItem | null {
     : null
 }
 
+// A background command needs a row of its own while it runs. A count would hide what the agent
+// kept in memory or dropped from it.
+function joinsToolRun(tool: ToolItem | undefined): boolean {
+  return tool !== undefined && !isBackgroundCommand(tool) && !isMemoryTool(tool.name)
+}
+
 // A call that showed one file; one that showed a set keeps it as the agent grouped it.
 function singlePreview(item: ChatItem | null | undefined): item is ToolItem {
   return item?.kind === 'tool' && isPreviewTool(item.name) && previewRequest(item.input, item.title).files.length === 1
@@ -516,8 +522,10 @@ export function chatBlocks(entries: readonly TimelineEntry[], { foldTurns = true
       if (browser) {
         browser.tools.push(call)
         // Keep the summary at its latest activity, so earlier narration cannot become the answer.
-        runs.splice(runs.indexOf(browser), 1)
-        runs.push(browser)
+        if (runs.at(-1) !== browser) {
+          runs.splice(runs.lastIndexOf(browser), 1)
+          runs.push(browser)
+        }
       } else {
         browser = { kind: 'browser', key: `browser:${entryKey(entry)}`, tools: [call] }
         runs.push(browser)
@@ -530,10 +538,8 @@ export function chatBlocks(entries: readonly TimelineEntry[], { foldTurns = true
     const edit = entry.kind === 'item' && entry.item.kind === 'tool' ? entry.item : null
     const file = edit ? editedFile(edit) : null
     const previous = last ? itemOf(last) : null
-    // A command left in the background is a line of its own, to be found while it runs. So is what
-    // an agent kept in its memory or dropped from it: its words are the news, which a count hides.
-    const alone = (each: ToolItem) => isBackgroundCommand(each) || isMemoryTool(each.name)
-    if (tool && last?.kind === 'tools' && !alone(tool) && !last.tools.some(alone)) last.tools.push(tool)
+    // A call that cannot join a run always stands alone, so only the neighbouring pair matters.
+    if (tool && last?.kind === 'tools' && joinsToolRun(tool) && joinsToolRun(last.tools.at(-1))) last.tools.push(tool)
     else if (tool) runs.push({ kind: 'tools', key: `tools:${entryKey(entry)}`, tools: [tool] })
     else if (subagent && last?.kind === 'agents') last.tools.push(subagent)
     else if (subagent) runs.push({ kind: 'agents', key: `agents:${entryKey(entry)}`, tools: [subagent] })

@@ -42,6 +42,38 @@ describe('delegation placement', () => {
     }
   })
 
+  it('reads each dispatch input once when placing calls that went out together', () => {
+    let reads = 0
+    const calls = Array.from({ length: 24 }, (_, i) => ({ ...call, id: crypto.randomUUID(), ref: `work-${i}`, createdAt: i + 10 }))
+    // Older than the page, so the calls need a matching ref to be shown.
+    const blocks = grouped(calls.map((each) => ({
+      ...dispatch(), id: each.id, at: 50,
+      get input() {
+        reads++
+        return JSON.stringify({ ref: each.ref })
+      }
+    })))
+    reads = 0
+    const shown = withDelegations(blocks, calls, true)
+    expect(reads).toBeLessThanOrEqual(calls.length)
+    expect(cards(shown)).toEqual([{ kind: 'delegation', key: `delegation:${calls[0]?.id}`, calls }])
+  })
+
+  it('prefers the first output naming the call over later retries and matching refs', () => {
+    const first = { ...dispatch(call.id), input: '{' }
+    const blocks = grouped([first, reply('a', 12), { ...dispatch(call.id), id: 'retry' }, reply('b', 20), dispatch()])
+    expect(withDelegations(blocks, [call], false)[1]).toMatchObject({ kind: 'delegation', calls: [call] })
+  })
+
+  it('uses the last block at the closest preceding time for manual calls even out of order', () => {
+    const blocks = grouped([reply('a', 20), reply('b', 40), reply('c', 20), reply('d', 10)])
+    const early = { ...call, createdAt: 25 }
+    const late = { ...call, id: crypto.randomUUID(), createdAt: 45 }
+    const shown = withDelegations(blocks, [late, early], false)
+    expect(shown[2]).toMatchObject({ kind: 'delegation', calls: [late] })
+    expect(shown[4]).toMatchObject({ kind: 'delegation', calls: [early] })
+  })
+
   it('places manual work after the preceding turn, before its later delivery', () => {
     const blocks = grouped([reply('a', 20), user(`u:agent-result:${call.id}`, 50), reply('b', 60)])
     const shown = withDelegations(blocks, [{ ...call, createdAt: 30 }], false)

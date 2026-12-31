@@ -25,10 +25,12 @@ let projects: ProjectRegistry
 let service: ConversationService
 let daemon: ReturnType<typeof fakeChatDaemon>
 let nextPromptOutcome: 'complete' | 'truncated' = 'complete'
+let invalidSessionFile: string | null = null
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 beforeEach(() => {
   nextPromptOutcome = 'complete'
+  invalidSessionFile = null
   root = mkdtempSync(path.join(os.tmpdir(), 'antumi-pi-conversation-'))
   vi.stubEnv('PI_CODING_AGENT_DIR', path.join(root, 'pi-account'))
   const database = path.join(root, 'antumi.db')
@@ -61,7 +63,16 @@ beforeEach(() => {
       const frame = Frame.parse(JSON.parse(line))
       const emit = (body: unknown) => daemon.emit(write.sessionId, body)
       const respond = (data?: unknown) => queueMicrotask(() => emit({ id: frame.id, type: 'response', command: frame.type, success: true, ...(data === undefined ? {} : { data }) }))
-      if (frame.type === 'get_state') respond({ model: MODEL, thinkingLevel: 'medium', sessionFile, sessionId: write.sessionId })
+      if (frame.type === 'get_state') {
+        if (at >= 0 && sessionFile === invalidSessionFile) {
+          queueMicrotask(() => {
+            daemon.deliver({ event: 'stderr', sessionId: write.sessionId, data: `Error: Session file is not a valid pi session: ${sessionFile}\n` })
+            daemon.exit(write.sessionId, 1)
+          })
+          return result
+        }
+        respond({ model: MODEL, thinkingLevel: 'medium', sessionFile, sessionId: write.sessionId })
+      }
       else if (frame.type === 'get_available_models') respond({ models: [MODEL] })
       else if (frame.type === 'get_commands') respond({ commands: [] })
       else if (frame.type === 'prompt') {
@@ -227,4 +238,27 @@ it('retries a truncated turn after compaction by restarting Pi on the same sessi
   expect(after.filter((item) => item.kind === 'assistant').map((item) => item.text)).toEqual(['partial: write full summary', 'echo: write full summary'])
   expect(turns(created.id).map((turn) => turn.state)).toEqual(['interrupted', 'completed'])
   expect(after.find((item) => item.id === retryNotice!.id)).toMatchObject({ kind: 'notice', level: 'info', action: null })
+})
+
+it('starts afresh from a handoff when resuming a Pi session whose file is no longer a valid pi session', async () => {
+  const created = await service.create('pi', [])
+  await service.send(created.id, 'first')
+  await settle()
+  await service.stop(created.id)
+
+  invalidSessionFile = '/home/user/.pi/agent/sessions/--work--/pipe-1.jsonl'
+  const continued = await service.continue(created.id)
+  await settle()
+
+  expect(continued.sessionId).toBe('pipe-3')
+  expect(daemon.spawns).toHaveLength(3)
+  expect(spawn(1).args).toEqual(expect.arrayContaining(['--session', invalidSessionFile]))
+  expect(spawn(2).args).not.toContain('--session')
+  await service.send(created.id, 'second')
+  await settle()
+  expect(service.chatPage(created.id).items.filter((item) => item.kind === 'assistant').map((item) => item.text)).toEqual([
+    'echo: first',
+    expect.stringContaining('handoffs'),
+    'echo: second'
+  ])
 })
