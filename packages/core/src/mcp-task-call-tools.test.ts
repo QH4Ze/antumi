@@ -47,11 +47,13 @@ describe('the task tools', () => {
     })
     const rpc: RpcConnection = { ...client, features: ['task-calls', 'caller-permission-mode'], close: () => {}, closed: new Promise(() => {}) }
     const dispatch = (features: string[]) => taskCallToolsOverCore(async (action) => action(rpc), id, features).find((tool) => tool.spec.name === 'antumi_task_dispatch')!
-    const able = dispatch(['task-calls', 'caller-permission-mode'])
+    const able = dispatch(['task-calls', 'caller-permission-mode', 'task-call-nested-repositories'])
+    expect(able.spec.description).toContain('仓库的绝对路径')
     expect(JSON.stringify(able.spec.inputSchema)).toContain('"permissionMode"')
     await able.run({ title: '修登录', brief: '修好', ref: 'login', agent: 'claude', permissionMode: 'ask' })
     expect(sent.at(-1)).toMatchObject({ method: 'taskCalls.dispatch', params: { permissionMode: 'ask' } })
     const older = dispatch(['task-calls'])
+    expect(older.spec.description).not.toContain('仓库的绝对路径')
     expect(JSON.stringify(older.spec.inputSchema)).not.toContain('"permissionMode"')
     await older.run({ title: '修登录', brief: '修好', ref: 'login-2', agent: 'claude', permissionMode: 'ask' })
     expect(sent.at(-1)!.params).not.toHaveProperty('permissionMode')

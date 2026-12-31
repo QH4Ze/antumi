@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { handedOutItems, TASK_CALL_GONE, type AgentKind, type TaskCall } from '@antumi/protocol'
 import { AgentProfileService } from './agent-profile-service'
 import { AgentProfileStore } from './agent-profile-store'
@@ -11,6 +11,7 @@ import { ConversationService } from './conversation-service'
 import { ConversationStore } from './conversation-store'
 import { DelegationDeliveryService } from './delegation-delivery-service'
 import { fakeChatDaemon } from './fake-chat-agent'
+import * as nested from './nested-repositories'
 import { ProjectRegistry } from './project-registry'
 import { TaskCallService } from './task-call-service'
 import { TaskCallStore } from './task-call-store'
@@ -37,6 +38,7 @@ describe('a conversation handing a task out', () => {
   let elsewhere: number
   let ready: { agent: AgentKind; modelProvider: string | null }[]
   let changed: TaskCall[]
+  const trust = vi.fn(async (_projects: string[]) => {})
   const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
   const commit = (cwd: string) => { git(cwd, 'add', '.'); git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'test') }
   const waitFor = async (check: () => boolean) => { await expect.poll(check, { timeout: process.platform === 'win32' ? 15_000 : 5000 }).toBe(true) }
@@ -75,13 +77,14 @@ describe('a conversation handing a task out', () => {
     profiles = new AgentProfileService(new AgentProfileStore(db), chats, { profile: () => {}, call: () => {} }, undefined, undefined,
       { ready: () => ready, disabled: () => [], usage: () => [] })
     taskService.setProfiles({ saved: (id) => profiles.saved(id), heldMode: (profile) => profiles.heldMode(profile) })
+    trust.mockClear()
     store = new TaskCallStore(db); elsewhere = 0; changed = []
     calls = new TaskCallService(store, taskService, chats, profiles, { changed: (call) => {
       changed.push(call)
       delivery?.tick()
       const conversationId = tasks.get(call.taskId)?.conversationId
       if (conversationId) taskService.chatChanged(chats.get(conversationId))
-    }, trust: async () => {}, openElsewhere: () => elsewhere })
+    }, trust, openElsewhere: () => elsewhere })
     taskService.setHandedOut({ note: (task) => calls.note(task), withCaller: (id) => calls.withCaller(id) })
     chats.setPlanRun((conversation) => calls.planRun(conversation))
     chats.setHandedOutTask((conversation) => calls.handedOutBy(conversation) !== null)
@@ -403,6 +406,119 @@ describe('a conversation handing a task out', () => {
     profiles.save({ ...profiles.get(maker.id), callableProfiles: [reader.id, builder.id] }, maker.id)
     const fresh = await chats.create('claude', [repo], false, { permissionMode: 'acceptEdits', profile: profiles.get(maker.id) })
     await expect(calls.dispatch(fresh.id, { title: 't', brief: 'b', ref: 'self2', profileId: maker.id })).rejects.toMatchObject({ message: expect.stringContaining('能接任务的：「Builder」') })
+  })
+
+  it('uses the only repository in a plain folder in a separate worktree', async () => {
+    parentId = (await chats.create('claude', [root], false, { permissionMode: 'acceptEdits' })).id
+    const call = await dispatch()
+    await started(call.id)
+    const task = taskService.get(call.taskId)
+    expect(task.repos).toMatchObject([{ path: repo, worktreePath: expect.any(String), branch: expect.any(String) }])
+    expect(task.repos[0]!.worktreePath).not.toBe(repo)
+    expect(chats.get(parentId).projectPaths).toEqual([root])
+  })
+
+  it('asks which repositories to use, then isolates the requested ones in order', async () => {
+    const api = path.join(root, 'services', 'api')
+    mkdirSync(api, { recursive: true })
+    git(api, 'init', '-q'); writeFileSync(path.join(api, 'server.ts'), 'api'); commit(api)
+    const other = path.join(root, 'other')
+    mkdirSync(other); git(other, 'init', '-q')
+    parentId = (await chats.create('claude', [root], false, { permissionMode: 'acceptEdits' })).id
+    await expect(dispatch()).rejects.toMatchObject({ reason: 'task-call-project', message: expect.stringContaining(api) })
+    await expect(dispatch({ projects: [root] })).rejects.toMatchObject({ message: expect.stringContaining(repo) })
+    expect(tasks.list()).toEqual([])
+    const scan = vi.spyOn(nested, 'nestedRepositories')
+    onTestFinished(() => { scan.mockRestore() })
+    const call = await dispatch({ projects: [api, repo] })
+    expect(scan).toHaveBeenCalledTimes(1)
+    const session = await started(call.id)
+    const task = taskService.get(call.taskId)
+    expect(task.repos.map((entry) => entry.path)).toEqual([api, repo])
+    for (const entry of task.repos) {
+      expect(entry.worktreePath).not.toBe(entry.path)
+      expect(git(entry.worktreePath!, 'branch', '--show-current')).toBe(entry.branch)
+    }
+    complete(session, 'done')
+    await waitFor(() => store.get(call.id).state === 'review')
+    expect(store.get(call.id).outcomes.map((entry) => entry.path)).toEqual([api, repo])
+  })
+
+  it('checks setup only for the selected repository and leaves the others out', async () => {
+    const other = path.join(root, 'other')
+    mkdirSync(other); git(other, 'init', '-q')
+    parentId = (await chats.create('claude', [root], false, { permissionMode: 'acceptEdits' })).id
+    const call = await dispatch({ projects: [repo] })
+    expect(trust).toHaveBeenCalledExactlyOnceWith([repo])
+    await started(call.id)
+    expect(taskService.get(call.taskId).repos.map((entry) => entry.path)).toEqual([repo])
+  })
+
+  it('lists the repositories for a typo and resolves a link to a discovered checkout', async () => {
+    const alias = path.join(root, 'alias')
+    symlinkSync(repo, alias, 'junction')
+    parentId = (await chats.create('claude', [root], false, { permissionMode: 'acceptEdits' })).id
+    await expect(dispatch({ projects: [path.join(root, 'typo')] })).rejects.toMatchObject({
+      reason: 'task-call-project', message: expect.stringContaining(`可选：${repo}`)
+    })
+    const call = await dispatch({ projects: [alias] })
+    expect(trust).toHaveBeenCalledExactlyOnceWith([repo])
+    await started(call.id)
+    expect(taskService.get(call.taskId).repos).toMatchObject([{ path: repo }])
+  })
+
+  it('checks an explicit path omitted by an incomplete search without widening the search scope', async () => {
+    const folder = path.join(root, 'project')
+    const api = path.join(folder, 'services', 'api')
+    const reference = path.join(folder, 'reference')
+    const outside = path.join(folder, 'outside')
+    const other = path.join(folder, 'other')
+    const excluded = [
+      path.join(folder, '.hidden'), path.join(folder, 'node_modules', 'lib'),
+      path.join(folder, 'a', 'b', 'deep'), path.join(other, 'inner'), path.join(reference, 'private')
+    ]
+    for (const dir of [api, other, ...excluded]) {
+      mkdirSync(dir, { recursive: true }); git(dir, 'init', '-q')
+    }
+    writeFileSync(path.join(api, 'file'), 'api'); commit(api)
+    symlinkSync(repo, outside, 'junction')
+    parentId = (await chats.create('claude', [folder], false, { permissionMode: 'acceptEdits', referencePaths: [reference] })).id
+    const scan = vi.spyOn(nested, 'nestedRepositories').mockResolvedValue({ repositories: [], truncated: true })
+    onTestFinished(() => { scan.mockRestore() })
+    for (const dir of [...excluded, outside, path.dirname(api)]) {
+      await expect(dispatch({ projects: [dir] })).rejects.toMatchObject({ reason: 'task-call-project' })
+    }
+    expect(trust).not.toHaveBeenCalled()
+    const call = await dispatch({ projects: [api] })
+    expect(trust).toHaveBeenCalledExactlyOnceWith([api])
+    await started(call.id)
+    expect(taskService.get(call.taskId).repos).toMatchObject([{ path: api }])
+  })
+
+  it('never infers a single repository from an incomplete search', async () => {
+    parentId = (await chats.create('claude', [root], false, { permissionMode: 'acceptEdits' })).id
+    const scan = vi.spyOn(nested, 'nestedRepositories').mockResolvedValue({ repositories: [{ name: 'app', path: repo }], truncated: true })
+    onTestFinished(() => { scan.mockRestore() })
+    await expect(dispatch()).rejects.toMatchObject({ reason: 'task-call-project', message: expect.stringContaining(repo) })
+    expect(tasks.list()).toEqual([])
+  })
+
+  it('does not expand a Git checkout or grant access to hidden, external or reference repositories', async () => {
+    const vendored = path.join(repo, 'vendor')
+    mkdirSync(vendored); git(vendored, 'init', '-q')
+    await expect(dispatch({ projects: [vendored] })).rejects.toMatchObject({ reason: 'task-call-project' })
+    const folder = path.join(root, 'project')
+    const hidden = path.join(folder, '.cache')
+    const reference = path.join(folder, 'reference')
+    for (const dir of [hidden, reference]) {
+      mkdirSync(dir, { recursive: true }); git(dir, 'init', '-q')
+    }
+    parentId = (await chats.create('claude', [folder], false, { permissionMode: 'acceptEdits', referencePaths: [reference] })).id
+    for (const dir of [repo, hidden, reference]) {
+      await expect(dispatch({ projects: [dir] })).rejects.toMatchObject({ reason: 'task-call-project' })
+    }
+    await expect(dispatch()).rejects.toMatchObject({ reason: 'worktree-not-git' })
+    expect(tasks.list()).toEqual([])
   })
 
   it('refuses what it may not hand out, saying why', async () => {
