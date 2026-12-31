@@ -19,7 +19,7 @@ describe('plugin data', () => {
     await data.set('demo.plugin', 'a', null)
     expect(await data.delete('demo.plugin', 'missing')).toBe(false)
     const file = path.join(root, 'demo.plugin', 'storage.json')
-    expect((await stat(file)).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600)
     expect(await readdir(path.join(root, 'demo.plugin'))).toEqual(['storage.json'])
     const again = new PluginData(root)
     expect(await again.get('demo.plugin', 'a')).toBeNull()

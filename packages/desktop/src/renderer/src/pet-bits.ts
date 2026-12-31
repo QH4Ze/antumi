@@ -39,12 +39,6 @@ const facingInward = async (api: StageApi) => {
 }
 const onto = (perch: Perch): { kind: 'floor' } | { kind: 'wall'; inward: number } => (isWall(perch) ? { kind: 'wall', inward: perch.inward } : { kind: 'floor' })
 
-const sideOf = (api: StageApi, perch: Perch, t: number): Spot => {
-  const spot = pointOn(perch, t)
-  // On a wall the feet are on the line; a ledge's point is already on top of it.
-  return spot
-}
-
 export function petBits(): PetBit[] {
   // Where it has been lately, so it goes somewhere else next.
   const visited = new Map<string, number>()
@@ -99,7 +93,7 @@ export function petBits(): PetBit[] {
       if (!perch) return
       visited.set(perch.id, c.now)
       api.pose('idle')
-      await api.walkTo(sideOf(api, perch, between(c.random, 0.2, 0.8)), { onto: onto(perch) })
+      await api.walkTo(pointOn(perch, between(c.random, 0.2, 0.8)), { onto: onto(perch) })
       if (isLedge(perch)) {
         await facingInward(api)
         api.pose('sit')

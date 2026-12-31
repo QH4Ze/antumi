@@ -39,7 +39,7 @@ const NONE: CoreFeatureGates = {
 describe('enabledCoreFeatures', () => {
   it('hides danmaku and channel follow-up/owner/open flags when their services are absent', () => {
     const features = enabledCoreFeatures(NONE)
-    for (const hidden of ['danmaku', 'channels', 'channel-follow-ups', 'channel-owner', 'channel-open', 'channel-connection-open', 'channel-task-profile', 'mobile', 'web-access'] as const) {
+    for (const hidden of ['danmaku', 'channels', 'channel-follow-ups', 'channel-group-members', 'channel-owner', 'channel-open', 'channel-connection-open', 'channel-task-profile', 'mobile', 'web-access'] as const) {
       expect(features).not.toContain(hidden)
     }
   })
@@ -47,6 +47,7 @@ describe('enabledCoreFeatures', () => {
   it('requires both profiles and channels/wechat/taskCalls for compound features', () => {
     expect(enabledCoreFeatures({ ...NONE, channels: true })).not.toContain('channel-task-profile')
     expect(enabledCoreFeatures({ ...NONE, channels: true, profiles: true })).toContain('channel-task-profile')
+    expect(enabledCoreFeatures({ ...NONE, channels: true })).toContain('channel-group-members')
     expect(enabledCoreFeatures({ ...NONE, wechat: true })).not.toContain('wechat-agents')
     expect(enabledCoreFeatures({ ...NONE, wechat: true, profiles: true })).toContain('wechat-agents')
     expect(enabledCoreFeatures({ ...NONE, taskCalls: true })).not.toContain('task-calls')

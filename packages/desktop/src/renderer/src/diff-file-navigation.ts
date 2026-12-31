@@ -24,8 +24,8 @@ export function groupCommitFiles(files: readonly ChangedFile[]): [string, Change
   return [...folders]
 }
 
-export function orderedCommitFiles(files: readonly ChangedFile[]): string[] {
-  return groupCommitFiles(files).flatMap(([, entries]) => entries.map((entry) => entry.path))
+export function orderedCommitFiles(folders: ReturnType<typeof groupCommitFiles>): string[] {
+  return folders.flatMap(([, entries]) => entries.map((entry) => entry.path))
 }
 
 export function flattenInspectorChanges(

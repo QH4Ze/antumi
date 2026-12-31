@@ -435,9 +435,9 @@ export class GitService {
           return { state: 'done', branch: action.name }
         }
         if (branch.remote) {
-          await writeGit(dir, ['push', remoteAt(branch.remote), '--delete', branch.name])
+          await writeGit(dir, ['push', remoteAt(branch.remote), '--delete', `refs/heads/${branch.name}`])
           if (await gitOrNull(dir, ['rev-parse', '--verify', branch.ref])) await writeGit(dir, ['update-ref', '-d', branch.ref, branch.sha])
-        } else await writeGit(dir, ['branch', '-d', branch.name])
+        } else await writeGit(dir, ['branch', '-d', '--', branch.name])
         this.favorites.set(key, branch.ref, false)
         break
       }
@@ -450,7 +450,8 @@ export class GitService {
         const tracked = status.branches.find((entry) => entry.ref === `refs/heads/${status.branch}`)?.upstream
         const remote = tracked ? /^refs\/remotes\/([^/]+)\/(.+)$/.exec(tracked) : null
         if (!remote?.[1] || !remote[2]) throw new Rejection('git-no-upstream')
-        await writeGit(dir, ['pull', '--ff-only', remoteAt(remote[1]), remote[2]])
+        // In full: a bare name can read as an option, and gives a tag of that name instead.
+        await writeGit(dir, ['pull', '--ff-only', remoteAt(remote[1]), `refs/heads/${remote[2]}`])
         break
       }
       case 'update': return updateBranch(dir, status, action.ref, action.method, remoteAt)

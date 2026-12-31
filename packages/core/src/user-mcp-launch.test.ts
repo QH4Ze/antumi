@@ -64,7 +64,8 @@ async function exchange(name: string, lines: readonly unknown[], expected: numbe
 
 async function runLauncher(name: string, lines: readonly unknown[], flags: string[] = []): Promise<{ stderr: string; code: number | null }> {
   const { command, args } = mcpCommand('--home', home, '--run', name, ...flags)
-  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+  // Keep Node's experimental SQLite warning out of the launcher's stderr contract.
+  const child = spawn(command, ['--disable-warning=ExperimentalWarning', ...args], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
   let stderr = ''
   child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
   const code = new Promise<number | null>((resolve, reject) => {

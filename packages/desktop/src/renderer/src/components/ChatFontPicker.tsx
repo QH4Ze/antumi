@@ -1,17 +1,17 @@
 import { t, tr } from '../i18n'
-import { useCallback, useState, type KeyboardEvent } from 'react'
-import { setPreference, usePreferences, type Preferences } from '../preferences'
+import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { setPreference, usePreferences } from '../preferences'
 import { cssFontFamily, systemFontFamilies } from '../system-fonts'
 import { CheckIcon, ChevronDownIcon } from './icons'
 import { Popover } from './Popover'
 import { Segmented } from './SettingsControls'
 
-export type Listing = { state: 'loading' } | { state: 'ready'; families: readonly string[] } | { state: 'unavailable' }
+type Listing = { state: 'loading' } | { state: 'ready'; families: readonly string[] } | { state: 'unavailable' }
 
 // The installed families to pick a font from, each shown in itself, and `sample` beside it in it
 // too: a family without its glyphs shows it in the fallback, and so gives itself away. A name
 // typed that is not listed can still be used: where the browser cannot list fonts, that is the only way.
-export function FontList({ current, onPick, listing, sample }: { current: string; onPick: (family: string) => void; listing: Listing; sample?: string }) {
+function FontList({ current, onPick, listing, sample }: { current: string; onPick: (family: string) => void; listing: Listing; sample?: string }) {
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
   const families = listing.state === 'ready' ? listing.families : []
@@ -60,10 +60,15 @@ export function FontList({ current, onPick, listing, sample }: { current: string
   )
 }
 
-// The chat font: the three presets, or any family installed here, picked from a list of them.
-export function ChatFontPicker({ labelId }: { labelId: string }) {
-  const font = usePreferences((s) => s.chatFont)
-  const family = usePreferences((s) => s.chatFontFamily)
+function FontPicker({ family, title, custom, filter, sample, onPick, children }: {
+  family: string
+  title: string
+  custom: boolean
+  filter?: (families: readonly string[]) => readonly string[]
+  sample?: string
+  onPick: (family: string) => void
+  children: (openList: () => void, close: () => void) => ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const [listing, setListing] = useState<Listing>({ state: 'loading' })
   const close = useCallback(() => setOpen(false), [])
@@ -72,25 +77,12 @@ export function ChatFontPicker({ labelId }: { labelId: string }) {
     setOpen(true)
     if (listing.state === 'ready') return
     setListing({ state: 'loading' })
-    void systemFontFamilies().then((found) => setListing(found ? { state: 'ready', families: found } : { state: 'unavailable' }))
-  }
-  const choose = (next: Preferences['chatFont']) => {
-    if (next === 'custom' && !family) return openList()
-    setPreference('chatFont', next)
+    void systemFontFamilies().then((found) => setListing(found ? { state: 'ready', families: filter ? filter(found) : found } : { state: 'unavailable' }))
   }
   return (
     <div className="font-picker-control">
-      <Segmented
-        labelId={labelId}
-        value={font}
-        onChange={choose}
-        options={[
-          { value: 'system', label: t('ChatFontPicker.system') },
-          { value: 'serif', label: t('ChatFontPicker.serif') },
-          { value: 'custom', label: t('ChatFontPicker.other') }
-        ]}
-      />
-      {(font === 'custom' || open) && (
+      {children(openList, close)}
+      {(custom || open) && (
         <span className="menu-anchor">
           <button
             type="button"
@@ -103,13 +95,13 @@ export function ChatFontPicker({ labelId }: { labelId: string }) {
             <ChevronDownIcon />
           </button>
           {open && (
-            <Popover label={t('ChatFontPicker.chooseChatFont')} onClose={close}>
+            <Popover label={title} onClose={close}>
               <FontList
                 current={family}
                 listing={listing}
+                sample={sample}
                 onPick={(picked) => {
-                  setPreference('chatFontFamily', picked)
-                  setPreference('chatFont', 'custom')
+                  onPick(picked)
                   close()
                 }}
               />
@@ -118,5 +110,68 @@ export function ChatFontPicker({ labelId }: { labelId: string }) {
         </span>
       )}
     </div>
+  )
+}
+
+// The chat preset remembers the last custom font even when another preset is active.
+export function ChatFontPicker({ labelId }: { labelId: string }) {
+  const font = usePreferences((s) => s.chatFont)
+  const family = usePreferences((s) => s.chatFontFamily)
+  return (
+    <FontPicker
+      family={family}
+      title={t('ChatFontPicker.chooseChatFont')}
+      custom={font === 'custom'}
+      onPick={(picked) => {
+        setPreference('chatFontFamily', picked)
+        setPreference('chatFont', 'custom')
+      }}
+    >
+      {(openList) => (
+        <Segmented
+          labelId={labelId}
+          value={font}
+          onChange={(next) => {
+            if (next === 'custom' && !family) return openList()
+            setPreference('chatFont', next)
+          }}
+          options={[
+            { value: 'system', label: t('ChatFontPicker.system') },
+            { value: 'serif', label: t('ChatFontPicker.serif') },
+            { value: 'custom', label: t('ChatFontPicker.other') }
+          ]}
+        />
+      )}
+    </FontPicker>
+  )
+}
+
+export function FamilyPicker({ labelId, preference, title, defaultLabel, filter, sample }: {
+  labelId: string
+  preference: 'chatCjkFontFamily' | 'codeCjkFontFamily' | 'codeFontFamily'
+  title: string
+  defaultLabel: string
+  filter: (families: readonly string[]) => readonly string[]
+  sample?: string
+}) {
+  const family = usePreferences((s) => s[preference])
+  return (
+    <FontPicker family={family} title={title} custom={Boolean(family)} filter={filter} sample={sample} onPick={(picked) => setPreference(preference, picked)}>
+      {(openList, close) => (
+        <Segmented
+          labelId={labelId}
+          value={family ? 'custom' : 'default'}
+          onChange={(next) => {
+            if (next === 'custom') return openList()
+            close()
+            setPreference(preference, '')
+          }}
+          options={[
+            { value: 'default', label: defaultLabel },
+            { value: 'custom', label: t('ChatFontPicker.other') }
+          ]}
+        />
+      )}
+    </FontPicker>
   )
 }

@@ -368,7 +368,7 @@ describe('plugin SDK host channel', () => {
   it('says in its handshake which new methods it answers', async () => {
     const h = hostHarness({ events: { 'plugin.installed': () => {} }, schedules: { sync: () => {} }, commands: { run: () => {} } })
     await h.run('schedule', { id: 'sync', context: callContext })
-    expect(h.messages[0]).toMatchObject({ type: 'result', id: 'hello', result: { features: ['event', 'schedule', 'command', 'view', 'mention', 'context', 'memoryRecall', 'memoryRemember', 'tool', 'beforeTool', 'quota', 'checkinInspect', 'checkinClaim'], events: ['plugin.installed'] } })
+    expect(h.messages[0]).toMatchObject({ type: 'result', id: 'hello', result: { features: ['event', 'schedule', 'command', 'view', 'mention', 'context', 'memoryRecall', 'memoryRemember', 'tool', 'beforeTool', 'quota', 'checkinInspect', 'checkinClaim', 'background'], events: ['plugin.installed'] } })
   })
 
   it('answers host.has from what core says, or the methods of a core that does not', async () => {

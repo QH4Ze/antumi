@@ -215,7 +215,7 @@ export class PiRpc implements ChatDriver {
     } else if (record.dir === 'exit') {
       this.exited = true
       this.antumi.cancelAll(record.at)
-      if (!this.ready() && this.options.resume && /session/i.test(record.stderr) && /not found|no such|does not exist|ENOENT/i.test(record.stderr)) this.lost = true
+      if (!this.ready() && this.options.resume && /session/i.test(record.stderr) && /not found|no such|does not exist|ENOENT|not a valid(?: pi)? session/i.test(record.stderr)) this.lost = true
       this.finish(this.stopping ? 'interrupted' : 'failed', this.startError ?? (record.stderr.trim() || 'Pi 进程已退出'), record.at)
       for (const requestId of [...this.plans.keys()]) this.resolvePlan(requestId, 'cancelled', null, record.at)
       this.cancelExtensions(record.at)

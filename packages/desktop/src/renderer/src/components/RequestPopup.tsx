@@ -1,7 +1,6 @@
 import { taskPlanActions } from './task-plan-actions'
 import { getLanguage, t, useLocale } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { create } from 'zustand'
 import type { AgentKind, Conversation, Squad, Task } from '@antumi/protocol'
 import { useWatchedChatOf } from '../chat-watch'
 import { useHostOf } from '../front-host'
@@ -10,7 +9,8 @@ import { hostOf } from '../hosts'
 import { useMerged } from '../merged-hosts'
 import type { HostKey } from '../../../shared/backend-location'
 import { dismissError, useWindow } from '../window-store'
-import { layoutRequestPopup, onRequestPopupAttention, onRequestPopupGeometry, onRequestPopupWanted, openFromRequestPopup, setRequestPopupComposing, setRequestPopupInteractive, type PopupGeometry } from '../desktop-bridge'
+import { layoutRequestPopup, openFromRequestPopup, setRequestPopupComposing, setRequestPopupInteractive } from '../desktop-bridge'
+import { setWanted, useGeometry, useUnseen, useWanted } from '../request-popup-window-state'
 import type { ActionableTarget } from '../attention'
 import { agentLabel } from '../labels'
 import { usePreferences } from '../preferences'
@@ -31,30 +31,7 @@ const EAR_MARKS = 3
 // The header's mark of what is asked: the words are its label, for the pointer and a reader.
 const KIND_ICON: Record<PopupKind, JSX.Element> = { question: <HelpIcon />, plan: <DocumentIcon />, permission: <LockIcon /> }
 
-// Whether the main window wants the card up. Followed from the page's start: main says so as soon
-// as the page loads, which may be before React has mounted anything to hear it.
-const useWanted = create<boolean>()(() => false)
-const setWanted = (wanted: boolean) => useWanted.setState(wanted, true)
-// How main placed the window: an island over the menu bar, or a plain card under it.
-const useGeometry = create<PopupGeometry>()(() => ({ island: false, notch: null, maxHeight: 0 }))
-// The chats with a reply the user has not looked at, as the main window says: it alone knows.
-const useUnseen = create<ReadonlySet<string>>()(() => new Set())
-
-export function followRequestPopup(): void {
-  onRequestPopupWanted(setWanted)
-  onRequestPopupAttention((unseen) => useUnseen.setState(new Set(unseen), true))
-  // How the card is drawn (styles.css): an island, joined to the notch when there is one.
-  onRequestPopupGeometry((geometry) => {
-    const { island, notch, maxHeight } = geometry
-    const root = document.documentElement
-    if (island) root.dataset.island = notch ? 'notch' : 'floating'
-    else delete root.dataset.island
-    root.style.setProperty('--notch-width', `${notch?.width ?? 0}px`)
-    root.style.setProperty('--notch-height', `${notch?.height ?? 0}px`)
-    root.style.setProperty('--popup-max-height', `${maxHeight}px`)
-    useGeometry.setState(geometry, true)
-  })
-}
+export { followRequestPopup } from '../request-popup-window-state'
 
 // The card's chat does what the card cannot in the main window, where the whole of it is.
 export function popupSurface(host: HostKey, entry: PopupEntry, conversation: Conversation | undefined, tasks: Record<string, Task>, squads: Record<string, Squad>): ChatSurface {

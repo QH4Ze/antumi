@@ -116,7 +116,9 @@ describe('backendControl', () => {
       await writeFile(path.join(home, 'my home', folder, 'core.mjs'), '')
     }
     const core = path.join(home, 'my home', '2.0.0-bb', 'core.mjs')
-    const ps = (...lines: string[]) => ({ ps: async () => `${lines.join('\n')}\n` })
+    // ps prints POSIX paths without drive letters.
+    const printedHome = '/' + path.relative(path.parse(home).root, home).split(path.sep).join('/')
+    const ps = (...lines: string[]) => ({ ps: async () => lines.join('\n').replaceAll(home, printedHome).split(path.sep).join('/') + '\n' })
     const other = `/usr/local/bin/node ${path.join(home, 'my home', '1.0.0-aa', 'core.mjs')}`
     expect(await coreRuns(core, ps('/sbin/launchd', other, `grep -F ${path.join(home, 'my home', '2.0.0-bb')}/`))).toBe(false)
     expect(await coreRuns(core, ps(other, `/opt/homebrew/bin/node ${core}`))).toBe(true)

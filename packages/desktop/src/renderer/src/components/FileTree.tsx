@@ -38,7 +38,8 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
 
   useEffect(() => { setListings({}); requested.current = { refresh, folders: new Set() } }, [key])
 
-  const { rows, needed: shown } = useMemo(() => treeRows(roots, expanded, listings), [roots, expanded, listings, getLanguage()])
+  const openFolders = useMemo(() => new Set(expanded), [expanded])
+  const { rows, needed: shown } = useMemo(() => treeRows(roots, openFolders, listings), [roots, openFolders, listings, getLanguage()])
 
   // The open folders the tree shows; again, all of them, when the disk may have changed.
   useEffect(() => {
@@ -91,7 +92,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
     if (row.kind === 'directory') {
       if (filter) {
         setFilter('')
-        if (!expanded.includes(row.path)) onToggle(row.path)
+        if (!openFolders.has(row.path)) onToggle(row.path)
       } else onToggle(row.path)
     } else if (row.kind === 'file') onOpen(resolved(row))
   }
@@ -104,7 +105,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
     } else if (row?.kind === 'directory' && !filter && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
       event.preventDefault()
-      if (expanded.includes(row.path) === (event.key === 'ArrowLeft')) onToggle(row.path)
+      if (openFolders.has(row.path) === (event.key === 'ArrowLeft')) onToggle(row.path)
     }
   }
 
@@ -125,7 +126,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
     </label>
     <div className="file-tree-list" ref={list} role="tree" aria-label={t('FileTree.projectFiles')} onKeyDown={onKeyDown}>
       {shownRows.map((row) => {
-        const open = row.kind === 'directory' && !row.detail && expanded.includes(row.path)
+        const open = row.kind === 'directory' && !row.detail && openFolders.has(row.path)
         const failed = open && listings[row.folder ?? row.path] === 'error'
         const button = <button
           type="button"

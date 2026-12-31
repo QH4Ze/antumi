@@ -38,14 +38,18 @@ describe('agent permission fields', () => {
   })
 
   it.each([
-    ['a new connection, open', null, true, true],
-    ['a new connection, locked', null, false, false],
-    ['a locked one, opened', { open: false }, true, true],
-    ['one saved without the choice, opened', {}, true, true],
-    ['an open one, saved open', { open: true }, true, false],
-    ['an open one, locked', { open: true }, false, false]
-  ] as const)('says aloud saving %s: %s', (_name, saved, open, said) => {
-    expect(opensConnection(saved, open)).toBe(said)
+    ['a new connection, open', null, { open: true }, true],
+    ['a new connection, locked', null, { open: false }, false],
+    ['a locked one, opened', { open: false }, { open: true }, true],
+    ['one saved without the choice, opened', {}, { open: true }, true],
+    ['an open one, saved open', { open: true }, { open: true }, false],
+    ['an open one, locked', { open: true }, { open: false }, false],
+    ['an open one, now to its whole groups', { open: true, allowedPlaces: ['C1'] }, { open: true, allowedPlaces: ['C1'], allowGroupMembers: true }, true],
+    ['one open to its whole groups, saved the same', { open: true, allowedPlaces: ['C1'], allowGroupMembers: true }, { open: true, allowedPlaces: ['C1'], allowGroupMembers: true }, false],
+    ['an open one, to whole groups with none listed', { open: true }, { open: true, allowedPlaces: [], allowGroupMembers: true }, false],
+    ['a locked one, to its whole groups', { open: false }, { open: false, allowedPlaces: ['C1'], allowGroupMembers: true }, false]
+  ] as const)('says aloud saving %s: %s', (_name, saved, next, said) => {
+    expect(opensConnection(saved, next)).toBe(said)
   })
 
   it.each([

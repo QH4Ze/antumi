@@ -24,12 +24,18 @@ describe('events and schedules through real plugin processes', () => {
         paused: (id) => events.paused(id)
       }
     }, () => events?.rebuild())
-    events = new PluginEvents({
-      targets: () => backend.plugins.eventTargets(), manifestOf: (id) => backend.plugins.enabledManifest(id), deliverEvents: (id, batch, signal) => backend.plugins.deliverEvents(id, batch, signal),
-      deliverSchedule: (id, schedule) => backend.plugins.deliverSchedule(id, schedule), changed: () => backend.plugins.refresh()
-    }, () => Date.now(), () => {}, 300)
+    events = makeEvents()
   })
-  afterEach(async () => { events.close(); vi.useRealTimers(); await backend.close(); await rm(root, { recursive: true, force: true }) })
+  const makeEvents = (uninstallWaitMs?: number) => new PluginEvents({
+    targets: () => backend.plugins.eventTargets(), manifestOf: (id) => backend.plugins.enabledManifest(id), deliverEvents: (id, batch, signal) => backend.plugins.deliverEvents(id, batch, signal),
+    deliverSchedule: (id, schedule) => backend.plugins.deliverSchedule(id, schedule), changed: () => backend.plugins.refresh()
+  }, () => Date.now(), () => {}, uninstallWaitMs)
+  afterEach(async () => {
+    events.close()
+    vi.useRealTimers()
+    await backend.close()
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  })
 
   const install = async (id: string, contributes: Record<string, unknown>, behavior: Record<string, unknown> = {}, version = '1.0.0'): Promise<PluginInfo> => {
     const from = path.join(root, `input-${id}-${version}`)
@@ -160,6 +166,8 @@ describe('events and schedules through real plugin processes', () => {
   })
 
   it('never holds an uninstall past the wait for a plugin that does not answer', async () => {
+    events.close()
+    events = makeEvents(300)
     const info = await install('acme.slow', { events: ['plugin.uninstalling'] }, { eventDelay: 30_000 })
     const started = Date.now()
     await backend.plugins.uninstall(info.id)
