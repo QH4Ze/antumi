@@ -642,6 +642,7 @@ describe('ModelProviderStore', () => {
       await activeServer?.close()
       tasks.close()
       conversationsStore.close()
+      projects.close()
       vi.unstubAllGlobals()
     }
   })

@@ -52,17 +52,23 @@ describe('pull requests on GitLab', () => {
     expect(PullRequestLink.safeParse({ ...stored, repo: { host: 'bitbucket', owner: 'o', name: 'r' } }).success).toBe(false)
   })
 
-  it('rejects path traversal and query/fragment characters in repository owner or name', () => {
-    for (const bad of [
+  it('rejects path traversal, fragments, queries, and invalid segments in repo owner and name', () => {
+    for (const invalid of [
       { host: 'github', owner: '../other', name: 'repo' },
       { host: 'github', owner: 'org/sub', name: 'repo' },
-      { host: 'github', owner: 'org', name: 'repo?foo=1' },
-      { host: 'github', owner: 'org', name: 'repo#frag' },
+      { host: 'github', owner: '..', name: 'repo' },
+      { host: 'github', owner: 'flyhero', name: 'repo#frag' },
+      { host: 'github', owner: 'flyhero', name: 'repo?x=1' },
+      { host: 'github', owner: 'flyhero', name: '../other' },
+      { host: 'gitlab', owner: 'team', name: '..' },
       { host: 'gitlab', owner: 'team/../secret', name: 'app' },
-      { host: 'gitlab', owner: 'team', name: '..' }
+      { host: 'cnb', owner: '/leading', name: 'app' },
+      { host: 'gitlab', owner: 'team/sub', name: 'a/b' }
     ]) {
-      expect(PullRequestRepo.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+      expect(PullRequestRepo.safeParse(invalid).success, JSON.stringify(invalid)).toBe(false)
     }
+    expect(PullRequestRepo.safeParse({ host: 'github', owner: 'flyhero', name: 'antumi.app' }).success).toBe(true)
+    expect(PullRequestRepo.safeParse({ host: 'gitlab', owner: 'team/sub_1', name: 'app-2' }).success).toBe(true)
   })
 
   it('merges by the ways each host has, and calls it by its name', () => {

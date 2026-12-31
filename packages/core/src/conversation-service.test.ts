@@ -2503,7 +2503,7 @@ describe('ConversationService', () => {
     const manifest = { id: 'acme.board', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
     const open = (projectPaths: string[] = []) => pluginConversationMethods({
       chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-      settings: () => ({}), recentProjects: () => projectPaths, pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+      settings: () => ({}), recentProjects: () => projectPaths, pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, readyTask: async () => {}, archiveQuestion: async () => null
     })['conversations.create']!({ projects: projectPaths, agent: 'codex' }, { manifest, signal: AbortSignal.timeout(5000) })
     const refuseSignIn = async () => {
       await vi.waitFor(() => expect(daemon.written('pipe-1')).toContainEqual(expect.objectContaining({ method: 'initialize' })))
@@ -3751,13 +3751,15 @@ describe('ConversationService', () => {
   it('hands off with the handoff prompt and the user\'s note as the first message, keeping only the note as said', async () => {
     const created = await codexOpens(service.create('codex', []))
     await service.stop(created.id)
-    const handed = await service.handoff(created.id, 'claude', 'watch the tests', false)
+    const handed = await service.handoff(created.id, 'claude', 'watch the tests', false, undefined, { ref: 'r-1' })
     const [first] = daemon.written(handed.sessionId!).filter((frame) => JSON.stringify(frame).includes('"type":"user"'))
     expect(JSON.stringify(first)).toContain('请先阅读 Antumi 移交文件')
     expect(JSON.stringify(first)).toContain('watch the tests')
     await settle()
     expect(service.messages(created.id).filter((message) => message.role === 'user').map((message) => message.text)).toEqual(['watch the tests'])
     expect(service.get(created.id).title).not.toContain('Antumi')
+    // By the ref it was given, which its sender is known by.
+    expect(service.chatPage(created.id).items.filter((item) => item.kind === 'user').map((item) => item.id)).toEqual(['u:r-1'])
   })
 
   it.each(['Look at these screenshots', ''])('attaches images to the first handoff message with note %j', async (note) => {
@@ -3877,8 +3879,9 @@ describe('ConversationService', () => {
     expect(refusals()).toHaveLength(1)
     expect(JSON.stringify(refusals())).toContain('没通过的是这一段：rm -rf build')
     // Claude Code gives a command no input; the folder it works in is one to go to, one in it is not.
-    ask('ask-root', `git -C "${service.get(id).workspacePath}" log -1 && rg foo`)
-    ask('ask-below', `git -C "${service.get(id).workspacePath}/evil" log -1`)
+    const workspace = service.get(id).workspacePath.split(path.sep).join('/')
+    ask('ask-root', `git -C "${workspace}" log -1 && rg foo`)
+    ask('ask-below', `git -C "${workspace}/evil" log -1`)
     await settle()
     expect(approval('ask-root')).toMatchObject({ resolution: 'allowed' })
     expect(approval('ask-below')).toMatchObject({ resolution: 'denied' })
@@ -6167,7 +6170,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'routine says ABC-1')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: async () => {}, readyTask: async () => {}, archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, env: [] }
       await host['conversations.send']!({ id: created.id, text: 'plugin says ABC-1' }, { manifest, signal: AbortSignal.timeout(5000) })
@@ -6185,7 +6188,7 @@ describe('ConversationService', () => {
       await service.send(created.id, 'long work')
       const host = pluginConversationMethods({
         chats: service, origins: { recordMessage() {}, forgetMessage() {}, messagePlugin: () => null }, profiles: { saved: () => null, heldMode: async () => null },
-        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), archiveQuestion: async () => null
+        settings: () => ({}), recentProjects: () => [], pickedFolders: () => [], limits: new PluginRateLimits(), interrupt: (id) => service.interrupt(id), readyTask: async () => {}, archiveQuestion: async () => null
       })
       const manifest = { id: 'other.plugin', version: '1.0.0', engines: { antumi: '*' }, contributes: { sources: [], pages: [] }, access: { antumi: [{ scope: 'conversations:read' as const }], network: [], files: [], processes: [] }, env: [] }
       const caller = { manifest, signal: AbortSignal.timeout(5000) }
@@ -7761,6 +7764,13 @@ describe('ConversationService', () => {
       // Without includeDelegates, includeWaitingMembers also includes only waiting delegated members.
       expect(ids(await rpc['conversations.list']({ includeTasks: true, includeWaitingMembers: true }, connection)))
         .toEqual([plain.id, openChannel.id, delegateWaiting.id, squadWaiting.id, discussionAsking.id].sort())
+
+      // membersOnly leaves out the rest; together the two lists are the whole one.
+      const whole = { includeTasks: true, includeDelegates: true, includeSquads: true }
+      const members = ids(await rpc['conversations.list']({ ...whole, membersOnly: true }, connection))
+      expect(members).toEqual([delegateWaiting.id, delegateIdle.id, squadWaiting.id, squadRunning.id, squadArchived.id].sort())
+      const first = ids(await rpc['conversations.list']({ includeTasks: true, includeWaitingMembers: true }, connection)).filter((id) => id !== discussionAsking.id)
+      expect([...new Set([...first, ...members])].sort()).toEqual(ids(await rpc['conversations.list'](whole, connection)))
 
       // Once the approval is answered, the squad member drops out of the snapshot again.
       await service.respond(squadWaiting.id, 'req-squad', { decision: 'allow' })

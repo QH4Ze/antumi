@@ -6,8 +6,8 @@ import { z } from 'zod'
 import { McpEnvKey, McpHeaderName, McpServerName, McpTransport, type AgentKind, type McpImportCandidate, type McpImportItem, type McpServer, type McpServerInput } from '@antumi/protocol'
 import { planLaunch, readJsonIfExists } from '@antumi/protocol/node'
 import { Rejection } from './rejection'
-import { geminiHome } from './agents/gemini/gemini-cli'
-import { kiroHome } from './agents/kiro/kiro-cli'
+import { geminiHome } from './agents/gemini/gemini-home'
+import { kiroHome } from './agents/kiro/kiro-home'
 
 // A server as an agent's own configuration has it, values and all: read again at import, never
 // kept, never sent to a client.

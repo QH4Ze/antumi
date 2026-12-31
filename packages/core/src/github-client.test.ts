@@ -222,15 +222,26 @@ describe('GitHubClient', () => {
     expect(h.calls).toHaveLength(2)
   })
 
-  it('percent-encodes owner, name, and sha segments in GitHub API paths', async () => {
-    const h = harness((call) => call.path === '/repos/org%2Fbad/repo%3Fx%3D1'
-      ? Response.json({ default_branch: 'main', permissions: { push: true } })
-      : call.path.includes('/check-runs')
-        ? Response.json({ check_runs: [] })
-        : Response.json({ statuses: [] }))
+  it('percent-encodes repository owner and name segments in GitHub API paths', async () => {
+    const weird: PullRequestRepo = { host: 'github', owner: 'org/../../x', name: 'repo#frag' }
+    const encoded = '/repos/org%2F..%2F..%2Fx/repo%23frag'
+    const h = harness((call) => call.path === encoded
+      ? Response.json({ default_branch: 'main', permissions: { push: true, pull: true } })
+      : Response.json(pull()))
+    await h.client.pull(weird, 7)
+    expect(h.calls.map((call) => call.path)).toEqual([encoded, `${encoded}/pulls/7`])
+  })
+
+  it('percent-encodes the repository and commit in both check requests', async () => {
+    const encoded = '/repos/org%2Fbad/repo%3Fx%3D1'
+    const h = harness((call) => call.path === encoded
+      ? Response.json({ default_branch: 'main', permissions: { push: true, pull: true } })
+      : call.path.includes('/check-runs') ? Response.json({ check_runs: [] }) : Response.json({ statuses: [] }))
     await h.client.checks({ host: 'github', owner: 'org/bad', name: 'repo?x=1' }, 'abc/../../def')
-    expect(h.calls[0]?.path).toBe('/repos/org%2Fbad/repo%3Fx%3D1')
-    expect(h.calls[1]?.path).toBe('/repos/org%2Fbad/repo%3Fx%3D1/commits/abc%2F..%2F..%2Fdef/check-runs?per_page=100')
+    const commit = `${encoded}/commits/abc%2F..%2F..%2Fdef`
+    expect(h.calls.map((call) => call.path).sort()).toEqual([
+      encoded, `${commit}/check-runs?per_page=100`, `${commit}/status?per_page=100`
+    ])
   })
 })
 

@@ -123,7 +123,8 @@ export type ModelChoice = Pick<TaskLaunchOptions, 'model' | 'effort'>
 // What an agent takes over with on a handoff; each left out stays as the chat last had it.
 // modelProvider: the provider it runs on from here, null its own account.
 // serviceTier and account: the speed tier and the agent's own account it starts on, null its default.
-export type HandoffChoice = Pick<TaskLaunchOptions, 'permissionMode' | 'model' | 'effort'> & { references?: ChatReference[]; images?: readonly string[]; modelProvider?: string | null } & StageRoute
+// ref: the first message's own, where the caller keeps one.
+export type HandoffChoice = Pick<TaskLaunchOptions, 'permissionMode' | 'model' | 'effort'> & { ref?: string; references?: ChatReference[]; images?: readonly string[]; modelProvider?: string | null } & StageRoute
 // What a stage starts on besides its model and effort; each left out stays as the chat last had it.
 type StageRoute = { serviceTier?: string | null; account?: string | null }
 
@@ -1022,8 +1023,10 @@ export class ConversationService {
   // is: it is not the user's to speak in.
   // includeWaitingMembers additionally returns non-archived squad, group chat or delegated members
   // currently waiting on the user, matching waitingCount without querying SQLite for idle history.
-  list(includeTasks = false, includeSquads = false, includeDelegates = false, includeWaitingMembers = false): Conversation[] {
+  // membersOnly leaves out all but squad and delegated members, for a client that has the rest.
+  list(includeTasks = false, includeSquads = false, includeDelegates = false, includeWaitingMembers = false, membersOnly = false): Conversation[] {
     return this.store.list().flatMap((conversation) => {
+      if (membersOnly && !conversation.squadRunId && !conversation.parentConversationId) return []
       if (this.listed(conversation, includeTasks, includeSquads, includeDelegates)) return [this.withChat(conversation)]
       if (!includeWaitingMembers || !this.waitingMember(conversation, includeTasks)) return []
       const decorated = this.withChat(conversation)
@@ -1923,7 +1926,7 @@ export class ConversationService {
     const rerouted = choice.modelProvider !== undefined
     if (rerouted) this.store.setModelProvider(id, choice.modelProvider ?? null)
     try {
-      return await this.start(id, agent, note, true, { references: choice.references, images, rerouted })
+      return await this.start(id, agent, note, true, { ref: choice.ref, references: choice.references, images, rerouted })
     } catch (error) {
       // The route could not be released, so the handoff did not happen, and the provider it would have taken
       // must not stay on the conversation: only a choice this call made and nothing has since changed is one

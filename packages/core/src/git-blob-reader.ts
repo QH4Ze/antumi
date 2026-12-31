@@ -28,8 +28,18 @@ export class GitBlobReader {
     })
   }
 
-  close(): void {
+  async close(): Promise<void> {
+    // On Windows killing the Git launcher can leave cat-file holding the repository.
+    // Let it finish on EOF before the next operation can remove the directory.
+    const child = this.child
+    this.child = null
     this.fail(new Error('reader closed'))
+    if (!child) return
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => { child.kill(); resolve() }, 1_000)
+      child.once('close', () => { clearTimeout(timer); resolve() })
+      child.stdin.end()
+    })
   }
 
   private start(): ChildProcessWithoutNullStreams {

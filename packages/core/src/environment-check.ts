@@ -39,8 +39,10 @@ function discoverable(): Discoverable[] {
 }
 
 type Options = {
-  // What the agents are started with: core's own PATH, which the daemon shares.
+  // What the agents are started with: core's own PATH.
   pathEnv: string
+  // That PATH as the user's shell has it now, put to use for what core starts from here on.
+  rereadPath?: () => Promise<string>
   platform: NodeJS.Platform
   // Whether the tool has an account to run with; left out for one that has none to have.
   signedIn: Partial<Record<EnvironmentTool, (defaultSignedIn?: boolean | null) => Promise<boolean | null>>>
@@ -160,17 +162,35 @@ async function probeAgentCli(file: string, platform: NodeJS.Platform): Promise<N
 export class EnvironmentService {
   private last: Environment | null = null
   private pending: Promise<Environment> | null = null
+  private rereading: Promise<void> | null = null
+  private pathEnv: string
   private timer: NodeJS.Timeout | null = null
   private readonly now: () => number
 
   constructor(private readonly options: Options) {
     this.now = options.now ?? Date.now
+    this.pathEnv = options.pathEnv
   }
 
   // The last look, if any, without waiting on one.
   current(): Environment | null { return this.last }
 
+  // A look the user asked for, or one after an install: it runs the user's shell to read PATH
+  // again, which the background checks do not.
+  async recheck(): Promise<Environment> {
+    const reread = this.options.rereadPath
+    if (reread) {
+      this.rereading ??= reread().then((pathEnv) => { this.pathEnv = pathEnv })
+        .catch((error: unknown) => console.error('[antumi-core] could not read PATH again', error))
+        .finally(() => { this.rereading = null })
+      await this.rereading
+    }
+    return this.check(true)
+  }
+
   check(refresh = false): Promise<Environment> {
+    // Settings asks for the CLIs' updates beside a recheck: those are to see the new PATH too.
+    if (refresh && this.rereading) return this.rereading.then(() => this.check(true))
     // An explicit refresh after installation must not reuse a look that started before it.
     if (this.pending) return refresh ? this.pending.then(() => this.check(true)) : this.pending
     if (!refresh && this.last && this.now() - this.last.checkedAt < RESULT_TTL_MS) return Promise.resolve(this.last)
@@ -196,7 +216,7 @@ export class EnvironmentService {
   }
 
   private async look(): Promise<Environment> {
-    const { pathEnv, platform } = this.options
+    const { pathEnv, options: { platform } } = this
     const applicationDirs = this.options.applicationDirs ?? (
       platform === 'darwin' ? ['/Applications', join(homedir(), 'Applications')] :
         platform === 'win32' ? [
@@ -251,7 +271,7 @@ export class EnvironmentService {
   }
 
   private async detectTool(tool: EnvironmentTool): Promise<EnvironmentCheck> {
-    const { pathEnv, platform, signedIn, authentication } = this.options
+    const { pathEnv, options: { platform, signedIn, authentication } } = this
     const adapter = isAgentKind(tool) ? adapterOf(tool) : undefined
     const detect = adapter?.detect
     if (detect) {

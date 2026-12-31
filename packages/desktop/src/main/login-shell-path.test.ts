@@ -1,18 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { loginShellPath, markedPath, type ShellRun } from './login-shell-path'
+import type { ShellRun } from '@antumi/protocol/node'
+import { loginShellPath } from './login-shell-path'
 
 const marked = (path: string) => `__ANTUMI_PATH__${path}__ANTUMI_PATH__`
 const extras = '/opt/homebrew/bin:/usr/local/bin:/Users/me/.local/bin'
-
-describe('markedPath', () => {
-  it('reads the PATH between the marks past what rc files printed', () => {
-    expect(markedPath(`Welcome back\n${marked('/a:/b')}`)).toBe('/a:/b')
-  })
-
-  it('takes nothing a shell cut off before the closing mark', () => {
-    expect(markedPath('__ANTUMI_PATH__/a:/b')).toBeNull()
-  })
-})
 
 describe('loginShellPath', () => {
   it('asks an interactive login shell, which reads ~/.zshrc on macOS', async () => {
@@ -32,8 +23,10 @@ describe('loginShellPath', () => {
       asked.push(args.slice(0, -1))
       return args.includes('-i') ? '' : marked('/opt/homebrew/bin:/usr/bin')
     }
-    expect(await loginShellPath('darwin', { PATH: '/usr/bin' }, run, '/Users/me')).toBe('/opt/homebrew/bin:/usr/bin:/usr/local/bin:/Users/me/.local/bin')
+    const notes: string[] = []
+    expect(await loginShellPath('darwin', { PATH: '/usr/bin' }, run, '/Users/me', (line) => notes.push(line))).toBe('/opt/homebrew/bin:/usr/bin:/usr/local/bin:/Users/me/.local/bin')
     expect(asked).toEqual([['-i', '-l', '-c'], ['-l', '-c']])
+    expect(notes).toEqual([expect.stringContaining('/bin/zsh did not give its interactive PATH')])
   })
 
   it('keeps its own PATH when neither shell answers', async () => {

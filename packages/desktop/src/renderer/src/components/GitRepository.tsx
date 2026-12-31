@@ -1,6 +1,6 @@
 import { SupportActions } from './ContactAuthor'
-import { getLanguage, localized, t, tr } from '../i18n'
-import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react'
+import { getLanguage, localized, t, tr, useLocale } from '../i18n'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent } from 'react'
 import type { GitAction, GitBranch, GitCommit, GitComparison, GitDetail, GitHistory, GitResult, GitStatus, GitTag, GitTarget } from '@antumi/protocol'
 import { checkGitOperation, gitTargetKey, RpcError, trackedBranch } from '@antumi/protocol'
 import { openTerminal, useCore, useHostKey, usePerform } from '../core-store'
@@ -403,8 +403,7 @@ function CommitDetail({ target, sha, refreshKey, retry }: { target: GitTarget; s
     return rpc.call('git.detail', { ...target, sha, parent })
   })
   const detail = result?.data
-  const detailFiles = detail ? orderedCommitFiles(detail.files) : []
-  const detailNavigation = file ? createDiffFileNavigation(detailFiles, detailFiles.indexOf(file), setFile) : null
+  const { folders, navigation } = useCommitFiles(detail?.files, file, setFile)
   return <ReadState error={result?.error ?? null} retry={retry}>
     {!detail ? <p className="git-message muted">{t('GitInspector.loadingCommit')}</p> : <>
       <div className="git-detail-meta"><CopyButton text={sha} label={t('GitInspector.copyFullSha')}><span className="mono">{sha.slice(0, 8)}</span></CopyButton><span>{detail.commit.author}</span><time>{new Date(detail.commit.date).toLocaleString(getLanguage())}</time></div>
@@ -413,16 +412,24 @@ function CommitDetail({ target, sha, refreshKey, retry }: { target: GitTarget; s
       {detail.commit.parents.length > 1 && <div className="git-parent">{tr('GitInspector.compareParentCommit', { value1: <ChatPicker label={t('GitInspector.compareParentCommit_1053')} value={detail.parent ?? ''} placeholder={t('GitInspector.parent1')} placement="below"
         options={detail.commit.parents.map((parent, index) => ({ value: parent, label: t('GitInspector.parent', { value1: index + 1, value2: parent.slice(0, 8) }) }))}
         onChange={(parent) => { setParent(parent); setFile(null) }} /> })}</div>}
-      <CommitFiles files={detail.files} select={setFile} />
-      {file && rpc && <FileDiffView file={file} loadKey={`${key}:${file}`} commentKey={`git:${gitTargetKey(target)}\0${target.project}\0${detail.parent ?? ''}..${sha}\0${file}`} load={() => rpc.call('git.diff', { ...target, sha, base: detail.parent, file })} onBack={() => setFile(null)} navigation={detailNavigation} />}
+      <CommitFiles folders={folders} select={setFile} />
+      {file && rpc && <FileDiffView file={file} loadKey={`${key}:${file}`} commentKey={`git:${gitTargetKey(target)}\0${target.project}\0${detail.parent ?? ''}..${sha}\0${file}`} load={() => rpc.call('git.diff', { ...target, sha, base: detail.parent, file })} onBack={() => setFile(null)} navigation={navigation} />}
     </>}
   </ReadState>
 }
 
-function CommitFiles({ files, select }: { files: GitDetail['files']; select: (file: string) => void }) {
-  const folders = groupCommitFiles(files)
-  return <div className="git-commit-files">{folders.map(([folder, entries]) => folder ? <details key={folder} open><summary title={folder}>{folder} · {entries.length}</summary><FileList files={entries} onOpen={select} /></details> : <FileList key="root" files={entries} onOpen={select} />)}{!files.length && <p className="git-message muted">{t('GitInspector.noFileChanges')}</p>}</div>
+function useCommitFiles(files: GitDetail['files'] | undefined, file: string | null, select: (file: string) => void) {
+  const folders = useMemo(() => groupCommitFiles(files ?? []), [files])
+  const viewing = Boolean(file)
+  const paths = useMemo(() => viewing ? orderedCommitFiles(folders) : [], [folders, viewing])
+  const navigation = useMemo(() => file ? createDiffFileNavigation(paths, paths.indexOf(file), select) : null, [paths, file, select])
+  return { folders, navigation }
 }
+
+const CommitFiles = memo(function CommitFiles({ folders, select }: { folders: ReturnType<typeof groupCommitFiles>; select: (file: string) => void }) {
+  useLocale((state) => state.language)
+  return <div className="git-commit-files">{folders.map(([folder, entries]) => folder ? <details key={folder} open><summary title={folder}>{folder} · {entries.length}</summary><FileList files={entries} onOpen={select} /></details> : <FileList key="root" files={entries} onOpen={select} />)}{!folders.length && <p className="git-message muted">{t('GitInspector.noFileChanges')}</p>}</div>
+})
 
 function Comparison({ target, gitRef, kind, direct, setDirect, refreshKey, retry }: { target: GitTarget; gitRef: string; kind: 'tag' | 'branch' | 'commit'; direct: boolean; setDirect: (value: boolean) => void; refreshKey: string; retry: () => void }) {
   const rpc = useCore((s) => s.rpc)
@@ -433,8 +440,7 @@ function Comparison({ target, gitRef, kind, direct, setDirect, refreshKey, retry
     return rpc.call('git.compare', { ...target, ref: gitRef, direct })
   })
   const comparison = result?.data
-  const comparisonFiles = comparison ? orderedCommitFiles(comparison.files) : []
-  const comparisonNavigation = file ? createDiffFileNavigation(comparisonFiles, comparisonFiles.indexOf(file), setFile) : null
+  const { folders, navigation } = useCommitFiles(comparison?.files, file, setFile)
   const range = comparison && <span className="mono">{comparison.base.slice(0, 8)} → {comparison.target.slice(0, 8)}</span>
   return <>
     <label className="git-parent">{tr('GitInspector.compareEndpointsDirectly', { value1: <input type="checkbox" checked={direct} onChange={(event) => { setDirect(event.target.checked); setFile(null) }} /> })}</label>
@@ -443,8 +449,8 @@ function Comparison({ target, gitRef, kind, direct, setDirect, refreshKey, retry
         <p className="git-message">{t('GitInspector.currentBranchHasUniqueCommitsSelectedHasUnique', { value1: comparison.ahead, kind, value3: comparison.behind })}</p>
         <p className="git-message muted">{direct ? tr('GitInspector.bothEndpoints', { range }) : tr('GitInspector.commonAncestorToSelected', { kind, range })}</p>
         <div className="git-comparison-commits">{comparison.commits.map((commit) => <div key={commit.sha}><span className="git-branch-badge">{commit.side === 'current' ? t('GitInspector.currentBranch') : t('GitInspector.selected', { kind })}</span> <span className="mono muted">{commit.sha.slice(0, 8)}</span> {commit.subject}</div>)}{comparison.commits.length >= 100 && <p className="muted">{t('GitInspector.onlyTheFirst100CommitsAreShownOpen')}</p>}</div>
-        <CommitFiles files={comparison.files} select={setFile} />
-        {file && rpc && <FileDiffView file={file} loadKey={`${key}:${file}`} commentKey={`git:${gitTargetKey(target)}\0${target.project}\0${comparison.base}..${comparison.target}\0${file}`} load={() => rpc.call('git.diff', { ...target, sha: comparison.target, base: comparison.base, file })} onBack={() => setFile(null)} navigation={comparisonNavigation} />}
+        <CommitFiles folders={folders} select={setFile} />
+        {file && rpc && <FileDiffView file={file} loadKey={`${key}:${file}`} commentKey={`git:${gitTargetKey(target)}\0${target.project}\0${comparison.base}..${comparison.target}\0${file}`} load={() => rpc.call('git.diff', { ...target, sha: comparison.target, base: comparison.base, file })} onBack={() => setFile(null)} navigation={navigation} />}
       </>}
     </ReadState>
   </>

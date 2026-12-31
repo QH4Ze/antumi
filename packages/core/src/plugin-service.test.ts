@@ -829,6 +829,36 @@ describe('plugin installation and activation', () => {
     expect(plugins.list().find((plugin) => plugin.id === 'demo.pack')?.version).toBe('1.0.0')
   })
 
+  it('asks about the environment variables a version adds', async () => {
+    const from = path.join(root, 'input-env')
+    await pluginFixture(from, { extra: { env: ['TRACKER_TOKEN'] } })
+    await plugins.install({ kind: 'local', path: from })
+    await pluginFixture(from, { version: '1.1.0', extra: { env: ['TRACKER_TOKEN', 'AWS_SECRET_ACCESS_KEY'] } })
+    await expect(plugins.update('demo.source')).rejects.toMatchObject({ reason: 'plugin-access-widened', payload: { added: { ...none, env: ['AWS_SECRET_ACCESS_KEY'] } } })
+    await expect(plugins.update('demo.source', false, { id: 'demo.source', version: '1.1.0', added: none })).rejects.toMatchObject({ reason: 'plugin-access-widened' })
+    expect(plugins.list()[0]?.version).toBe('1.0.0')
+    expect(await plugins.update('demo.source', false, { id: 'demo.source', version: '1.1.0', added: { ...none, env: ['AWS_SECRET_ACCESS_KEY'] } })).toMatchObject({ version: '1.1.0' })
+  })
+
+  it('names the environment variables of a package not installed yet, and holds the install to them', async () => {
+    const from = path.join(root, 'input-env-first')
+    await pluginFixture(from, { extra: { env: ['TRACKER_TOKEN'] } })
+    const source = { kind: 'local' as const, path: from }
+    const shown = await plugins.inspect(source)
+    expect(shown.env).toEqual(['TRACKER_TOKEN'])
+    const approval = { id: shown.id, version: shown.version, access: shown.access ?? null, code: shown.code, env: shown.env }
+    // A folder has no hash, and changed between the look and the install.
+    await pluginFixture(from, { extra: { env: ['TRACKER_TOKEN', 'AWS_SECRET_ACCESS_KEY'] } })
+    await expect(plugins.install(source, false, approval)).rejects.toMatchObject({ reason: 'plugin-package-changed' })
+    await pluginFixture(from, { extra: { env: ['TRACKER_TOKEN'] } })
+    await expect(plugins.install(source, false, { ...approval, env: [] })).rejects.toMatchObject({ reason: 'plugin-package-changed' })
+    await expect(plugins.install(source, false, approval)).resolves.toMatchObject({ version: '1.0.0' })
+    // Installed, and nothing added: the client shows the whole list again.
+    const again = await plugins.inspect(source)
+    expect(again.added).toBeUndefined()
+    expect(again.env).toEqual(['TRACKER_TOKEN'])
+  })
+
   it('installs only the package the user was shown', async () => {
     const zip = async (name: string, version: string, network: string[]) => {
       const directory = path.join(root, `${name}-files`)
@@ -890,6 +920,7 @@ describe('plugin installation and activation', () => {
     const from = path.join(root, 'pack-inspect')
     await packFixture(from, { extra: { name: '评审包', access: { files: [{ path: '~/notes', mode: 'read' }], networkFromSettings: true } } })
     expect(await plugins.inspect({ kind: 'local', path: from })).toEqual({
+      env: [],
       id: 'demo.pack', version: '1.0.0', name: '评审包', code: false, sources: [], pages: [],
       access: { antumi: [], network: [], files: [{ path: '~/notes', mode: 'read' }], processes: [], networkFromSettings: true },
       contributions: [{ kind: 'skill', name: 'skills/review' }, { kind: 'chatCommand', name: 'review' }]
@@ -983,7 +1014,7 @@ describe('plugin installation and activation', () => {
   }
   type MarketRelease = Awaited<ReturnType<typeof marketRelease>>
   // The index and the ZIPs it names; anything else (the GitHub API above all) fails the test.
-  const serveMarket = (entries: (MarketRelease['entry'] & { platforms?: string[] })[], releases: MarketRelease[], flagged: unknown[] = [], other: (input: string) => Response | undefined = () => undefined) => {
+  const serveMarket = (entries: (MarketRelease['entry'] & { platforms?: string[]; env?: string[] })[], releases: MarketRelease[], flagged: unknown[] = [], other: (input: string) => Response | undefined = () => undefined) => {
     const fetch = vi.fn(async (input: string) => {
       if (input === PLUGIN_MARKET_INDEX_URL) return new Response(JSON.stringify({ version: 1, plugins: entries, flagged }))
       if (input === PLUGIN_MARKET_STATS_URL) return new Response('', { status: 404 })
@@ -1185,6 +1216,14 @@ describe('plugin installation and activation', () => {
     expect((await plugins.rollback('antumi.github', '1.0.0')).scanned).toEqual({ version: '1.0.0', at: '2026-12-12' })
     // The newer one is kept on disk: the version menu switches to it, so no update offers it again.
     expect((await plugins.checkUpdates(true))[0]?.update).toMatchObject({ availability: 'current' })
+  })
+
+  it('refuses a listed package that reads other variables than the index says', async () => {
+    const one = await marketRelease('1.0.0')
+    serveMarket([{ ...one.entry, env: ['API_TOKEN'] }], [one])
+    await plugins.market()
+    await expect(plugins.installMarket('antumi.github')).rejects.toThrow('环境变量')
+    expect(plugins.list()).toEqual([])
   })
 
   it('offers the release a refreshed market lists, not the one the last check found', async () => {

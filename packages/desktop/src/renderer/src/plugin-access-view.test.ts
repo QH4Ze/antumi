@@ -32,6 +32,11 @@ describe('what a version adds beyond its list', () => {
     expect(accessView({ ...empty, mcpServers: [{ name: 'acme_tracker', tools: true }] }).brings.map((line) => line.text)).toEqual(['给智能体的工具（acme_tracker）：智能体会把参数发给插件后台，并读它返回的内容'])
     expect(view.brings.map((line) => line.text)).toEqual(['开始含代码：Antumi 会运行它的后台或 MCP 脚本', 'MCP 服务 docs：智能体会把工具调用发到 https://mcp.example.com/mcp', 'MCP 服务 run：智能体会运行插件里的脚本'])
   })
+
+  it('names the environment variables apart from the rest, but no plain folders', () => {
+    expect(accessView({ ...empty, env: ['USERPROFILE', 'APPDATA'] }).env).toEqual([])
+    expect(accessView({ ...empty, env: ['API_TOKEN'] })).toEqual({ antumi: [], declared: [], brings: [], env: [{ id: 'env:API_TOKEN', text: 'API_TOKEN' }] })
+  })
 })
 
 describe('accessView', () => {
@@ -56,7 +61,7 @@ describe('accessView', () => {
   })
 
   it('has no lines for an empty list', () => {
-    expect(accessView(empty)).toEqual({ antumi: [], declared: [], brings: [] })
+    expect(accessView(empty)).toEqual({ antumi: [], declared: [], brings: [], env: [] })
   })
 
   it('renders only what an update adds', () => {

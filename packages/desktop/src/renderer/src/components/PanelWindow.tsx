@@ -1,15 +1,17 @@
+import { lazy, Suspense } from 'react'
 import type { PanelKind } from '../../../shared/panel-window'
 import { useWindow } from '../window-store'
 import { usePanelWindowShortcuts } from '../panel-shortcuts'
-import { BrowserSidePanel } from './BrowserSidePanel'
 import { EachHost, FrontScope } from './HostScopes'
-import { FilesPanel } from './FilesPanel'
-import { GitPanel } from './GitPanel'
-import { SearchPalette } from './SearchPalette'
-import { TerminalPanel } from './TerminalPanel'
 import { ErrorToast } from './ErrorToast'
 import { ProjectTrustDialog } from './ProjectTrustDialog'
 import { useOccludesBrowser } from '../browser-occlusion'
+
+const BrowserSidePanel = lazy(() => import('./BrowserSidePanel').then((m) => ({ default: m.BrowserSidePanel })))
+const FilesPanel = lazy(() => import('./FilesPanel').then((m) => ({ default: m.FilesPanel })))
+const GitPanel = lazy(() => import('./GitPanel').then((m) => ({ default: m.GitPanel })))
+const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ default: m.SearchPalette })))
+const TerminalPanel = lazy(() => import('./TerminalPanel').then((m) => ({ default: m.TerminalPanel })))
 
 // One panel, filling a window that can move to another display or become its own desktop.
 export function PanelWindow({ kind }: { kind: PanelKind }) {
@@ -20,8 +22,8 @@ export function PanelWindow({ kind }: { kind: PanelKind }) {
   return (
     <div className="app panel-window">
       {/* As in the dock: of the host in front, told by what main's window has selected. */}
-      <FrontScope>{kind === 'browser' ? <BrowserSidePanel windowed /> : kind === 'files' ? <FilesPanel windowed /> : kind === 'git' ? <GitPanel windowed /> : <TerminalPanel windowed />}</FrontScope>
-      {kind === 'files' && search && <SearchPalette initial={search} />}
+      <FrontScope><Suspense fallback={null}>{kind === 'browser' ? <BrowserSidePanel windowed /> : kind === 'files' ? <FilesPanel windowed /> : kind === 'git' ? <GitPanel windowed /> : <TerminalPanel windowed />}</Suspense></FrontScope>
+      {kind === 'files' && search && <Suspense fallback={null}><SearchPalette initial={search} /></Suspense>}
       <EachHost><ProjectTrustDialog /></EachHost>
       {error && <ErrorToast message={error} />}
     </div>

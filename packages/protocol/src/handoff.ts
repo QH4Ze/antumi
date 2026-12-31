@@ -18,7 +18,8 @@ export function parseHandoffMessage(text: string): { path: string; note: string 
   const end = trimmed.indexOf(SUFFIX, PREFIX.length)
   if (end < 0) return null
   const handoffPath = trimmed.slice(PREFIX.length, end)
-  if (!handoffPath || /\s/.test(handoffPath)) return null
+  // A home folder's name may have a space in it.
+  if (!handoffPath || /[\r\n]/.test(handoffPath)) return null
   // Antumi's own word on a renewed home, which earlier went in this note, is no part of it.
   const note = trimmed.slice(end + SUFFIX.length).trim()
   return { path: handoffPath, note: note.startsWith(RENEWED_HOME_NOTE) ? note.slice(RENEWED_HOME_NOTE.length).trim() : note }

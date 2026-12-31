@@ -8,7 +8,7 @@ import { HostScope, useHosts } from '../host-scope'
 import { listsOf, mergedSchedules, useLaterHosts } from '../later-list'
 import { agentLabel } from '../labels'
 import { cancelSchedule, clearSchedules, reorderSchedules, rescheduleRun, runAction, runScheduleNow, scheduleState, TARGET_LABEL, UNATTENDED_LABEL, waitingForRunDependencies } from '../schedules'
-import { AgentIcon, ArrowDownIcon, ArrowUpIcon, ClockIcon, CloseIcon, PlayIcon } from './icons'
+import { AgentIcon, ArrowDownIcon, ArrowUpIcon, CalendarCheckIcon, CheckIcon, ClockIcon, CloseIcon, PlayIcon, WarningIcon } from './icons'
 import { AgentsPageHeader } from './AgentsPageHeader'
 import { Mark, SpokenMark } from './HostMark'
 import { AwakeNotice, LaterHostHeading, LaterHostTools, LaterPermissions } from './LaterHosts'
@@ -58,9 +58,16 @@ function Reschedule({ run, disabled }: { run: ScheduledRun; disabled: boolean })
   )
 }
 
-// Who runs it, by the agent's mark; its name is on hover and for a screen reader.
-function ScheduleAgent({ run }: { run: ScheduledRun }) {
-  return <span className="schedule-agent" role="img" aria-label={agentLabel(run.agent)} title={agentLabel(run.agent)}><AgentIcon agent={run.agent} /></span>
+function ScheduleSummary({ run, mark, away }: { run: ScheduledRun; mark: RowMark; away: boolean }) {
+  const host = useHostKey()
+  const action = runAction(run)
+  return <>
+    <span className="schedule-agent" role="img" aria-label={agentLabel(run.agent)} title={agentLabel(run.agent)}><AgentIcon agent={run.agent} /></span>
+    <span className="schedule-main">
+      <button type="button" className="schedule-title" title={run.title} onClick={() => openTarget(host, run)}>{run.title}<SpokenMark mark={mark} interrupted={away} /></button>
+      <span className="schedule-meta" title={action}><Mark mark={mark} interrupted={away} />{TARGET_LABEL[run.target.kind]} · {action}</span>
+    </span>
+  </>
 }
 
 function OpenRow({ run, mark, index, count, now, onMove }: { run: ScheduledRun; mark: RowMark; index: number; count: number; now: number; onMove: (from: number, to: number) => void }) {
@@ -70,13 +77,10 @@ function OpenRow({ run, mark, index, count, now, onMove }: { run: ScheduledRun; 
   const tasks = useCore((state) => state.tasks)
   const waitingDependencies = waitingForRunDependencies(run, tasks)
   return (
-    <li className="schedule-row" data-interrupted={away || undefined}>
+    <li className="schedule-row" data-status={run.status} data-interrupted={away || undefined}>
       <span className="schedule-index">{index + 1}</span>
-      <span className="schedule-main">
-        <button type="button" className="schedule-title" onClick={() => openTarget(host, run)}>{run.title}<SpokenMark mark={mark} interrupted={away} /></button>
-        <span className="schedule-meta" title={runAction(run)}><Mark mark={mark} interrupted={away} /><ScheduleAgent run={run} />{TARGET_LABEL[run.target.kind]} · {runAction(run)}</span>
-      </span>
-      <span className="schedule-state">{scheduleState(run, now, tasks)}</span>
+      <ScheduleSummary run={run} mark={mark} away={away} />
+      <span className="schedule-state">{waiting ? <ClockIcon /> : <PlayIcon />}<span>{scheduleState(run, now, tasks)}</span></span>
       <span className="schedule-actions">
         <button type="button" className="tool-button" aria-label={t('SchedulesPanel.moveEarlier')} data-tooltip={t('SchedulesPanel.moveEarlier')} disabled={away || index === 0} onClick={() => onMove(index, index - 1)}><ArrowUpIcon /></button>
         <button type="button" className="tool-button" aria-label={t('SchedulesPanel.moveLater')} data-tooltip={t('SchedulesPanel.moveLater')} disabled={away || index === count - 1} onClick={() => onMove(index, index + 1)}><ArrowDownIcon /></button>
@@ -84,7 +88,7 @@ function OpenRow({ run, mark, index, count, now, onMove }: { run: ScheduledRun; 
         {waiting && (
           <button
             type="button"
-            className="tool-button"
+            className="tool-button schedule-start"
             aria-label={t('SchedulesPanel.startNow')}
             data-tooltip={waitingDependencies ? t('TaskBoard.waitingForDependencies') : t('SchedulesPanel.startNowIgnoringTimeAndQuota')}
             disabled={away || waitingDependencies}
@@ -94,7 +98,7 @@ function OpenRow({ run, mark, index, count, now, onMove }: { run: ScheduledRun; 
           </button>
         )}
         {waiting && (
-          <button type="button" className="tool-button" aria-label={t('ChatDock.cancelSchedule')} data-tooltip={t('ChatDock.cancelSchedule')} disabled={away} onClick={() => void cancelSchedule(host, run.id)}>
+          <button type="button" className="tool-button schedule-cancel" aria-label={t('ChatDock.cancelSchedule')} data-tooltip={t('ChatDock.cancelSchedule')} disabled={away} onClick={() => void cancelSchedule(host, run.id)}>
             <CloseIcon />
           </button>
         )}
@@ -104,17 +108,13 @@ function OpenRow({ run, mark, index, count, now, onMove }: { run: ScheduledRun; 
 }
 
 function SettledRow({ run, mark, now }: { run: ScheduledRun; mark: RowMark; now: number }) {
-  const host = useHostKey()
   const away = useOutOfReach() !== null
+  const ResultIcon = run.status === 'failed' ? WarningIcon : run.status === 'started' ? CheckIcon : CloseIcon
   return (
     <li className="schedule-row" data-status={run.status} data-interrupted={away || undefined}>
       <span className="schedule-index" />
-      <span className="schedule-main">
-        <button type="button" className="schedule-title" onClick={() => openTarget(host, run)}>{run.title}<SpokenMark mark={mark} interrupted={away} /></button>
-        <span className="schedule-meta" title={runAction(run)}><Mark mark={mark} interrupted={away} /><ScheduleAgent run={run} />{TARGET_LABEL[run.target.kind]} · {runAction(run)}</span>
-      </span>
-      <span className="schedule-state" data-warn={run.status === 'failed' || undefined}>{scheduleState(run, now)}</span>
-      <span className="schedule-actions" />
+      <ScheduleSummary run={run} mark={mark} away={away} />
+      <span className="schedule-state"><ResultIcon /><span>{scheduleState(run, now)}</span></span>
     </li>
   )
 }
@@ -155,17 +155,17 @@ export function SchedulesPanel() {
         <AwakeNotice mode="auto">{(link) => tr('SchedulesPanel.keepComputerAwakeIsOffSchedulesWillNot', { link })}</AwakeNotice>
       </HostScope>)}
       <LaterHostTools of={later} />
-      <section className="worktree-group" aria-label={t('SchedulesPanel.waiting')}>
-        <h3 className="worktree-group-title">{tr('SchedulesPanel.waiting_1507', { value1: open.length })}</h3>
+      <section className="worktree-group schedule-group" aria-label={t('SchedulesPanel.waiting')}>
+        <h3 className="worktree-group-title"><ClockIcon />{tr('SchedulesPanel.waiting_1507', { value1: open.length })}</h3>
         {open.length === 0
-          ? <p className="worktrees-empty muted">{t('SchedulesPanel.noWaitingSchedulesUseTheClockIconIn')}</p>
+          ? <p className="schedule-empty"><ClockIcon /><span>{t('SchedulesPanel.noWaitingSchedulesUseTheClockIconIn')}</span></p>
           : byHost
             ? queues.map(({ host, value }) => value.length > 0 && <Fragment key={host}><LaterHostHeading host={host} count={value.length} /><ul className="worktree-list">{queueRows(host, value)}</ul></Fragment>)
             : <ul className="worktree-list">{queues.flatMap(({ host, value }) => queueRows(host, value))}</ul>}
       </section>
       {settled.length > 0 && (
-        <section className="worktree-group" aria-label={t('SchedulesPanel.recent')}>
-          <h3 className="worktree-group-title">{tr('SchedulesPanel.recent_1510', { value1: settled.length, value2: <button type="button" className="link-button" disabled={clearable.length === 0} onClick={() => clearable.forEach(clearSchedules)}>{t('SchedulesPanel.clearHistory')}</button> })}</h3>
+        <section className="worktree-group schedule-group" aria-label={t('SchedulesPanel.recent')}>
+          <h3 className="worktree-group-title"><CalendarCheckIcon />{tr('SchedulesPanel.recent_1510', { value1: settled.length, value2: <button type="button" className="link-button" disabled={clearable.length === 0} onClick={() => clearable.forEach(clearSchedules)}>{t('SchedulesPanel.clearHistory')}</button> })}</h3>
           {listsOf(settled, byHost).map(({ host: of, rows }) => <Fragment key={of ?? ''}>
             {of && <LaterHostHeading host={of} count={rows.length} />}
             <ul className="worktree-list">{rows.map(({ host, item: run }) => <HostScope key={run.id} host={host}><SettledRow run={run} mark={markOf(host)} now={now} /></HostScope>)}</ul>

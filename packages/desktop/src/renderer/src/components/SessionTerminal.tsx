@@ -5,6 +5,10 @@ import { useInterruptedHosts } from '../host-links'
 import { coreOf } from '../hosts'
 import { t } from '../i18n'
 import { acquirePooledTerminal, pooledRpc, type AcquiredTerminal } from './terminal-pool'
+import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
+import { CopyIcon, DocumentIcon } from './icons'
+import { copyFileText } from '../file-actions'
+import { showError } from '../window-store'
 import { attachTerminalSession } from './terminal-session'
 import { terminalSelectionPlace, trackTerminalSelection, type TerminalSelectionPoint } from './terminal-selection'
 
@@ -25,6 +29,8 @@ export function SessionTerminal({ sessionId, hidden = false, selectionAction }: 
   if (live || !away) held.current = live
   const rpc = held.current ?? (away ? pooledRpc(sessionId) : null)
   const [picked, setPicked] = useState<TerminalSelectionPoint | null>(null)
+  const [menu, setMenu] = useState<{ at: MenuPoint; selection: string } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
   const dismiss = useCallback(() => setPicked(null), [])
 
   // Mounts synchronously before paint so warm pooled terminals appear on the very first frame
@@ -71,18 +77,45 @@ export function SessionTerminal({ sessionId, hidden = false, selectionAction }: 
   useEffect(() => {
     if (hidden) {
       setPicked(null)
+      setMenu(null)
       return
     }
     acquiredRef.current?.term.focus()
   }, [hidden])
 
+  const paste = async () => {
+    const term = acquiredRef.current?.term
+    closeMenu()
+    term?.focus()
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text && term && acquiredRef.current?.term === term) term.paste(text)
+    } catch {
+      showError(t('SessionTerminal.pasteFailed'))
+    }
+  }
+
   // FitAddon sizes rows from the host's box and ignores its padding, so the
   // padding and background live on a frame around a padding-free host.
   return (
-    <div className="terminal-frame" ref={frame} hidden={hidden} data-interrupted={away || undefined}>
+    <div className="terminal-frame" ref={frame} hidden={hidden} data-interrupted={away || undefined}
+      onContextMenu={(event) => {
+        // A browser has its own menu, which pastes; the desktop has none. Over plain http a page may
+        // not read the clipboard, so only the browser's can.
+        if (!window.antumi || window.isSecureContext === false || !slot.current || !(event.target instanceof Node) || !slot.current.contains(event.target)) return
+        event.preventDefault()
+        setPicked(null)
+        setMenu({ at: { x: event.clientX, y: event.clientY, origin: slot.current }, selection: acquiredRef.current?.term.getSelection() ?? '' })
+      }}>
       <div className="terminal-slot" ref={slot} />
       {away && <span className="host-mark-state terminal-away" role="status">{t('HostMark.interrupted')}</span>}
       {picked && selectionAction && <SelectionAction at={picked} frame={frame.current}>{selectionAction(dismiss)}</SelectionAction>}
+      {menu && (
+        <ContextMenu at={menu.at} label={t('SessionTerminal.menu')} onClose={closeMenu}>
+          <MenuItem label={t('SessionTerminal.copy')} icon={<CopyIcon />} disabled={!menu.selection} onSelect={() => { closeMenu(); acquiredRef.current?.term.focus(); void copyFileText(menu.selection) }} />
+          <MenuItem label={t('SessionTerminal.paste')} icon={<DocumentIcon />} disabled={away} onSelect={() => void paste()} />
+        </ContextMenu>
+      )}
     </div>
   )
 }

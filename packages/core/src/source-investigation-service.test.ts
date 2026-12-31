@@ -192,7 +192,7 @@ describe('automatic source investigations', () => {
   describe('GitHub team hub', () => {
     const leaderId = crypto.randomUUID()
     const config = { ...enabled, squadId: crypto.randomUUID(), permissionMode: 'bypass' as const }
-    const proposal: SourceTaskProposal = { title: 'Repair', details: 'Test first', agent: 'cursor', model: 'override', profileId: crypto.randomUUID(), repos: [{ path: '/project' }] }
+    const proposal: SourceTaskProposal = { title: 'Repair', details: 'Test first', agent: 'cursor', model: 'override', profileId: crypto.randomUUID(), repos: [{ path: path.normalize('/project') }] }
     beforeEach(() => {
       team = Squad.parse({ id: config.squadId, name: 'Delivery', leaderId, archivedAt: null, createdAt: 1, updatedAt: 1, members: [
         { id: leaderId, name: 'Lead', agent: 'claude', model: 'opus', effort: 'max', modelProvider: 'corp' },
@@ -1494,6 +1494,113 @@ describe('automatic source investigations', () => {
       expect(store.run(id)).toMatchObject({ status: 'waiting-user', reason: 'issue-changed' })
       expect(stoppedTurns).toEqual([id])
       error.mockRestore()
+    })
+  })
+
+  describe('closing the task of a finished issue', () => {
+    const facts = (statusCategory: SourceTransitions['statusCategory']) => ({ status: statusCategory, statusCategory, options: [] })
+    const flush = async () => { for (let i = 0; i < 5; i++) { await service.tick(); await new Promise((resolve) => setTimeout(resolve, 0)) } }
+    // A pull request under review, its task still standing for it on the board.
+    async function reviewing(typeId = 'pull-request') {
+      await service.save('demo', 'default', enabled)
+      await discover('D-1', 'D-2')
+      const id = launched[0]!.id
+      reserveTask(id)
+      await begin(id)
+      service.canonical(id, 'D-2', typeId)
+      return id
+    }
+    const status = () => tasks.get('reserved-task')?.status
+
+    it.each(['delivered', 'needs_input', undefined] as const)('goes by the pull request, not the report (%s)', async (outcome) => {
+      const id = await reviewing()
+      if (outcome) reports.set(id, outcome)
+      issueFacts = facts('done')
+      await flush()
+      expect(status()).toBe('pending')
+      idle.add(id)
+      await flush()
+      expect(status()).toBe('done')
+    })
+
+    it('leaves it while the pull request is open or cannot be read, and closes it once it leaves the list', async () => {
+      const id = await reviewing()
+      reports.set(id, 'delivered')
+      issueFacts = facts('todo')
+      idle.add(id)
+      await flush()
+      expect(status()).toBe('pending')
+      issueFacts = new Error('offline')
+      await discover('D-1'); await flush()
+      expect(status()).toBe('pending')
+      issueFacts = facts('done')
+      await discover('D-1'); await flush()
+      expect(status()).toBe('pending')
+      clock += 60 * 60_000
+      await discover('D-1'); await flush()
+      expect(status()).toBe('done')
+    })
+
+    it('does not read an issue still listed as open', async () => {
+      const id = await reviewing()
+      issueFacts = facts('todo')
+      idle.add(id)
+      await flush()
+      issueFacts = facts('done')
+      clock += 2 * 60 * 60_000
+      await discover('D-1', 'D-2'); await flush()
+      expect(status()).toBe('pending')
+    })
+
+    it('closes one the user took over, once the agent is done with what they asked', async () => {
+      const id = await reviewing()
+      service.takeover(id)
+      issueFacts = facts('done')
+      await flush()
+      expect(status()).toBe('pending')
+      idle.add(id)
+      pendingDelivery.add(id)
+      await flush()
+      expect(status()).toBe('pending')
+      pendingDelivery.delete(id)
+      await flush()
+      expect(status()).toBe('done')
+      expect(store.run(id)?.status).toBe('handed-over')
+    })
+
+    it('keeps a task whose proposal waits for the user', async () => {
+      const id = await reviewing('bug')
+      service.takeover(id)
+      store.saveRun({ ...store.run(id)!, taskDraft: { id: '3f0c2a52-6a0e-4c5e-9d3b-0b7f3f1c2d4e', task: { title: 'Fix', details: 'Fix it', agent: 'cursor', repos: [{ path: '/project' }] } } })
+      issueFacts = facts('done')
+      idle.add(id)
+      await flush()
+      expect(status()).toBe('pending')
+    })
+
+    it('clears those left from before, and ends a run stopped by its own merge', async () => {
+      const id = await reviewing()
+      idle.add(id)
+      store.saveRun({ ...store.run(id)!, status: 'waiting-user', reason: 'issue-changed', message: '事项已被完成或关闭', stop: { cause: 'done', at: clock } })
+      issueFacts = facts('done')
+      snapshots.set('demo/default', { ...snapshot(), issues: [issue('D-1')] })
+      await service.save('demo', 'default', { ...enabled, enabled: false })
+      makeService()
+      service.reconciled()
+      await flush()
+      expect(status()).toBe('done')
+      expect(store.run(id)).toMatchObject({ status: 'completed', reason: null })
+      expect(store.run(id)?.stop).toBeUndefined()
+    })
+
+    it('leaves another issue closed under its analysis to the user', async () => {
+      const id = await reviewing('bug')
+      idle.add(id)
+      store.saveRun({ ...store.run(id)!, status: 'waiting-user', reason: 'issue-changed', stop: { cause: 'done', at: clock } })
+      issueFacts = facts('done')
+      await discover('D-1'); await flush()
+      expect(status()).toBe('pending')
+      expect(store.run(id)?.status).toBe('waiting-user')
     })
   })
 

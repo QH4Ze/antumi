@@ -1,6 +1,6 @@
 import { SquadMark } from './TeamBadge'
 import type { ChatReferenceTarget } from '@antumi/protocol'
-import { useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from 'react'
+import { useContext, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from 'react'
 import { isDarkTheme, onThemeChange } from '../appearance'
 import { isHeldPaste, mentionLabel } from '../chat-mentions'
 import { shortLink } from '../text-links'
@@ -10,9 +10,10 @@ import { revealFile } from '../desktop-bridge'
 import { openWebPage } from '../browser-state'
 import { memoryChipText, pluginName } from '../plugin-name'
 import { showChatFile } from '../file-actions'
+import { ChatSurfaceContext } from './chat-surface'
 import { t } from '../i18n'
 import { useChatFiles } from './ChatContextMenu'
-import { openAgentProfile } from './AgentProfiles'
+import { openAgentProfile } from '../agent-profile-editor-state'
 import { AgentAvatar } from './AgentAvatar'
 import { FileTypeIcon } from './FileTypeIcon'
 import { AgentIcon, ChatIcon, FolderIcon, GlobeIcon, SquadIcon } from './icons'
@@ -80,11 +81,12 @@ export function ReferenceMark({ target, children, title, disabled, onClick, onMo
 export function useOpenReference(): (target: ChatReferenceTarget) => void {
   const host = useHostKey()
   const scope = useChatFiles()
+  const open = useContext(ChatSurfaceContext)?.openConversation ?? selectConversation
   return (target) => {
     // A draft's paste is no file until its conversation is made.
     if (isHeldPaste(target)) return
     if (target.kind === 'conversation') {
-      if (coreOf(host).getState().conversations[target.id]) selectConversation(target.id)
+      if (coreOf(host).getState().conversations[target.id]) open(target.id)
     }
     else if (target.kind === 'squad') selectSquad(target.id)
     else if (target.kind === 'agent') openAgentProfile(host, target.id)

@@ -21,6 +21,7 @@ import { STEER_TIMING } from './chat-host'
 import { ProjectConfigStore } from './project-config'
 import { ProjectRegistry } from './project-registry'
 import { Rejection } from './rejection'
+import { squadLeaderPrompt } from './squad-prompt'
 import { SquadService } from './squad-service'
 import { BACKGROUND_WAIT_MS } from './background-work'
 import { SquadStore } from './squad-store'
@@ -1056,6 +1057,19 @@ describe('squad execution', () => {
     expect((await squads.create(link)).members[1]?.profileId).toBe(profile.id)
   })
 
+  it.each([true, false])('is led by a saved agent, told to change nothing itself where it only coordinates (%s)', async (coordinator) => {
+    const profile = AgentProfile.parse({ id: id(5), name: 'Lead', agent: 'claude', capability: 'develop', coordinator, createdAt: 0, updatedAt: 0, archivedAt: null })
+    squads.setProfiles(() => profile)
+    await squads.update(squad.id, { ...squad, members: squad.members.map((member) => member.id === squad.leaderId ? { ...member, profileId: profile.id } : member) })
+    await start()
+    const told = JSON.stringify(daemon.written(chats.get(leaderId()).sessionId!))
+    expect(told).toContain('的队长')
+    expect(told.includes('你只协调，不自己改项目里的代码')).toBe(coordinator)
+    expect(told.includes('也可以按团队指令自己动手')).toBe(!coordinator)
+    // Where members work in worktrees of their own, someone else merges for it.
+    expect(squadLeaderPrompt(squads.resolved(squad.id), true).includes('由你在空闲的任务工作区 git merge')).toBe(!coordinator)
+  })
+
   it.each([false, true])('carries a spent Gemini leader handoff into the next message (core restart: %s)', async (restart) => {
     const prepare = vi.spyOn(gemini.launch!, 'prepare').mockResolvedValue({ command: '/fake/gemini' })
     const ready = vi.spyOn(gemini.launch!, 'ready').mockResolvedValue(undefined)
@@ -1499,7 +1513,7 @@ describe('squad execution', () => {
     expect(current().works[0]!.changedFiles).toEqual([path.join('api', 'new.ts')])
     expect(current().works[0]!.result).toContain('非 Git 项目')
     expect(current().works[0]!.result).toContain('scope 外')
-    expect(current().works[0]!.result).toContain(path.join('ui', 'other.ts'))
+    expect(current().works[0]!.result).toContain(JSON.stringify(path.join('ui', 'other.ts')))
   })
 
   it('marks out-of-scope edits in a completed scoped member result', async () => {
@@ -1518,7 +1532,7 @@ describe('squad execution', () => {
     const work = current().works[0]!
     expect(work.state).toBe('completed')
     expect(work.result).toContain('scope 外')
-    expect(work.result).toContain(path.join('ui', 'other.ts'))
+    expect(work.result).toContain(JSON.stringify(path.join('ui', 'other.ts')))
   })
 
   it('still ends a scoped work whose conversation is gone', async () => {
@@ -1542,9 +1556,12 @@ describe('squad execution', () => {
     expect(api.scope).toEqual([path.join(service.get(taskId).repos[0]!.path, 'src', 'api')])
     await releaseLeader()
     await waitFor(() => current().works.filter((work) => work.state === 'running').length === 2)
-    const brief = JSON.stringify(userFrames(workSession(current().works.find((work) => work.id === web.id)!)))
-    expect(brief).toContain('你只能修改这些目录里的文件：src/web')
-    expect(brief).toContain('正同时在这个工作区改文件的成员：Build（src/api）')
+    const frames = userFrames(workSession(current().works.find((work) => work.id === web.id)!))
+    const mentions = (text: string) => expect(frames).toContainEqual(expect.objectContaining({
+      message: expect.objectContaining({ content: expect.stringContaining(text) })
+    }))
+    mentions(`你只能修改这些目录里的文件：${path.join('src', 'web')}`)
+    mentions(`正同时在这个工作区改文件的成员：Build（${path.join('src', 'api')}）`)
   })
 
   it('lets the leader add members to this run for parallel work, without changing the saved team', async () => {

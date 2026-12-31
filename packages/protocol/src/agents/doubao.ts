@@ -22,6 +22,7 @@ export const doubao: AgentDescriptor = {
     role: '通过 doubao acp serve 运行本机的豆包 CLI。',
     install,
     verifyNativeModels: true,
+    signInCommand: 'doubao login',
     signIn: '在终端运行 doubao login'
   },
   usageWhere: '在豆包中查看',

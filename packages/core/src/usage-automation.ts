@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { UsageAutomationEntry, UsageAutomationPolicy, accountUsage, agentDescriptor, quotaVerdict, type AgentAccounts, type AgentKind,
+import { UsageAutomationEntry, UsageAutomationPolicy, accountUsage, agentDescriptor, quotaVerdict, type AgentAccounts, type AgentKind, type QuotaReads,
   type AgentUsage, type ResetCreditOutcome, type UsageAutomationState, type UsageWindow } from '@antumi/protocol'
 import { WarmupUncertain } from './quota-warmup'
 
@@ -17,6 +17,8 @@ export type AutomationDeps = {
   waitForAccounts?(agent?: AgentKind): Promise<void>
   usage(): AgentUsage[]
   refresh(agent: AgentKind, account: string): Promise<void>
+  // How often the user has the agent's quota read. On manual nothing here runs: all of it needs a fresh reading.
+  reads?(agent: AgentKind): QuotaReads
   switchAccount(agent: AgentKind, account: string): string | null
   warmup(agent: AgentKind, account: string): Promise<void>
   consume(agent: AgentKind, account: string, request: string, credit?: string): Promise<ResetCreditOutcome>
@@ -56,6 +58,9 @@ export class UsageAutomation {
   private stopWaiting: (() => void) | null = null
   private readonly stoppedPromise: Promise<void>
   private readonly nextRead = new Map<string, number>()
+  // The daily warmup each account was last read for: its time is worth a read of its own on hourly.
+  private readonly readSlot = new Map<string, string>()
+  private readonly nextWeekRead = new Map<string, number>()
 
   constructor(file: string, private readonly deps: AutomationDeps, private readonly now: () => number = Date.now) {
     this.db = new DatabaseSync(file)
@@ -159,6 +164,10 @@ export class UsageAutomation {
     if (this.deps.switchAccount(agent, account)) return
     const policy = this.state().policies.find((entry) => entry.agent === agent && entry.account === account)
     if (!agentDescriptor(agent).quotaAutomation?.resetCredits || !policy?.weekReset) return
+    // Asked on every pass of the scheduler while a run waits.
+    const scope = `${agent}/${account}`
+    if (this.readEvery(agent) === null || (this.nextWeekRead.get(scope) ?? 0) > this.now()) return
+    this.nextWeekRead.set(scope, this.now() + (this.readEvery(agent) ?? 0))
     await this.locked(agent, account, async () => {
       await this.deps.refresh(agent, account)
       if (this.stopped) return
@@ -196,6 +205,12 @@ export class UsageAutomation {
     }
   }
 
+  // null: not at all.
+  private readEvery(agent: AgentKind): number | null {
+    const reads = this.deps.reads?.(agent) ?? 'auto'
+    return reads === 'manual' ? null : reads === 'hourly' ? HOUR : 5 * 60_000
+  }
+
   private async pass(): Promise<void> {
     const now = this.now()
     const byAgent = new Map<AgentKind, Array<ReturnType<UsageAutomation['state']>['policies'][number]>>()
@@ -212,8 +227,13 @@ export class UsageAutomation {
         if (this.stopped) return
         if (!this.account(policy.agent, policy.account)?.signedIn || (!policy.daily.length && !policy.afterReset && !policy.expiringReset)) continue
         const scope = `${policy.agent}/${policy.account}`
-        if ((this.nextRead.get(scope) ?? 0) > now) continue
-        this.nextRead.set(scope, now + 5 * 60_000)
+        const every = this.readEvery(policy.agent)
+        if (every === null) continue
+        const slot = dailyWarmSlot(policy.daily, policy.timeZone, now)
+        const newSlot = slot !== null && this.readSlot.get(scope) !== slot
+        if ((this.nextRead.get(scope) ?? 0) > now && !(newSlot && every === HOUR)) continue
+        this.nextRead.set(scope, now + every)
+        if (slot) this.readSlot.set(scope, slot)
         await this.locked(policy.agent, policy.account, async () => {
           await this.deps.refresh(policy.agent, policy.account)
           if (this.stopped) return

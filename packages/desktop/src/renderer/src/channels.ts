@@ -24,6 +24,10 @@ export function useChannelFollowUpsSupported(): boolean {
   return useCore((state) => state.rpc?.features.includes('channel-follow-ups') ?? false)
 }
 
+export function useChannelGroupMembersSupported(): boolean {
+  return useCore((state) => state.rpc?.features.includes('channel-group-members') ?? false)
+}
+
 export function useChannelPlatformToolsSupported(): boolean {
   return useCore((state) => state.rpc?.features.includes('channel-platform-tools') ?? false)
 }

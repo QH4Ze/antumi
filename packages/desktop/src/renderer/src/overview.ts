@@ -1,5 +1,5 @@
 import { localized, t } from './i18n'
-import { isHelper } from '@antumi/protocol'
+import { failedUnseen, isHelper } from '@antumi/protocol'
 import type { AgentKind, Conversation, Routine, ScheduledRun, SquadRun, Task } from '@antumi/protocol'
 import type { HostKey } from '../../shared/backend-location'
 import type { OfHost } from './host-scope'
@@ -229,7 +229,7 @@ export function overview(input: OverviewInput): Overview {
   }
   for (const run of schedules) {
     // Automatic quota resumes are represented by their wait, not a user-created failure.
-    if (run.status !== 'failed' || run.target.kind === 'routine' || run.target.kind === 'resume' || run.routineId) continue
+    if (!failedUnseen(run) || run.target.kind === 'resume' || run.routineId) continue
     const row = scheduleRow(run)
     row.failed = true
     row.waits = 1
@@ -333,19 +333,6 @@ export function mergeOverviews(each: readonly OfHost<Overview>[]): Overview<Host
     unread: merged((from) => from.unread, chronological),
     counts: { mine: count('mine'), running: count('running'), next: count('next'), unread: count('unread') }
   }
-}
-
-// What waits on the user, by kind, for the overview's head: "3 等回复 · 1 待验收".
-export function waitBreakdown(rows: readonly OverviewRow[]): string {
-  const counts: Record<string, number> = { [t('overview.awaitingApproval')]: 0, [t('overview.awaitingAnswer')]: 0, [t('overview.awaitingReply')]: 0, [t('SquadWorkPanel.awaitingReview')]: 0, [t('overview.error')]: 0 }
-  for (const row of rows) {
-    const reason = row.attention?.primaryReason
-    const label = row.failed || reason === 'crashed' ? t('overview.error')
-      : reason === 'awaiting' ? (row.attention?.request?.kind === 'question' ? t('overview.awaitingAnswer') : t('overview.awaitingApproval'))
-      : reason === 'reply' ? t('overview.awaitingReply') : reason === 'review' ? t('SquadWorkPanel.awaitingReview') : null
-    if (label) counts[label] = (counts[label] ?? 0) + row.waits
-  }
-  return Object.entries(counts).filter(([, count]) => count > 0).map(([label, count]) => `${count} ${label}`).join(' · ')
 }
 
 // What comes due after today, a run of rows per day: 明天, then the date.

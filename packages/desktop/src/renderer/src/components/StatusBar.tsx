@@ -1,20 +1,23 @@
+import type { Task } from '@antumi/protocol'
 import { localized, t, tr, useLocale } from '../i18n'
+import { failedUnseen } from '@antumi/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { keepsAwake, openConversationDraft, setAwakeMode, toggleTerminalPanel, useAwakeSupported, useFilesScope, useBrowserSupported, useCore, useDashboardSupported, useSchedulesSupported, useWorktreesSupported, useProductHelpEnabled, useHostKey } from '../core-store'
+import { keepsAwake, openConversationDraft, setAwakeMode, toggleTerminalPanel, useAwakeSupported, useFilesScope, useBrowserSupported, useCore, useSchedulesSupported, useWorktreesSupported, useProductHelpEnabled, useHostKey } from '../core-store'
 import { HostScope, useHostKeys } from '../host-scope'
 import { hostName, useSeveralHosts } from '../host-links'
 import { openHostSettings } from '../front-host'
 import type { ConnectionState } from '../host-store'
-import { openGuide, openStats, setOverviewView, setSchedulesOpen, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleDevicesPanel, toggleFilesPanel, toggleGitPanel, togglePluginPanel, togglePortsPanel, useSchedulesOpen, useStatsOpen, useWindow } from '../window-store'
-import { ALL_TABS, useBrowserTabs } from '../browser-state'
+import { openGuide, setSchedulesOpen, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleDevicesPanel, toggleFilesPanel, toggleGitPanel, togglePluginPanel, togglePortsPanel, useSchedulesOpen, useWindow } from '../window-store'
+import { useBrowserTabCount } from '../browser-state'
 import { formatBytes, worktreeRows, worktreeSummary } from '../worktree-groups'
 import { useWorktrees } from '../worktree-store'
 import { useShortcutLabel } from '../keyboard-shortcuts'
+import { projectWebsiteUrl } from '../project-contact'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useCompactToolbar } from '../toolbar-layout'
 import { useDevicesHere } from '../devices'
-import { BoltIcon, BookIcon, BugIcon, ChartIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CoffeeIcon, DanmakuIcon, EmulatorIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, SparkIcon, TerminalIcon } from './icons'
+import { BoltIcon, BookIcon, BugIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CoffeeIcon, DanmakuIcon, EmulatorIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, SparkIcon, TerminalIcon } from './icons'
 import { pluginOwnerName } from '../plugin-owner-name'
 import { PLUGIN_VIEWS_FEATURE, pluginViewEntries, viewMark } from '../plugin-view-surfaces'
 import { pluginPanelKind } from '../utility-panel-order'
@@ -104,25 +107,6 @@ function SettingsButton() {
   )
 }
 
-function StatsButton() {
-  const supported = useDashboardSupported()
-  const open = useStatsOpen()
-  if (!supported) return null
-  return (
-    <button
-      type="button"
-      className="tool-button statusbar-stats"
-      aria-label={t('StatusBar.stats')}
-      aria-pressed={open}
-      data-tooltip={t('StatusBar.stats')}
-      data-tooltip-side="top"
-      onClick={() => open ? setOverviewView('now') : openStats()}
-    >
-      <ChartIcon />
-    </button>
-  )
-}
-
 function HelpButton() {
   const host = useHostKey()
   const helpSupported = useProductHelpEnabled()
@@ -154,6 +138,9 @@ function HelpButton() {
           openConversationDraft(host, [], null, null, null, { text: '', projects: [], agent: helpAgent, model: null, productHelp: true })
         })} />}
         <MenuItem icon={<BookIcon />} label={t('GuideView.guide')} onSelect={() => select(openGuide)} />
+        <a className="menu-item menu-link" role="menuitem" href={projectWebsiteUrl()} target="_blank" rel="noreferrer" onClick={() => setAt(null)}>
+          <span className="menu-item-icon"><GlobeIcon /></span><span className="menu-item-title">{t('SupportSettings.website')}</span>
+        </a>
         <MenuItem icon={<SparkIcon />} label={t('FeatureTour.title')} onSelect={() => select(() => startFeatureTour(host))} />
         <MenuItem icon={<PulseIcon />} label={t('SetupGuide.title')} onSelect={() => select(openSetup)} />
         <MenuItem icon={<BoltIcon />} label={t('KeyboardShortcuts.title')} onSelect={() => select(() => setSettingsOpen(true, 'keyboard-shortcuts'))} />
@@ -194,7 +181,7 @@ function SupportButton() {
       </button>
       {at && <ContextMenu at={at} align="end" above trigger={trigger.current} label={t('SupportSettings.title')} onClose={closeMenu}>
         <MenuItem icon={<ChatIcon />} label={t('StatusBar.joinCommunity')} onSelect={() => { closeMenu(); setCommunityOpen(true) }} />
-        <a className="menu-item feedback-issue-link" role="menuitem" href={issueUrl} target="_blank" rel="noreferrer" onClick={closeMenu}>
+        <a className="menu-item menu-link" role="menuitem" href={issueUrl} target="_blank" rel="noreferrer" onClick={closeMenu}>
           <span className="menu-item-icon"><BugIcon /></span><span className="menu-item-title">{t('StatusBar.submitGitHubIssue')}</span>
         </a>
         <MenuItem icon={<CoffeeIcon />} label={t('SupportSettings.sponsor')} onSelect={() => { closeMenu(); setSponsorOpen(true) }} />
@@ -211,8 +198,9 @@ function SupportButton() {
 function BrowserButton({ side }: { side?: TooltipSide }) {
   const shortcut = usePanelShortcut('toggle-browser')
   const supported = useBrowserSupported()
-  const open = useWindow((s) => s.browserPanelOpen || s.panelWindows.includes('browser'))
-  const count = useBrowserTabs((s) => s[ALL_TABS]?.tabs.length ?? 0)
+  const windowed = useWindow((s) => s.panelWindows.includes('browser'))
+  const open = useWindow((s) => s.browserPanelOpen) || windowed
+  const count = useBrowserTabCount(windowed)
   if (!supported) return null
   return (
     <button
@@ -476,12 +464,14 @@ function AwakeButton() {
   )
 }
 
+const EMPTY_TASKS: Record<string, Task> = {}
+
 // How many worktrees Antumi has laid out and what they take, and how many could go: they are never
 // removed of Antumi's own accord, so this is where the user sees them pile up.
 function WorktreeButton() {
   const supported = useWorktreesSupported()
   const list = useWorktrees((s) => s.list)
-  const tasks = useCore((s) => s.tasks)
+  const tasks = useCore((s) => (supported && list && list.length > 0 ? s.tasks : EMPTY_TASKS))
   const open = useWindow((s) => s.worktreesOpen && !s.marketOpen)
   if (!supported || !list || list.length === 0) return null
   const { count, bytes, cleanable } = worktreeSummary(worktreeRows(list, tasks))
@@ -511,7 +501,7 @@ function ScheduleButton() {
   const open = useSchedulesOpen()
   if (!supported || (runs.length === 0 && !open)) return null
   const waiting = openRuns(runs).length
-  const failed = runs.filter((run) => run.status === 'failed').length
+  const failed = runs.filter(failedUnseen).length
   return (
     <button
       type="button"
@@ -602,7 +592,6 @@ export function StatusBar({ panelsInTitleBar }: { panelsInTitleBar: boolean }) {
     <footer ref={bar} className="statusbar">
       <SettingsButton />
       <HelpButton />
-      <StatsButton />
       <EachHost><ConnectionStatus /></EachHost>
       <UpdatesButton />
       <BarHostMark />

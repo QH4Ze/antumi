@@ -167,6 +167,24 @@ describe('the sidebar splitting into a menu and a list', () => {
   })
 })
 
+describe('the narrower default sidebar', () => {
+  it('takes over a width still at the old default, once', async () => {
+    storage.set('antumi.preferences', JSON.stringify({ sidebarWidth: 320, sidebarMenuCollapsed: false }))
+    const { usePreferences } = await import('./preferences')
+    expect(usePreferences.getState().sidebarWidth).toBe(280)
+    expect(JSON.parse(storage.get('antumi.preferences') ?? '{}')).toMatchObject({ sidebarWidth: 280 })
+  })
+
+  it.each([
+    [{ sidebarWidth: 400 }, 400],
+    [{ sidebarWidth: 320, sidebarWidthDefault: 280 }, 320]
+  ])('leaves a width chosen by the user: %j', async (saved, width) => {
+    storage.set('antumi.preferences', JSON.stringify(saved))
+    const { usePreferences } = await import('./preferences')
+    expect(usePreferences.getState().sidebarWidth).toBe(width)
+  })
+})
+
 describe('windows sharing preferences', () => {
   it('keeps what another window changed when a window with an older copy saves', async () => {
     const main = await import('./preferences')

@@ -29,7 +29,7 @@ describe('asking plugins before an agent acts, through real plugin processes', (
     visible = true
     lines = []
   })
-  afterEach(async () => { await backend.close(); await rm(root, { recursive: true, force: true }) })
+  afterEach(async () => { await backend.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
 
   const install = async (id: string, behavior: Record<string, unknown> = {}, declared: unknown = DECLARED) => {
     const from = path.join(root, `input-${id}`)

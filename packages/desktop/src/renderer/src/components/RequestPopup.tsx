@@ -1,9 +1,7 @@
 import { taskPlanActions } from './task-plan-actions'
 import { getLanguage, t, useLocale } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { create } from 'zustand'
-import type { AgentKind, ChatItem, Conversation, Squad, Task } from '@antumi/protocol'
-import { pathShortener } from '../chat-state'
+import type { AgentKind, Conversation, Squad, Task } from '@antumi/protocol'
 import { useWatchedChatOf } from '../chat-watch'
 import { useHostOf } from '../front-host'
 import { HostScope } from '../host-scope'
@@ -11,23 +9,19 @@ import { hostOf } from '../hosts'
 import { useMerged } from '../merged-hosts'
 import type { HostKey } from '../../../shared/backend-location'
 import { dismissError, useWindow } from '../window-store'
-import { layoutRequestPopup, onRequestPopupAttention, onRequestPopupGeometry, onRequestPopupWanted, openFromRequestPopup, setRequestPopupComposing, setRequestPopupInteractive, type PopupGeometry } from '../desktop-bridge'
+import { layoutRequestPopup, openFromRequestPopup, setRequestPopupComposing, setRequestPopupInteractive } from '../desktop-bridge'
+import { setWanted, useGeometry, useUnseen, useWanted } from '../request-popup-window-state'
 import type { ActionableTarget } from '../attention'
 import { agentLabel } from '../labels'
 import { usePreferences } from '../preferences'
 import { followPopupComposition, islandActivity, popupKey, popupKind, popupLabel, popupQueue, type ActivityEntry, type PopupEntry, type PopupKind } from '../request-popup'
-import { ChatSurfaceContext, type ChatSurface } from './chat-surface'
-import { PendingRequests } from './ChatDock'
-import { ChatRoots } from './ChatMarkdown'
-import type { RequestItem } from './ChatRequestCards'
-import { ChatPaths } from './ChatToolCard'
+import type { ChatSurface } from './chat-surface'
 import { scheduleErrorToastDismiss } from './ErrorToast'
 import { CountHostMark, RowHostMark } from './HostMark'
 import { AgentIcon, ChevronRightIcon, CloseIcon, DocumentIcon, HelpIcon, LockIcon, PopInIcon } from './icons'
 import { ProfileAvatar } from './AgentAvatar'
 import { AntHead, AntMoodMark, antMood } from './AntHead'
-
-type StateItem = Extract<ChatItem, { kind: 'state' }>
+import { StandaloneRequests, useStandaloneRequests } from './StandaloneRequests'
 
 const NONE_CLOSED: ReadonlySet<string> = new Set()
 // Asked for, with nothing to show by then (answered in the meantime): the card stays down.
@@ -37,30 +31,7 @@ const EAR_MARKS = 3
 // The header's mark of what is asked: the words are its label, for the pointer and a reader.
 const KIND_ICON: Record<PopupKind, JSX.Element> = { question: <HelpIcon />, plan: <DocumentIcon />, permission: <LockIcon /> }
 
-// Whether the main window wants the card up. Followed from the page's start: main says so as soon
-// as the page loads, which may be before React has mounted anything to hear it.
-const useWanted = create<boolean>()(() => false)
-const setWanted = (wanted: boolean) => useWanted.setState(wanted, true)
-// How main placed the window: an island over the menu bar, or a plain card under it.
-const useGeometry = create<PopupGeometry>()(() => ({ island: false, notch: null, maxHeight: 0 }))
-// The chats with a reply the user has not looked at, as the main window says: it alone knows.
-const useUnseen = create<ReadonlySet<string>>()(() => new Set())
-
-export function followRequestPopup(): void {
-  onRequestPopupWanted(setWanted)
-  onRequestPopupAttention((unseen) => useUnseen.setState(new Set(unseen), true))
-  // How the card is drawn (styles.css): an island, joined to the notch when there is one.
-  onRequestPopupGeometry((geometry) => {
-    const { island, notch, maxHeight } = geometry
-    const root = document.documentElement
-    if (island) root.dataset.island = notch ? 'notch' : 'floating'
-    else delete root.dataset.island
-    root.style.setProperty('--notch-width', `${notch?.width ?? 0}px`)
-    root.style.setProperty('--notch-height', `${notch?.height ?? 0}px`)
-    root.style.setProperty('--popup-max-height', `${maxHeight}px`)
-    useGeometry.setState(geometry, true)
-  })
-}
+export { followRequestPopup } from '../request-popup-window-state'
 
 // The card's chat does what the card cannot in the main window, where the whole of it is.
 export function popupSurface(host: HostKey, entry: PopupEntry, conversation: Conversation | undefined, tasks: Record<string, Task>, squads: Record<string, Squad>): ChatSurface {
@@ -118,17 +89,8 @@ export function RequestPopup() {
   // The queue is of every host; the request on show is answered on its own.
   const host = useHostOf(entry?.conversationId ?? null)
   const items = useWatchedChatOf(host, entry?.conversationId ?? null)
-  const pending = useMemo(
-    () => items.filter((item): item is RequestItem => (item.kind === 'approval' || item.kind === 'question') && item.resolution === null),
-    [items, getLanguage()]
-  )
-  const tools = useMemo(() => new Map(items.flatMap((item) => (item.kind === 'tool' ? [[item.id, item] as const] : []))), [items, getLanguage()])
-  const state = useMemo(() => items.findLast((item): item is StateItem => item.kind === 'state') ?? null, [items, getLanguage()])
-  const roots = useMemo(
-    () => (conversation ? (conversation.projectPaths.length ? conversation.projectPaths : [conversation.workspacePath]) : []),
-    [conversation, getLanguage()]
-  )
-  const shorten = useMemo(() => pathShortener(roots), [roots, getLanguage()])
+  const requests = useStandaloneRequests(conversation, items)
+  const { pending } = requests
   const surface = useMemo(() => (entry ? popupSurface(host, entry, conversation, tasks, squads) : null), [host, entry, conversation, tasks, squads, getLanguage()])
 
   useEffect(() => (error ? scheduleErrorToastDismiss(dismissError).cancel : undefined), [error])
@@ -280,15 +242,9 @@ export function RequestPopup() {
               <button type="button" className="request-popup-close" aria-label={t('RequestPopup.collapseShowAgainForNewRequests')} title={t('RequestPopup.collapseShowAgainForNewRequests')} onClick={close}><CloseIcon /></button>
             </header>
             {error && <p className="request-popup-error" role="alert">{error}</p>}
-            <ChatSurfaceContext.Provider value={surface}>
-              <ChatPaths.Provider value={shorten}>
-                <ChatRoots.Provider value={roots}>
-                  {pending.length > 0
-                    ? <PendingRequests conversation={conversation} pending={pending} tools={tools} modes={state?.permissionModes ?? []} escapeToSkip={false} />
-                    : <p className="request-popup-loading">{t('DashboardPanel.loading')}</p>}
-                </ChatRoots.Provider>
-              </ChatPaths.Provider>
-            </ChatSurfaceContext.Provider>
+            {pending.length > 0
+              ? <StandaloneRequests conversation={conversation} requests={requests} surface={surface} />
+              : <p className="request-popup-loading">{t('DashboardPanel.loading')}</p>}
           </section>
           </HostScope>
         )}

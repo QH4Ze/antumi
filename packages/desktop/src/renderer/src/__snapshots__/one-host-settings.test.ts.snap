@@ -89,7 +89,7 @@ exports[`draws agents as before 1`] = `
 </div>
 <details class="environment-search-path">
 <summary>Antumi searches these directories for commands (0)</summary>
-<p class="settings-row-description">The PATH used to start Agents. Add your CLI’s folder to PATH and restart Antumi.</p>
+<p class="settings-row-description">The PATH used to start Agents. If your CLI is elsewhere, add its folder to PATH in your shell, then scan again. On Windows, restart the computer.</p>
 <ul class="mono">
 </ul>
 </details>
@@ -1262,7 +1262,7 @@ exports[`draws webhooks as before 1`] = `
 
 exports[`lists the sections as before 1`] = `
 "<div class="settings">
-<aside class="settings-nav" aria-label="Settings categories" style="--sidebar-width:320px">
+<aside class="settings-nav" aria-label="Settings categories" style="--sidebar-width:280px">
 <div class="settings-nav-top">
 <h1>Settings</h1>
 <button type="button" class="settings-back">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bridgeControl } from './bridge-protocol'
+import { bridgeControl, bridgeUrl } from './bridge-protocol'
 
 describe('the bridge\'s messages to a computer', () => {
   it('reads a grant only as the bridge sent it, and a withdrawal', () => {
@@ -15,5 +15,10 @@ describe('the bridge\'s messages to a computer', () => {
       { ...grant, pass: 7 },
       { ...grant, exp: 1.5 }
     ]) expect(bridgeControl(JSON.stringify(bad))).toBeNull()
+  })
+
+  it('is dialled without TLS whatever its port', () => {
+    expect(bridgeUrl('bridge.example')).toBe('ws://bridge.example:7830')
+    expect(bridgeUrl('bridge.example:443')).toBe('ws://bridge.example:443')
   })
 })

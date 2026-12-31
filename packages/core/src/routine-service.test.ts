@@ -245,10 +245,14 @@ describe('RoutineService', () => {
     serve()
   })
 
-  afterEach(async () => {
+  async function stopServices(): Promise<void> {
     await schedules.stop()
     routines.stop()
     await questions.stop()
+  }
+
+  afterEach(async () => {
+    await stopServices()
     projects.close()
     store.close()
     tasks.close()
@@ -333,8 +337,7 @@ describe('RoutineService', () => {
     const first = runs(routine.id)[0]!
     const sessionId = conversations.get(first.conversationId!).sessionId!
     await conversations.stop(first.conversationId!)
-    await schedules.stop()
-    routines.stop()
+    await stopServices()
     serve()
     routines.start()
     schedules.start()
@@ -397,8 +400,7 @@ describe('RoutineService', () => {
     await settle()
     // Core stops after sending but before confirming this start, with the chat already attached.
     withTestDatabase(database, (raw) => raw.prepare("UPDATE scheduled_runs SET status = 'starting', settled_at = NULL WHERE id = ?").run(second.id))
-    await schedules.stop()
-    routines.stop()
+    await stopServices()
     serve()
     schedules.start()
     await tick()
@@ -416,8 +418,7 @@ describe('RoutineService', () => {
     if (!live) await conversations.stop(conversationId)
     withTestDatabase(database, (raw) => raw.prepare(`UPDATE scheduled_runs
       SET status = 'starting', settled_at = NULL, finished_at = NULL, outcome = NULL, result = NULL WHERE id = ?`).run(first.id))
-    await schedules.stop()
-    routines.stop()
+    await stopServices()
     serve()
     schedules.start()
     const { sessions } = await daemon.request('list', {})
@@ -1147,8 +1148,7 @@ describe('RoutineService', () => {
       expect(routines.get(routine.id)?.nextRunAt).toBe(dueAt)
       precheck = () => new Promise(() => {})
       await tick()
-      await schedules.stop()
-      routines.stop()
+      await stopServices()
       expect(prechecked.at(-1)![2].aborted).toBe(true)
       serve()
       routines.start()
@@ -1366,9 +1366,7 @@ describe('RoutineService', () => {
       return { runId: run!.id, requestId: conversations.get(run!.id).userQuestion!.requestId }
     }
     async function restart(): Promise<void> {
-      await schedules.stop()
-      routines.stop()
-      await questions.stop()
+      await stopServices()
       serve()
       await conversations.reconcile((await daemon.request('list', {})).sessions)
       questions.tick()

@@ -303,7 +303,8 @@ export class ChannelService {
     // it, it stays as stored; a new one left out is locked.
     const open = fields.open ?? existing?.open ?? false
     const ownerOpen = fields.ownerOpen ?? existing?.ownerOpen
-    const unfit = checkChannelConnections(profile, channelOpenings({ open, ownerOpen, allowedUsers: fields.allowedUsers }))
+    const allowGroupMembers = fields.allowGroupMembers ?? existing?.allowGroupMembers ?? false
+    const unfit = checkChannelConnections(profile, channelOpenings({ open, ownerOpen, allowedUsers: fields.allowedUsers, allowedPlaces: fields.allowedPlaces, allowGroupMembers }))
     if (unfit) throw new Rejection(unfit, `${agentDescriptor(profile.agent).label} cannot answer from a chat platform`)
     // The agent its tasks are given to is one that takes tasks; one named before that no longer
     // does stays named, and its tasks then go to no saved agent (TaskService.createChannelTask).
@@ -350,6 +351,7 @@ export class ChannelService {
     const reconnects = !existing || descriptor.credentials.some(({ key }) => payload[key] !== kept[key])
     const next: StoredChannel = {
       enabled: fields.enabled ?? true, projectPaths, allowedUsers: [...new Set(fields.allowedUsers ?? [])], allowedPlaces: [...new Set(fields.allowedPlaces ?? [])],
+      allowGroupMembers,
       allowDirect: fields.allowDirect ?? false, allowTaskCreation: fields.allowTaskCreation ?? existing?.allowTaskCreation ?? false,
       platformTools: fields.platformTools ? givenTools(fields.platform, fields.platformTools) : existing?.platformTools,
       docLocation: fields.docLocation !== undefined ? fields.docLocation : existing?.docLocation,

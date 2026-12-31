@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Conversation, type ConversationRequest, type Task } from '@antumi/protocol'
+import { t } from './i18n'
 import { commandFits, opensToAnswer, quickAnswer, requestIsCommand, requestText, tasksToReview, waitingContext, waitingConversations } from './waiting-items'
 
 const approval: ConversationRequest = { requestId: 'r1', kind: 'approval', tool: 'Bash', title: 'npm test /work/app/src', decisions: ['allow', 'deny'], open: 1 }
@@ -39,6 +40,15 @@ describe('what waits on the user', () => {
 
   it('counts the tasks handed back for review', () => {
     expect(tasksToReview({ a: task('review'), b: task('running'), c: task('review') })).toBe(2)
+  })
+
+  it('counts a pull request review once its agent has stopped', () => {
+    const working = chat({ chat: { turn: 'running' } })
+    const review = { ...task('pending'), sourceInvestigationOnly: true, sourceInvestigationConversationId: working.id,
+      source: { provider: 'github', instance: 'default', name: 'GitHub', key: 'acme/demo#1', url: 'https://github.com/acme/demo/pull/1' } }
+    expect(tasksToReview({ a: review }, byId(working))).toBe(0)
+    expect(tasksToReview({ a: review }, byId({ ...working, chat: { turn: 'idle' } }))).toBe(1)
+    expect(tasksToReview({ a: { ...review, source: { ...review.source, url: 'https://github.com/acme/demo/issues/1' } } }, byId(working))).toBe(0)
   })
 })
 
@@ -90,7 +100,7 @@ describe('answering where a waiting conversation is shown', () => {
     expect(waitingContext(waiting(), undefined)).toBe('app')
     expect(waitingContext(waiting(), caller)).toContain('Lead')
     // A team's or a group chat's member says so, before where it works.
-    expect(waitingContext({ ...waiting(), squadRunId: '22222222-2222-4222-8222-222222222222' }, undefined)).toBe('Team member · app')
-    expect(waitingContext({ ...waiting(), discussionId: '44444444-4444-4444-8444-444444444444' }, undefined)).toBe('Group chat member · app')
+    expect(waitingContext({ ...waiting(), squadRunId: '22222222-2222-4222-8222-222222222222' }, undefined)).toBe(`${t('teamMember')} · app`)
+    expect(waitingContext({ ...waiting(), discussionId: '44444444-4444-4444-8444-444444444444' }, undefined)).toBe(`${t('groupMember')} · app`)
   })
 })

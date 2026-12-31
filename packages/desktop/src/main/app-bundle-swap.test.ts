@@ -1,10 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bundleOf, leftovers, relaunchBundle, swapBlocked, swapInto } from './app-bundle-swap'
+import { bundleOf, leftovers, relaunchBundle, swapBlocked, swapInto, teamRequirement } from './app-bundle-swap'
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
@@ -74,6 +74,10 @@ describe('app bundle swap', () => {
     expect(bundleOf('/usr/local/bin/electron')).toBeNull()
   })
 
+  it.runIf(process.platform === 'darwin')('asks codesign for the team in a form it reads as a requirement', () => {
+    expect(execFileSync('/usr/bin/csreq', ['-r', teamRequirement('ABCDE12345'), '-t'], { encoding: 'utf8' })).toContain('ABCDE12345')
+  })
+
   it.each(['Documents', 'Desktop', 'Downloads'])('does not list a bundle parent under %s on launch', async (place) => {
     const bundle = join(homedir(), place, 'build', 'Antumi.app')
     vi.mocked(readdir).mockClear()
@@ -81,7 +85,7 @@ describe('app bundle swap', () => {
     expect(readdir).not.toHaveBeenCalled()
   })
 
-  it.each(['/Applications', join(homedir(), 'Applications')])('keeps launch cleanup in %s', async (folder) => {
+  it.each([join('/Applications'), join(homedir(), 'Applications')])('keeps launch cleanup in %s', async (folder) => {
     const bundle = join(folder, 'Antumi.app')
     vi.mocked(readdir).mockClear().mockResolvedValueOnce([])
     await leftovers(bundle, 'install')

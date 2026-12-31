@@ -1,3 +1,4 @@
+import { shouldSubmitPickerSearch } from './ChatPicker'
 import { localized, t, tr } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { checkSwitchBranch, type CommitPushResult, type CommitResult, type Conversation, type GitTarget, type ProjectBranches, type ProjectHead } from '@antumi/protocol'
@@ -53,7 +54,7 @@ function SwitchList({ option, onPick, onLeave }: { option: ProjectBranches; onPi
   const pickable = (ref: string) => ref !== current && !option.elsewhere[ref]
   const onKey = (event: KeyboardEvent) => {
     const first = refs.find(pickable)
-    if (event.key === 'Enter' && first) {
+    if (first && shouldSubmitPickerSearch(event.nativeEvent)) {
       event.preventDefault()
       onPick(first)
     }
@@ -99,7 +100,7 @@ function CreateForm({ onCreate }: { onCreate: (name: string) => void }) {
         value={name}
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') submit()
+          if (shouldSubmitPickerSearch(event.nativeEvent)) submit()
         }}
         placeholder={t('ConversationBranches.newBranchNameEGFixLogin')}
         aria-label={t('ConversationBranches.newBranchName')}

@@ -21,5 +21,7 @@ export type PluginRun = z.infer<typeof PluginRun>
 
 // totals count every run since core started, runs holds the latest, newest first. A timeout counts
 // as a failure, a cancelled call does not.
-export const PluginRunLog = z.object({ totals: z.object({ runs: z.number(), failures: z.number(), durationMs: z.number() }), runs: z.array(PluginRun) })
+// running: the process it keeps (feature plugin-background), while it runs: since when, its latest
+// output and the memory it holds, where the system says. Its time is in no total.
+export const PluginRunLog = z.object({ running: z.object({ at: z.number(), output: z.array(z.string()), memoryBytes: z.number().optional() }).optional(), totals: z.object({ runs: z.number(), failures: z.number(), durationMs: z.number() }), runs: z.array(PluginRun) })
 export type PluginRunLog = z.infer<typeof PluginRunLog>

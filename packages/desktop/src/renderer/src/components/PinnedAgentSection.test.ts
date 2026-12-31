@@ -22,10 +22,10 @@ const profile = AgentProfile.parse({ id, name: '代码审查', agent: 'claude', 
 const conversation = Conversation.parse({ id: '22222222-2222-4222-8222-222222222222', title: '检查改动', titleLocked: false, profile, agent: 'claude', workspacePath: '/project', projectPaths: ['/project'], managedWorkspace: false, sessionId: 'session', chat: { turn: 'running' }, createdAt: 1, updatedAt: 1 })
 const home = { ...conversation, id: '33333333-3333-4333-8333-333333333333', title: '代码审查', chat: { turn: 'idle' as const } }
 
-const render = (props: { items?: ListItem[]; homes?: Map<string, Conversation>; searching?: boolean; current?: string | null } = {}) => {
+const render = (props: { now?: number; items?: ListItem[]; homes?: Map<string, Conversation>; searching?: boolean; current?: string | null } = {}) => {
   const agents: HostAgentEntry[] = [{ profile, host: TEST_HOST, home: props.homes?.get(id) ?? null, items: props.items ?? [conversationItem(conversation)] }]
   return renderToStaticMarkup(createElement(PinnedAgentSection, {
-    agents, searching: props.searching ?? false, current: props.current ?? null, now: 60_000 * 5,
+    agents, searching: props.searching ?? false, current: props.current ?? null, now: props.now ?? 60_000 * 5,
     rows: (entry: HostAgentEntry) => entry.items.map((item) => createElement('li', { key: item.id, 'data-row': item.id }))
   }))
 }
@@ -96,10 +96,10 @@ it('rings the agent by all it has going, waiting first, and marks what is unread
 it('says what is booked where nothing is going on, with no ring for it', () => {
   const idle = { ...conversation, chat: { turn: 'idle' as const } }
   testCore.setState({ conversations: { [idle.id]: idle }, schedules: [ScheduledRun.parse({
-    id: '44444444-4444-4444-8444-444444444444', target: { kind: 'conversation', conversationId: idle.id, text: '看 CI', wake: true }, title: 't', agent: 'claude', notBefore: 60_000 * 65, resetsAt: null,
+    id: '44444444-4444-4444-8444-444444444444', target: { kind: 'conversation', conversationId: idle.id, text: '看 CI', wake: true }, title: 't', agent: 'claude', notBefore: new Date(2025, 0, 1, 9, 5).getTime(), resetsAt: null,
     status: 'waiting', conversationId: idle.id, attempts: 0, error: null, createdAt: 1, settledAt: null
   })] })
-  expect(render()).toMatch(/data-state="scheduled"[^>]*>\d\d:05 叫醒</)
+  expect(render({ now: new Date(2025, 0, 1, 8, 5).getTime() })).toMatch(/data-state="scheduled"[^>]*>09:05 叫醒</)
   expect(render()).toContain('data-glyph="idle"')
   expect(render()).not.toContain('agent-status-ring')
 })

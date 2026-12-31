@@ -1,5 +1,5 @@
-import { localized, t, tr } from '../i18n'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { localized, t, tr, useLocale } from '../i18n'
+import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type ChangedFile, type Commit, type FileDiff, type FolderChanges, type RepoChanges, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { revealChatEdit } from '../window-store'
@@ -223,6 +223,10 @@ export function CommitList({ commits, label }: { commits: readonly Commit[]; lab
 // reads when there are none.
 export function ChangedFiles({ label, files, empty, onOpen }: { label: string; files: readonly ChangedFile[]; empty: string; onOpen: (file: string) => void }) {
   const view = usePreferences((p) => p.changedFilesView)
+  // Callers pass a new onOpen each time; the rows keep one that calls the latest.
+  const latestOpen = useRef(onOpen)
+  latestOpen.current = onOpen
+  const open = useCallback((file: string) => latestOpen.current(file), [])
   if (files.length === 0) {
     return (
       <>
@@ -253,10 +257,18 @@ export function ChangedFiles({ label, files, empty, onOpen }: { label: string; f
           {view === 'tree' ? <ListIcon /> : <TreeIcon />}
         </button>
       </summary>
-      {view === 'tree' ? <FileTree nodes={changedFileTree(files)} onOpen={onOpen} /> : <FileList files={files} onOpen={onOpen} />}
+      <ChangedFileRows files={files} view={view} onOpen={open} />
     </details>
   )
 }
+
+// Drawn again only for other files or the other view: dragging the panel's edge redraws the
+// inspector on every move, and the rows are nearly all of what that costs.
+const ChangedFileRows = memo(function ChangedFileRows({ files, view, onOpen }: { files: readonly ChangedFile[]; view: Preferences['changedFilesView']; onOpen: (file: string) => void }) {
+  // t() reads the language outside React, and memo keeps the inspector's redraw from reaching this.
+  useLocale((state) => state.language)
+  return view === 'tree' ? <FileTree nodes={changedFileTree(files)} onOpen={onOpen} /> : <FileList files={files} onOpen={onOpen} />
+})
 
 // Lines added and removed, in the colours the chat's change summary uses.
 function LineCounts({ className, added, removed }: { className: string; added: number; removed: number }) {
@@ -331,7 +343,7 @@ const DIFF_LAYOUT_LABEL: Record<Preferences['diffLayout'], string> = localized((
 // commentKey names the diff for comments on its lines, where the inspector has a chat to send them
 // to; it outlasts a reload, as loadKey does not.
 // edit is the turn that changed the file, offered once git no longer has it changed.
-export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, navigation }: {
+export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, navigation, withoutGit = false }: {
   file: string
   loadKey: string
   commentKey?: string
@@ -339,6 +351,8 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, na
   onBack: () => void
   edit?: ChatEdit | null
   navigation?: DiffFileNavigation | null
+  // Git reads nothing in the file's project, which is why it has no diff.
+  withoutGit?: boolean
 }) {
   const conversationId = useContext(DiffCommentConversation)
   const [result, setResult] = useState<{ key: string; diff: FileDiff | null; gone: boolean } | null>(null)
@@ -441,7 +455,7 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, na
         <p className="inspector-empty muted">{t('Inspector.loadingDiff')}</p>
       ) : !shown.diff ? (
         <div className="inspector-empty muted">
-          <p>{shown.gone ? t('Inspector.thisFileIsNoLongerChangedItMay') : t('Inspector.failedToReadDiff')}</p>
+          <p>{shown.gone && withoutGit ? t('Inspector.noGitRepository') : shown.gone ? t('Inspector.thisFileIsNoLongerChangedItMay') : t('Inspector.failedToReadDiff')}</p>
           {shown.gone && edit && <button type="button" className="button" onClick={() => revealChatEdit(edit)}>{t('Inspector.viewThisTurnSEdits')}</button>}
         </div>
       ) : (
