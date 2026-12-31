@@ -63,6 +63,9 @@ export type TestPlugin = {
   remember(message: PluginMemoryMessage): Promise<void>
   // Asked whether or not the call matches the manifest, as promptContext is.
   beforeTool(call: PluginToolCall): Promise<PluginBeforeToolAnswer>
+  // Starts the process that stays, and resolves once its handler has set up; stop is Antumi telling it
+  // to stop, and resolves at once: wait for what the handler closes yourself. Rejects when the handler throws.
+  background(): Promise<{ stop(): void }>
   // name as the manifest has it, without the plugin's prefix an agent sees. The conversation reaches
   // the tool only with conversations:read, as from Antumi.
   tool(name: string, args?: Record<string, Json>, conversationId?: string): Promise<PluginToolResult>
@@ -92,8 +95,9 @@ export function testPlugin(options: TestPluginOptions): TestPlugin {
   const storage: TestPlugin['storage'] = new Map()
   const host = fakeHost(manifest, { ...storageAnswers(storage), ...answers }, new Set(hostMethods === 'unsaid' ? PLUGIN_HOST_UNSAID_METHODS : hostMethods === 'none' ? [] : hostMethods))
 
-  // One call as Antumi makes it: a runtime of its own, a handshake, then the operation.
-  const run = <M extends (typeof PLUGIN_ANSWERED_METHODS)[number] | 'page'>(method: M, params: object) => new Promise<PluginResult<M>>((resolve, reject) => {
+  // One call as Antumi makes it: a runtime of its own, a handshake, then the operation. ending: closes
+  // the runtime of one that stays, which answers nothing.
+  const run = <M extends (typeof PLUGIN_ANSWERED_METHODS)[number] | 'page'>(method: M, params: object, registration: PluginRegistration = options, ending?: AbortSignal) => new Promise<PluginResult<M>>((resolve, reject) => {
     const call = { type: 'call', id: 'call', method, params: pluginSchemas[method].params.parse({ ...params, context }) }
     let cause: unknown
     const stop = (error: unknown) => {
@@ -103,7 +107,7 @@ export function testPlugin(options: TestPluginOptions): TestPlugin {
     const cancel = () => stop(new SourceError('request-failed', '插件调用已取消'))
     // Never sooner than the handler's own next step, as from another process.
     const reply = (message: object) => nextTick(() => { runtime.receive(wire(message)).catch(stop) })
-    const runtime = pluginRuntime(options, {
+    const runtime = pluginRuntime(registration, {
       failed: (error) => { cause = error },
       broken: () => stop(new Error('The plugin runtime refused a message from the test host')),
       send(sent) {
@@ -130,6 +134,7 @@ export function testPlugin(options: TestPluginOptions): TestPlugin {
     })
     if (signal?.aborted) { cancel(); return }
     signal?.addEventListener('abort', cancel, { once: true })
+    ending?.addEventListener('abort', () => runtime.close(), { once: true })
     const hello = { type: 'call', id: 'hello', method: 'handshake', params: { protocolVersion: PLUGIN_PROTOCOL_VERSION, features: ['browser-sessions', 'browser-binary', ...(hostMethods === 'none' ? [] : [PLUGIN_HOST_FEATURE])], ...(typeof hostMethods === 'string' ? {} : { hostMethods: [...hostMethods] }) } }
     runtime.receive(hello).then(() => runtime.receive(wire(call))).catch(stop).finally(() => signal?.removeEventListener('abort', cancel))
   })
@@ -159,6 +164,15 @@ export function testPlugin(options: TestPluginOptions): TestPlugin {
     recall: async (message) => run('memoryRecall', said(message)),
     remember: async (message) => { await run('memoryRemember', said(message)) },
     beforeTool: async (call) => run('beforeTool', call),
+    background: () => new Promise((resolve, reject) => {
+      const ending = new AbortController()
+      const { background } = options
+      const watched: PluginRegistration['background'] = background && (async (given) => {
+        await background(given)
+        resolve({ stop: () => ending.abort() })
+      })
+      run('background', {}, { ...options, background: watched }, ending.signal).catch(reject)
+    }),
     quota: async (id) => run('quota', { id }),
     inspectCheckin: async (id) => run('checkinInspect', { id }),
     claimCheckin: async (id, claim) => run('checkinClaim', { attemptId: crypto.randomUUID(), ...claim, id }),

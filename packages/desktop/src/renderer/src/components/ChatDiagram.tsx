@@ -133,11 +133,7 @@ function draw(source: string): Promise<Drawn> {
 // diagrams offer 100%/fit toggle, and deliberate clicking opens the shared SVG zoom viewer.
 export function ChatDiagram({ source, code }: { source: string; code: ReactNode }) {
   const [rendered, setRendered] = useState<{ source: string; result: Drawn } | null>(null)
-  const [showSource, setShowSource] = useState(false)
-  const [actualSize, setActualSize] = useState(false)
-  const [viewerOpen, setViewerOpen] = useState(false)
   const [theme, setTheme] = useState(0)
-  const pointerDownRef = useRef<Point | null>(null)
   useEffect(() => onThemeChange(() => setTheme((n) => n + 1)), [])
   useEffect(() => {
     let live = true
@@ -145,8 +141,24 @@ export function ChatDiagram({ source, code }: { source: string; code: ReactNode 
     return () => { live = false }
   }, [source, theme])
   const result = rendered?.source === source ? rendered.result : null
+  return <DiagramBlock source={source} code={code} result={result} language="mermaid" />
+}
+
+export function DiagramBlock({ source, code, result, language, box = false }: {
+  source: string
+  code: ReactNode
+  result: Drawn | null
+  language: string
+  box?: boolean
+}) {
+  const [showSource, setShowSource] = useState(false)
+  const [actualSize, setActualSize] = useState(false)
+  const [viewerOpen, setViewerOpen] = useState(false)
+  const pointerDownRef = useRef<Point | null>(null)
+  const label = box ? t('ChatDiagram.boxDiagram') : t('ChatDiagram.mermaidDiagram')
   const failed = result !== null && 'error' in result
   const ready = result !== null && 'svg' in result
+  const plain = box && !ready
   const isLarge = ready && (result.width > WIDE_DIAGRAM_PX || result.height > TALL_DIAGRAM_PX)
   const figureStyle: DiagramCssVars | undefined = ready ? { '--diagram-w': `${result.width}px` } : undefined
   const openViewer = () => {
@@ -155,9 +167,9 @@ export function ChatDiagram({ source, code }: { source: string; code: ReactNode 
   }
 
   return (
-    <div className="chat-code chat-diagram">
+    <div className={plain ? 'chat-code' : box ? 'chat-code chat-diagram chat-box-diagram' : 'chat-code chat-diagram'}>
       <div className="chat-code-header">
-        <span className="chat-code-language">mermaid</span>
+        <span className="chat-code-language">{language || (plain ? '' : 'diagram')}</span>
         <span className="chat-code-actions">
           {ready && !showSource && (
             <>
@@ -171,8 +183,8 @@ export function ChatDiagram({ source, code }: { source: string; code: ReactNode 
               )}
             </>
           )}
-          {result && !failed && (
-            <button type="button" className="chat-diagram-toggle" onClick={() => setShowSource(!showSource)}>
+          {ready && (
+            <button type="button" className="chat-diagram-toggle" onClick={() => setShowSource((prev) => !prev)}>
               {showSource ? t('ChatDiagram.viewImage') : t('ChatDiagram.viewSource')}
             </button>
           )}
@@ -183,13 +195,13 @@ export function ChatDiagram({ source, code }: { source: string; code: ReactNode 
         ? (
           <div className="chat-diagram-figure-wrap">
             <div
-              className="chat-diagram-figure"
+              className={box ? 'chat-diagram-figure chat-box-diagram-figure' : 'chat-diagram-figure'}
               data-fit={actualSize ? 'actual' : 'readable'}
               style={figureStyle}
               role="button"
               tabIndex={0}
               title={t('ChatDiagram.clickToZoom')}
-              aria-label={`${t('ChatDiagram.mermaidDiagram')} · ${t('ChatDiagram.zoomDiagram')}`}
+              aria-label={`${label} · ${t('ChatDiagram.zoomDiagram')}`}
               onPointerDown={(event) => {
                 pointerDownRef.current = { x: event.clientX, y: event.clientY }
               }}
@@ -209,7 +221,7 @@ export function ChatDiagram({ source, code }: { source: string; code: ReactNode 
                   openViewer()
                 }
               }}
-              // Mermaid's own sanitizer (securityLevel strict) has cleaned it.
+              // Mermaid sanitizes in strict mode; the box renderer XML-escapes every text node.
               dangerouslySetInnerHTML={{ __html: result.svg }}
             />
             <span className="chat-diagram-zoom-hint" aria-hidden="true">
@@ -225,7 +237,7 @@ export function ChatDiagram({ source, code }: { source: string; code: ReactNode 
         )}
       {viewerOpen && ready && createPortal(
         <DiagramViewer
-          title={t('ChatDiagram.mermaidDiagram')}
+          title={label}
           svg={result.svg}
           source={source}
           natural={{ width: result.width, height: result.height }}

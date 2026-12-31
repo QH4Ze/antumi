@@ -26,12 +26,13 @@ describe('diff-file-navigation', () => {
       changed('docs/guide.md'),
       changed('CHANGELOG.md')
     ]
-    expect(groupCommitFiles(files).map(([folder, items]) => [folder, items.map((item) => item.path)])).toEqual([
+    const folders = groupCommitFiles(files)
+    expect(folders.map(([folder, items]) => [folder, items.map((item) => item.path)])).toEqual([
       ['src', ['src/b.ts', 'src/a.ts']],
       ['', ['README.md', 'CHANGELOG.md']],
       ['docs', ['docs/guide.md']]
     ])
-    expect(orderedCommitFiles(files)).toEqual([
+    expect(orderedCommitFiles(folders)).toEqual([
       'src/b.ts',
       'src/a.ts',
       'README.md',

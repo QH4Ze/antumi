@@ -1,5 +1,5 @@
 import './test-dom'
-import { createElement, type FunctionComponent } from 'react'
+import { createElement, type ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { AgentProfile, Conversation, createRpcClient, Task, type RpcConnection } from '@antumi/protocol'
@@ -73,7 +73,7 @@ afterEach(() => {
 })
 
 // One element a line, so a difference reads as one, with an icon's drawing left out.
-const draw = (component: FunctionComponent) => renderToStaticMarkup(createElement(component)).replace(/(<svg[^>]*>).*?<\/svg>/gs, '$1').replaceAll('><', '>\n<')
+const draw = (component: ComponentType) => renderToStaticMarkup(createElement(component)).replace(/(<svg[^>]*>).*?<\/svg>/gs, '$1').replaceAll('><', '>\n<')
 
 describe('a window on one host', () => {
   it.each(['none', 'project'] as const)('lists conversations by %s as before', (conversationGroup) => {

@@ -46,7 +46,13 @@ export async function gatewayStaleState(home: string): Promise<StaleGateway> {
   } catch (error) {
     // Only a missing file proves no mark; any other failure is a state this cannot read, and a start
     // may not treat it as absent.
-    return isMissing(error) ? 'absent' : 'unknown'
+    if (!isMissing(error)) return 'unknown'
+    // Windows also reports ENOENT for a child of a regular file, not ENOTDIR.
+    if (process.platform === 'win32') {
+      const directory = await stat(home).then((info) => info.isDirectory(), isMissing)
+      if (!directory) return 'unknown'
+    }
+    return 'absent'
   }
 }
 

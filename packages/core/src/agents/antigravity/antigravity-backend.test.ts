@@ -1,7 +1,8 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { writeTestNodeCommand } from '../../test-node-command'
 import { clearAgyCliProbeCache, detectAgyCli } from './antigravity-backend'
 
 describe('detectAgyCli', () => {
@@ -15,19 +16,17 @@ describe('detectAgyCli', () => {
   it('keeps a failed probe for a short while, then tries again after the cache is cleared', async () => {
     root = mkdtempSync(path.join(os.tmpdir(), 'agy-probe-'))
     const countFile = path.join(root, 'count')
-    const binary = path.join(root, 'agy')
     writeFileSync(countFile, '')
-    writeFileSync(binary, `#!/bin/sh\necho probe >> "${countFile}"\nexit 1\n`)
-    chmodSync(binary, 0o755)
+    writeTestNodeCommand(root, 'agy', `require('node:fs').appendFileSync(${JSON.stringify(countFile)}, 'probe\\n'); process.exit(1)`)
     const pathEnv = root
-    const first = await detectAgyCli(pathEnv, 'darwin')
+    const first = await detectAgyCli(pathEnv)
     expect(first).toMatchObject({ version: null, supportsAcp: false })
     const afterFirst = readFileSync(countFile, 'utf8').trim().split('\n').filter(Boolean).length
     expect(afterFirst).toBeGreaterThan(0)
-    await detectAgyCli(pathEnv, 'darwin')
+    await detectAgyCli(pathEnv)
     expect(readFileSync(countFile, 'utf8').trim().split('\n').filter(Boolean).length).toBe(afterFirst)
     clearAgyCliProbeCache()
-    await detectAgyCli(pathEnv, 'darwin')
+    await detectAgyCli(pathEnv)
     expect(readFileSync(countFile, 'utf8').trim().split('\n').filter(Boolean).length).toBe(afterFirst * 2)
   })
 })

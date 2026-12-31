@@ -13,14 +13,15 @@ type Kind = 'waited' | 'background' | 'none'
 
 // waited: a person or an agent waits on the answer, so it goes first. background: nobody does; a
 // source's writes and single items count as waited, as they mostly follow what a person did.
-// none: a login is mostly the user reading its questions, for up to 15 minutes.
+// none: a login is mostly the user reading its questions, for up to 15 minutes; a background stays
+// for good, under a limit of its own (MAX_PLUGIN_BACKGROUNDS).
 const KIND: Readonly<Record<PluginMethod, Kind>> = {
   page: 'waited', command: 'waited', view: 'waited', mention: 'waited', context: 'waited', memoryRecall: 'waited', tool: 'waited', beforeTool: 'waited', checkinInspect: 'waited', checkinClaim: 'waited',
   normalizeSettings: 'waited', normalizeKey: 'waited', fetch: 'waited', image: 'waited', transitions: 'waited', transition: 'waited', comment: 'waited',
   // Part of a load whose handshake already waited its turn, with only 10 seconds of its own.
   envCredential: 'waited',
   handshake: 'background', event: 'background', schedule: 'background', memoryRemember: 'background', quota: 'background', list: 'background', comments: 'background',
-  login: 'none'
+  login: 'none', background: 'none'
 }
 
 // The call ended for running out of time or being cancelled, not for what its plugin answered.

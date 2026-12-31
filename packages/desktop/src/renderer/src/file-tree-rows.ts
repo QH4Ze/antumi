@@ -28,7 +28,7 @@ function chainOf(folder: string, listings: Readonly<Record<string, Listing>>): s
 
 // The rows the tree shows, and the folders whose listings it needs: each open one, and the rest of
 // an open chain, so the chain can be found.
-export function treeRows(roots: readonly string[], expanded: readonly string[], listings: Readonly<Record<string, Listing>>): { rows: Row[]; needed: string[] } {
+export function treeRows(roots: readonly string[], expanded: ReadonlySet<string>, listings: Readonly<Record<string, Listing>>): { rows: Row[]; needed: string[] } {
   const rows: Row[] = []
   const needed: string[] = []
   const walk = (folder: string, root: string, depth: number) => {
@@ -42,7 +42,7 @@ export function treeRows(roots: readonly string[], expanded: readonly string[], 
       const chain = chainOf(entry.path, listings)
       const last = chain.at(-1) ?? entry.path
       rows.push({ path: entry.path, name: [entry.name, ...chain.slice(1).map(baseName)].join('/'), kind: entry.kind, depth, root, folder: last })
-      if (expanded.includes(entry.path)) {
+      if (expanded.has(entry.path)) {
         needed.push(...chain)
         walk(last, root, depth + 1)
       }
@@ -51,7 +51,7 @@ export function treeRows(roots: readonly string[], expanded: readonly string[], 
   }
   for (const root of roots) {
     rows.push({ path: root, name: baseName(root), kind: 'directory', depth: 0, root, folder: root })
-    if (expanded.includes(root)) {
+    if (expanded.has(root)) {
       needed.push(root)
       walk(root, root, 1)
     }

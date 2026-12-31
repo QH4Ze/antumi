@@ -1,5 +1,5 @@
 import type { BesideChat, OverviewExit } from '../../shared/overview-window'
-import { openedAgentProfile } from './components/AgentProfiles'
+import { openedAgentProfile } from './agent-profile-editor-state'
 import { keepUnseenHere, replaceUnseen } from './core-store'
 import { onOverviewUnseen, sendOverviewEvent } from './desktop-bridge'
 import { useFileTabs, fileScopeKey } from './file-tabs'

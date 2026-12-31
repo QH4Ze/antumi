@@ -507,9 +507,14 @@ export class PluginInstaller {
 
   // A version that adds to what the running one reaches (its access list, code, MCP servers, environment variables) waits
   // for the user to accept exactly that difference. A first install has nothing to compare with: the
-  // client shows the whole list (plugins.inspect), which checkApproved holds the package to.
+  // client shows the whole list (plugins.inspect), which checkApproved holds the package to. Only a
+  // process that stays is asked about then too: a market entry, being scanned before there were any, does not name it.
   private checkWidening(current: Installed | undefined, next: PluginManifest, consent: Consent): void {
     const added = current ? pluginAccessAdded(current.manifest, next) : null
+    if (!current && next.contributes.background && consent.approval && !consent.approval.background && !consent.approval.added?.background && !consent.acceptAccess) {
+      const payload: PluginWidenedRefusal = { version: next.version, added: { antumi: [], network: [], files: [], processes: [], background: true } }
+      throw new Rejection(ACCESS_WIDENED, `${next.name ?? next.id} ${next.version} 会一直在后台运行，请确认后再安装`, undefined, payload)
+    }
     if (!current || !added) return
     const offered = this.updateOf(current)
     const seen = consent.approval ? consent.approval.added

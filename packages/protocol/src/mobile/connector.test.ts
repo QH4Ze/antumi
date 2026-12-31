@@ -4,6 +4,9 @@ import { connectMobile, type MobileConnection } from './connector'
 import { CHUNK_BYTES, MobileLink } from './link'
 import { generateKeyPair, NoiseHandshake, type NoiseKeyPair } from './noise'
 
+// Node 22 has Event but no global CloseEvent.
+const closeEvent = (code = 0): CloseEvent => Object.assign(new Event('close'), { code, reason: '', wasClean: false })
+
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.slice().buffer
 }
@@ -70,7 +73,7 @@ function makeWebSocketImpl(computerKey: NoiseKeyPair, hooks: FakeServerHooks): t
           if (this.readyState !== FakeSocket.CONNECTING) return
           this.readyState = FakeSocket.CLOSED
           this.onerror?.call(this, new Event('error'))
-          this.onclose?.call(this, new CloseEvent('close'))
+          this.onclose?.call(this, closeEvent())
         })
         return
       }
@@ -90,7 +93,7 @@ function makeWebSocketImpl(computerKey: NoiseKeyPair, hooks: FakeServerHooks): t
     private serverClose(): void {
       if (this.readyState === FakeSocket.CLOSED) return
       this.readyState = FakeSocket.CLOSED
-      this.onclose?.call(this, new CloseEvent('close'))
+      this.onclose?.call(this, closeEvent())
     }
 
     send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
@@ -141,7 +144,7 @@ function makeWebSocketImpl(computerKey: NoiseKeyPair, hooks: FakeServerHooks): t
           fail: () => {
             this.readyState = FakeSocket.CLOSED
             this.onerror?.call(this, new Event('error'))
-            this.onclose?.call(this, new CloseEvent('close', { code: 1006 }))
+            this.onclose?.call(this, closeEvent(1006))
           }
         }
         queueMicrotask(() => hooks.onWelcome(link, controls))
@@ -154,7 +157,7 @@ function makeWebSocketImpl(computerKey: NoiseKeyPair, hooks: FakeServerHooks): t
     close(): void {
       if (this.readyState === FakeSocket.CLOSED) return
       this.readyState = FakeSocket.CLOSED
-      queueMicrotask(() => this.onclose?.call(this, new CloseEvent('close')))
+      queueMicrotask(() => this.onclose?.call(this, closeEvent()))
     }
   }
 

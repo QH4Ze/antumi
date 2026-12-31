@@ -60,6 +60,9 @@ export const ChannelFields = z.object({
   allowedUsers: z.array(PlatformId).max(500).default([]),
   // Group chats it answers in when mentioned.
   allowedPlaces: z.array(PlatformId).max(200).default([]),
+  // Whether anyone in an allowed group chat may ask, not only allowedUsers. Absent is off;
+  // direct messages still need the member named, as they do for any other asker.
+  allowGroupMembers: z.boolean().optional(),
   // Whether an allowed user may also ask it in a direct message.
   allowDirect: z.boolean().default(false),
   // Only collecting work; never permission to start it.
