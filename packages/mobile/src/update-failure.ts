@@ -13,7 +13,7 @@ function httpReason(status: number): string {
   return t('updateHttpError', { status })
 }
 
-export function updateFailure(error: unknown, action: 'updateFailed' | 'updateDownloadFailed'): string {
+export function updateFailure(error: unknown, action: 'updateFailed' | 'updateDownloadFailed' | 'updateMirrorFailed'): string {
   const summary = t(action)
   const reason = failureReason(error)
   return reason ? t('updateFailureDetail', { summary, reason }) : summary

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { File } from 'expo-file-system'
 
-const { app, download, exists, remove, install, openURL } = vi.hoisted(() => ({
+const { app, settings, download, exists, remove, install, openURL } = vi.hoisted(() => ({
   app: { currentState: 'active' },
-  download: vi.fn<(...args: Parameters<typeof File.downloadFileAsync>) => Promise<Pick<File, 'size'>>>(),
+  settings: { apkMirror: '' },
+  download: vi.fn<(...args: Parameters<typeof File.downloadFileAsync>) => Promise<{ size: number; digest?: File['digest'] }>>(),
   exists: vi.fn(), remove: vi.fn(), install: vi.fn(), openURL: vi.fn()
 }))
 
@@ -18,6 +19,7 @@ vi.mock('expo-file-system', () => ({
   }
 }))
 vi.mock('./android-connection', () => ({ installApk: install }))
+vi.mock('./session', () => ({ useSession: { getState: () => ({ settings }) } }))
 vi.mock('./i18n', () => ({ t: (key: string) => key }))
 
 const update = {
@@ -34,17 +36,62 @@ beforeEach(() => {
   vi.resetModules()
   vi.resetAllMocks()
   app.currentState = 'active'
+  settings.apkMirror = 'https://mirror.example.com/proxy'
   exists.mockReturnValue(true)
   openURL.mockResolvedValue(undefined)
   install.mockResolvedValue(undefined)
 })
 
 describe('Android in-app updates', () => {
+  it('verifies a mirrored APK against GitHub and keeps browser downloads direct', async () => {
+    const { openApkUpdate, downloadInBrowser } = await import('./apk-update')
+    const digest = vi.fn().mockResolvedValue('a'.repeat(64))
+    download.mockResolvedValue({ size: 200, digest })
+    const release = { ...update, digest: 'sha256:' + 'a'.repeat(64) }
+    openApkUpdate(release)
+    expect(download.mock.calls[0]?.[0]).toBe(`${settings.apkMirror}/${update.url}`)
+    await vi.waitFor(() => expect(install).toHaveBeenCalledOnce())
+    expect(digest).toHaveBeenCalledWith('SHA-256')
+    downloadInBrowser(release)
+    expect(openURL).toHaveBeenCalledWith(update.url)
+  })
+
+  it('discards a mismatched APK and can retry directly without changing the mirror', async () => {
+    const { openApkUpdate, downloadApk, useApkUpdate } = await import('./apk-update')
+    const digest = vi.fn().mockResolvedValueOnce('b'.repeat(64)).mockResolvedValueOnce('a'.repeat(64))
+    download.mockResolvedValue({ size: 200, digest })
+    openApkUpdate({ ...update, digest: 'sha256:' + 'a'.repeat(64) })
+    await vi.waitFor(() => expect(useApkUpdate.getState().stage).toEqual({
+      kind: 'downloadFailed', message: 'updateChecksumFailed', mirrored: true
+    }))
+    expect(remove).toHaveBeenCalledOnce()
+    expect(install).not.toHaveBeenCalled()
+    await downloadApk('github')
+    expect(download.mock.calls[1]?.[0]).toBe(update.url)
+    expect(digest).toHaveBeenCalledTimes(2)
+    expect(install).toHaveBeenCalledOnce()
+  })
+
+  it('honors cancellation during verification even when the digest matches', async () => {
+    const { openApkUpdate, cancelApkDownload, useApkUpdate } = await import('./apk-update')
+    const hash = 'a'.repeat(64)
+    download.mockResolvedValue({ size: 200, digest: async () => {
+      cancelApkDownload()
+      return hash
+    } })
+    openApkUpdate({ ...update, digest: 'sha256:' + hash })
+    await vi.waitFor(() => expect(useApkUpdate.getState().stage.kind).toBe('idle'))
+    expect(remove).toHaveBeenCalledOnce()
+    expect(install).not.toHaveBeenCalled()
+  })
+
   it('reports download progress and opens the installer once after returning to the app', async () => {
     const { openApkUpdate, installDownloadedApk, useApkUpdate } = await import('./apk-update')
     const result = pendingDownload()
     download.mockReturnValue(result.promise)
     openApkUpdate(update)
+    // An older cached release without a digest must bypass the mirror.
+    expect(download.mock.calls[0]?.[0]).toBe(update.url)
     const options = download.mock.calls[0]?.[2]
     options?.onProgress?.({ bytesWritten: 50, totalBytes: -1 })
     expect(useApkUpdate.getState().stage).toEqual({ kind: 'downloading', percent: null })

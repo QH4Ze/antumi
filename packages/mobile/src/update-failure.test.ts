@@ -12,6 +12,15 @@ vi.mock('./storage', () => ({ loadUpdateCheck: vi.fn(), saveUpdateCheck: vi.fn()
 
 beforeEach(() => fetch.mockReset())
 
+it('keeps the digest of the matching APK from the GitHub release', async () => {
+  const digest = 'sha256:' + 'a'.repeat(64)
+  fetch.mockResolvedValue(Response.json([{ tag_name: 'mobile-v1.2.3', assets: [
+    { name: 'Antumi-android-armeabi-v7a.apk', browser_download_url: 'other', digest: null },
+    { name: 'Antumi-android-arm64-v8a.apk', browser_download_url: 'own', digest }
+  ] }]))
+  expect(await checkForUpdate()).toEqual({ version: '1.2.3', url: 'own', digest })
+})
+
 describe('Android update failures', () => {
   it.each([
     [new Response(null, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }), t('updateRateLimited')],

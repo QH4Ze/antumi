@@ -1,3 +1,10 @@
+import { z } from 'zod'
+
+// A GitHub proxy takes the complete release URL after its prefix.
+export const ApkMirror = z.string().trim().regex(/^https:\/\/[^/\\?#@\s][^\\?#@\s]*$/i)
+  .pipe(z.url()).transform((prefix) => prefix.replace(/\/+$/, '')).optional()
+export const ApkDigest = z.string().regex(/^sha256:[a-f0-9]{64}$/).optional().catch(undefined)
+
 // Which of a release's APKs a phone installs. A release carries one per architecture,
 // Antumi-<version>-android-<abi>.apk; the phone's own come first in `abis`, the order Android lists
 // them in, so its first match is the one it runs best. An APK naming no architecture carries them

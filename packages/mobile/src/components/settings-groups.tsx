@@ -7,7 +7,8 @@ import { apkUpdatesAvailable, openApkUpdate } from '../apk-update'
 import { t } from '../i18n'
 import { push, reset, useNavigation } from '../navigation'
 import { APPEARANCES, PALETTE_NAMES, appearanceOf, paletteOf, type AppearanceChoice, type PaletteName } from '../appearance-choice'
-import { computerOf, connect, disconnect, forget, pushTurnedOff, pushTurnedOn, renameComputer, setAppearance, setBackgroundConnection, setConversationAlerts, setHideNavigationBar, setLock, setPalette, setOfflineAlerts, setOfflineRecovery, startBackgroundConnection, useSession } from '../session'
+import { ApkMirror } from '../release-apk'
+import { computerOf, connect, disconnect, forget, pushTurnedOff, pushTurnedOn, renameComputer, setApkMirror, setAppearance, setBackgroundConnection, setConversationAlerts, setHideNavigationBar, setLock, setPalette, setOfflineAlerts, setOfflineRecovery, startBackgroundConnection, useSession } from '../session'
 import { quotaNotices, openAppSettings, pushAvailable, startPush, usePush, type PushState } from '../push'
 import { sshAvailable } from '../ssh'
 import { sshSummary } from '../ssh-config'
@@ -270,6 +271,36 @@ export function ThisComputerGroup({ computer }: { computer: Computer }) {
   )
 }
 
+function ApkMirrorRow() {
+  const theme = useTheme()
+  const mirror = useSession((s) => s.settings.apkMirror)
+  const [draft, setDraft] = useState<string | null>(null)
+  const prefix = ApkMirror.safeParse(draft?.trim() || undefined)
+  const close = () => setDraft(null)
+  return (
+    <>
+      <ListRow icon={Gauge} title={t('updateMirror')} subtitle={mirror ?? t('updateDirect')} onPress={() => setDraft(mirror ?? '')} />
+      {draft !== null ? (
+        <Dialog title={t('updateMirror')} onClose={close}>
+          <TextInput value={draft} onChangeText={setDraft} autoFocus keyboardType="url" autoCapitalize="none" autoCorrect={false}
+            accessibilityLabel={t('updateMirror')} placeholder="https://mirror.example.com/" placeholderTextColor={theme.text3}
+            style={[type.body, styles.rename, { color: theme.text, backgroundColor: theme.sunken }]} />
+          <Muted>{t('updateMirrorHint')}</Muted>
+          {!prefix.success ? <Text style={[type.secondary, { color: theme.danger }]}>{t('updateMirrorInvalid')}</Text> : null}
+          <View style={styles.dialogActions}>
+            <Button label={t('back')} onPress={close} style={styles.dialogButton} />
+            <Button label={t('save')} kind="primary" disabled={!prefix.success} style={styles.dialogButton} onPress={() => {
+              if (!prefix.success) return
+              void setApkMirror(prefix.data)
+              close()
+            }} />
+          </View>
+        </Dialog>
+      ) : null}
+    </>
+  )
+}
+
 // The app's version and its updates, then the line about where the phone connects.
 export function AboutGroup() {
   const theme = useTheme()
@@ -297,6 +328,7 @@ export function AboutGroup() {
         {updatesSupported && found ? (
           <ListRow key="update" icon={Download} iconTone="accent" title={t(apkUpdatesAvailable ? 'updateNow' : 'download')} subtitle={found.version} onPress={() => openApkUpdate(found)} />
         ) : null}
+        {updatesSupported && apkUpdatesAvailable ? <ApkMirrorRow key="mirror" /> : null}
       </ListGroup>
       <Muted center>{t('settingsFooter')}</Muted>
     </>

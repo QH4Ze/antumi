@@ -697,6 +697,10 @@ export async function setHideNavigationBar(hideNavigationBar: boolean): Promise<
   await updateSettings({ hideNavigationBar }).catch(() => say(t('settingsSaveFailed')))
 }
 
+export async function setApkMirror(apkMirror: string | undefined): Promise<void> {
+  await updateSettings({ apkMirror }).catch(() => say(t('settingsSaveFailed')))
+}
+
 async function updateSettings(change: Partial<Settings>): Promise<void> {
   const settings = { ...useSession.getState().settings, ...change }
   useSession.setState({ settings })
