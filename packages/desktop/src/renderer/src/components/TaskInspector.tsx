@@ -5,8 +5,7 @@ import { t, tr } from '../i18n'
 import { HelperPanel } from './HelperPanel'
 import { useHelper, useHelperSupported, withHelperTab } from '../helper-conversations'
 import { SquadWorkPanel } from './SquadWorkPanel'
-import { GitInspector } from './GitInspector'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { openTodoCount, type RepoChanges, type Task, type SquadRun } from '@antumi/protocol'
 import { pathShortener, type PlanItem } from '../chat-state'
 import { refreshConversationRuleSnapshots, useCodingRulesEnabled, useConversationRuleSnapshots, useCore } from '../core-store'
@@ -18,7 +17,7 @@ import { summarizeConversationRules } from '../coding-rules-presentation'
 import { RulesInspector } from './RulesInspector'
 import { ProjectGroups, ProjectRow, useProjectHeads } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
-import { ChangedFiles, CommitList, fetchTaskChanges, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
+import { ChangedFiles, CommitList, fetchTaskChanges, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount } from './Inspector'
 import { TodoPanel } from './TodoPanel'
 import { useConversationTodos, useTodosShown } from '../conversation-todos'
 import { projectName } from './ProjectPicker'
@@ -26,6 +25,8 @@ import { WireLogView } from './WireLogView'
 import { DiffCommentConversation } from './DiffComments'
 import { useSourceUpdateSummary } from '../source-updates'
 import { SourceUpdatesPanel } from './SourceUpdatesPanel'
+
+const GitInspector = lazy(() => import('./GitInspector').then((m) => ({ default: m.GitInspector })))
 
 // Read again whenever the task changes (every agent turn and exit), the window regains focus,
 // or the user refreshes. An older core without the method has nothing to show.
@@ -93,7 +94,6 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   const { calls } = useAgentCalls(delegationSupported ? conversationId : null)
   const helperSupported = useHelperSupported(parent)
   const helper = useHelper(helperSupported ? conversationId : null)
-  const gitRevision = useCore((state) => state.gitRevision)
   const rpc = useCore((state) => state.rpc)
   const wanted = useWindow((state) => state.taskInspectorTab)
   const selectedPlan = useWindow((state) => state.taskInspectorPlan)
@@ -169,7 +169,9 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
         ) : tab === 'plan' ? (
           <ChatPlanView conversationId={task.conversationId ?? null} plans={plans} selected={selectedPlan} onSelect={showTaskPlan} note={planNote} />
         ) : tab === 'branch' ? (
-          <GitInspector target={{ kind: 'task', id: task.id }} heads={heads} updatedAt={task.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
+          <Suspense fallback={null}>
+            <GitInspector target={{ kind: 'task', id: task.id }} heads={heads} updatedAt={task.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
+          </Suspense>
         ) : selected && rpc ? (
           <FileDiffView
             file={selectedFolder ? pathShortener([selectedFolder])(selected.file) : selected.file}

@@ -115,7 +115,7 @@ describe('Codex provider model catalog', () => {
     const file = path.join(root, 'conversation', 'launch', 'stage', 'codex-models.json')
     expect(prepared.args).toEqual(['-c', `model_catalog_json=${JSON.stringify(file)}`])
     expect(parsed(readFileSync(file, 'utf8')).models[2]).toMatchObject({ slug: 'm', context_window: 1_000_000 })
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 
   it('reads the bundled list once per installed CLI file', async () => {

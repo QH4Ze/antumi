@@ -1,10 +1,10 @@
 import { SupportActions } from './ContactAuthor'
 import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
-  CHANNEL_DEFAULTS, CHANNEL_LIMITS, CHANNEL_PLATFORMS, ChannelInput, MAX_OPEN_TURN_TIMEOUT_SEC, channelOpenings, channelPlatform, checkChannelProfile, translatedText,
+  CHANNEL_DEFAULTS, CHANNEL_LIMITS, CHANNEL_PLATFORMS, ChannelInput, MAX_OPEN_TURN_TIMEOUT_SEC, channelOpenings, channelPlatform, checkChannelProfile, groupsMayAsk, othersMayAsk, translatedText,
   type AgentKind, type Channel, type ChannelCredentialKey, type ChannelPlatform, type ChannelProfileBlocker, type ChannelRequest, type DocAccess, type DocLocation, type TaskCardReview
 } from '@antumi/protocol'
-import { setChannels, useChannelFollowUpsSupported, useChannelOpenSupported, useChannelOwnerSupported, useChannelPlatformToolsSupported, useChannelReadiness, useChannels, useChannelsSupported, useChannelTaskCardsSupported, useChannelTaskProfileSupported, useChannelTaskReportsSupported, useChannelTasksSupported } from '../channels'
+import { setChannels, useChannelFollowUpsSupported, useChannelGroupMembersSupported, useChannelOpenSupported, useChannelOwnerSupported, useChannelPlatformToolsSupported, useChannelReadiness, useChannels, useChannelsSupported, useChannelTaskCardsSupported, useChannelTaskProfileSupported, useChannelTaskReportsSupported, useChannelTasksSupported } from '../channels'
 import { askConfirm } from '../confirm-dialog'
 import { CHANNEL_LIMIT_LABELS, refusedLimit, type ChannelLimit } from '../channel-limits'
 import { timeAgo } from '../conversation-state'
@@ -72,8 +72,8 @@ export function AgentChannels({ profileId, connects, onUse, agent, capability, h
     if (!left.some((each) => each.profileId === profileId)) await onUse('user')
   }
   const toggle = async (channel: Channel, enabled: boolean) => {
-    const { id, profileId: owner, platform, projectPaths, allowedUsers, allowedPlaces, allowDirect, allowTaskCreation, dailyPerUser, dailyTotal, maxConcurrent, turnTimeoutSec } = channel
-    const saved = await perform((rpc) => rpc.call('channels.save', { id, profileId: owner, platform, enabled, projectPaths, allowedUsers, allowedPlaces, allowDirect, allowTaskCreation, dailyPerUser, dailyTotal, maxConcurrent, turnTimeoutSec }))
+    const { id, profileId: owner, platform, projectPaths, allowedUsers, allowedPlaces, allowGroupMembers, allowDirect, allowTaskCreation, dailyPerUser, dailyTotal, maxConcurrent, turnTimeoutSec } = channel
+    const saved = await perform((rpc) => rpc.call('channels.save', { id, profileId: owner, platform, enabled, projectPaths, allowedUsers, allowedPlaces, ...(allowGroupMembers ? { allowGroupMembers } : {}), allowDirect, allowTaskCreation, dailyPerUser, dailyTotal, maxConcurrent, turnTimeoutSec }))
     if (saved) setChannels(host, all.map((each) => (each.id === saved.id ? saved : each)))
   }
   const missing = CHANNEL_PLATFORMS.filter((platform) => !channels.some((each) => each.platform === platform))
@@ -119,11 +119,13 @@ function ChannelRow({ channel, openShown, ownerShown, requestsOpen, onToggle, on
   const run = (open: boolean | undefined) => t(open ? 'AgentChannels.openChip' : 'AgentChannels.lockedChip')
   const runs = !openShown ? [] : !ownerShown ? [{ open: channel.open === true, text: run(channel.open) }] : [
     ...(channel.owner ? [{ open: (channel.ownerOpen ?? channel.open) === true, text: t('AgentChannels.ownerChip', { run: run(channel.ownerOpen ?? channel.open) }) }] : []),
-    ...(channel.allowedUsers.length > 0 ? [{ open: channel.open === true, text: t('AgentChannels.othersChip', { run: run(channel.open) }) }] : [])
+    ...(othersMayAsk(channel) ? [{ open: channel.open === true, text: t('AgentChannels.othersChip', { run: run(channel.open) }) }] : [])
   ]
   const chips = [
     t('AgentChannels.scopeProjects', { count: channel.projectPaths.length }),
-    t('AgentChannels.scopeAskers', { count: channel.allowedUsers.length }),
+    ...(groupsMayAsk(channel) ? [t('AgentChannels.groupMembersChip')] : []),
+    // Nobody named says nothing where whole groups may ask.
+    ...(channel.allowedUsers.length > 0 || !groupsMayAsk(channel) ? [t('AgentChannels.scopeAskers', { count: channel.allowedUsers.length })] : []),
     t('AgentChannels.scopeDaily', { count: channel.dailyPerUser }),
     ...(channel.allowTaskCreation ? [t('AgentChannels.taskCreationChip')] : []),
     ...(channel.allowTaskCreation && channel.reportTasks ? [t('AgentChannels.reportTasksChip')] : []),
@@ -183,7 +185,7 @@ type Draft = {
   // Everyone else's where the owner is set apart, with locked down to begin with.
   open: boolean | null
   ownerOpen: boolean
-  projectPaths: string[]; users: string; places: string; allowDirect: boolean; allowTaskCreation: boolean
+  projectPaths: string[]; users: string; places: string; allowGroupMembers: boolean; allowDirect: boolean; allowTaskCreation: boolean
   // undefined until chosen: turning task creation on then ticks it.
   reportTasks: boolean | undefined
   taskProfileId: string | null
@@ -234,6 +236,7 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
   const cardsSupported = useChannelTaskCardsSupported() && descriptor.features.cards
   const toolCatalog = useChannelPlatformToolsSupported() ? descriptor.tools : undefined
   const followUpsSupported = useChannelFollowUpsSupported() && descriptor.features.followUps
+  const groupMembersSupported = useChannelGroupMembersSupported()
   // A core that cannot open a connection keeps every one locked down, and is not asked.
   const openSupported = useChannelOpenSupported()
   const ownerSupported = useChannelOwnerSupported()
@@ -245,7 +248,7 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
   const [draft, setDraft] = useState<Draft>(() => ({
     credentials: {}, open: channel ? channel.open === true : openSupported && !(ownerSupported && !unfit.locked) ? null : false,
     ownerOpen: channel ? (channel.ownerOpen ?? channel.open) === true : !unfit.open,
-    projectPaths: channel?.projectPaths ?? [], users: (channel?.allowedUsers ?? []).join('\n'), places: (channel?.allowedPlaces ?? []).join('\n'), allowDirect: channel?.allowDirect ?? false, allowTaskCreation: channel?.allowTaskCreation ?? false,
+    projectPaths: channel?.projectPaths ?? [], users: (channel?.allowedUsers ?? []).join('\n'), places: (channel?.allowedPlaces ?? []).join('\n'), allowGroupMembers: channel?.allowGroupMembers ?? false, allowDirect: channel?.allowDirect ?? false, allowTaskCreation: channel?.allowTaskCreation ?? false,
     reportTasks: channel?.reportTasks,
     taskProfileId: channel?.taskProfileId ?? null,
     cards: !!channel?.taskCards, owners: (channel?.ownerUsers ?? []).join('\n'),
@@ -268,20 +271,21 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
   const query = filter.trim().toLowerCase()
   const shown = query ? offered.filter((project) => project.toLowerCase().includes(query)) : offered
   const others = draft.open === true
+  const askers = { allowedUsers: lines(draft.users), allowedPlaces: lines(draft.places), allowGroupMembers: draft.allowGroupMembers }
   // Open for anyone who may ask: what the rest of the form says of working rather than answering.
-  const opened = ownerSupported ? channelOpenings({ open: others, ownerOpen: draft.ownerOpen, allowedUsers: lines(draft.users) }).includes(true) : others
+  const opened = ownerSupported ? channelOpenings({ open: others, ownerOpen: draft.ownerOpen, ...askers }).includes(true) : others
   // Core refuses a project that is not a git repo; one ticked says so beside it, before saving.
   // Only ticked ones are asked: the recent list can be long.
   const picked = useGitShortfall(draft.projectPaths)
   const gitNote = (project: string) => !draft.projectPaths.includes(project) ? null
     : picked.gitMissing ? t('gitRequirement.gitNotFound') : picked.nonGit.has(project) ? t('GitInspector.thisProjectIsNotInAGitRepository') : null
   const save = async () => {
-    // Nobody else named, there is nothing to choose for them yet.
-    if (draft.open === null && !(ownerSupported && lines(draft.users).length === 0)) { setError(t('AgentChannels.runRequired')); return }
+    // Nobody else let in, there is nothing to choose for them yet.
+    if (draft.open === null && !(ownerSupported && !othersMayAsk(askers))) { setError(t('AgentChannels.runRequired')); return }
     const credentials = Object.fromEntries(descriptor.credentials.flatMap(({ key }) => (draft.credentials[key]?.trim() ? [[key, draft.credentials[key].trim()]] : [])))
     const parsed = ChannelInput.safeParse({
       ...(channel ? { id: channel.id } : {}), profileId, platform, enabled: channel?.enabled ?? true, credentials,
-      projectPaths: draft.projectPaths, allowedUsers: lines(draft.users), allowedPlaces: lines(draft.places), allowDirect: draft.allowDirect, allowTaskCreation: draft.allowTaskCreation,
+      projectPaths: draft.projectPaths, allowedUsers: lines(draft.users), allowedPlaces: lines(draft.places), ...(groupMembersSupported ? { allowGroupMembers: draft.allowGroupMembers } : {}), allowDirect: draft.allowDirect, allowTaskCreation: draft.allowTaskCreation,
       ...(reportsSupported && draft.reportTasks !== undefined ? { reportTasks: draft.reportTasks } : {}),
       ...(taskProfileSupported ? { taskProfileId: draft.taskProfileId } : {}),
       ...(followUpsSupported ? { followUps: draft.followUps } : {}),
@@ -311,7 +315,7 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
       return
     }
     // Opening it is said out loud once, before it takes effect: allowed people's words then drive the agent.
-    if (opensConnection(channel, others) && !await askConfirm({ message: t('AgentChannels.confirmOpen', { platform: descriptor.label, how }), confirm: t('AgentChannels.openConfirm') })) return
+    if (opensConnection(channel, { open: others, ...askers }) && !await askConfirm({ message: t(groupsMayAsk(askers) ? 'AgentChannels.confirmOpenGroups' : 'AgentChannels.confirmOpen', { platform: descriptor.label, how }), confirm: t('AgentChannels.openConfirm') })) return
     setBusy(true); setError(null)
     if (connect && !await connect('both')) { setBusy(false); setError(useWindow.getState().error); return }
     const saved = await perform((rpc) => rpc.call('channels.save', parsed.data))
@@ -404,6 +408,7 @@ function ChannelDialog({ profileId, platform, channel, agent, capability, hasPro
       </div>
       {ownerSupported && <p className="squad-block-hint muted">{t('AgentChannels.ownerMayAsk')}</p>}
       <p className="squad-block-hint muted">{t(`AgentChannels.${platform}.ids`)}</p>
+      {groupMembersSupported && <Option checked={draft.allowGroupMembers} onChange={(allowGroupMembers) => setDraft({ ...draft, allowGroupMembers })} label={t('AgentChannels.allowGroupMembers')} info={t('AgentChannels.allowGroupMembersHint')} />}
       <Option checked={draft.allowDirect} onChange={(allowDirect) => setDraft({ ...draft, allowDirect })} label={t('AgentChannels.allowDirect')} />
       {followUpsSupported && <Option checked={draft.followUps} onChange={(followUps) => setDraft({ ...draft, followUps })} label={t('AgentChannels.followUps')} info={t('AgentChannels.followUpsHint')} />}
       {cardsSupported && <Option checked={draft.showExecutionStats} onChange={(showExecutionStats) => setDraft({ ...draft, showExecutionStats })} label={t('AgentChannels.showExecutionStats')} info={t('AgentChannels.showExecutionStatsHint')} />}

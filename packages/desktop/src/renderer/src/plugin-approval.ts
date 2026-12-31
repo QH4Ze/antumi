@@ -12,6 +12,7 @@ export function inspectionApproval(inspection: PluginInspection): PluginApproval
     id: inspection.id, version: inspection.version, access: inspection.access ?? null, code: inspection.code,
     ...(inspection.env ? { env: inspection.env } : {}),
     ...(inspection.sha256 ? { sha256: inspection.sha256 } : {}),
+    ...(inspection.background ? { background: true } : {}),
     ...(inspection.added ? { added: inspection.added } : {})
   }
 }

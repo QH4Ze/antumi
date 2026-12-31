@@ -1,6 +1,6 @@
 import type { BesideChat, OverviewExit } from '../../shared/overview-window'
 import { addQuote } from './chat-quotes'
-import { createAgentProfile, openAgentProfile } from './components/AgentProfiles'
+import { createAgentProfile, openAgentProfile } from './agent-profile-editor-state'
 import { conversationSurface } from './components/chat-surface'
 import { showTaskFileChange } from './components/task-surface'
 import { openTodos } from './components/TodoLineView'

@@ -1,5 +1,6 @@
 import './test-dom'
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
+import { prerender } from 'react-dom/static'
 import { PluginInfo } from '@antumi/protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
@@ -10,7 +11,7 @@ import { PanelWindow } from './components/PanelWindow'
 import { UtilityPanelDock } from './components/UtilityPanelDock'
 import { hostKeys, removeHost } from './hosts'
 import { setLocale } from './i18n'
-import { renderToStaticMarkup } from './test-host'
+import { inTestHost } from './test-host'
 import { tellHosts, told } from './test-hosts-told'
 import { BOX, connected, HERE } from './test-two-hosts'
 import { pluginPanelKind, type UtilityPanelKind } from './utility-panel-order'
@@ -33,7 +34,14 @@ const plugins = [PluginInfo.parse({
 })]
 const DOCKED: readonly UtilityPanelKind[] = ['browser', 'terminal', 'ports', 'files', 'git', PLUGIN]
 const CLOSED = { browser: false, terminal: false, ports: false, files: false, git: false, devices: false }
-const dock = (kind: UtilityPanelKind) => renderToStaticMarkup(createElement(FrontScope, null, createElement(UtilityPanelDock, { open: { ...CLOSED, [kind]: true }, order: [kind] })))
+
+// Static markup stops at the Suspense fallback. Wait for the real panel header.
+async function renderPanel(node: ReactNode): Promise<string> {
+  const { prelude } = await prerender(inTestHost(node))
+  return new Response(prelude).text()
+}
+
+const dock = (kind: UtilityPanelKind) => renderPanel(createElement(FrontScope, null, createElement(UtilityPanelDock, { open: { ...CLOSED, [kind]: true }, order: [kind] })))
 const header = (page: string) => /<header class="terminal-panel-header.*?<\/header>/s.exec(page)?.[0] ?? ''
 const named = (page: string) => /host-mark-name">([^<]*)</.exec(header(page))?.[1] ?? null
 const front = (host: HostKey) => useWindow.setState({ lastHost: host })
@@ -52,16 +60,19 @@ afterEach(() => {
 
 describe.each([
   { place: 'the dock', kinds: DOCKED, draw: dock },
-  { place: 'a window of its own', kinds: PanelKind.options, draw: (kind: UtilityPanelKind) => renderToStaticMarkup(createElement(PanelWindow, { kind: PanelKind.parse(kind) })) }
+  { place: 'a window of its own', kinds: PanelKind.options, draw: (kind: UtilityPanelKind) => renderPanel(createElement(PanelWindow, { kind: PanelKind.parse(kind) })) }
 ])('a panel in $place', ({ kinds, draw }) => {
-  it.each(kinds)('names the computer its %s is of, by the lists\' rule', (kind) => {
+  it.each(kinds)('names the computer its %s is of, by the lists\' rule', async (kind) => {
     front(BOX)
-    expect(named(draw(kind))).toBe('box')
+    expect(named(await draw(kind))).toBe('box')
     front(HERE)
-    expect(header(draw(kind))).not.toBe('')
-    expect(named(draw(kind))).toBeNull()
+    const local = await draw(kind)
+    expect(header(local)).not.toBe('')
+    expect(named(local)).toBeNull()
     removeHost(HERE)
     front(BOX)
-    expect(named(draw(kind))).toBeNull()
+    const onlyHost = await draw(kind)
+    expect(header(onlyHost)).not.toBe('')
+    expect(named(onlyHost)).toBeNull()
   })
 })

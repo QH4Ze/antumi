@@ -1,6 +1,6 @@
 import type { HostKey } from '../../../shared/backend-location'
-import { getLanguage, localized, t, tr } from '../i18n'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { getLanguage, localized, t, tr, useLocale } from '../i18n'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shallow } from 'zustand/shallow'
 import { ConversationSort, type Conversation, type ItemOrigin, type LineageNode, type OriginKind } from '@antumi/protocol'
 import { markConversationsRead, openBeside, perform, selectConversation, selectTask, useCore, useSplitPanes } from '../core-store'
@@ -454,7 +454,9 @@ type RowPlace = { heading: GroupBy; markOf: HostMarks['row']; origin: ItemOrigin
 type RevealKeyboardMove = (target: string, through: number) => void
 
 // The conversations, group chats and started tasks of every host, in one list.
-export function ConversationList() {
+export const ConversationList = memo(function ConversationList() {
+  // t() reads the language outside React, and memo keeps App's redraw from reaching this.
+  useLocale((s) => s.language)
   const now = useMinute()
   const several = useSeveralHosts()
   const interruptedHost = useInterruptedHosts()
@@ -511,8 +513,11 @@ export function ConversationList() {
   const projects = useMergedProjects()
   const groups = useMemo(() => mergeGroups(eachPart.map(({ value }) => value), { by: groupBy, sort: savedSort, query: needle }, projects), [eachPart, groupBy, savedSort, needle, projects])
   const partOf = (host: HostKey) => eachPart.find((each) => each.host === host)?.value
-  const agents = parts.flatMap((part) => part.agents)
-  const discussions = inOrder(parts.map((part) => part.discussions.map(discussionItem)), compareItems(sortBy)).flatMap((item) => item.kind === 'discussion' ? [item.discussion] : [])
+  const agents = useMemo(() => eachPart.flatMap(({ value }) => value.agents), [eachPart])
+  const discussions = useMemo(
+    () => inOrder(eachPart.map(({ value }) => value.discussions.map(discussionItem)), compareItems(sortBy)).flatMap((item) => item.kind === 'discussion' ? [item.discussion] : []),
+    [eachPart, sortBy]
+  )
   // The same list until a part changes, for the archive's own memo to go on.
   const archived = useMemo(() => eachPart.flatMap(({ value }) => value.archived), [eachPart])
   const sum = (count: (part: ListPart) => number) => parts.reduce((total, part) => total + count(part), 0)
@@ -964,4 +969,4 @@ export function ConversationList() {
       </>}</HostScope>}
     </nav>
   )
-}
+})

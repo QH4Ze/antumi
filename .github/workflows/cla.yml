@@ -1,0 +1,49 @@
+name: CLA
+
+# Holds a pull request until its authors have signed the contributor license
+# agreement, and records signatures on the cla-signatures branch. Off while
+# scripts/cla/config.json names no commit; see scripts/cla/check.mjs.
+
+on:
+  # A fork's pull_request run can neither comment nor set a status. This one can,
+  # with a write token, so it must never check out or run the pull request's code.
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issue_comment:
+    types: [created]
+  # Looks at every open pull request
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  statuses: write
+
+# No concurrency group: GitHub keeps one waiting run per group and drops the rest,
+# which would lose signatures. Writing the list retries instead.
+
+jobs:
+  cla:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.comment.user.type != 'Bot' &&
+      (startsWith(github.event.comment.body, '/cla') ||
+      contains(github.event.comment.body, '贡献者许可协议') ||
+      contains(github.event.comment.body, 'Contributor License Agreement')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts/cla
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const { readFileSync } = require('node:fs');
+            const dir = `${process.env.GITHUB_WORKSPACE}/scripts/cla`;
+            const { run } = await import(`${dir}/check.mjs`);
+            const config = JSON.parse(readFileSync(`${dir}/config.json`, 'utf8'));
+            await run({ github, context, core, config });

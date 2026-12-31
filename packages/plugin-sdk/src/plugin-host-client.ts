@@ -1,3 +1,4 @@
+import { MAX_PLUGIN_BACKGROUND_HOST_PER_MINUTE } from '../../protocol/src/plugin-background.js'
 import { isPluginHostMethod, MAX_PLUGIN_HOST_IN_FLIGHT, MAX_PLUGIN_HOST_PER_CALL, PLUGIN_HOST_UNSAID_METHODS, pluginHostSchemas, type PluginHostAnswer, type PluginHostMethod, type PluginHostParams, type PluginHostResult } from '../../protocol/src/plugin-host.js'
 import type { z } from 'zod'
 
@@ -32,8 +33,9 @@ type HostAnswer = z.output<typeof PluginHostAnswer>
 
 // One operation's host calls. Beyond the calls core takes at once they wait their turn here, so a
 // plugin awaiting many at once does not break the protocol; past the limit of one call they fail.
-// methods: what core said it has.
-export function hostChannel(options: { supported: boolean; methods?: readonly string[]; signal: AbortSignal; send(message: { type: 'host'; id: string; method: string; params: unknown }): void }) {
+// methods: what core said it has. stays: the call never ends (background), so only what waits at once
+// is limited here, and core limits how many it takes a minute.
+export function hostChannel(options: { supported: boolean; methods?: readonly string[]; stays?: boolean; signal: AbortSignal; send(message: { type: 'host'; id: string; method: string; params: unknown }): void }) {
   const pending = new Map<string, Waiting & { method: string }>()
   const queued: (() => void)[] = []
   let sent = 0
@@ -43,7 +45,8 @@ export function hostChannel(options: { supported: boolean; methods?: readonly st
   const start = (method: string, params: unknown): Promise<unknown> => {
     if (!options.supported) return Promise.reject(new PluginHostError('unsupported', '当前 Antumi 不支持插件调用宿主接口，请升级 Antumi'))
     if (closed || options.signal.aborted) return Promise.reject(ended())
-    if (sent >= MAX_PLUGIN_HOST_PER_CALL) return Promise.reject(new PluginHostError('rate-limited', `一次调用最多 ${MAX_PLUGIN_HOST_PER_CALL} 个宿主调用`))
+    if (!options.stays && sent >= MAX_PLUGIN_HOST_PER_CALL) return Promise.reject(new PluginHostError('rate-limited', `一次调用最多 ${MAX_PLUGIN_HOST_PER_CALL} 个宿主调用`))
+    if (options.stays && pending.size + queued.length >= MAX_PLUGIN_BACKGROUND_HOST_PER_MINUTE) return Promise.reject(new PluginHostError('rate-limited', `同时最多有 ${MAX_PLUGIN_BACKGROUND_HOST_PER_MINUTE} 个宿主调用在等`))
     let value = params
     if (isPluginHostMethod(method)) {
       const parsed = pluginHostSchemas[method].params.safeParse(params)

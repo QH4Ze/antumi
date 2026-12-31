@@ -28,14 +28,14 @@ describe('AgentTerminals', () => {
     const { terminals, asked, started } = setup('claude', async () => 'deny')
     expect(await terminals.run('c', 'pnpm dev')).toMatchObject({ outcome: 'started' })
     expect(asked).toEqual([])
-    expect(started).toEqual(['/project pnpm dev'])
+    expect(started).toEqual([`${path.resolve('/project')} pnpm dev`])
   })
 
   it('asks for Codex: once is once, every run is the conversation\'s', async () => {
     let decision: ChatDecision = 'allow'
     const { terminals, asked, started } = setup('codex', async () => decision)
     expect(await terminals.run('c', 'pnpm dev', '/other')).toMatchObject({ outcome: 'started' })
-    expect(started).toEqual(['/other pnpm dev'])
+    expect(started).toEqual([`${path.resolve('/other')} pnpm dev`])
     expect(await terminals.run('c', 'pnpm dev')).toMatchObject({ outcome: 'started' })
     expect(asked).toEqual(['pnpm dev', 'pnpm dev'])
     decision = 'allowForSession'
@@ -83,6 +83,6 @@ describe('AgentTerminals', () => {
     expect(started).toEqual([])
     // Still there for where it was given.
     expect(await terminals.run('c', 'make clean')).toMatchObject({ outcome: 'started' })
-    expect(started).toEqual(['/project make clean'])
+    expect(started).toEqual([`${path.resolve('/project')} make clean`])
   })
 })

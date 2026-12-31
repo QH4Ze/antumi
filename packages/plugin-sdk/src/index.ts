@@ -1,5 +1,5 @@
 export { runPlugin, runSourcePlugin } from './plugin-runtime.js'
-export type { PluginPageHandler, PluginPageContext, PluginPages, PluginCallFields, PluginEventHandler, PluginEvents, PluginScheduleHandler, PluginSchedules, PluginCommandHandler, PluginCommands, PluginQuotaHandler, PluginQuotas, PluginCheckins, PluginViewFields, PluginViewHandler, PluginViews, PluginMentions, PluginMentionFields, PluginPromptContextHandler, PluginPromptContextMessage, PluginMemory, PluginBeforeToolHandler, PluginTools, PluginToolHandler, PluginToolFields } from './plugin-runtime.js'
+export type { PluginPageHandler, PluginPageContext, PluginPages, PluginCallFields, PluginEventHandler, PluginEvents, PluginScheduleHandler, PluginSchedules, PluginCommandHandler, PluginCommands, PluginQuotaHandler, PluginQuotas, PluginCheckins, PluginViewFields, PluginViewHandler, PluginViews, PluginMentions, PluginMentionFields, PluginPromptContextHandler, PluginPromptContextMessage, PluginMemory, PluginBeforeToolHandler, PluginBackgroundHandler, PluginTools, PluginToolHandler, PluginToolFields } from './plugin-runtime.js'
 export { PluginHostError } from './plugin-host-client.js'
 export type { PluginHostClient } from './plugin-host-client.js'
 export type { PluginHostMethod, PluginHostParams, PluginHostResult, PluginCallContext } from '../../protocol/src/plugin-host.js'

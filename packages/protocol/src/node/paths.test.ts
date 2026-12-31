@@ -25,7 +25,7 @@ describe('isOpenHarmony', () => {
 
 describe('ssh control dir', () => {
   it('lives in the home where unix sockets bind', () => {
-    expect(sshControlDir('/home/me/.antumi')).toBe('/home/me/.antumi/ssh')
+    expect(sshControlDir('/home/me/.antumi')).toBe(path.join('/home/me/.antumi', 'ssh'))
   })
 })
 

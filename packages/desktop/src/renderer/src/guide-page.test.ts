@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chatSettingsSection, guideFor, guideImage, guidePage, guideSettingsSection } from './guide-page'
+import { DOCUMENTED_GUIDE_SETTINGS } from './guide-settings-links'
 
 describe('guidePage', () => {
   it("takes the guide's heading for the page's title and leaves the rest as its body", () => {
@@ -25,6 +26,10 @@ describe('guidePage', () => {
     expect(chatSettingsSection('antumi:settings/accounts')).toBe('accounts')
     expect(chatSettingsSection('antumi:settings/not-a-section')).toBeNull()
     expect(chatSettingsSection('antumi:settings/accounts?next=about')).toBeNull()
+    const inDocs = new Set(['zh-CN', 'en'].flatMap((locale) =>
+      [...guideFor(locale as 'zh-CN' | 'en').body.matchAll(/\]\((antumi:settings\/[a-z-]+)\)/g)].map((match) => match[1]!)
+    ))
+    expect([...DOCUMENTED_GUIDE_SETTINGS].sort()).toEqual([...inDocs].sort())
   })
 
   it('links configuration topics to its place in Settings, and only to sections that exist', () => {

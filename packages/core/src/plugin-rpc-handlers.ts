@@ -45,7 +45,7 @@ export type PluginRpcMethod = Extract<keyof RpcHandlers, `plugins.${string}` | `
 // Whether hello offers a plugin feature; true for every feature that is not one.
 export function pluginFeatureReady(feature: string, plugins: PluginService | undefined, parts: PluginRpcParts | undefined): boolean {
   return (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages', 'plugin-packs', 'plugin-file-viewers', 'plugin-access', 'plugin-market', 'plugin-author-avatars', 'plugin-dev', 'plugin-version-inspect', 'plugin-state', 'plugin-all-off', 'plugin-runs'].includes(feature) || Boolean(plugins)) &&
-    (!['plugin-host', 'plugin-settings', 'plugin-events', 'plugin-commands', 'plugin-views', 'plugin-chat-cards'].includes(feature) || Boolean(plugins?.hostReady())) &&
+    (!['plugin-host', 'plugin-settings', 'plugin-events', 'plugin-commands', 'plugin-views', 'plugin-chat-cards', 'plugin-background'].includes(feature) || Boolean(plugins?.hostReady())) &&
     (feature !== 'plugin-page-events' || Boolean(plugins?.hostReady() && parts?.pages)) &&
     (feature !== 'plugin-badges' || Boolean(plugins?.hostReady() && parts?.badges)) &&
     (feature !== 'plugin-quotas' || Boolean(plugins?.hostReady() && parts?.quotas)) &&
@@ -90,7 +90,7 @@ export function pluginRpcHandlers(plugins: PluginService | undefined, parts: Plu
       return listed.map((info) => pluginInfoFor(connection, info))
     },
     'plugins.state': () => pluginService().state(),
-    'plugins.runs': ({ id }) => pluginService().runs(id),
+    'plugins.runs': ({ id }) => pluginService().runsNow(id),
     'plugins.setAllOff': ({ off }) => pluginService().setAllOff(off),
     'plugins.checkUpdates': async ({ refresh }, connection) => (await pluginService().checkUpdates(refresh)).map((info) => pluginInfoFor(connection, info)),
     'plugins.install': ({ source, acceptAccess, approval, keptData }) => pluginService().install(source, acceptAccess, approval, keptData),
@@ -107,6 +107,7 @@ export function pluginRpcHandlers(plugins: PluginService | undefined, parts: Plu
     'plugins.resumePromptContext': async ({ id }, connection) => pluginInfoFor(connection, await pluginService().resumePromptContext(id)),
     'plugins.resumeMemory': async ({ id }, connection) => pluginInfoFor(connection, await pluginService().resumeMemory(id)),
     'plugins.resumeBeforeTool': async ({ id }, connection) => pluginInfoFor(connection, await pluginService().resumeBeforeTool(id)),
+    'plugins.resumeBackground': async ({ id }, connection) => pluginInfoFor(connection, await pluginService().resumeBackground(id)),
     'plugins.reloadDev': ({ id }) => pluginService().reloadDev(id),
     'plugins.inspectVersion': ({ id, version }) => pluginService().inspectVersion(id, version),
     'plugins.rollback': ({ id, version, acceptAccess, approval }) => pluginService().rollback(id, version, acceptAccess, approval),

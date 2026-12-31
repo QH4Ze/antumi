@@ -11,11 +11,14 @@ export function isOwner(channel: StoredChannel, user: string): boolean {
   return !!owner && owner.user === user && owner.tenant === channel.tenant && owner.botUserId === channel.botUserId
 }
 
-// Whether they may ask here. The owner always may in a direct chat; in a group, everyone needs it
-// named, as the answer is read by all in it.
+// Whether they may ask here. The owner always may in a direct chat. A group is always one named, as
+// the answer is read by all in it; its members are named too, unless the connection lets in whoever
+// is in the group (allowGroupMembers).
 export function mayAsk(channel: StoredChannel, user: string, direct: boolean, place: string): boolean {
   const owner = isOwner(channel, user)
-  return (owner || channel.allowedUsers.includes(user)) && (direct ? owner || channel.allowDirect : channel.allowedPlaces.includes(place))
+  const named = channel.allowedUsers.includes(user)
+  if (direct) return owner || (named && channel.allowDirect)
+  return channel.allowedPlaces.includes(place) && (owner || named || channel.allowGroupMembers === true)
 }
 
 // Whether a conversation opened for them now runs open.
