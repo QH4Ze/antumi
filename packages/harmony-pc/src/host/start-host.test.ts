@@ -79,13 +79,18 @@ describe('startHost', () => {
     return host
   }
 
+  // The detached children can log in either order, and only core must be ready when the host returns.
+  async function expectOneOfEachBackend(): Promise<void> {
+    await expect.poll(() => spawnLog(logPath).trimEnd().split('\n').sort(), { timeout: 5000 }).toEqual(['core', 'daemon'])
+  }
+
   it('publishes the handshake, serves the site, and adopts the backend on restart', async () => {
     const host = await mustStart()
     hosts.push(host)
 
     const file = await waitForHostFile(home)
     expect(file?.core.token).toBe('stub')
-    expect(spawnLog(logPath)).toBe('daemon\ncore\n')
+    await expectOneOfEachBackend()
 
     const site = await fetch(host.url)
     expect(site.status).toBe(200)
@@ -95,7 +100,7 @@ describe('startHost', () => {
     const second = await mustStart()
     hosts.push(second)
     await settle()
-    expect(spawnLog(logPath)).toBe('daemon\ncore\n')
+    await expectOneOfEachBackend()
   })
 
   it('yields to a host that already holds the home', async () => {
@@ -103,7 +108,7 @@ describe('startHost', () => {
     hosts.push(first)
     expect(await startHost({ ...options(), lockWaitMs: 100 })).toBeNull()
     await settle()
-    expect(spawnLog(logPath)).toBe('daemon\ncore\n')
+    await expectOneOfEachBackend()
   })
 
   it('removes its handshake on close', async () => {
