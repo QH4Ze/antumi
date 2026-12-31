@@ -513,17 +513,6 @@ describe('new conversation page', () => {
     expect(conversationDraftKey(profile.id, from)).not.toBe(conversationDraftKey(null, from))
   })
 
-  it('keeps the page mounted when a saved agent is picked inside it, and remounts when opened for one', () => {
-    testCore.setState({ agentProfiles: { [profile.id]: profile } })
-    openConversationDraft(TEST_HOST)
-    useWindow.setState({ draftProfileId: profile.id })
-    expect(useWindow.getState().conversationDraftOpenedProfileId).toBeNull()
-    const picked = conversationDraftKey(useWindow.getState().conversationDraftOpenedProfileId, useWindow.getState().conversationDraftFrom)
-    openConversationDraft(TEST_HOST, undefined, null, null, profile.id)
-    expect(useWindow.getState().conversationDraftOpenedProfileId).toBe(profile.id)
-    expect(conversationDraftKey(useWindow.getState().conversationDraftOpenedProfileId, useWindow.getState().conversationDraftFrom)).not.toBe(picked)
-  })
-
   it('reuses accounts only for their own agent and never alongside a provider', () => {
     const account = { id: 'work', agent: 'codex' as const, label: 'Work', email: null, plan: null, signedIn: true, createdAt: 1 }
     const accounts = { accounts: [account], active: {}, autoSwitch: false }

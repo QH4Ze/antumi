@@ -1067,9 +1067,7 @@
     "clearGroup": "Clear group",
     "targetLimit": "Up to {count} can be called, so the rest stay unselected.",
     "onlyChannels": "Use on chat platforms only",
-    "onlyChannelsHint": "When on, it does not appear in your conversations, delegations or teams.",
-    "showInNewConversation": "Show on the new conversation page",
-    "showInNewConversationHint": "Shows alongside the default agents on the new-conversation page; pick it and send the first message as usual."
+    "onlyChannelsHint": "When on, it does not appear in your conversations, delegations or teams."
   },
   "AgentRoutines": {
     "hint": "Made and edited on the routines page.",
@@ -5294,8 +5292,7 @@
     "single": "One agent",
     "group": "Group chat",
     "groupHint": "Several agents discuss it, read-only",
-    "issueBlocks": "An issue is analyzed by one agent; remove it above to switch",
-    "profileBlocks": "A saved agent starts on its own; switch to an external agent to start a group chat"
+    "issueBlocks": "An issue is analyzed by one agent; remove it above to switch"
   },
   "DiscussionAttachments": {
     "add": "Add images or text files",

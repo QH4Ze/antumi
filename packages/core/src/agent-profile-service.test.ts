@@ -714,19 +714,6 @@ describe('reusable agent roles and delegated work', () => {
     expect(save({ avatar: { mascot: 'ghost', color: 'lilac' } }).avatar).toEqual({ mascot: 'ghost', color: 'lilac' })
     expect(profiles.saved(id)?.avatar).toEqual({ mascot: 'ghost', color: 'lilac' })
   })
-  it('keeps whether an agent shows on the new-conversation page for a writer that leaves it out', () => {
-    expect(profiles.save({ name: 'Plain', agent: 'claude' }).showInNewConversation).toBeUndefined()
-    const shown = profiles.save({ name: 'Shown', agent: 'claude', showInNewConversation: true })
-    expect(shown.showInNewConversation).toBe(true)
-    const { showInNewConversation: _unknown, id, archivedAt: _archived, createdAt: _created, updatedAt: _updated, ...known } = shown
-    expect(profiles.save({ ...known, description: 'Edited by a client from before' }, id).showInNewConversation).toBe(true)
-    const save = (raw: object) => { const { id: saved, ...fields } = rpcSchemas['agentProfiles.save'].params.parse({ id, name: 'Shown', agent: 'claude', ...raw }); return profiles.save(fields, saved) }
-    expect(save({ description: 'Over RPC' }).showInNewConversation).toBe(true)
-    expect(save({ showInNewConversation: false }).showInNewConversation).toBe(false)
-    expect(save({}).showInNewConversation).toBe(false)
-    expect(save({ showInNewConversation: true }).showInNewConversation).toBe(true)
-    expect(profiles.saved(id)?.showInNewConversation).toBe(true)
-  })
   it('keeps an agent that only coordinates so for a writer that does not know it, and drops it once it only reads', () => {
     const lead = profiles.save({ name: 'Lead', agent: 'claude', capability: 'develop', coordinator: true })
     const { coordinator: _unknown, id, archivedAt: _archived, createdAt: _created, updatedAt: _updated, ...known } = lead

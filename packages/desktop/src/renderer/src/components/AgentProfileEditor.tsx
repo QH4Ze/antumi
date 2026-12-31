@@ -9,7 +9,7 @@ import { newAgentConversation } from '../pinned-agents'
 import { acceptProposal, type ProposalRef } from '../proposals'
 import { composerDraft, newConversationSlot } from '../composer-drafts'
 import { insertIntoComposer } from '../composer-insertions'
-import { useReadsByInstruction, useAgentAvatarSupported, useAgentCoordinatorSupported, useAgentMemorySupported, useAgentPermissionsSupported, useAgentProfileNewConversationSupported, useCodingRulesEnabled, useCore, useProfileDelegationModeSupported, useHostKey, usePerform } from '../core-store'
+import { useReadsByInstruction, useAgentAvatarSupported, useAgentCoordinatorSupported, useAgentMemorySupported, useAgentPermissionsSupported, useCodingRulesEnabled, useCore, useProfileDelegationModeSupported, useHostKey, usePerform } from '../core-store'
 import { useWindow } from '../window-store'
 import { coordinatesNow, newlyCoordinating } from '../agent-coordinator-fields'
 import { useInstalledAgents } from '../installed-agents'
@@ -165,7 +165,6 @@ export function AgentProfileEditor({ profile, seed, template, copyFrom, imported
   const modeSupported = useLastReached(useProfileDelegationModeSupported())
   const permissionsSupported = useLastReached(useAgentPermissionsSupported())
   const coordinatorSupported = useLastReached(useAgentCoordinatorSupported())
-  const newConversationCardsSupported = useLastReached(useAgentProfileNewConversationSupported())
   const codingRulesEnabled = useCodingRulesEnabled()
   // A face can be changed only on a core that keeps it.
   const faces = useLastReached(useAgentAvatarSupported())
@@ -464,12 +463,6 @@ export function AgentProfileEditor({ profile, seed, template, copyFrom, imported
   const saveBlocked = away || busy || modelPending || importedModelCheck || readOnlyUnsupported || platformUnsupported
   const createNote = draft.dirty && (copyFrom || imported || drafted) ? 'ProfileEditor.unsavedNewDiscarded' : draft.dirty && !draft.persisted ? 'ProfileEditor.draftMemory' : tries && !proposal ? 'ProfileEditor.createHint' : 'ProfileEditor.saveHint'
   const sameAsAgent = t('ProfileEditor.sameAsAgent', { agent: agentLabel(fields.agent) })
-  const showInNewConversationRow = newConversationCardsSupported && !toChannels && <SettingRow id={`${formId}-show-in-new-conversation`} label={t('ProfileEditor.showInNewConversation')} hint={t('ProfileEditor.showInNewConversationHint')} fit>
-    <Toggle labelId={`${formId}-show-in-new-conversation`} checked={fields.showInNewConversation === true} disabled={busy} onChange={(on) => {
-      const { showInNewConversation: _none, ...rest } = fields
-      setFields(on || profile?.showInNewConversation !== undefined ? { ...rest, showInNewConversation: on } : rest)
-    }} />
-  </SettingRow>
   const whenField = <div className="squad-field">
     <div className="profile-editor-field-head" data-hint=""><label htmlFor={`${formId}-description`} className="profile-editor-label">{t('ProfileEditor.when')}</label><small>{t('ProfileEditor.whenHint')}</small></div>
     <textarea id={`${formId}-description`} className="input" rows={2} maxLength={2000} value={fields.description ?? ''} onChange={(event) => setFields({ ...fields, description: event.target.value })} />
@@ -693,7 +686,6 @@ export function AgentProfileEditor({ profile, seed, template, copyFrom, imported
           {template && <p className="profile-editor-origin">{t('ProfileEditor.fromTemplate', { name: template.name })}</p>}
         </div>
       </div>
-      {!creating && showInNewConversationRow && <div className="profile-editor-group" hidden={activePanel !== 'basics'}>{showInNewConversationRow}</div>}
       {creating && !lockedDown && <div className="squad-field">
         <span id={`${formId}-capability`} className="profile-editor-label">{t('ProfileEditor.capability')}{!readOnlyUnsupported && <InfoTip text={capabilityTip} />}</span>
         <div className="profile-editor-capabilities" role="radiogroup" aria-labelledby={`${formId}-capability`}>
@@ -707,7 +699,7 @@ export function AgentProfileEditor({ profile, seed, template, copyFrom, imported
         <small className="profile-editor-hint">{capabilityHelp}</small>
         {capabilityError}
       </div>}
-      {creating ? more(<>{whenField}<div className="profile-editor-group">{showInNewConversationRow}{abilityRows}{permissions}{collaboration}{rules}</div></>)
+      {creating ? more(<>{whenField}<div className="profile-editor-group">{abilityRows}{permissions}{collaboration}{rules}</div></>)
         : <>
           <div className="profile-editor-group" hidden={activePanel !== 'model'}>
             {runnerRow}

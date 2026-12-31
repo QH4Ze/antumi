@@ -59,7 +59,7 @@ export function enabledCoreFeatures(gates: CoreFeatureGates): CoreFeature[] {
     'agent-profile-deletion', 'agent-profile-active-deletion', 'agent-permissions',
     'routine-profiles', 'agent-home', 'task-profiles', 'agent-work', 'source-profiles',
     'agent-call-questions', 'agent-work-tools', 'agent-coordinator', 'agent-mobile',
-    'caller-permission-mode', 'read-only-by-instruction', 'agent-avatar', 'agent-profile-new-conversation', 'agent-profile-draft',
+    'caller-permission-mode', 'read-only-by-instruction', 'agent-avatar', 'agent-profile-draft',
     'agent-profile-markdown-url', 'agent-profile-markdown-folder', 'task-calls',
     'wechat-agents', 'channel-task-profile'
   ])

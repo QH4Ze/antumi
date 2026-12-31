@@ -133,9 +133,7 @@ export type WindowState = {
   conversationDraftIssue: DraftIssue | null
   // A fresh settings snapshot; its key also keeps this composer's input separate from other drafts.
   conversationDraftFrom: { key: string; title: string; configuration: ConversationConfiguration } | null
-  // The saved agent the page was opened for; picking one inside it does not change this, so the page stays mounted.
-  conversationDraftOpenedProfileId: string | null
-  // The saved agent the page starts with or has picked; null for none.
+  // The saved agent the page starts with; null for none.
   draftProfileId: string | null
   // The group a new group chat copies, if any: a new object each time, so the page starts over.
   discussionDraftFrom: { discussion: Discussion } | null
@@ -241,7 +239,6 @@ export const useWindow = create<WindowState>()(() => ({
   conversationDraftProjects: null,
   conversationDraftIssue: null,
   conversationDraftFrom: null,
-  conversationDraftOpenedProfileId: null,
   draftProfileId: null,
   discussionDraftFrom: null,
   discussionDraftPreset: null,
@@ -368,12 +365,12 @@ export function openDiscussionDraftWith(host: HostKey, from: Discussion, text: s
 
 // The new page, set to a group chat. from: a group whose members, projects and options it starts with.
 export function openDiscussionDraft(host: HostKey, from?: Discussion): void {
-  useWindow.setState({ selectedConversationId: null, selectedDiscussionId: null, section: 'conversations', conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'group', conversationDraftCarry: null, conversationDraftProjects: null, conversationDraftIssue: null, conversationDraftFrom: null, discussionDraftFrom: from ? { discussion: from } : null, discussionDraftPreset: null, conversationDraftOpenedProfileId: null, draftProfileId: null, ...PAGES_CLOSED })
+  useWindow.setState({ selectedConversationId: null, selectedDiscussionId: null, section: 'conversations', conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'group', conversationDraftCarry: null, conversationDraftProjects: null, conversationDraftIssue: null, conversationDraftFrom: null, discussionDraftFrom: from ? { discussion: from } : null, discussionDraftPreset: null, draftProfileId: null, ...PAGES_CLOSED })
 }
 
 // Opens a fresh group chat draft prefilled from a saved config. Topic and projects stay per-session.
 export function openDiscussionDraftPreset(host: HostKey, preset: DiscussionPreset): void {
-  useWindow.setState({ selectedConversationId: null, selectedDiscussionId: null, section: 'conversations', conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'group', conversationDraftCarry: null, conversationDraftProjects: null, conversationDraftIssue: null, conversationDraftFrom: null, discussionDraftFrom: null, discussionDraftPreset: { key: crypto.randomUUID(), preset }, conversationDraftOpenedProfileId: null, draftProfileId: null, ...PAGES_CLOSED })
+  useWindow.setState({ selectedConversationId: null, selectedDiscussionId: null, section: 'conversations', conversationDraft: true, conversationDraftHost: host, conversationDraftMode: 'group', conversationDraftCarry: null, conversationDraftProjects: null, conversationDraftIssue: null, conversationDraftFrom: null, discussionDraftFrom: null, discussionDraftPreset: { key: crypto.randomUUID(), preset }, draftProfileId: null, ...PAGES_CLOSED })
 }
 
 export function setInboxTab(host: HostKey, key: string): void {

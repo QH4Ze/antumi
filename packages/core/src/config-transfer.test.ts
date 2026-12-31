@@ -187,43 +187,6 @@ describe('portable config transfer', () => {
     expect(content).not.toContain('user:pass@')
   })
 
-  it('keeps whether a saved agent shows on the new-conversation page through export and import', async () => {
-    const source = harness()
-    source.profiles.save({ name: 'Shown', agent: 'claude', showInNewConversation: true })
-    source.profiles.save({ name: 'Hidden', agent: 'claude', showInNewConversation: false })
-    source.profiles.save({ name: 'Unset', agent: 'claude' })
-    const bundle = source.service.export(['agents'])
-    const shown = bundle.agents.find((agent) => agent.fields.name === 'Shown')
-    const hidden = bundle.agents.find((agent) => agent.fields.name === 'Hidden')
-    const unset = bundle.agents.find((agent) => agent.fields.name === 'Unset')
-    expect(shown?.fields.showInNewConversation).toBe(true)
-    expect(hidden?.fields.showInNewConversation).toBe(false)
-    expect(unset && 'showInNewConversation' in unset.fields).toBe(false)
-
-    const target = harness()
-    const preview = target.service.preview(JSON.stringify(bundle))
-    const result = await target.service.import({ token: preview.token })
-    expect(result.failed).toEqual([])
-    const saved = (name: string) => target.profiles.list().find((profile) => profile.name === name)
-    expect(saved('Shown')?.showInNewConversation).toBe(true)
-    expect(saved('Hidden')?.showInNewConversation).toBe(false)
-    expect(saved('Unset')?.showInNewConversation).toBeUndefined()
-  })
-
-  it('imports an older file without the new-conversation listing with it hidden', async () => {
-    const source = harness()
-    source.profiles.save({ name: 'Older file', agent: 'claude', showInNewConversation: true })
-    const bundle = source.service.export(['agents'])
-    const agent = bundle.agents[0]
-    if (!agent) throw new Error('missing exported agent')
-    delete agent.fields.showInNewConversation
-    const target = harness()
-    const preview = target.service.preview(JSON.stringify(bundle))
-    const result = await target.service.import({ token: preview.token })
-    expect(result.failed).toEqual([])
-    expect(target.profiles.list().find((profile) => profile.name === 'Older file')?.showInNewConversation).toBeUndefined()
-  })
-
   it("leaves out the record of a plugin's tools, which means nothing without the plugin", async () => {
     const source = harness()
     await seedSource(source)

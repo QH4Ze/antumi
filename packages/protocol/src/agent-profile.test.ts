@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { CORE_FEATURES, rpcSchemas } from './rpc'
-import { ManagedAgentFields, Proposal } from './proposal'
 
 describe('agentProfiles.save params', () => {
   const params = rpcSchemas['agentProfiles.save'].params
@@ -22,17 +21,6 @@ describe('agentProfiles.save params', () => {
     expect(() => params.parse({ ...base, avatar: null })).toThrow()
     // Named, so a client on a core that would drop the field offers no reroll.
     expect(CORE_FEATURES).toContain('agent-avatar')
-  })
-
-  it('leaves the new-conversation listing out unless given, and keeps it away from agents', () => {
-    expect('showInNewConversation' in params.parse(base)).toBe(false)
-    expect(params.parse({ ...base, showInNewConversation: true }).showInNewConversation).toBe(true)
-    expect(params.parse({ ...base, showInNewConversation: false }).showInNewConversation).toBe(false)
-    expect(() => params.parse({ ...base, showInNewConversation: 'yes' })).toThrow()
-    expect(ManagedAgentFields.parse({ ...base, showInNewConversation: true })).not.toHaveProperty('showInNewConversation')
-    expect(ManagedAgentFields.strict().safeParse({ ...base, showInNewConversation: true }).success).toBe(false)
-    expect(Proposal.safeParse({ kind: 'agent', reason: 'why', fields: { ...base, showInNewConversation: true } }).success).toBe(false)
-    expect(CORE_FEATURES).toContain('agent-profile-new-conversation')
   })
 })
 

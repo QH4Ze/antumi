@@ -139,7 +139,7 @@ export function App() {
   const splitPanes = useSplitPanes()
   const conversationDraft = useWindow((s) => s.conversationDraft)
   const conversationDraftFrom = useWindow((s) => s.conversationDraftFrom)
-  const conversationDraftOpenedProfileId = useWindow((s) => s.conversationDraftOpenedProfileId)
+  const draftProfileId = useWindow((s) => s.draftProfileId)
   const draftCarry = useWindow((s) => s.conversationDraftCarry)
   const productHelpDraft = draftCarry?.productHelp === true
   const selectedDiscussionId = useWindow((s) => s.selectedDiscussionId)
@@ -271,7 +271,7 @@ export function App() {
                     preset={discussionDraftPreset?.preset ?? null}
                   /></OpenedScope>
                 ) :
-                conversationDraft ? <OpenedScope host={draftHost}><ConversationDraft key={productHelpDraft ? 'antumi-help' : conversationDraftKey(conversationDraftOpenedProfileId, conversationDraftFrom)} /></OpenedScope> :
+                conversationDraft ? <OpenedScope host={draftHost}><ConversationDraft key={productHelpDraft ? 'antumi-help' : conversationDraftKey(draftProfileId, conversationDraftFrom)} /></OpenedScope> :
                 <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAConversation')}</div></section>
             ) : selectedId && view === 'chat' ? (
               <ItemScope id={selectedId}><TaskChat key={selectedId} taskId={selectedId} /></ItemScope>

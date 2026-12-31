@@ -1067,9 +1067,7 @@
     "clearGroup": "取消本组",
     "targetLimit": "最多可调用 {count} 个，其余没有选中。",
     "onlyChannels": "只在聊天平台上用",
-    "onlyChannelsHint": "打开后，它不出现在你的会话、委派和团队里。",
-    "showInNewConversation": "在新建会话中显示",
-    "showInNewConversationHint": "在新建会话页和默认智能体放在一起显示，选中后照常发送第一条消息开始。"
+    "onlyChannelsHint": "打开后，它不出现在你的会话、委派和团队里。"
   },
   "AgentRoutines": {
     "hint": "在定时任务页里新建和修改。",
@@ -5294,8 +5292,7 @@
     "single": "单人会话",
     "group": "群聊讨论",
     "groupHint": "几个 Agent 一起讨论，成员只读",
-    "issueBlocks": "分析事项由一个 Agent 进行，先去掉上面的事项再切换",
-    "profileBlocks": "已配置的智能体单独开始会话，换回外部智能体后可切换群聊"
+    "issueBlocks": "分析事项由一个 Agent 进行，先去掉上面的事项再切换"
   },
   "DiscussionAttachments": {
     "add": "添加图片或文本文件",

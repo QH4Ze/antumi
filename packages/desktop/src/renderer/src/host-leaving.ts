@@ -41,7 +41,7 @@ export function closeAllOf(host: HostKey): void {
       inspectorFile: its(s.inspectorFile?.id) ? null : s.inspectorFile,
       activeTerminalId: its(s.activeTerminalId) ? null : s.activeTerminalId,
       ...(s.newTaskHost === host ? { newTaskOpen: false, newTaskHost: null, newTaskDraft: null } : {}),
-      ...(s.conversationDraftHost === host ? { conversationDraftHost: null, conversationDraftFrom: null, conversationDraftIssue: null, conversationDraftProjects: null, conversationDraftCarry: null, discussionDraftFrom: null, discussionDraftPreset: null, conversationDraftOpenedProfileId: null, draftProfileId: null } : {}),
+      ...(s.conversationDraftHost === host ? { conversationDraftHost: null, conversationDraftFrom: null, conversationDraftIssue: null, conversationDraftProjects: null, conversationDraftCarry: null, discussionDraftFrom: null, discussionDraftPreset: null, draftProfileId: null } : {}),
       settingsCodingRulesProject: named(s.settingsCodingRulesProject),
       inboxTab: named(s.inboxTab),
       gitLocation: named(s.gitLocation),

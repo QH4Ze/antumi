@@ -1,23 +1,20 @@
-import { createElement, isValidElement, type ComponentProps } from 'react'
+import { createElement, isValidElement } from 'react'
 import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, createRpcClient, ModelProvider, type ChatCatalog, type ConversationConfiguration, type RpcConnection } from '@antumi/protocol'
+import { AgentProfile, createRpcClient, type ChatCatalog, type ConversationConfiguration, type ModelProvider, type RpcConnection } from '@antumi/protocol'
 import { closeConversationDraft, useWindow } from '../window-store'
 import { useConfirmDialog } from '../confirm-dialog'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
 import { providerChoiceKey } from '../draft-choices'
 import { setLocale, t } from '../i18n'
 import { ChatPicker } from './ChatPicker'
-import { DraftAgentCards } from './DraftAgentCards'
-import { DraftProfileCards } from './DraftProfileCards'
-import { AgentIcon } from './icons'
 import { ModelRoutePicker } from './ModelRoutePicker'
 import { ConversationDraft } from './ConversationDraft'
 import { openConversationDraft } from '../core-store'
 import { ProjectPicker } from './ProjectPicker'
 import { initialDraftPicks, resolveDraftModel, resolveDraftPermissionMode } from '../draft-start'
 import { testCore, renderToStaticMarkup, TEST_HOST } from '../test-host'
-import { DEFAULT_HOST_PREFERENCES, useHostPreferences } from '../host-preferences'
+import { useHostPreferences } from '../host-preferences'
 
 const captured = vi.hoisted(() => ({ elements: [] as unknown[], chooseMode: null as string | null, chooseAccount: null as string | null }))
 const mountedDraft = vi.hoisted(() => ({
@@ -492,7 +489,7 @@ it('opens an agent-specific draft without agent selection or group chat controls
   const rpc = testCore.getState().rpc
   if (!rpc) throw new Error('missing test connection')
   testCore.setState({ rpc: { ...rpc, features: [...rpc.features, 'discussions'] }, agentProfiles: { [profile.id]: profile } })
-  useWindow.setState({ conversationDraftIssue: null, conversationDraftOpenedProfileId: profile.id, draftProfileId: profile.id })
+  useWindow.setState({ conversationDraftIssue: null, draftProfileId: profile.id })
   captured.elements.length = 0
   const html = renderToStaticMarkup(createElement(ConversationDraft))
   expect(html).toContain('代码审查</h2>')
@@ -505,7 +502,7 @@ it('opens an agent-specific draft without agent selection or group chat controls
   expect(route.props.agents.map((each) => each.value)).toEqual(['codex'])
   expect(route.props.onAgent).toBeUndefined()
 
-  useWindow.setState({ conversationDraftOpenedProfileId: null, draftProfileId: null })
+  useWindow.setState({ draftProfileId: null })
   captured.elements.length = 0
   const ordinary = renderToStaticMarkup(createElement(ConversationDraft))
   expect(ordinary).toContain(`aria-label="${t('ModelRoutePicker.agentLabel')}：`)
@@ -832,293 +829,5 @@ describe('default permission mode in ConversationDraft', () => {
     const reusedHtml = renderToStaticMarkup(createElement(ConversationDraft))
     expect(reusedHtml).toContain('aria-label="权限模式：逐项确认"')
     expect(reusedHtml).not.toContain('data-tone="bypass"')
-  })
-})
-
-describe('saved agent cards on the new-conversation page', () => {
-  const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
-  const saved = (n: number, extra: Partial<AgentProfile> = {}) => AgentProfile.parse({
-    id: id(n), name: `Saved ${n}`, agent: 'codex', archivedAt: null, createdAt: n, updatedAt: n, ...extra
-  })
-  const gateway = (): ModelProvider => ModelProvider.parse({
-    id: 'shared', name: 'Shared Gateway', preset: 'custom',
-    anthropic: { baseUrl: 'https://gateway.example.com/anthropic', auth: 'api_key', env: {} },
-    openai: { chatUrl: 'https://gateway.example.com/v1/chat', responsesUrl: 'https://gateway.example.com/v1/responses' },
-    models: [{ id: 'model-one', label: 'Model One', contextWindow: null, maxOutput: null, efforts: [] }],
-    defaultModel: 'model-one', smallModel: 'model-one', agents: ['claude', 'codex'], hasKey: true, revision: 1, createdAt: 1, updatedAt: 1
-  })
-  const features = ['agent-profiles', 'agent-profile-new-conversation', 'chat-options', 'source-investigate', 'source-investigate-images', 'chat-images', 'discussions']
-  const elementsOf = <T,>(type: unknown): T[] =>
-    captured.elements.flatMap((element) => isValidElement<T>(element) && element.type === type ? [element.props] : [])
-
-  function configure(options: {
-    profiles?: Record<string, AgentProfile>
-    featureList?: string[]
-    providers?: ModelProvider[]
-    draftProfileId?: string | null
-    carryAgent?: 'claude' | 'codex'
-  } = {}) {
-    const sent: Array<{ id: number; method: string; params: Record<string, unknown> }> = []
-    const client = createRpcClient((frame) => {
-      const request = JSON.parse(frame)
-      sent.push(request)
-      client.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, error: { code: -32603, message: 'stop after create' } }))
-    })
-    const rpc: RpcConnection = { ...client, features: options.featureList ?? features, close() {}, closed: new Promise(() => {}) }
-    testCore.setState({
-      ...testCore.getInitialState(), rpc, agentProfiles: options.profiles ?? {}, modelProviders: options.providers ?? [],
-      chatSettingsStatus: 'ready', chatSettings: { promptSuggestions: true, defaultPermissionMode: 'bypass' }
-    })
-    useWindow.setState({
-      ...useWindow.getInitialState(), section: 'conversations', conversationDraft: true, conversationDraftIssue: null,
-      conversationDraftCarry: { text: 'Hello', projects: [], agent: options.carryAgent ?? 'codex', model: null },
-      conversationDraftOpenedProfileId: options.draftProfileId ?? null,
-      draftProfileId: options.draftProfileId ?? null
-    }, true)
-    useHostPreferences.of(TEST_HOST).setState({ ...DEFAULT_HOST_PREFERENCES }, true)
-    captured.chooseAccount = null
-    captured.chooseMode = null
-    return { sent, rpc }
-  }
-
-  function renderStatic() {
-    captured.elements.length = 0
-    return renderToStaticMarkup(createElement(ConversationDraft))
-  }
-
-  function renderInteractive() {
-    captured.elements.length = 0
-    function MountedDraft() {
-      mountedDraft.cursor = 0
-      mountedDraft.rendering = true
-      try {
-        return ConversationDraft()
-      } finally {
-        mountedDraft.rendering = false
-      }
-    }
-    return renderToStaticMarkup(createElement(MountedDraft))
-  }
-
-  it('keeps the base card markup when no saved agent is flagged, or when the core predates saved agents', () => {
-    const hidden = saved(1, { name: 'Hidden Saved', showInNewConversation: false })
-    const archived = saved(2, { name: 'Archived Saved', showInNewConversation: true, archivedAt: 5 })
-    const channels = saved(3, { name: 'Channels Saved', showInNewConversation: true, audience: 'channels' })
-    configure({ profiles: { [hidden.id]: hidden, [archived.id]: archived, [channels.id]: channels } })
-    const baseHtml = renderStatic()
-    expect(baseHtml).not.toContain('chat-draft-agent-rows')
-    expect(baseHtml).not.toContain('chat-draft-profile-agents')
-    expect(elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)).toEqual([])
-    const defaults = elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)
-    expect(defaults).toHaveLength(1)
-    expect(defaults[0]?.agent).toBe('codex')
-    expect(defaults[0]?.cards.some((card) => card.kind === 'claude')).toBe(true)
-
-    const visible = saved(4, { name: 'Visible Saved', showInNewConversation: true })
-    configure({
-      profiles: { [visible.id]: visible },
-      featureList: features.filter((feature) => feature !== 'agent-profiles' && feature !== 'agent-profile-new-conversation')
-    })
-    const oldCore = renderStatic()
-    expect(oldCore).not.toContain('chat-draft-profile-agents')
-    expect(elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)).toEqual([])
-    expect(elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)).toHaveLength(1)
-  })
-
-  it('lists flagged saved agents newest first with the default cards, excluding hidden, archived and channel-only ones', () => {
-    const provider = gateway()
-    const newer = saved(1, { name: 'Newer Saved', showInNewConversation: true, createdAt: 30, modelProvider: provider.id, description: 'Translates' })
-    const older = saved(2, { name: 'Older Saved', showInNewConversation: true, createdAt: 10, agent: 'claude' })
-    const hidden = saved(3, { name: 'Hidden Saved', showInNewConversation: false })
-    const archived = saved(4, { name: 'Archived Saved', showInNewConversation: true, archivedAt: 5 })
-    const channels = saved(5, { name: 'Channels Saved', showInNewConversation: true, audience: 'channels' })
-    configure({ profiles: { [hidden.id]: hidden, [older.id]: older, [newer.id]: newer, [archived.id]: archived, [channels.id]: channels }, providers: [provider] })
-    const html = renderStatic()
-    expect(html).not.toContain('chat-draft-agent-rows')
-    expect(html).not.toContain('chat-draft-agent-base')
-    expect(html).not.toContain('chat-draft-agent-face')
-    expect(html).not.toContain('chat-draft-profile-agents')
-    expect(html.match(/class="chat-draft-agents"/g) ?? []).toHaveLength(1)
-    const cardsHtml = html.split('class="chat-draft-agents"')[1] ?? ''
-    expect(cardsHtml).toContain('Claude Code')
-    expect(cardsHtml).toContain('Newer Saved')
-    expect(cardsHtml).toContain('Older Saved')
-    expect(html).not.toContain('Hidden Saved')
-    expect(html).not.toContain('Archived Saved')
-    expect(html).not.toContain('Channels Saved')
-    expect(html.indexOf('Newer Saved')).toBeLessThan(html.indexOf('Older Saved'))
-    expect(html).toMatch(/role="radio" aria-checked="false" aria-label="Newer Saved/)
-    expect(html).toMatch(/role="radio" aria-checked="true" aria-label="Codex/)
-    const defaults = elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)
-    expect(defaults).toHaveLength(1)
-    expect(defaults[0]?.agent).toBe('codex')
-    expect(defaults[0]?.cards.some((card) => card.name === 'Newer Saved')).toBe(false)
-    const profiles = elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)
-    expect(profiles).toHaveLength(1)
-    expect(profiles[0]?.selected).toBeNull()
-    expect(profiles[0]?.cards.map((card) => card.id)).toEqual([newer.id, older.id])
-    expect(profiles[0]?.cards[0]).toMatchObject({ name: 'Newer Saved', tag: provider.name, level: 'normal' })
-    expect(profiles[0]?.cards[0]?.note).toContain('Translates')
-    expect(profiles[0]?.cards[0]?.note).toContain('Codex')
-    const newerIcon = profiles[0]?.cards[0]?.icon
-    expect(isValidElement<{ agent: string }>(newerIcon) && newerIcon.type === AgentIcon ? newerIcon.props.agent : null).toBe('codex')
-    expect(profiles[0]?.cards[1]?.tag).toBeNull()
-    expect(profiles[0]?.cards[1]?.note).toContain('Claude Code')
-  })
-
-  it('keeps a draft opened for one saved agent dedicated even when other saved agents are listed', () => {
-    const dedicated = saved(1, { name: 'Dedicated Saved' })
-    const listed = saved(2, { name: 'Listed Saved', showInNewConversation: true })
-    configure({ profiles: { [dedicated.id]: dedicated, [listed.id]: listed }, draftProfileId: dedicated.id })
-    const html = renderStatic()
-    expect(html).toContain(`${dedicated.name}</h2>`)
-    expect(html).not.toContain('chat-draft-agent-rows')
-    expect(html).not.toContain('chat-draft-profile-agents')
-    expect(html).not.toContain('Listed Saved')
-    expect(html).not.toContain('role="radiogroup"')
-  })
-
-  it('picks a saved agent without remounting and starts it with its own route and read-only mode', async () => {
-    mountedDraft.values.clear()
-    const provider = gateway()
-    const reader = saved(1, { name: '翻译助手', agent: 'codex', capability: 'readOnly', modelProvider: provider.id, model: 'model-one', showInNewConversation: true, description: '翻译文本' })
-    const { sent } = configure({ profiles: { [reader.id]: reader }, providers: [provider] })
-    // A permissive mode picked for the bare agent must not leak into a read-only saved agent.
-    renderInteractive()
-    captured.chooseMode = 'bypass'
-    renderInteractive()
-    expect(captured.chooseMode).toBeNull()
-    expect(useHostPreferences.of(TEST_HOST).getState().draftChoices.codex?.mode).toBe('bypass')
-
-    const beforePick = elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)
-    expect(beforePick[0]?.selected).toBeNull()
-    beforePick[0]?.onPick(reader.id)
-    expect(useWindow.getState().draftProfileId).toBe(reader.id)
-    expect(useWindow.getState().conversationDraftOpenedProfileId).toBeNull()
-
-    const html = renderInteractive()
-    const profiles = elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)
-    const defaults = elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)
-    expect(profiles[0]?.selected).toBe(reader.id)
-    expect(defaults[0]?.agent).toBeNull()
-    expect(html).toMatch(/role="radio" aria-checked="true" aria-label="翻译助手/)
-    expect(html).not.toMatch(/role="radio" aria-checked="true" aria-label="Codex/)
-    expect(html).toContain(t('ConversationDraft.askAgent', { agent: reader.name }))
-    const permission = elementsOf<ComponentProps<typeof ChatPicker>>(ChatPicker).find((props) => props.label === t('ChatHandoff.permissionMode'))
-    expect(permission?.value).toBe('readOnly')
-    const route = elementsOf<ComponentProps<typeof ModelRoutePicker>>(ModelRoutePicker)[0]
-    expect(route?.agents?.map((each) => each.value)).toEqual(['codex'])
-    expect(route?.onAgent).toBeUndefined()
-
-    const send = elementsOf<{ className?: string; disabled?: boolean; onClick?: () => void }>('button').reverse().find((props) => props.className === 'chat-input-button')
-    expect(send?.disabled).toBe(false)
-    send?.onClick?.()
-    await vi.waitFor(() => expect(sent.some((request) => request.method === 'conversations.create')).toBe(true))
-    const create = sent.find((request) => request.method === 'conversations.create')
-    expect(create?.params).toMatchObject({
-      agent: 'codex', profileId: reader.id, modelProvider: provider.id, model: 'model-one', permissionMode: 'readOnly'
-    })
-    mountedDraft.values.clear()
-  })
-
-  it('returns to the bare cards when a default card is picked after a saved agent', () => {
-    mountedDraft.values.clear()
-    const reader = saved(1, { name: '翻译助手', showInNewConversation: true })
-    configure({ profiles: { [reader.id]: reader } })
-    renderInteractive()
-    elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)[0]?.onPick(reader.id)
-    expect(useWindow.getState().draftProfileId).toBe(reader.id)
-    renderInteractive()
-    const defaults = elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)
-    defaults[0]?.onPick('claude')
-    expect(useWindow.getState().draftProfileId).toBeNull()
-    expect(useWindow.getState().conversationDraftOpenedProfileId).toBeNull()
-    const html = renderInteractive()
-    expect(elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)[0]?.selected).toBeNull()
-    expect(elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)[0]?.agent).toBe('claude')
-    const route = elementsOf<ComponentProps<typeof ModelRoutePicker>>(ModelRoutePicker)[0]
-    expect(route?.onAgent).toBeTypeOf('function')
-    expect(html).not.toContain(t('DraftModeSwitch.profileBlocks'))
-    mountedDraft.values.clear()
-  })
-
-  it('keeps each default card on the provider source the route picker shows when no saved agent is listed', () => {
-    const provider = gateway()
-    configure({ providers: [provider], carryAgent: 'claude' })
-    useHostPreferences.of(TEST_HOST).setState({ defaultProviders: { claude: provider.id } })
-    renderStatic()
-    const defaults = elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)
-    expect(defaults).toHaveLength(1)
-    expect(defaults[0]?.agent).toBe('claude')
-    const cards = defaults[0]?.cards ?? []
-    expect(cards.find((card) => card.kind === 'claude')).toMatchObject({ tag: provider.name, level: 'normal' })
-    expect(cards.find((card) => card.kind === 'codex')).toMatchObject({ tag: provider.name, level: 'normal' })
-  })
-
-  it('leaves the default row provider tags as they were when a saved agent is picked', () => {
-    mountedDraft.values.clear()
-    const provider = gateway()
-    const reader = saved(1, { name: '翻译助手', showInNewConversation: true })
-    configure({ profiles: { [reader.id]: reader }, providers: [provider], carryAgent: 'claude' })
-    useHostPreferences.of(TEST_HOST).setState({ ...DEFAULT_HOST_PREFERENCES, defaultProviders: { claude: provider.id } })
-    renderInteractive()
-    const tags = () => (elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)[0]?.cards ?? [])
-      .filter((card) => card.kind === 'claude' || card.kind === 'codex')
-      .map((card) => [card.kind, card.tag])
-    expect(tags()).toEqual([['claude', provider.name], ['codex', provider.name]])
-    elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)[0]?.onPick(reader.id)
-    renderInteractive()
-    expect(tags()).toEqual([['claude', provider.name], ['codex', provider.name]])
-    mountedDraft.values.clear()
-  })
-
-  it('keeps a mode picked for the saved agent away from the bare agent it runs', () => {
-    mountedDraft.values.clear()
-    const helper = saved(1, { name: '翻译助手', capability: 'develop', showInNewConversation: true })
-    configure({ profiles: { [helper.id]: helper } })
-    testCore.setState({ chatSettings: { promptSuggestions: true, defaultPermissionMode: 'ask' } })
-    const mode = () => elementsOf<ComponentProps<typeof ChatPicker>>(ChatPicker).find((props) => props.label === t('ChatHandoff.permissionMode'))?.value
-    renderInteractive()
-    const bare = mode()
-    expect(bare).not.toBe('bypass')
-    elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)[0]?.onPick(helper.id)
-    renderInteractive()
-    captured.chooseMode = 'bypass'
-    renderInteractive()
-    renderInteractive()
-    expect(mode()).toBe('bypass')
-    elementsOf<ComponentProps<typeof DraftAgentCards>>(DraftAgentCards)[0]?.onPick('codex')
-    renderInteractive()
-    expect(mode()).toBe(bare)
-    mountedDraft.values.clear()
-  })
-
-  it('keeps the picked saved agent when the open page is asked for again with another project', () => {
-    const helper = saved(1, { showInNewConversation: true })
-    configure({ profiles: { [helper.id]: helper } })
-    useWindow.setState({ conversationDraftHost: TEST_HOST, draftProfileId: helper.id })
-    openConversationDraft(TEST_HOST, ['/code/lib'])
-    expect(useWindow.getState()).toMatchObject({ draftProfileId: helper.id, conversationDraftOpenedProfileId: null, conversationDraftProjects: { paths: ['/code/lib'] } })
-
-    // A page opened for one saved agent is left for an ordinary one.
-    openConversationDraft(TEST_HOST, undefined, null, null, helper.id)
-    openConversationDraft(TEST_HOST)
-    expect(useWindow.getState()).toMatchObject({ draftProfileId: null, conversationDraftOpenedProfileId: null })
-  })
-
-  it('blocks switching to a group chat while a saved agent is picked, and offers no cards when none is listed', () => {
-    const reader = saved(1, { name: '翻译助手', showInNewConversation: true })
-    configure({ profiles: { [reader.id]: reader } })
-    const html = renderStatic()
-    expect(html).toContain(`data-tooltip="${t('DraftModeSwitch.groupHint')}"`)
-    expect(html).not.toContain(t('DraftModeSwitch.profileBlocks'))
-
-    mountedDraft.values.clear()
-    renderInteractive()
-    elementsOf<ComponentProps<typeof DraftProfileCards>>(DraftProfileCards)[0]?.onPick(reader.id)
-    const picked = renderInteractive()
-    expect(picked).toContain(`data-tooltip="${t('DraftModeSwitch.profileBlocks')}"`)
-    expect(picked).toMatch(/aria-disabled="true"[^>]*data-tooltip=/)
-    mountedDraft.values.clear()
   })
 })

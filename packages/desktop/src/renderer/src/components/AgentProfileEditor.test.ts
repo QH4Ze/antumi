@@ -24,7 +24,7 @@ vi.mock('zustand', async (original) => {
 const HOME = '22222222-2222-4222-8222-222222222222'
 const profile = AgentProfile.parse({ id: '11111111-1111-4111-8111-111111111111', name: '值班', agent: 'claude', capability: 'develop', archivedAt: null, createdAt: 1, updatedAt: 1 })
 const home = Conversation.parse({ id: HOME, title: '值班', titleLocked: false, agent: 'claude', workspacePath: '/work/shop', projectPaths: ['/work/shop'], managedWorkspace: false, sessionId: null, createdAt: 1, updatedAt: 1 })
-const features = ['agent-profiles', 'agent-profile-new-conversation', 'agent-memory', 'agent-permissions', 'agent-home', 'agent-work', 'routine-profiles', 'agent-patrol', 'channels']
+const features = ['agent-profiles', 'agent-memory', 'agent-permissions', 'agent-home', 'agent-work', 'routine-profiles', 'agent-patrol', 'channels']
 const rpc: RpcConnection = { ...createRpcClient(() => {}), features, close() {}, closed: new Promise(() => {}) }
 const page = () => renderToStaticMarkup(createElement(AgentsView))
 const listed = (markup: string) => [...markup.matchAll(/<nav class="profile-editor-nav"[\s\S]*?<\/nav>/g)].flatMap(([nav]) => [...nav.matchAll(/<strong>([^<]+)<\/strong>/g)].map(([, title]) => title))
@@ -89,48 +89,6 @@ it('heads a saved agent’s page with its face, its name and what it runs on', (
   expect(page()).not.toContain('class="profile-editor-identity"')
   expect(header).toContain('Claude Code · 全部放行')
   expect(page().match(/agents-page-header/g)).toHaveLength(1)
-})
-
-it('offers the new-conversation switch for profiles used in conversations and hides it for chat-platform-only ones', () => {
-  const switchFor = (markup: string) => /<input[^>]*aria-labelledby="[^"]*-show-in-new-conversation"[^>]*>/.exec(markup)?.[0] ?? ''
-  openAgentProfile(TEST_HOST, profile.id)
-  const saved = page()
-  expect(saved).toContain('在新建会话中显示')
-  expect(switchFor(saved)).toContain('role="switch"')
-  expect(switchFor(saved)).not.toContain('checked')
-  expect(saved).toContain('在新建会话页和默认智能体放在一起显示，选中后照常发送第一条消息开始。')
-
-  testCore.setState({ agentProfiles: { [profile.id]: { ...profile, showInNewConversation: true } } })
-  openAgentProfile(TEST_HOST, profile.id)
-  expect(switchFor(page())).toContain('checked')
-
-  testCore.setState({ agentProfiles: { [profile.id]: { ...profile, audience: 'both', showInNewConversation: true } } })
-  openAgentProfile(TEST_HOST, profile.id)
-  expect(switchFor(page())).toContain('checked')
-
-  testCore.setState({ agentProfiles: { [profile.id]: { ...profile, audience: 'channels', showInNewConversation: true } } })
-  openAgentProfile(TEST_HOST, profile.id)
-  expect(page()).not.toContain('在新建会话中显示')
-  expect(page()).not.toContain('-show-in-new-conversation"')
-
-  testCore.setState({
-    rpc: { ...rpc, features: features.filter((feature) => feature !== 'agent-profile-new-conversation') },
-    agentProfiles: { [profile.id]: { ...profile, showInNewConversation: true } }
-  })
-  openAgentProfile(TEST_HOST, profile.id)
-  expect(page()).not.toContain('在新建会话中显示')
-})
-
-it('offers the new-conversation switch while creating a profile, following its seed', () => {
-  const switchFor = (markup: string) => /<input[^>]*aria-labelledby="[^"]*-show-in-new-conversation"[^>]*>/.exec(markup)?.[0] ?? ''
-  editAgentProfile(TEST_HOST, { name: '新的', agent: 'claude' })
-  const made = page()
-  expect(made).toContain('在新建会话中显示')
-  expect(switchFor(made)).toContain('role="switch"')
-  expect(switchFor(made)).not.toContain('checked')
-
-  editAgentProfile(TEST_HOST, { name: '新的', agent: 'claude', showInNewConversation: true })
-  expect(switchFor(page())).toContain('checked')
 })
 
 it('offers the avatar picker on the badge and compact header only on supported hosts', () => {

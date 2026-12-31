@@ -52,7 +52,6 @@ describe('enabledCoreFeatures', () => {
     expect(enabledCoreFeatures({ ...NONE, wechat: true, profiles: true })).toContain('wechat-agents')
     expect(enabledCoreFeatures({ ...NONE, taskCalls: true })).not.toContain('task-calls')
     expect(enabledCoreFeatures({ ...NONE, taskCalls: true, profiles: true })).toContain('task-calls')
-    expect(enabledCoreFeatures({ ...NONE, profiles: true })).toContain('agent-profile-new-conversation')
     expect(enabledCoreFeatures({ ...NONE, danmaku: true })).toContain('danmaku')
   })
 })

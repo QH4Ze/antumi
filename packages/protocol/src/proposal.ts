@@ -19,7 +19,7 @@ export type ProposalKind = (typeof PROPOSAL_KINDS)[number]
 // itself everything. Nor where its home conversation works: an agent could point one at any folder.
 // Nor whether it only coordinates: that is how far the user lets it go in the projects.
 // Nor its face, which the user rerolls.
-export const ManagedAgentFields = AgentProfileFields.omit({ delegationMode: true, audience: true, permissions: true, projectPaths: true, coordinator: true, avatar: true, showInNewConversation: true })
+export const ManagedAgentFields = AgentProfileFields.omit({ delegationMode: true, audience: true, permissions: true, projectPaths: true, coordinator: true, avatar: true })
 // A routine's precheck is a command on the user's machine, and its patrol mark the agent page's.
 export const ManagedRoutineFields = RoutineFields.omit({ patrol: true, precheck: true })
 
